@@ -1,0 +1,1689 @@
+# תוכנית מימוש (PRD): Repo Organizer for GitHub
+
+תוסף Manifest V3 שמארגן בקורפוס אחד את הריפוזיטוריז שסומנו בכוכב ואת הריפוזיטוריז שבבעלות המשתמש.
+
+- תאריך: 2026-11-02
+- סטטוס: טיוטה שממתינה לאישור
+- בסיס: דוח המחקר מ-2026-11-02 (`reports/כלים לארגון ריפוזיטוריז בגיטהאב.md`) והערות המחקר ב-`research_notes/כלים לארגון ריפוזיטוריז בגיטהאב/`
+- שם עבודה: "Repo Organizer for GitHub" (שם החבילה: `repo-organizer`). השם הולך לפי דפוס "X for GitHub" של תוספים קיימים [דוח §2], ואפשר לשנות אותו בסעיף 4.
+
+**עדכון 2026-11-02:** לפי בקשת המשתמש נוספו FR-17 – קישורים לריפו ולתיקייה (מסמכי Drive, צ'אטים של deep research, מחקר מתחרים ואתרים), כולל שמירה מהירה של הלשונית הפתוחה; FR-18 – תת-תיקיות (תיקיות מקוננות עד 4 רמות); FR-19 – ריפוזיטוריז ששמורים בתוסף בלי כוכב, והוספה של ריפוזיטוריז מדף של ארגון או משתמש; ו-FR-20 – קיבוץ אוטומטי לפי בעלים. ברירת המחדל D12 עודכנה (popup קטן), ונוספו D38–D49, R21–R31, A36–A41 ו-37 משימות (סעיף 10). המונח 'אוספים' הוחלף ב'תיקיות' לפי בקשת המשתמש.
+
+**עדכון 2026-11-02 (סבב 4):** נקבע סגנון חזותי אחד לכל המסכים, "קטלוג" (D50), עם ערכה בהירה וכהה ובחירה לפי המערכת (D51), רשת כרטיסים וירטואלית ומצב רשימה צפופה בלוח (D52), וריאנט "שקט" ל-UI המוזרק שעוקב אחרי מצב הצבע של GitHub (D53), ופונטים שנארזים בתוסף (D54). נבדק שמתג השפה מכסה אנגלית ו-LTR בכל משטח, ונוספו בדיקות היכן שחסרו. נוספו D50–D54, R32–R35, A42 ו-8 משימות.
+
+**עדכון 2026-11-03:** לבקשת המשתמש, ה-repo נוצר עוד לפני P0: `git init -b main`, commit bootstrap יחיד על `main` עם `.gitignore`, `LICENSE` ו-`PRD.md`, ו-repo פרטי ב-GitHub ש-`main` נדחף אליו. בוצעו T0.01, T1.01 ו-T1.02, ומ-T1.15 בוצעו היצירה וה-push. ה-branch protection נשאר ל-T1.15, אחרי שה-CI קיים. בעקבות זה, גם P0 עובד לפי ER-6: ענף `chore/p0-spikes` ו-PR בסוף השלב.
+
+### מקרא מקורות
+
+| תג | מקור |
+|---|---|
+| `[דוח §1]` | הדוח, הפרק "GitHub נותנת 32 רשימות, אפס הערות ואפס תזכורות – ו-API שרוב הכלים לא מכירים" (שורות 7–35, כולל טבלה 1) |
+| `[דוח §2]` | "תוספי דפדפן: שורד מלא אחד, ובית קברות של Manifest V2" (שורות 37–70) |
+| `[דוח §3]` | "אפליקציות עצמאיות, CLI ו-AI: תגים והערות בסילו, אפס תאריכי מעקב" (שורות 72–107) |
+| `[דוח §4]` | "מנהלי סימניות ו-PKM: רק Raindrop Pro ו-Notion מספקים תזכורת אמיתית" (שורות 109–133) |
+| `[דוח §5]` | "חמש שנים של ביקוש ללא מענה, והלקח האדריכלי מהכלים שמתו" (שורות 135–155) |
+| `[דוח §6]` | "הפער המדויק, ומה בדיוק התוסף צריך לכסות" (שורות 157–169) |
+| `[דוח ט7]` | "טבלה 7 – מטריצת הפערים" (שורות 171–183) |
+| `[דוח מסקנה]` | "מסקנה" (שורות 185–189) |
+| `[GNF Qn]` | `research_notes/כלים לארגון ריפוזיטוריז בגיטהאב/github_native_features.md`, סעיף Qn: Q2 = Lists API; Q3 = Starred API וגרסאות API; Q4 = Topics; Q6 = ריפוזיטוריז בבעלות; Q10 = rate limits |
+| `[BE KQn]` | `research_notes/כלים לארגון ריפוזיטוריז בגיטהאב/browser_extensions.md`, "Key question n": KQ5 = דפוסי כשל; KQ6 = תזכורות; KQ7 = Edge/Firefox |
+| `[BE ראיות]` | אותו קובץ, "Per-tool evidence notes" (תחת Key question 1) |
+| `[הנחה — לאימות: An]` | טענה שלא מופיעה במחקר. הפירוט ודרך האימות בסעיף 8 |
+| `[ברירת מחדל]` | החלטת תכנון ולא טענה עובדתית. אפשר לשנות אותה בסעיף 4 |
+| `[בקשת משתמש 2026-11-02]` | בקשה ישירה של המשתמש מ-2026-11-02 (קישורים לריפו ולתיקייה, תת-תיקיות, שמירה בתוסף בלי כוכב וקיבוץ לפי בעלים). לא מהמחקר |
+
+---
+
+## 1. תקציר
+
+תוסף דפדפן אישי בקוד פתוח (Manifest V3, בסיס קוד אחד ל-Chrome, Edge ו-Firefox). הוא מאחד בקורפוס אחד את הריפוזיטוריז שהמשתמש סימן בכוכב ואת הריפוזיטוריז שבבעלותו, כולל פרטיים ו-forks. מעל הקורפוס התוסף מוסיף תגים פרטיים עם אוצר מילים משותף, הערות, תאריכי מעקב עם תזכורות, תיקיות ותור "לא מסווג". זה בדיוק החיתוך שאף כלי מתוחזק לא מכסה היום [דוח §6]. לבקשת המשתמש נוספו גם קישורים מהריפו ומהתיקייה לחומרים שמחוץ ל-GitHub – מסמכי Drive, צ'אטים של deep research, מחקר מתחרים ואתרים – כולל שמירה מהירה של הלשונית הפתוחה, ותת-תיקיות (FR-17, FR-18). אפשר גם לשמור ריפוזיטוריז בתוסף בלי לסמן אותם בכוכב, כולל הוספה מדף של ארגון, ולראות קיבוץ אוטומטי לפי בעלים (FR-19, FR-20) [בקשת משתמש 2026-11-02].
+
+הנתונים נשמרים מקומית ב-IndexedDB, ויש ייצוא JSON מהיום הראשון. מעבר לזה יש שתי אפשרויות: סנכרון דרך Gist סודי, וכתיבה של תיקיות ל-GitHub Lists – המבנה היחיד ששורד אם הכלי מת [דוח §6], [דוח מסקנה]. ההצדקה לבנייה היא שימוש עצמי וקוד פתוח, לא מוצר מסחרי [דוח §6].
+
+---
+
+## 2. ניסוח מחדש של הדרישות
+
+### 2.1 דרישות פונקציונליות
+
+| ID | דרישה | שלב | מקור |
+|---|---|---|---|
+| FR-01 | קורפוס מאוחד משני מקורות. כוכבים: `GET /user/starred` עם `Accept: application/vnd.github.star+json`, שמחזיר `starred_at`. בבעלות: `GET /user/repos?affiliation=owner&visibility=all`, כולל פרטיים ו-forks. כל ריפו מופיע ברשומה אחת (מפתח `id`), גם כשהוא גם בכוכב וגם בבעלות. שני המקורות כבר מחזירים `topics`, `language`, `archived`, `fork` ו-`pushed_at`, כך שאין צורך בקריאה נפרדת לכל ריפו. מקור שלישי, "שמורים בתוסף", נוסף ב-FR-19 | P2 | [דוח §6], [GNF Q3], [GNF Q6] |
+| FR-02 | סנכרון מלא ואינקרמנטלי: ידני, תקופתי ובהפעלת הדפדפן. ריפו שנעלם (unstar או מחיקה) מסומן `gone`, וכל המטא-דאטה של המשתמש עליו נשמרת. ב-unstar מתוך התוסף אפשר להשאיר אותו כשמור בתוסף (FR-19) | P2 | [דוח §1] |
+| FR-03 | תגים פרטיים מרובים עם אוצר מילים אחד לכל המקורות: יצירה תוך כדי הקלדה, שינוי שם, מיזוג, מחיקה וצבע | P3 | [דוח ט7], [דוח §5] |
+| FR-04 | הערה חופשית לכל ריפו. ההערה ניתנת לחיפוש ומוצגת בלוח הבקרה ובהזרקות ל-github.com | P3, P7 | [דוח ט7] |
+| FR-05 | ייצוא וייבוא JSON: ולידציה ב-Zod, תצוגה מקדימה, גיבוי אוטומטי לפני ייבוא ואפשרות לבטל ייבוא. הקובץ כולל גם קישורים (FR-17), את עץ התיקיות (FR-18) ואת השמורים בתוסף (FR-19), וקובץ מגרסה קודמת מיובא בלי קישורים ובלי שמורים, ועם כל התיקיות ברמה העליונה | P3 | [דוח §6] |
+| FR-06 | תיקיות מקומיות בלי תקרה. ריפו יכול להשתייך לכמה תיקיות, ואפשר לחפש, למיין ולסנן בתוך תיקייה – יכולת שחסרה ברשימות של GitHub. תיקיות יכולות להיות מקוננות (FR-18) | P4 | [דוח ט7], [דוח §1] |
+| FR-07 | תור "לא מסווג" חוצה-קורפוסים (ריפו בלי תגים ובלי תיקיות), עם טריאז' מהמקלדת | P4 | [דוח §6], [דוח §5] |
+| FR-08 | תאריך מעקב לכל ריפו: תצוגת "due", snooze, `chrome.alarms` עם התראות דפדפן, ו-badge על אייקון התוסף | P5 | [דוח §6], [דוח ט7], [BE KQ6] |
+| FR-09 | חיפוש בשם, בתיאור, ב-topics, בהערות, בשמות התגים ובכותרות וב-hosts של הקישורים (FR-17). פילטרים: untagged, overdue, fork, archived, private, language, folder (כולל תת-תיקיות, FR-18), מקור (כוכב/בעלות/שמור בתוסף, FR-19), בעלים (FR-20), gone. מיון לפי `starred_at`, `pushed_at`, תאריך מעקב, שם ומספר כוכבים | P2–P5 | [דוח ט7] |
+| FR-10 | פעולות bulk על בחירה מרובה (תג, תיקייה, תאריך, unstar), תמיד עם preview ועם undo | P6 | [דוח ט7], [BE ראיות] |
+| FR-11 | הצעות תיוג אוטומטי מ-Topics ומשפת התכנות: סף תדירות, תקרת הצעות ואישור מפורש. אף פעם לא החלה גורפת | P6 | [דוח §6], [BE ראיות] |
+| FR-12 | הזרקה קלה שאפשר להסתיר ל-`?tab=stars`, ל-`?tab=repositories` ולדף הריפו. ההזרקה מציגה גם את תאריך הכוכב, ש-GitHub לא מציגה, ואת הקישורים של הריפו (FR-17): מספר בשורות של שני הטאבים, ורשימה עם הוספה בדף הריפו. מ-FR-19 גם picker להוספת ריפוזיטוריז מדפי ארגון ומשתמש, וסימון של ריפו ששמור בתוסף בדף הריפו. ה-UI המוזרק בסגנון "שקט" שעוקב אחרי מצב הצבע של GitHub (D53) | P7 | [דוח §6], [דוח §1] |
+| FR-13 | סנכרון אופציונלי בין מכשירים דרך Gist סודי, כולל קישורים (FR-17), עץ התיקיות (FR-18), השמורים בתוסף ו-batches של ייבוא (FR-19) | P8 | [דוח §6], [דוח ט7] |
+| FR-14 | כתיבה אופציונלית של תיקיות ל-GitHub Lists דרך GraphQL, וייבוא חד-פעמי של Lists קיימות כתיקיות ברמה העליונה. תיקייה ממופה נכתבת יחד עם כל הצאצאים שלה לרשימה אחת שטוחה (FR-18). רק ריפוזיטוריז בכוכב נכתבים: ריפו ששמור בתוסף מדולג, עם הערה והצעה לסמן אותו בכוכב (FR-19) | P9 (ייבוא: P4) | [דוח §6], [GNF Q2] |
+| FR-15 | מסך הגדרות עם הצהרה מפורשת: "אין שרת, אין analytics". ההגדרות כוללות גם ערכת נושא (בהירה, כהה או לפי המערכת, D51) ומצב תצוגה (כרטיסים או רשימה צפופה, D52) | P2 | [דוח §6] |
+| FR-16 | ממשק דו-לשוני (en/he) עם תמיכה מלאה ב-RTL מהיום הראשון, ו-LTR באנגלית בכל משטח: לוח, popup, תפריט הקשר, UI מוזרק, onboarding, טריאז' והוספה מדף בעלים (T7.28) | P1 ואילך | [ברירת מחדל] |
+| FR-17 | קישורים לריפו ולתיקייה – למשל מסמך ב-Google Drive, צ'אט של deep research, מחקר מתחרים או כל אתר רלוונטי. כל קישור הוא URL ועוד כותרת (ועוד חותמות זמן). הוספה, עריכת כותרת, הסרה וסידור מחדש. הסוג (Google Drive, צ'אט AI כמו Claude, ChatGPT, Gemini ו-Perplexity, GitHub, Notion, וידאו, אתר) מזוהה מקומית מה-hostname בלבד. הקישורים מוצגים בפאנל הפרטים בלוח, כ-chip עם מספר בכרטיסים ובשורות של כל תצוגות הלוח, כמספר בהזרקות לטאב הכוכבים ולטאב הריפוזיטוריז, וכרשימה עם פעולת הוספה בפאנל של דף הריפו. שמירה מהירה של הלשונית הפעילה כקישור לריפו אחד או יותר או לתיקייה, מה-popup או מתפריט ההקשר | P3 (ריפו), P4 (תיקייה), P7 (הזרקות ושמירת טאב) | [בקשת משתמש 2026-11-02] |
+| FR-18 | תת-תיקיות, עד 4 רמות (תיקייה ברמה העליונה היא רמה 1). ריפו יכול להשתייך לכמה תיקיות בכל רמה, וחברות בכל רמה מוציאה אותו מתור "לא מסווג". בחירת תיקייה מציגה את הריפוזיטוריז שלה ואת כל מה שבצאצאים שלה, והמונים סופרים ריפוזיטוריז ייחודיים כולל הצאצאים. יצירת תת-תיקייה, שינוי שם, העברה תחת תיקייה אחרת ("העברה אל…"; גרירה – אופציונלית) ומחיקה: כברירת מחדל תת-התיקיות של התיקייה שנמחקה עולות רמה אחת, וריפוזיטוריז אף פעם לא נמחקים – הם רק מאבדים את החברות בה. פירורי לחם (breadcrumbs) בכותרת התיקייה. קיפול ופתיחה בעץ שבסרגל הצד (מצב UI, נגיש מהמקלדת, עם `aria-expanded`). העץ מוצג גם בפאנל הפרטים, בתור הטריאז' וב-popup השמירה. אפשר לצרף קישורים (FR-17) לתיקייה בכל רמה | P4 (מיזוג ב-Gist: P8; Lists: P9) | [בקשת משתמש 2026-11-02] |
+| FR-19 | מקור שלישי לקורפוס, "שמורים בתוסף": ריפוזיטוריז שנשמרים רק בתוסף, בלי כוכב ובלי בעלות. מצב השמירה הוא נתון משתמש (`SavedRepo` עם `savedAt`), ולכן הסנכרון לא מוחק אותו. מעברים: סימון בכוכב של ריפו שמור הופך אותו לריפו בכוכב, ו-unstar מתוך התוסף מציע "להשאיר כשמור בתוסף" או "הסרה". פילטר המקור והמונים כוללים "שמורים בתוסף", ובכרטיס (או בשורה) מוצג סימן סימנייה. ריפו שמור לא מופיע בהזרקה לטאב הכוכבים (הוא לא שם), אבל מופיע בלוח ובפאנל של דף הריפו; בדף של ריפו שלא בקורפוס הפאנל מציע "שמירה בתוסף", ובלוח אפשר לשמור לפי `owner/name` או URL. רענון ה-metadata של השמורים ב-GraphQL, עד 100 ריפוזיטוריז לבקשה ולא קריאת REST לכל ריפו; ריפו שמור שנעלם הופך ל-`gone`, ונתוני המשתמש נשמרים (כמו FR-02). שיקוף ל-Lists כולל רק ריפוזיטוריז בכוכב: ריפו שמור בתיקייה ממופה מדולג, עם הערה גלויה והצעה לסמן אותו בכוכב. **הוספה מדף בעלים:** בדפי ארגון ומשתמש (`github.com/<owner>`, `github.com/<owner>?tab=repositories`, `github.com/orgs/<org>/repositories`) ה-content script מציג picker. הרשימה באה מה-API דרך ה-background (`GET /orgs/{org}/repos` או `GET /users/{user}/repos`, עם דפדוף), ולעולם לא מה-DOM. forks ו-archived מוסתרים כברירת מחדל, עם מתג ומונה גלוי של המוסתרים. לכל שורה: תיבת סימון, תיקיית יעד (ברירת מחדל: תיקייה חדשה בשם הבעלים, שנוצרת באישור) ובחירה בין כוכב לשמירה – ברירת מחדל גלובלית ועקיפה לכל שורה. ריפוזיטוריז שכבר בכוכב או שמורים מסומנים ולא נוספים שוב. האישור מציג preview (כמה יסומנו בכוכב, כמה יישמרו ואילו תיקיות ייווצרו), ו-undo מבטל: מסיר את הכוכבים שהוסיף, מסיר את השמירות שהוסיף ומוחק תיקיות שיצר אם הן ריקות. כתיבות הכוכב עוברות ב-throttle המשותף (60 לדקה, 450 לשעה), עם התקדמות והמשך אחרי הפסקה. בלי הרשאת Starring write כל השורות עוברות לשמירה בלבד, עם הסבר בשורה אחת והפניה לשלב ההרשאות. התיוק ידני: אין תיוק אוטומטי לפי topics או שפה | P3 (מקור שמור), P6 (unstar), P7 (הוספה מדף בעלים), P8 (סנכרון), P9 (Lists) | [בקשת משתמש 2026-11-02] |
+| FR-20 | קיבוץ אוטומטי לפי בעלים: חלק "ארגונים" בסרגל הצד מציג את הבעלים (ארגונים ומשתמשים, כולל המשתמש עצמו) עם מונה של ריפוזיטוריז פעילים מכל המקורות, מהגדול לקטן (בשוויון – לפי שם). מוצגים 8 הראשונים, והשאר תחת "עוד". בחירת בעלים מסננת את הרשימה. אין שינוי במודל הנתונים: הקבוצות נגזרות מ-`ownerLogin`. האייקון שונה מזה של התיקיות, כי קבוצת בעלים נוצרת אוטומטית ותיקייה נוצרת ידנית | P4 | [בקשת משתמש 2026-11-02] |
+
+### 2.2 דרישות לא-פונקציונליות
+
+| ID | דרישה | מקור |
+|---|---|---|
+| NFR-01 | Manifest V3 בלבד; בסיס קוד אחד ל-Chrome, Edge ו-Firefox (WXT) | [דוח §6]. MV2 הושבת ב-24.7.2025 והוסר מהחנות ב-31.8.2026 [דוח §2] |
+| NFR-02 | הרשאות מינימליות, בלי שרת, בלי analytics ובלי קוד מרוחק | [דוח §5] (משתמשים סירבו לתת ל-Astral גישת כתיבה מלאה), [דוח §6] |
+| NFR-03 | local-first: IndexedDB כמסד הראשי ו-`chrome.storage.local` למצב קל. לעולם לא `chrome.storage.sync` כמסד (בערך 100 KB, 512 פריטים, 8 KB לפריט) | [דוח §6], [BE KQ5] |
+| NFR-04 | סנכרון מלא של 5,000 פריטים ≈ 50 בקשות REST, כאחוז אחד מהתקציב השעתי. יעדי תכנון: חיפוש+סינון+מיון תוך 50ms לכל היותר ל-10,000 רשומות; טעינת לוח הבקרה תוך 1.5 שניות לכל היותר; גלילה חלקה ב-10,000 רשומות בשני מצבי התצוגה, כלומר בלי long task מעל 50ms בזמן גלילה (D52) | [דוח §1]; היעדים: [ברירת מחדל] |
+| NFR-05 | עמידות: אין מצב ארוך-טווח בזיכרון של ה-background; סנכרון ו-outbox ממשיכים מנקודת ביקורת; כשל הזרקה פוגע רק בנוחות | [דוח §6], [BE KQ5] |
+| NFR-06 | אבטחה: הטוקן לא יוצא מ-`storage.local` – לא לייצוא, לא ל-Gist, לא ללוגים ולא ל-content scripts. Zod בכל גבול. הממשק אומר בכנות איך הטוקן נשמר | סעיף 3.10 |
+| NFR-07 | איכות: כללי ההנדסה ER-1 עד ER-8 | סעיף 5.0 |
+| NFR-08 | עמידות נתונים: ייצוא JSON, `navigator.storage.persist()`, Gist, ו-Lists כשכבת הישרדות | [דוח §6], [דוח מסקנה] |
+| NFR-09 | נגישות: ניווט מלא מהמקלדת בתור הטריאז', בדיאלוגים וב-bulk; ניגודיות WCAG AA בערכה הבהירה ובכהה, כולל צבע ההדגשה (D50, D51) | [ברירת מחדל] |
+
+### 2.3 לא בתכולה / later
+
+- תיוג או סיווג בעזרת AI (כמו ב-BGSM, ב-GSM וב-StarDash) – לא בתכולה [דוח §2], [דוח §3].
+- כתיבת Topics ל-GitHub – לא בתכולה. נקודת הקצה היא `PUT /repos/{owner}/{repo}/topics`, היא דורשת הרשאת Administration, ו-Topics תמיד ציבוריים [דוח §1].
+- archive, delete או privatize בכמות לריפוזיטוריז בבעלות (התחום של GitFit) – לא בתכולה [דוח §3].
+- עץ רשימות בשמות `parent/child` (כמו ב-Nested star lists) – later [דוח §2]. העץ המקומי עצמו בתכולה (תת-תיקיות, FR-18), והשיקוף שלו ל-Lists שטוח (D44).
+- סנכרון דו-כיווני מלא עם Lists – later. בתכולה: כתיבה חד-כיוונית, ואימוץ שינויים שנעשו ב-GitHub דרך התצוגה המקדימה.
+- ייצוא תאריכי מעקב ל-ICS, ל-Raindrop או ל-Todoist – later (Phase 11) [דוח §6].
+- OAuth device flow – later (Phase 11).
+- side panel – later (Phase 11). הוא קיים ב-Chrome 114 ואילך [BE KQ7], אבל ב-Firefox המימוש שונה [הנחה — לאימות: A16].
+- push לנייד – לא אפשרי מתוסף דפדפן. התחליף הוא ייצוא (later) [דוח §6].
+- ריפוזיטוריז של ארגונים או כ-collaborator – later. טוקן fine-grained קשור ל-resource owner יחיד [GNF Q2]. ריפוזיטוריז ציבוריים של ארגון או של משתמש אחר אפשר לשמור בתוסף או לסמן בכוכב (FR-19).
+- הערות על ריפו שלא נמצא בקורפוס – מ-FR-19 שומרים אותו קודם בתוסף (גם מהפאנל של דף הריפו), ואז מוסיפים הערה.
+- מידע upstream ל-forks (כמה מאחור, האם נטוש) – later, תלוי ב-S6 [דוח ט7].
+- מעקב releases וציון "בריאות" – לא בתכולה [דוח §3].
+- הצפנת תוכן ה-Gist בסיסמה – later.
+- Safari, חנויות Opera ו-Brave, ריבוי חשבונות ומונטיזציה – לא בתכולה. אין ראיות לנכונות לשלם [דוח §6].
+- תצוגה מקדימה של קישורים (unfurl), שליפה של כותרות או favicons מהדף, בדיקת קישורים שבורים, והעלאה או אחסון של קבצים – לא בתכולה. אין קריאות רשת לאתרי צד שלישי (NFR-02), וקישור רק מצביע על החומר ולא שומר עותק שלו (FR-17).
+- תיוק אוטומטי של ריפוזיטוריז מיובאים לפי topics או לפי שפה – לא בתכולה. בארגונים רבים ה-topics ריקים והשפה המזוהה מטעה (למשל לוחות KiCad מזוהים כ-HTML), ולכן התיוק בייבוא ידני (FR-19).
+
+---
+
+## 3. ארכיטקטורה
+
+### 3.1 הקשרי ריצה (extension contexts)
+
+| הקשר | entrypoint | אחריות | הערות |
+|---|---|---|---|
+| background | `src/entrypoints/background.ts` | ניתוב הודעות; alarms (סנכרון, המשך ריצה, תזכורות, Gist, outbox, המשך ייבוא); התראות; badge; סנכרון כשהלוח סגור; מ-P7 גם תפריט ההקשר וקריאת הלשונית הפעילה לשמירה מהירה (FR-17) | ב-Chromium זה service worker. ב-Firefox MV3 זה event page, ו-WXT מפשט את ההבדל [הנחה — לאימות: A16]. אין בו מצב ארוך-טווח בזיכרון |
+| dashboard (המסך הראשי) | `src/entrypoints/dashboard/` → `dashboard.html` (unlisted page שנפתח בלשונית) | רשימה, חיפוש, פילטרים, תגים, הערות, קישורים, תיקיות, due, bulk, ייבוא/ייצוא, הגדרות, אבחון | נפתח בלחיצה על האייקון (`action.onClicked` → `tabs.create`) [הנחה — לאימות: A26]; מ-P7 – מהכפתור ב-popup (D12). הנתיב `#/capture` מציג את טופס השמירה כשמגיעים מתפריט ההקשר. כשהלוח פתוח, סנכרון כבד רץ בתוכו, ואין סכנת eviction |
+| options | `src/entrypoints/options/` | הפניה ל-`dashboard.html#/settings` | כדי שתפריט ה-Options של הדפדפן יעבוד |
+| content script (מ-P7) | `src/entrypoints/github.content/index.ts` | badges ועורך קטן ב-github.com, ו-picker להוספה מדפי ארגון ומשתמש (FR-19). הסגנון "שקט" ועוקב אחרי מצב הצבע של GitHub (D53) | Shadow DOM. לא ניגש לטוקן ולא ל-IndexedDB של התוסף (origin אחר), ומדבר רק עם ה-background |
+| popup (מ-P7; D12 עודכנה ב-2026-11-02) | `src/entrypoints/popup/` → `popup.html` [ברירת מחדל] | שמירת הלשונית הפעילה כקישור לריפו אחד או יותר או לתיקייה (FR-17), ופתיחת הלוח | קטן: בלי סנכרון ובלי עריכה מעבר לשמירה. ערכת הנושא לפי ההגדרה (D51). קורא וכותב ל-IndexedDB ישירות דרך ה-stores, כמו הלוח, ואת ה-URL והכותרת מקבל מה-background (`capture/activeTab`). עד P7 אין popup, והלחיצה על האייקון פותחת את הלוח (הערך הקודם של D12) |
+| side panel | אין (later) | – | – |
+
+```
+content script (github.com, Shadow DOM)  +  popup.html (P7: capture/activeTab only)
+      |  runtime.sendMessage (Zod-validated, ApiResponse<T>)
+      v
+background (SW / event page) ----fetch----> api.github.com (REST, GraphQL, Gists)
+      |   P7: contextMenus.onClicked + activeTab -> url/title of the clicked tab only; link targets are never fetched
+      v
+IndexedDB "repo-organizer" (Dexie)  <---- dashboard.html, popup.html (React; read/write directly, same origin)
+chrome.storage.local (settings, token, progress, locks)  --storage.onChanged-->  dashboard
+```
+
+### 3.2 העברת הודעות
+
+- הפרוטוקול מוגדר ב-`src/shared/messaging/protocol.ts` כ-discriminated union של Zod לפי `type`. כל תשובה היא `ApiResponse<T>` = `{ success: boolean; data?: T; error?: string }`, לפי הדפוס שב-CLAUDE.md של המשתמש.
+- מה-content script ל-background: `annotations/byFullNames` (עד 200 שמות), `annotations/update`, `tags/search`, `tags/create`, `folders/list`, `dashboard/open`. מ-P7 גם `links/listByOwner`, `links/add`, `links/update` ו-`links/remove` (FR-17), רק לריפו שבדף. התשובה של `annotations/byFullNames` כוללת גם `linkCount`, בלי כתובות ובלי כותרות. מ-FR-19 גם `owner/listRepos`, `owner/import`, `owner/importStatus` ו-`owner/undoImport` (רק בדף של אותו בעלים), ו-`saved/add` ו-`saved/remove` (רק לריפו שבדף).
+- מה-popup ל-background (מ-P7): `capture/activeTab`. ה-background מחזיר את ה-URL והכותרת של הלשונית הפעילה, או את `capture.pending` מתפריט ההקשר אם קיים, אחרי ולידציה בסכמת הקישור. את הקישורים עצמם ה-popup כותב ישירות ל-IndexedDB דרך `link-store`, כמו הלוח (אותו origin). גם הנתיב `dashboard.html#/capture` משתמש ב-`capture/activeTab`.
+- תפריט ההקשר (מ-P7): `contextMenus.onClicked` מגיע ל-background עם `linkUrl` או `pageUrl` ועם `tab.title`, תחת ההענקה של `activeTab` שהלחיצה נותנת [הנחה — לאימות: A37]. ה-background מאמת, שומר `capture.pending` ופותח את `dashboard.html#/capture`.
+- מהלוח ל-background: `sync/start`, `sync/cancel`, `gist/syncNow`, `lists/runNow`, `reminders/recheck`.
+- מה-background ללוח:
+  - התקדמות דרך המפתח `sync.progress` ב-`storage.local` ו-`storage.onChanged`. זה שורד הפעלה מחדש של ה-SW.
+  - רענון נתונים דרך `liveQuery` של Dexie [הנחה — לאימות: A20], עם fallback להודעה `db/changed`.
+- הגנה: ה-background מקבל הודעות מ-content script רק אם `sender.id === browser.runtime.id` ו-`sender.url` מתחיל ב-`https://github.com/`. יש מגבלות גודל: הערה עד 20,000 תווים, ועד 200 שמות לבקשה.
+- הגנה על הודעות הקישורים (FR-17): הודעות מדפי התוסף (popup, הלוח) מתקבלות רק אם `sender.id === browser.runtime.id` ו-`sender.url` מתחיל ב-`browser.runtime.getURL('/')`. `capture/activeTab` מתקבלת רק מדפי התוסף, ולעולם לא מ-content script. `links/*` מ-content script מתקבלות רק כש-`sender.url` הוא הדף של הריפו המבוקש (השוואה ל-`fullName`). מגבלות גודל: URL עד 2,048 תווים, כותרת עד 200 תווים, ועד 50 קישורים לבעלים. ה-content script לא שולף אף URL ולא ניגש ללשוניות אחרות.
+- הגנה על הודעות הבעלים והשמירה (FR-19): `owner/*` מתקבלות רק כש-`sender.url` הוא דף בעלים של אותו login, ו-`saved/*` רק לריפו שבדף, כמו `links/*`. ה-login עובר regex של GitHub (אותיות, ספרות ומקף, עד 39 תווים) לפני כל בקשה. מגבלות גודל: עד 100 שורות לעמוד ב-`owner/listRepos`, ועד 500 פריטים ל-`owner/import`. התשובה ל-content script כוללת רק את השדות שה-picker מציג.
+- ה-stores (`tag-store`, `note-store` וכו') מממשים ממשק בסגנון Repository – `findAll`, `findById`, `create`, `update`, `delete` – לפי הדפוס שב-CLAUDE.md.
+
+### 3.3 מודל נתונים
+
+נתוני GitHub (`Repo`) ונתוני המשתמש נשמרים בטבלאות נפרדות. הסנכרון כותב רק ל-`repos`, ולכן הוא לעולם לא יכול לדרוס תג, הערה, קישור או תאריך. כל רשומה שהמשתמש יוצר נושאת `SyncMeta` כבר מ-P3, כדי ש-Gist sync (P8) לא ידרוש מיגרציה.
+
+```ts
+// src/shared/db/types.ts -- illustrative only
+type IsoDateTime = string; // ISO 8601 UTC, validated with Zod at boundaries
+
+interface SyncMeta {                       // every user-authored record (from Phase 3)
+  readonly updatedAt: IsoDateTime;         // monotonic per device
+  readonly deletedAt: IsoDateTime | null;  // tombstone
+  readonly deviceId: string;
+}
+
+interface Repo {                           // GitHub-derived; written only by the sync engine
+  readonly id: number;                     // REST `id` -- primary key (A8)
+  readonly nodeId: string;                 // REST `node_id` -- GraphQL itemId (A4, S6)
+  readonly fullName: string;               // `owner/name` -- display + DOM matching
+  readonly ownerLogin: string;
+  readonly htmlUrl: string;
+  readonly description: string | null;
+  readonly topics: readonly string[];
+  readonly language: string | null;
+  readonly stargazersCount: number;
+  readonly isFork: boolean;
+  readonly isArchived: boolean;
+  readonly isPrivate: boolean;
+  readonly createdAt: IsoDateTime;
+  readonly pushedAt: IsoDateTime | null;
+  readonly starredAt: IsoDateTime | null;  // from the star+json wrapper
+  readonly sources: { readonly starred: boolean; readonly owned: boolean }; // saved (FR-19) is user data: SavedRepo, joined in RepoView
+  readonly seen: { readonly starredRunId: string | null; readonly ownedRunId: string | null };
+  readonly status: 'active' | 'gone';
+  readonly goneAt: IsoDateTime | null;
+}
+
+interface Tag extends SyncMeta { readonly id: string; readonly name: string; readonly normalized: string; readonly color: string | null }
+interface RepoTag extends SyncMeta { readonly repoId: number; readonly tagId: string; readonly origin: 'manual' | 'suggested' }
+interface Note extends SyncMeta { readonly repoId: number; readonly body: string } // <= 20,000 chars
+
+interface FollowUp extends SyncMeta {
+  readonly repoId: number;
+  readonly dueAt: IsoDateTime;
+  readonly snoozedUntil: IsoDateTime | null;
+  readonly nextFireAt: IsoDateTime | null; // snoozedUntil ?? dueAt while open; null when done (drops out of index)
+  readonly reason: string | null;          // <= 280 chars
+  readonly status: 'open' | 'done';
+  readonly lastNotifiedAt: IsoDateTime | null;
+}
+
+interface Folder extends SyncMeta {
+  readonly id: string;
+  readonly parentId: string | null;        // FR-18: null = top level (level 1); no cycles; depth <= 4
+  readonly name: string;                   // FR-18: unique among siblings (trim + NFC + case-insensitive), not globally
+  readonly description: string | null;
+  readonly position: number;               // FR-18: order among siblings (was sortOrder)
+  readonly githubList: {                   // set only when mapped to a GitHub List (Phase 9)
+    readonly listId: string; readonly name: string; readonly isPrivate: boolean; readonly lastPushedAt: IsoDateTime | null;
+  } | null;
+}
+interface FolderItem extends SyncMeta { readonly folderId: string; readonly repoId: number }
+
+interface Link extends SyncMeta {          // FR-17; one record per link; <= 50 live links per owner (D39)
+  readonly id: string;                     // crypto.randomUUID() (D30)
+  readonly repoId: number | null;          // owner: exactly one of repoId / folderId is set (Zod refine)
+  readonly folderId: string | null;        // a folder at any level (FR-18)
+  readonly url: string;                    // normalized; http: or https: only; <= 2048 chars (3.10)
+  readonly title: string;                  // <= 200 chars; empty input becomes the hostname
+  readonly position: number;               // order within the owner; a move rewrites only this record
+  readonly createdAt: IsoDateTime;         // kind is not stored: derived from the hostname (D38)
+}
+
+interface SavedRepo extends SyncMeta {     // FR-19: kept in the extension without a star; key: repoId
+  readonly repoId: number;
+  readonly nodeId: string;                 // batched GraphQL refresh: nodes(ids:) (3.5)
+  readonly fullName: string;               // shown before the first refresh; dropped in Gist for private repos (3.7)
+  readonly savedAt: IsoDateTime;
+  readonly importBatchId: string | null;   // set when saved by an owner-page import (undo)
+}
+
+interface ImportBatch extends SyncMeta {   // FR-19: one confirmed import from an owner page (resume + undo)
+  readonly id: string;
+  readonly ownerLogin: string;
+  readonly originDeviceId: string;         // only this device runs the pending star writes (3.7)
+  readonly createdAt: IsoDateTime;
+  readonly createdFolderIds: readonly string[]; // undo deletes them only if still empty
+  readonly items: readonly {               // <= 500 per batch
+    readonly repoId: number;
+    readonly action: 'star' | 'save';
+    readonly folderId: string | null;
+    readonly status: 'pending' | 'done' | 'failed' | 'skipped'; // skipped: already starred or saved
+  }[];
+  readonly undoneAt: IsoDateTime | null;
+}
+
+interface SyncState {
+  readonly key: 'starred' | 'owned' | 'lists' | 'gist';
+  readonly phase: 'idle' | 'running' | 'error';
+  readonly mode: 'full' | 'incremental' | null;
+  readonly runId: string | null;
+  readonly nextUrl: string | null;          // checkpoint: Link rel="next"
+  readonly highWaterMark: IsoDateTime | null; // newest starred_at seen
+  readonly etag: string | null;             // page-1 ETag (S6)
+  readonly lastFullAt: IsoDateTime | null;
+  readonly lastSuccessAt: IsoDateTime | null;
+  readonly lastError: { readonly code: string; readonly message: string; readonly at: IsoDateTime } | null;
+}
+
+interface ExportFile {
+  readonly format: 'repo-organizer-export';
+  readonly schemaVersion: 2;               // v2 (2026-11-02): links (FR-17), folder tree (FR-18), saved repos (FR-19)
+                                           // import migration: v1 -> links, savedRepos, importBatches = []; missing parentId -> null
+  readonly exportedAt: IsoDateTime;
+  readonly appVersion: string;
+  readonly repoRefs: readonly { readonly id: number; readonly nodeId: string; readonly fullName: string }[];
+  readonly tags: readonly Tag[];
+  readonly repoTags: readonly RepoTag[];
+  readonly notes: readonly Note[];
+  readonly followUps: readonly FollowUp[];
+  readonly folders: readonly Folder[];
+  readonly folderItems: readonly FolderItem[];
+  readonly links: readonly Link[];         // v2 (FR-17)
+  readonly savedRepos: readonly SavedRepo[];       // v2 (FR-19)
+  readonly importBatches: readonly ImportBatch[]; // v2 (FR-19)
+  // never included: token, settings, undo log, Lists outbox, GitHub metadata beyond repoRefs
+}
+
+// Phase 6 / Phase 9 (shape only)
+interface UndoEntry { readonly id: string; readonly createdAt: IsoDateTime; readonly label: string; readonly inverse: readonly EntityPatch[] }
+interface ListsOutboxItem {
+  readonly id: string; readonly runId: string;
+  readonly kind: 'createList' | 'updateList' | 'setItemLists' | 'deleteList';
+  readonly payload: unknown;               // Zod-validated per kind
+  readonly status: 'pending' | 'sent' | 'verified' | 'failed';
+  readonly attempts: number;
+}
+```
+
+`RepoView` הוא join בזיכרון של `Repo` עם התגים, ההערה, תאריך המעקב, מצב השמירה (`sources.saved` ו-`savedAt` מ-`SavedRepo`, FR-19), התיקיות שלו (כולל תיקיות האב שלהן בעץ, FR-18) ומספר הקישורים שלו, יחד עם הכותרות וה-hosts של הקישורים לחיפוש (FR-17). הוא נבנה ב-`src/features/search/repo-view.ts` ולא נשמר במסד. החיפוש, הסינון והמיון רצים עליו כפונקציות טהורות.
+
+**קישורים (FR-17):**
+- כל קישור הוא רשומה נפרדת עם `SyncMeta`, ולא מערך בתוך רשומה של הריפו. כך LWW לכל רשומה ב-Gist sync לא מאבד הוספות מקבילות משני מכשירים (3.7, D39).
+- לכל קישור יש בעלים אחד: ריפו (`repoId`, ה-`id` של REST) או תיקייה בכל רמה (`folderId`). Zod מוודא שבדיוק אחד מהם מוגדר.
+- עד 50 קישורים פעילים לכל בעלים, ו-URL שכבר קיים אצל אותו בעלים נדחה.
+- סדר: הזזה כותבת רשומה אחת בלבד, עם `position` חדש באמצע בין השכנים. כשהמרווח קטן מדי, הסדר של הבעלים מנורמל מחדש (עד 50 רשומות). בשוויון קובעים `createdAt` ואז `id`.
+- הסוג (Drive, צ'אט AI וכו') לא נשמר. הוא נגזר בזמן התצוגה מה-hostname (D38).
+- מחיקת תיקייה מעבירה ל-tombstone רק את הקישורים שלה; הקישורים של תת-התיקיות שלה נשארים איתן. ריפו `gone` שומר את הקישורים שלו, כמו הערות, והם נחשבים נתוני משתמש בכלל הניקוי של 3.5.
+- קישורי תיקייה לא נכתבים ל-GitHub Lists: לרשימה יש רק שם ותיאור.
+
+**עץ תיקיות (FR-18):**
+- `parentId` הוא `null` בתיקייה ברמה העליונה (רמה 1), ו-`position` קובע את הסדר בין תיקיות אחיות, כמו ב-`Link`. `position` מחליף את `sortOrder`, שהיה הסדר ברשימה השטוחה.
+- אינווריאנטים, שנאכפים ב-Zod ובבדיקת domain ב-`folder-tree.ts`: אין מעגלים; עומק של עד 4 רמות (D41); שם ייחודי רק בין תיקיות אחיות, אחרי trim, NFC והשוואה בלי תלות ברישיות (כמו `tag-normalize`).
+- "העברה אל…" מציעה רק יעדים חוקיים: לא התיקייה עצמה, לא צאצא שלה, ולא יעד שבו הרמה של היעד ועוד מספר הרמות בתת-העץ עוברים את 4. התנגשות שם עם האחיות החדשות נדחית עם הודעה.
+- מחיקה (D42): תת-התיקיות הישירות עולות רמה אחת, יחד עם תת-העצים שלהן. ה-`folderItems` והקישורים של התיקייה שנמחקה הופכים ל-tombstone, וריפוזיטוריז לא נמחקים. כשהעלייה יוצרת התנגשות שם, התיקייה שעלתה מקבלת את הסיומת " (2)".
+- סינון לפי תיקייה כולל את כל הצאצאים שלה, והמונים סופרים ריפוזיטוריז ייחודיים בתת-העץ (D43). העץ נבנה בזיכרון מכל התיקיות.
+- `repairTree` (פונקציה טהורה ב-`folder-tree.ts`) מתקנת את העץ אחרי מיזוג ב-Gist (3.7) ובייבוא במצב merge. קובץ ייבוא שהעץ בו עצמו לא תקין נדחה.
+
+**שמורים בתוסף (FR-19):**
+- מצב השמירה הוא נתון משתמש, ולכן הוא רשומה נפרדת (`SavedRepo`, עם `SyncMeta`) ולא שדה ב-`Repo`. כך הסנכרון של GitHub, שכותב רק ל-`repos`, לא מוחק שמירה, והשמירה עוברת ב-Gist כמו שאר הרשומות. ב-`RepoView` היא מופיעה כ-`sources.saved` ו-`savedAt`.
+- ה-metadata של ריפו שמור נשמר ב-`repos` כמו של כל ריפו, ושני השדות `sources.starred` ו-`sources.owned` בו `false` (הרענון ב-3.5).
+- מעברים: סימון בכוכב מעביר את ה-`SavedRepo` ל-tombstone; unstar מתוך התוסף עם "להשאיר כשמור בתוסף" (D49) יוצר `SavedRepo`; ריפו `gone` שעדיין קיים ב-GitHub אפשר לשמור מחדש.
+- `ImportBatch` מתעד ייבוא אחד מדף בעלים: הפעולה והסטטוס של כל ריפו (להמשך אחרי הפסקה) והתיקיות שנוצרו (ל-undo). batch שהושלם נמחק אחרי 90 יום, כמו tombstones.
+
+**אילו שדות GitHub נשמרים ואילו לא:**
+
+| שדה REST | נשמר? | סיבה |
+|---|---|---|
+| `id` | כן | מפתח ראשי [הנחה — לאימות: A8] |
+| `node_id` | כן | משמש כ-`itemId` במוטציות של Lists [הנחה — לאימות: A4] |
+| `full_name`, `owner.login`, `html_url` | כן | תצוגה, קישורים והתאמה ל-DOM |
+| `description`, `topics`, `language` | כן | חיפוש, פילטרים והצעות תגים [GNF Q3] |
+| `stargazers_count`, `created_at`, `pushed_at` | כן | מיון |
+| `fork`, `archived`, `private` | כן | פילטרים |
+| `starred_at` (מהעטיפה של star+json) | כן | מיון, ותצוגה בהזרקות [דוח §1] |
+| `updated_at`, `visibility` | לא | `pushed_at` מספיק לפעילות; `isPrivate` נגזר מ-`private` |
+| `parent`, `source` | לא (בגרסה 1) | כנראה לא מוחזרים בתשובות של רשימה [הנחה — לאימות: A5] |
+| `has_downloads` ושאר שדות `has_*` | לא | `has_downloads` הוסר בגרסת ה-API `2026-03-10` [GNF Q3] |
+| `permissions`, שאר שדות `owner`, כל `*_url` חוץ מ-`html_url`, `size`, `watchers_count`, `forks_count`, `open_issues_count`, `default_branch`, `license`, `homepage`, `is_template`, `mirror_url` | לא | מזעור נפח, פרטיות וסכמת Zod צרה |
+
+### 3.4 פריסת אחסון
+
+**IndexedDB, מסד `repo-organizer` (Dexie):**
+
+| טבלה | מפתח | אינדקסים | גרסה / שלב |
+|---|---|---|---|
+| `repos` | `id` | `fullName`, `nodeId` | v1 / P2 |
+| `syncState` | `key` | – | v1 / P2 |
+| `meta` | `key` | – (`deviceId`, מידע על הסכמה) | v1 / P2 |
+| `tags` | `id` | `&normalized` (ייחודי) | v2 / P3 |
+| `repoTags` | `[repoId+tagId]` | `repoId`, `tagId` | v2 / P3 |
+| `notes` | `repoId` | `updatedAt` | v2 / P3 |
+| `backups` | `id` | `createdAt` (3 האחרונים) | v2 / P3 |
+| `links` | `id` | `repoId`, `folderId`, `updatedAt` | v2 / P3 (בעלים מסוג תיקייה: P4) |
+| `savedRepos` | `repoId` | `updatedAt` | v2 / P3 |
+| `importBatches` | `id` | `createdAt` | v2 / P3 (בשימוש מ-P7) |
+| `folders` | `id` | – | v3 / P4 |
+| `folderItems` | `[folderId+repoId]` | `folderId`, `repoId` | v3 / P4 |
+| `listsSnapshot` | `listId` | – | v3 / P4 |
+| `followUps` | `repoId` | `nextFireAt` | v4 / P5 |
+| `undoLog` | `id` | `createdAt` | v5 / P6 |
+| `noteConflicts` | `id` | `repoId` | v6 / P8 |
+| `listsOutbox`, `listsRuns` | `id` | `status`, `createdAt` / `startedAt` | v7 / P9 |
+
+- ערכים בוליאניים לא מאונדקסים [הנחה — לאימות: A29]. הסינון לפיהם נעשה בזיכרון על `RepoView`.
+- כשיוצרים תג בשם של תג שנמחק (tombstone), מחיים את הרשומה הקיימת עם אותו `id` במקום ליצור חדשה. כך האינדקס הייחודי על `normalized` נשאר תקין.
+- בטבלה `links` האינדקסים `repoId` ו-`folderId` דלילים: ברשומה מוגדר רק אחד מהם, וערך `null` לא נכנס לאינדקס [הנחה — לאימות: A29]. הטבלה נוספת ל-v2 לפני שהגרסה שוחררה, ולכן אין צורך בגרסה חדשה.
+- אין אינדקס על `parentId` ב-`folders`: העץ (מאות תיקיות לכל היותר) נבנה בזיכרון.
+- `savedRepos` ו-`importBatches` נוספות ל-v2 לפני שהגרסה שוחררה, כמו `links`. `importBatches` נשארת ריקה עד P7, כדי ש-P7 לא יצטרך גרסת Dexie חדשה ו-v6 ו-v7 לא ישתנו.
+
+**`chrome.storage.local` (מצב קל; כל קריאה עוברת Zod, ובכשל חוזרים לברירות המחדל ונרשמת רשומת אבחון):**
+
+| מפתח | תוכן |
+|---|---|
+| `auth.token` | הטוקן הראשי, מוסתר (סעיף 3.10) |
+| `auth.listsToken` | טוקן אופציונלי ל-Lists (תלוי ב-G1) |
+| `auth.profile` | `{ login, verifiedAt, canReadPrivate, canWriteStars, canGists, canLists }` |
+| `settings.v1` | שפה, ערכת נושא (D51), מצב תצוגה (D52), תדירויות סנכרון, תזכורות, מתגי הזרקה, Gist, Lists, ספי auto-tag |
+| `sync.progress`, `sync.lock` | התקדמות הסנכרון, ונעילת fallback `{ owner, runId, expiresAt }` |
+| `throttle.writes` | token bucket מתמיד ומשותף לכל הכתיבות ל-GitHub: כוכבים ו-unstar (מ-P7) ו-Lists (P9). היה `throttle.lists` |
+| `ui.lastQuery`, `inject.diagnostics`, `backup.lastExportAt` | מצב הלוח האחרון, סטטוס ההזרקה לכל משטח, תאריך הייצוא האחרון |
+| `ui.collapsedFolders` | אילו תיקיות מקופלות בעץ שבסרגל הצד (FR-18). מצב UI של המכשיר, לא נכנס לייצוא ול-Gist |
+| `capture.pending` | פריט ממתין מתפריט ההקשר (FR-17, P7): `{ url, title, expiresAt }`, אחרי Zod. נמחק בקריאה הראשונה או אחרי 2 דקות |
+| `crypto.obfuscationKey` | מפתח ההסתרה של הטוקן (הוא לא סוד – ראו סעיף 3.10) |
+
+- `chrome.storage.sync` לא בשימוש בכלל [דוח §6].
+- **מדיניות ולידציה:**
+  - נתונים נכנסים (GitHub, קובץ ייבוא, Gist, הודעות, `storage.local`) תמיד עוברים Zod.
+  - IndexedDB מקבל כתיבות רק דרך stores שמאמתים בזמן הכתיבה. לכן קריאה רגילה ממנו לא מאומתת שוב, מטעמי ביצועים.
+  - אימות מלא רץ אחרי כל מיגרציה של המסד.
+
+### 3.5 מודל סנכרון הקורפוס
+
+- **עקרונות:**
+  - נתיב ברירת המחדל הוא REST עם pagination לפי ה-Link header, כי הדגל `isOverLimit` ב-GraphQL לא מתועד [דוח §6], [GNF Q3].
+  - `per_page=100`.
+  - בקשות סדרתיות בלבד, הרחק מהמגבלות של 100 בקשות מקבילות ו-900 נקודות לדקה [GNF Q10].
+  - כותרות: `Authorization: Bearer <token>`, `X-GitHub-Api-Version: 2026-03-10` [GNF Q3], ובכוכבים גם `Accept: application/vnd.github.star+json` [GNF Q3].
+- **כוכבים, סנכרון מלא (reconcile):**
+  - הבקשה היא `GET /user/starred?sort=created&direction=desc&per_page=100`, עד שה-Link header נגמר.
+  - כל עמוד נכתב בטרנזקציה אחת של Dexie: upsert של שדות GitHub בלבד, ו-`seen.starredRunId = runId`.
+  - אחרי כל עמוד נשמר `nextUrl` ב-`syncState` כנקודת ביקורת.
+  - הסרות מסומנות רק בסוף ריצה שלמה: לרשומה עם `sources.starred` ו-`seen.starredRunId !== runId` מוגדרים `sources.starred = false` ו-`starredAt = null`. אם הריפו גם לא בבעלות ולא שמור בתוסף (FR-19), הוא מסומן `gone`.
+  - ריצה שנקטעה לא מסמנת אף הסרה.
+  - עד 20 הסרות "חשודות" בריצה מאומתות מול `GET /user/starred/{owner}/{repo}` (204/404) [GNF Q3]. זה מגן מהסטת עמודים כשהמשתמש מסיר כוכב באמצע ריצה.
+- **כוכבים, סנכרון אינקרמנטלי:**
+  - קוראים את עמוד 1, עם `If-None-Match` אם S6 יאשר ש-304 זול [הנחה — לאימות: A6].
+  - עוצרים כשמגיעים ל-`starred_at` ≤ `highWaterMark`.
+  - הסנכרון הזה מגלה כוכבים חדשים בלבד. שינויי metadata והסרות נתפסים ב-reconcile.
+- **ריפוזיטוריז בבעלות:**
+  - הבקשה היא `GET /user/repos?affiliation=owner&visibility=all&sort=pushed&direction=desc&per_page=100`.
+  - אסור לשלב `type` עם `affiliation` או `visibility`, כי GitHub מחזירה 422 [GNF Q6].
+  - בדרך כלל אלה עמודים בודדים, ולכן reconcile מלא רץ בכל פעם.
+  - הפרמטר `since` [GNF Q6] ישמש כאופטימיזציה רק אם S6 יאשר את משמעותו [הנחה — לאימות: A7].
+- **שמורים בתוסף (FR-19):**
+  - אין להם רשימה ב-GitHub, ולכן ה-reconcile של הכוכבים ושל הבעלות לא מסמן ריפו שמור כ-`gone` רק כי הוא חסר ברשימות שלהם.
+  - רענון ה-metadata: GraphQL `nodes(ids:)` לפי `nodeId`, עד 100 ריפוזיטוריז לבקשה, עם השדות של 3.3 בלבד ו-Zod על התשובה. אם G6 יראה ש-`node_id` חסר – aliases של `repository(owner:, name:)` לפי `fullName`. הרענון רץ יחד עם ה-reconcile המלא (D16).
+  - תקציב: N שמורים = N/100 בקשות (מעוגל למעלה), בערך נקודה אחת לבקשה [הנחה — לאימות: A41]. העלות נמדדת ב-`rateLimit { cost remaining }`.
+  - רק `null` לריפו מסוים (נמחק, הפך לפרטי או שאין אליו גישה) מסמן `gone` עם `goneAt`, ונתוני המשתמש נשמרים (FR-02). שגיאת רשת, rate limit או HTTP 200 עם `errors` כללי לא משנים כלום, כמו ריצה שנקטעה.
+  - אחרי `PUT` מוצלח לריפו שמור, ה-`SavedRepo` הופך ל-tombstone, והסנכרון האינקרמנטלי הבא מביא את `starred_at`.
+  - ייבוא מדף בעלים (P7): הסוג נקבע מ-`GET /users/{owner}` (השדה `type`), והרשימה באה מ-`GET /orgs/{org}/repos` או `GET /users/{user}/repos` (`per_page=100`, Link pagination, Zod) [הנחה — לאימות: A40]. השורות שנבחרו נכתבות ל-`repos` דרך אותו upsert של הסנכרון.
+- **תדירות [ברירת מחדל]:**
+  - סנכרון אינקרמנטלי של כוכבים כל 6 שעות ובכל פתיחה של הלוח.
+  - reconcile מלא לכל המקורות (כוכבים ובעלות, ומ-FR-19 גם רענון השמורים) בהפעלת הדפדפן (אם עברו לפחות 12 שעות מהקודם), ופעם ביום.
+  - כפתור "סנכרן עכשיו".
+  - העלות לחשבון של 5,000 פריטים היא בערך אחוז אחד מהתקציב השעתי [דוח §1].
+- **מחזור החיים של service worker:**
+  - הנעילה היא `navigator.locks.request('corpus-sync', { ifAvailable: true })` [הנחה — לאימות: A19], עם fallback ל-`sync.lock` עם TTL.
+  - בזמן ריצה פעילה, alarm בשם `sync:resume` רץ כל דקה וממשיך מ-`nextUrl` אם ה-SW נהרג.
+  - נקודת ביקורת שגילה מעל 60 דקות נזנחת, ומתחילה ריצה חדשה.
+- **שגיאות:**
+  - 401: כל הסנכרונים נעצרים ומוצג באנר "הטוקן לא תקף". הנתונים המקומיים נשמרים.
+  - 403 או 429 עם `x-ratelimit-remaining: 0`: ממתינים עד `x-ratelimit-reset` [GNF Q10].
+  - secondary rate limit: ממתינים לפי `retry-after` [הנחה — לאימות: A28], או 1, 2 ו-4 דקות.
+  - שגיאת רשת: ניסיון חוזר ב-alarm הבא.
+  - כשל Zod ברשומה בודדת: הרשומה מדולגת ונרשמת באבחון, בלי להפיל את כל העמוד.
+- **ניקוי [ברירת מחדל]:** ריפו `gone` בלי נתוני משתמש נמחק אחרי 30 יום. ריפו `gone` עם נתונים נשמר לתמיד ומופיע בפילטר `gone`.
+- **שינוי שם:** ה-`id` נשאר, ורק `fullName` מתעדכן [הנחה — לאימות: A8].
+
+### 3.6 מודל תזכורות
+
+- **alarms:**
+  - alarm סורק יחיד, `followups:check`, עם `periodInMinutes: 15` [ברירת מחדל].
+  - alarm חד-פעמי, `followups:next`, ל-`nextFireAt` הקרוב ביותר, בשביל דיוק.
+  - אין alarm לכל ריפו, כדי לא להיתקל במגבלות כמות [הנחה — לאימות: A32].
+- **אחרי הפעלה מחדש:**
+  - `ensureAlarms()` נקרא ב-`runtime.onStartup` וב-`runtime.onInstalled`. השמירה של alarms בין הפעלות של הדפדפן לא מובטחת [הנחה — לאימות: A1]. הבריף מניח שהם שורדים, והתכנון לא מסתמך על זה.
+  - בכל הפעלה רצה בדיקת catch-up: כל פריט עם `nextFireAt ≤ now` ו-`lastNotifiedAt < nextFireAt`.
+- **התראות:**
+  - עד 3 פריטים – התראה לכל פריט. יותר – התראת סיכום אחת. לחיצה פותחת את `dashboard.html#/due`.
+  - כפתורי snooze בהתראה רק ב-Chromium [הנחה — לאימות: A17]. ה-snooze המלא נמצא בלוח.
+- **הרשאות ו-badge:**
+  - ההרשאה `notifications` אופציונלית ומתבקשת רק כשהמשתמש מפעיל תזכורות [הנחה — לאימות: A26].
+  - בלי ההרשאה מוצג רק badge (`action.setBadgeText`) עם מספר הפריטים שזמנם עבר.
+  - יש תקדים טכני: `alarms` והתראות בשימוש ב-NoteBar, ב-Marktodo וב-Github Sidebar [דוח §6], [BE KQ6].
+- **מגבלה מוצהרת:** התזכורות פועלות רק כשהדפדפן רץ. מי שרוצה push לנייד יקבל אותו דרך ייצוא ל-ICS, ל-Raindrop או ל-Todoist (later) [דוח §6].
+- **זמנים:** נשמרים ב-UTC. בחירות מהירות כמו "מחר ב-09:00" מחושבות בשעון המקומי עם date-fns, ויש בדיקות למעברי שעון קיץ.
+
+### 3.7 מודל קונפליקטים ל-Gist sync
+
+- **מבנה:** Gist סודי אחד עם הקובץ `repo-organizer.sync.json`. אם S7 יראה בעיית גודל או `truncated`, הקובץ יפוצל לפי ישות [הנחה — לאימות: A12].
+- **תוכן:**
+  - כל הישויות של `ExportFile`, כולל tombstones, ועוד `devices: { [deviceId]: { lastSyncedAt } }`.
+  - לא נכללים: הטוקן, ההגדרות, metadata של GitHub, יומן ה-undo וה-outbox.
+  - ב-`repoRefs` של ריפוזיטוריז פרטיים לא נשמר `fullName`. המכשיר השני ממפה אותם לפי `id` אחרי הסנכרון שלו.
+- **אלגוריתם:**
+  - pull (`GET /gists/{id}`) → מיזוג בפונקציה טהורה → push (`PATCH /gists/{id}`) → קריאה חוזרת ואימות של `updated_at` [הנחה — לאימות: A12].
+  - אם ה-Gist השתנה בין ה-pull ל-push, המיזוג רץ שוב, עד 3 פעמים.
+  - לפני כל מיזוג נשמר גיבוי מקומי.
+- **כלל המיזוג:** last-write-wins לכל רשומה לפי `(updatedAt, deviceId)`.
+  - מחיקה היא tombstone שמשתתף ב-LWW כמו כל עדכון.
+  - קבוצות (`repoTags`, `folderItems`) הן רשומות עם tombstone לכל איבר. כך הוספה במכשיר אחד והסרה במכשיר אחר מתמזגות נכון.
+  - לא בוחרים ב-LWW לכל הקובץ, כי אז עריכה במכשיר אחד מוחקת עריכה במכשיר השני.
+  - קישורים (FR-17) הם רשומות נפרדות עם tombstone, כמו איברי הקבוצות: הוספות מקבילות לאותו ריפו משני מכשירים נשמרות שתיהן, ועריכת כותרת מול הסרה מוכרעת ב-LWW. אותו URL אצל אותו בעלים משני מכשירים: ה-`id` הקטן לקסיקוגרפית נשאר, והשני הופך ל-tombstone. מיזוג לא מוחק קישורים בגלל תקרת ה-50; כשהיא נחצית, רק ההוספה המקומית נחסמת.
+- **הערות:** אם שני הצדדים שינו את אותה הערה מאז הסנכרון האחרון, הגרסה החדשה יותר מנצחת לפי LWW. הגרסה המפסידה נשמרת ב-`noteConflicts`, ומסומנת בממשק למיזוג ידני. טקסט לא נמחק בשקט.
+- **תג כפול:** אם אותו `normalized` נוצר בשני מכשירים, ה-`id` הקטן לקסיקוגרפית נשאר. ה-`repoTags` ממופים אליו, והתג השני הופך ל-tombstone. תיקיות כפולות בשם תחת אותו הורה (FR-18) מתמזגות רק אם אף אחת מהן לא ממופה ל-List, והריפוזיטוריז, הקישורים ותת-התיקיות של התיקייה שמתמזגת עוברים לתיקייה שנשארת (התנגשות בין תת-התיקיות נפתרת באותו כלל); אחרת לשנייה מוסיפים את הסיומת " (2)".
+- **עץ תיקיות (FR-18):** העברות מקבילות בשני מכשירים יכולות ליצור מעגל או לחרוג מעומק 4, ומחיקה מקבילה יכולה להשאיר תיקייה יתומה. אחרי כל מיזוג רץ `repairTree`, פונקציה טהורה ודטרמיניסטית:
+  - יתומה: תיקייה שתיקיית האב שלה הפכה ל-tombstone, או חסרה, עוברת לרמה העליונה.
+  - מעגל: התיקייה שעודכנה אחרונה במעגל (לפי `(updatedAt, deviceId)`) עוברת לרמה העליונה.
+  - עומק: תיקייה שנמצאת ברמה 5 עוברת, עם תת-העץ שלה, לרמה העליונה.
+  - הכללים רצים בסדר הזה וחוזרים עד שהעץ תקין. כל תיקון נרשם באבחון ומוצג פעם אחת בהודעה. התיקון הוא עדכון רגיל עם חותמת, ולכן שני מכשירים שתיקנו במקביל מתכנסים ב-LWW לאותו עץ.
+- **שמורים וייבוא (FR-19):** `SavedRepo` ו-`ImportBatch` מסתנכרנים כמו שאר הרשומות. ב-payload, `fullName` של ריפו שמור פרטי מושמט, כמו ב-`repoRefs`. מכשיר שמקבל `SavedRepo` לריפו שאין לו ב-`repos` מביא את ה-metadata ברענון הבא. כתיבות הכוכב הממתינות של batch רצות רק במכשיר המקור (`originDeviceId`), ו-undo זמין רק כשאין פריטים ממתינים. לכן לרשומה יש כותב יחיד בכל רגע, ו-LWW על הרשומה כולה בטוח.
+- **שעון:**
+  - `updatedAt = max(now, lastKnownUpdatedAt + 1ms)`, כהגנה מסטיית שעון קטנה.
+  - סטייה גדולה מוצגת כאזהרה.
+  - tombstones נמחקים אחרי 90 יום, ורק אם כל המכשירים המוכרים סונכרנו אחרי המחיקה.
+- **טריגרים:** debounce של 30 שניות אחרי שינוי מקומי (Remu השתמש בהשהיה של 6 שניות [BE ראיות]), alarm שעתי, והפעלת הדפדפן.
+- **פרטיות:** Gist סודי אינו פרטי – כל מי שמחזיק ב-URL יכול לקרוא אותו [הנחה — לאימות: A11]. הממשק מזהיר מזה במפורש. הצפנה בסיסמה – later. הקישורים (FR-17) נכנסים ל-payload כמו הערות, והאזהרה מזכירה במפורש קישורי שיתוף ש"כל מי שיש לו את הקישור" יכול לפתוח (R24).
+
+### 3.8 מודל ה-write-back ל-GitHub Lists
+
+- **הרקע:**
+  - `UserList` והמוטציות `createUserList`, `updateUserList`, `deleteUserList` ו-`updateUserListsForItem` קיימים מאז 2023-11-30 [דוח §1], [GNF Q2].
+  - `listIds` הוא הסט המלא (replace-all) [דוח §1].
+  - אין מיפוי מריפו לרשימות שלו, ולכן צריך למנות `lists → items` [דוח §1], [GNF Q2].
+  - המגבלות: עד 32 רשימות, שם של עד 32 תווים, תיאור של עד 160 תווים, ודגל `isPrivate` [דוח §1].
+  - Lists עדיין מסומנות "public preview" [דוח §1].
+- **מיפוי:**
+  - תיקייה ↔ רשימה ביחס 1:1, ורק לתיקיות שהמשתמש בחר (opt-in).
+  - "רשימה מנוהלת" היא רשימה שתיקייה מצביעה עליה. כל שאר הרשימות "לא מנוהלות", והתוסף לא נוגע לעולם בחברות בהן.
+- **תת-תיקיות (FR-18, D44):**
+  - Lists שטוחות. תיקייה ממופה נכתבת לרשימה אחת יחד עם כל הצאצאים שלה: הסט הרצוי הוא הריפוזיטוריז הייחודיים בכל תת-העץ.
+  - תת-תיקייה לא ממופה בנפרד, אלא אם המשתמש בחר בה במפורש כתיקייה ממופה משלה. כל בחירה כזו צורכת רשימה מתוך 32.
+  - הכללים של "אילו פריטים נכתבים" ושל "פרטיות" נבדקים לכל ריפו בתת-העץ. למשל, ריפו פרטי בתת-תיקייה לא נכתב לרשימה ציבורית.
+  - ייבוא Lists קיימות (P4) יוצר תיקיות ברמה העליונה.
+  - ההיררכיה לא עוברת ל-GitHub. היא נשמרת בתוסף, בייצוא ה-JSON וב-Gist (R27).
+- **תקציב:**
+  - מספר הרשימות הפנויות הוא `32 − (לא מנוהלות) − (מנוהלות)`. בממשק מוצג מונה "X/32", ומיפוי מעבר לתקציב חסום.
+  - תיקייה יכולה גם "לאמץ" רשימה קיימת: קודם הפריטים של הרשימה נכנסים לתיקייה, ורק אחר כך הרשימה נעשית מנוהלת. כך הדחיפה הראשונה לא מוחקת פריטים.
+- **שם ותיאור:** לכל רשימה יש שם GitHub נפרד, שמאומת לעד 32 תווים ולייחודיות. התיאור מוגבל ל-160 תווים.
+- **פרטיות:**
+  - רשימות חדשות נוצרות עם `isPrivate: true` כברירת מחדל.
+  - הממשק מזהיר שהכוכבים עצמם נשארים ציבוריים, ושריפו ברשימה פרטית עדיין מופיע בעמוד הכוכבים הציבורי [דוח §1].
+  - לא ידוע אם ריפו פרטי ברשימה ציבורית חושף את קיומו [הנחה — לאימות: A13]. לכן ריפו פרטי לעולם לא נכתב לרשימה ציבורית.
+- **אילו פריטים נכתבים:**
+  - כברירת מחדל נכתבים רק ריפוזיטוריז שבכוכב.
+  - ריפוזיטוריז בבעלות שאינם בכוכב מוחרגים עד שתתקבל תשובה ל-S2. ה-UI של GitHub מסמן בכוכב כל ריפו שמוסיפים לרשימה [דוח §1]. אם גם המוטציה עושה את זה, כתיבתם תסמן את הריפוזיטוריז של המשתמש בכוכב, באופן ציבורי.
+  - אחרי S2 אפשר יהיה להפעיל אותם ב-opt-in מפורש עם אזהרה.
+  - ריפו ששמור בתוסף (FR-19) לא נכתב לעולם, גם לא ב-opt-in: המשתמש בחר לא לסמן אותו בכוכב, וכתיבה לרשימה עלולה לסמן אותו (S2). הוא מדולג עם הערה גלויה ב-preview, שמציעה לסמן אותו בכוכב (באישור, דרך ה-throttle המשותף).
+- **זרימה:**
+  1. קריאה טרייה של כל הרשימות והפריטים (100 לעמוד), ובניית `Map<nodeId, Set<listId>>`.
+  2. זיהוי drift: פריטים שנוספו או הוסרו ב-UI של GitHub מאז הדחיפה האחרונה. ברירת המחדל היא לאמץ אותם: ריפו שנוסף ב-GitHub נכנס לתיקייה הממופה עצמה (לא לתת-תיקייה), וריפו שהוסר ב-GitHub יוצא ממנה. ריפו שהוסר ב-GitHub אבל נמצא בתת-תיקייה מוצג ב-preview, והמשתמש בוחר אם להסיר אותו מתת-העץ או להחזיר אותו לרשימה (FR-18).
+  3. תכנון בפונקציה טהורה. לכל פריט שהסט המנוהל שלו השתנה, `listIds = (רשימות נוכחיות − מנוהלות) ∪ (מנוהלות רצויות)`.
+  4. dry-run: תצוגה מקדימה של רשימות שייווצרו, ריפוזיטוריז שישתנו, drift ואזהרות. כותבים רק אחרי אישור, כמו ב-catuscio [דוח §3].
+  5. snapshot מלא של החברות לפני הריצה, שאפשר לייצא ולשחזר ממנו (כמו הגיבוי של armanckeser [דוח §3]).
+  6. ביצוע דרך outbox מתמיד ב-IndexedDB, עם throttle.
+  7. אימות בקריאה חוזרת, כי תשובה מוצלחת מה-API אינה הוכחה שהשינוי בוצע (SanHsien [דוח §3]).
+- **throttle:**
+  - ברירת מחדל שמרנית עד ש-S3 יוכרע: לכל היותר מוטציה אחת לשנייה, 60 לדקה ו-450 לשעה. זה מתחת למגבלת ה-content-creating של בערך 80 לדקה ו-500 לשעה [GNF Q10], [דוח §6].
+  - ה-token bucket נשמר ב-`storage.local` (`throttle.writes`) ושורד הפעלה מחדש, וה-batches מונעים על ידי alarms. ה-bucket נוצר ב-P7 (`github-api/write-throttle.ts`) ומשותף לכל הכתיבות ל-GitHub – כוכבים מייבוא (FR-19), ה-unstar של P6 ו-Lists – כדי שהן לא יצטברו מעבר לתקציב.
+  - המשמעות: דחיפה ראשונה של 1,000 פריטים לוקחת בערך 2.2 שעות. הממשק מציג הערכת זמן.
+- **הרשאות:** תלוי ב-S1. אם טוקן fine-grained נדחה, יש משבצת טוקן שנייה, אופציונלית: טוקן classic עם scope `user`, שמשמש רק למוטציות של Lists. הבסיס: yutkat [דוח §1], ו-gh-starlist שדורש `gh auth refresh -s user` [דוח §3].
+- **ביטול מיפוי:** כברירת מחדל הרשימה נשארת ב-GitHub ורק המיפוי מוסר. מחיקה רק עם סימון מפורש ואישור.
+- **פילטר "לא באף רשימה":** נגזר מאינדקס החברות. זו בקשה עם 36 הצבעות [דוח §5].
+
+### 3.9 הרשאות: manifest וטוקן
+
+```ts
+// wxt.config.ts -- illustrative only
+export default defineConfig({
+  srcDir: 'src',
+  manifestVersion: 3,                                  // all browsers, incl. Firefox (A24)
+  manifest: {
+    name: '__MSG_extName__',
+    default_locale: 'en',
+    permissions: ['storage', 'unlimitedStorage', 'alarms'],
+    optional_permissions: ['notifications'],           // requested when reminders are enabled (P5)
+    host_permissions: ['https://api.github.com/*'],    // REST, GraphQL, Gists
+    // P7: content script entrypoint adds matches ['https://github.com/*']
+    // P7 (FR-17): permissions += ['activeTab', 'contextMenus']; the popup entrypoint sets action.default_popup (D12, D40)
+    // FR-17 adds no host permission: link targets are never fetched
+    // P1 (D54): content_security_policy.extension_pages adds font-src 'self' -- fonts ship in the package, never fetched
+    // no web_accessible_resources: the injected UI uses GitHub's font and Shadow DOM styles (D53)
+    // P11 only: optional_host_permissions: ['https://api.raindrop.io/*', 'https://api.todoist.com/*']
+    // P10: browser_specific_settings: { gecko: { id: 'repo-organizer@example.invalid' } }
+  },
+});
+```
+
+| הרשאת manifest | למה | שלב |
+|---|---|---|
+| `storage` | `chrome.storage.local` | P1 |
+| `unlimitedStorage` | מרווח quota ל-IndexedDB והגנה מפינוי [הנחה — לאימות: A14] | P2 |
+| `alarms` | סנכרון, המשך ריצה, תזכורות, Gist, outbox והמשך ייבוא | P2 |
+| `notifications` (אופציונלית) | התראות תזכורת; בלעדיה מוצג רק badge | P5 |
+| `https://api.github.com/*` | כל הקריאות ל-GitHub | P2 |
+| content script על `https://github.com/*` | הזרקות | P7 |
+| `activeTab` | קריאת ה-URL והכותרת של הלשונית הפעילה בלבד, ורק אחרי לחיצה של המשתמש על האייקון או על פריט בתפריט ההקשר (FR-17). בזכותה אין צורך ב-`tabs` | P7 |
+| `contextMenus` | הפריט "שמירה כקישור לריפו…" על דפים ועל קישורים (FR-17). ב-Firefox גם `menus` [הנחה — לאימות: A38] | P7 |
+| **לא מבוקשות:** `tabs`, `cookies`, `identity`, `scripting`, `webRequest`, `<all_urls>`, ואף host permission לאתרים שהקישורים מצביעים עליהם | – | – |
+
+ב-Firefox MV3 ייתכן שה-host permissions דורשות הענקה בזמן ריצה. ה-onboarding בודק את זה (T10.03) [הנחה — לאימות: A16].
+
+`activeTab` ו-`contextMenus` לא אמורות להציג אזהרה בהתקנה או בעדכון, ולכן הוספתן ב-P7 לא אמורה להשבית את התוסף עד אישור [הנחה — לאימות: A36].
+
+FR-19 ו-FR-20 לא מוסיפים הרשאת manifest ולא host permission: כל הקריאות הן ל-`api.github.com`, ו-Starring write נשארת אופציונלית בטוקן.
+
+**הרשאות הטוקן (fine-grained PAT, ההרשאות המינימליות):**
+
+| יכולת | הגדרה בטוקן | שלב | מקור | סטטוס |
+|---|---|---|---|---|
+| קריאת כוכבים (`GET /user/starred`) | Account permissions → Starring: Read-only | P2 | [דוח §1], [GNF Q3] | מתועד |
+| unstar ו-undo שלו (bulk) | Starring: Read and write | P6 | [דוח §1], [GNF Q3] | מתועד; אופציונלי |
+| סימון בכוכב מהלוח ומייבוא (FR-19) | Starring: Read and write | P3, P7 | [GNF Q3] | אופציונלי; בלעדיה – שמירה בתוסף בלבד |
+| רשימת ריפוזיטוריז ציבוריים של ארגון או משתמש, ורענון השמורים ב-GraphQL (FR-19) | אין צורך בהרשאה נוספת לריפוזיטוריז ציבוריים | P3, P7 | – | [הנחה — לאימות: A40, A41] |
+| ריפוזיטוריז בבעלות, ציבוריים ופרטיים (`GET /user/repos`) | Repository access: All repositories + Metadata: Read; אולי גם Contents: Read | P2 | [דוח §6] (לא נבדק במחקר) | תלוי ב-S4 |
+| `GET /user` (login, לזיהוי עמוד הפרופיל) | ייתכן שלא דורש הרשאה | P2 | – | [הנחה — לאימות: A22] |
+| קריאת Lists | לא ידוע. נבדק רק עם טוקן OAuth classic | P4 | [GNF Q2] | תלוי ב-S1 |
+| מוטציות Lists | לא ידוע. כלי אחד מדווח שטוקן fine-grained נדחה ושנדרש classic `user` | P9 | [דוח §1] | תלוי ב-S1 |
+| Gist sync | Account permissions → Gists: Read and write (רק אם הסנכרון מופעל) | P8 | BGSM מבקש את זה [דוח §2] | תלוי ב-S7 |
+| כתיבת Topics | Administration: write | – | [דוח §1] | לא בתכולה |
+
+### 3.10 מודל אבטחה ופרטיות
+
+- **אחסון הטוקן:**
+  - הטוקן נשמר ב-`chrome.storage.local` תחת המפתח `auth.token`, מוסתר ב-AES-GCM עם מפתח שגם הוא נשמר מקומית.
+  - **זו הסתרה, לא סוד:** מי שיש לו גישה לפרופיל הדפדפן או לכלי הפיתוח של התוסף יכול לשחזר את הטוקן. ההסתרה מונעת רק חשיפה מקרית, למשל בצילום מסך או בדיבאג של ה-storage.
+  - BGSM מתאר את אותו מנגנון כ-"Encrypted" [BE ראיות]. כאן הממשק אומר את האמת במפורש.
+- **מזעור נזק:**
+  - טוקן fine-grained עם ההרשאות המינימליות שבטבלה 3.9.
+  - תאריך תפוגה של עד 90 יום [ברירת מחדל].
+  - הממשק מסביר איך לבטל את הטוקן במהירות.
+- **הטוקן לעולם לא:**
+  - נכנס לייצוא, ל-Gist, ללוגים, לאבחון או להודעות.
+  - נגיש ל-content scripts. כלל ה-ESLint `no-restricted-imports` אוסר על `src/entrypoints/github.content/**` לייבא את `src/features/auth/**`.
+  - content scripts יכולים לקרוא `chrome.storage.local` כברירת מחדל [הנחה — לאימות: A15]. לכן ההסתרה נשארת, ו-`setAccessLevel` ייבדק בהמשך.
+- **XSS:** כל תוכן חיצוני (תיאורים, הערות, topics) מוצג דרך React בלבד. `dangerouslySetInnerHTML` אסור, ונאכף בכלל `react/no-danger`.
+- **קישורים (FR-17):**
+  - `link-schema.ts` אחד מאמת כל קישור בכל גבול: קלט מה-UI, קובץ ייבוא, Gist והודעות.
+  - רק `http:` ו-`https:`. כל scheme אחר נדחה, כולל `javascript:`, `data:`, `file:`, `chrome:`, `blob:`, `about:` ו-`chrome-extension:`. הבדיקה רצה על `protocol` אחרי parse עם `URL`, לא על המחרוזת. URL עם שם משתמש או סיסמה נדחה.
+  - נרמול: trim, `https://` כשאין scheme, ועד 2,048 תווים אחרי הנרמול. כותרת עד 200 תווים.
+  - הצגה רק דרך React, כ-`<a target="_blank" rel="noopener noreferrer">`, וה-`href` תמיד בא מ-URL שעבר את הסכמה. הכותרת מוצגת כטקסט עם `dir="auto"`.
+  - התוסף לעולם לא שולף את יעד הקישור, את הכותרת שלו או את ה-favicon שלו: אין `fetch`, אין `<img>` מרוחק ואין prefetch. האייקון לפי סוג הוא אייקון מקומי בחבילה, והסוג נגזר מה-hostname בלבד (D38).
+  - content scripts מקבלים רק את מה שהם מציגים: מספר בשורות, ורשימה רק לריפו שבדף. הם לא קוראים לשוניות אחרות. את ה-URL והכותרת של הלשונית הפעילה קורא רק ה-background, רק אחרי לחיצה של המשתמש (`activeTab`), ושום דבר לא נשמר לפני שהמשתמש לוחץ "שמירה".
+  - קישורים נכנסים לייצוא ול-Gist. קישור שיתוף ש"כל מי שיש לו את הקישור" יכול לפתוח נחשף לכל מי שמחזיק בקובץ או ב-URL של ה-Gist, והממשק אומר את זה (R24).
+- **ייבוא מדף בעלים (FR-19):**
+  - רשימת הריפוזיטוריז באה רק מה-API דרך ה-background, עם Zod על כל תשובה. ה-picker לא קורא שמות או מזהים מה-DOM.
+  - ה-login מה-URL עובר regex לפני כל בקשה, והנתיב נבנה עם `encodeURIComponent`.
+  - ה-content script מקבל רק את השדות שה-picker מציג, ורק לבעלים של הדף. תיאורים מוצגים דרך React בלבד.
+  - כתיבה ל-GitHub (כוכב) רק אחרי preview ואישור, דרך ה-throttle המשותף.
+- **שקיפות:** אין שרת, אין analytics ואין קוד מרוחק. ההצהרה מופיעה בממשק ובדף החנות [דוח §6]. גם הפונטים בחבילה ולא נטענים משרת חיצוני, וה-CSP של דפי התוסף כולל `font-src 'self'` (D54).
+- **קובץ הייצוא:** עשוי להכיל שמות של ריפוזיטוריז פרטיים, והממשק מזהיר מזה.
+- **fixtures בבדיקות:** משתמשים בטוקנים מזויפים בלי קידומות אמיתיות, כדי ש-gitleaks לא יתריע.
+
+### 3.11 פריסת הקוד (לפי feature/domain)
+
+```
+github_ext/
+  .github/workflows/ci.yml, dom-drift.yml (P7)      .github/dependabot.yml
+  .husky/pre-commit, .husky/commit-msg
+  spikes/ (P0; spikes/out/ ignored)                  store/ (P10)
+  src/
+    entrypoints/
+      background.ts
+      dashboard/        index.html, main.tsx, App.tsx, routes.tsx
+      options/          index.html, main.ts
+      popup/            index.html, main.tsx, Popup.tsx              (P7)
+      github.content/   index.ts                                     (P7)
+    features/
+      auth/             token-store.ts, token-obfuscation.ts, token-schema.ts, verify-token.ts,
+                        host-permission-check.ts (P10), OnboardingWizard.tsx, TokenInstructions.tsx
+      github-api/       http-client.ts, errors.ts, link-header.ts, rate-limit.ts, schemas.ts,
+                        starred-api.ts, user-repos-api.ts, graphql-client.ts (P3), gist-api.ts (P8),
+                        owner-repos-api.ts (P7), write-throttle.ts (P7)
+      corpus/           merge-repos.ts, corpus-sync.ts, reconcile.ts, sync-lock.ts, sync-scheduler.ts,
+                        repo-store.ts, sync-state-store.ts, SyncStatus.tsx
+      search/           repo-view.ts, filters.ts, sort.ts, search.ts, query-state.ts
+      dashboard-ui/     Layout.tsx, RepoGrid.tsx, RepoCard.tsx, RepoRow.tsx, ViewModeToggle.tsx, FilterBar.tsx, SearchBox.tsx,
+                        SortMenu.tsx, EmptyState.tsx                                   (D52: cards + compact rows)
+      tags/             tag-normalize.ts, tag-store.ts, repo-tag-store.ts, TagPicker.tsx, TagManager.tsx, TagBadge.tsx
+      notes/            note-store.ts, NoteEditor.tsx
+      links/            link-schema.ts, link-kind.ts, link-order.ts, link-store.ts, LinksSection.tsx, LinkCountChip.tsx,
+                        link-handlers.ts (P7), capture.ts (P7), context-menu.ts (P7), CaptureForm.tsx (P7)
+      saved/            saved-store.ts, saved-refresh.ts, SavedBadge.tsx, StarAction.tsx, AddRepoByName.tsx,
+                        saved-handlers.ts (P7)                                         (FR-19)
+      export-import/    export-file-schema.ts, export.ts, import.ts, import-preview.ts, backup-store.ts, ExportImportPanel.tsx
+      folders/          folder-store.ts, folder-item-store.ts, unsorted.ts, triage-keys.ts,
+                        FolderSidebar.tsx, FolderView.tsx, UnsortedQueue.tsx,
+                        folder-tree.ts, FolderTree.tsx, FolderTreePicker.tsx, FolderBreadcrumbs.tsx, MoveFolderDialog.tsx (FR-18)
+      owners/           owner-groups.ts, OwnersSection.tsx (P4, FR-20); owner-handlers.ts, import-plan.ts,
+                        import-runner.ts, undo-import.ts, import-batch-store.ts, OwnerPicker.tsx, ImportPreview.tsx (P7, FR-19)
+      follow-ups/       due-calc.ts, follow-up-store.ts, snooze.ts, reminder-scheduler.ts, notifier.ts,
+                        badge.ts, notification-capabilities.ts (P10), FollowUpPicker.tsx, DueView.tsx
+      bulk/             selection.ts, bulk-plan.ts, bulk-apply.ts, undo-log.ts, unstar-runner.ts, BulkBar.tsx, BulkPreviewDialog.tsx
+      auto-tag/         topic-frequency.ts, suggest-tags.ts, AutoTagReview.tsx
+      inject/           page-detect.ts, selectors.ts, nav-observer.ts, annotations-client.ts, mount.ts,
+                        inject-settings.ts, StarsTabBadges.tsx, ReposTabBadges.tsx, RepoPagePanel.tsx, InjectToolbar.tsx,
+                        RepoPageLinks.tsx (FR-17), RepoPageSaved.tsx (FR-19), github-color-mode.ts (D53)
+      gist-sync/        gist-payload.ts, merge.ts, gist-sync.ts, gist-scheduler.ts, tombstone-gc.ts,
+                        note-conflicts-store.ts, GistSyncSettings.tsx, NoteConflicts.tsx
+      github-lists/     lists-graphql.ts, lists-read.ts, membership-index.ts, import-lists.ts (P4),
+                        lists-token.ts, budget.ts, plan-writeback.ts, throttle.ts, outbox-store.ts,
+                        outbox-runner.ts, verify.ts, ListsMappingPanel.tsx, WritebackPreview.tsx (P9)
+      settings/         settings-schema.ts, settings-store.ts, SettingsPage.tsx, PrivacyStatement.tsx, Diagnostics.tsx
+      ics-export/       ics.ts (P11)
+    shared/
+      db/ (db.ts, schema.ts, types.ts)   messaging/ (protocol.ts, router.ts, client.ts)
+      i18n/ (en.ts, he.ts, use-t.ts, direction.ts)   sync-meta/ (device-id.ts, stamp.ts)
+      time/clock.ts   hooks/use-debounce.ts   ui/ (shared components; theme/: theme.ts, use-theme.ts -- D50, D51)   logger.ts   result.ts
+    assets/fonts/     Secular One, Heebo, Space Mono (woff2 subsets) + OFL license files (D54)
+  tests/
+    setup/vitest.setup.ts   msw/ (server.ts, handlers/*)   fixtures/ (github-api/*.json, github-dom/*.html)
+    e2e/ (fixtures.ts, mock-github-server.ts, *.spec.ts)
+  wxt.config.ts  tsconfig.json  eslint.config.js  .prettierrc.json  vitest.config.ts  playwright.config.ts
+  commitlint.config.js  package.json  pnpm-lock.yaml  LICENSE  .gitignore  .env.example  PRD.md
+```
+
+בדיקות unit ו-integration יושבות ליד הקוד שהן בודקות (`*.test.ts(x)`). בדיקות E2E יושבות ב-`tests/e2e/`.
+
+---
+
+## 4. החלטות ברירת מחדל (אפשר לשנות כל אחת מהן באישור)
+
+| # | החלטה | ברירת מחדל | חלופה | למה |
+|---|---|---|---|---|
+| D1 | framework | WXT + TypeScript strict + React + Tailwind CSS; shadcn/ui אופציונלי | Plasmo; Vite ידני | בסיס קוד אחד לשלוש חנויות, כמו ב-Konnen וב-Nested star lists [דוח §6]; תואם ל-CLAUDE.md |
+| D2 | package manager | pnpm | npm | מהיר, lockfile קשיח |
+| D3 | DB | Dexie על IndexedDB | `idb` | גרסאות ומיגרציות, טרנזקציות, `liveQuery`. IndexedDB הוא הדפוס שהכלים ששרדו התכנסו אליו [דוח §5] |
+| D4 | ולידציה | Zod בכל גבול: GitHub API, ייבוא, `storage.local`, הודעות, Gist | Valibot | ER-4 |
+| D5 | unit/integration | Vitest + fake-indexeddb + msw | Jest | ESM, מהיר, תואם Vite ו-WXT |
+| D6 | E2E | Playwright ב-Chromium בלבד (persistent context); Firefox ו-Edge ב-smoke ידני | – | Playwright טוען תוספים רק ב-Chromium [הנחה — לאימות: A2]. נמסר בבריף כעובדת פלטפורמה, לא מהמחקר |
+| D7 | כיסוי | 80% על `src/features/**` ו-`src/shared/**`; `src/entrypoints/**` מוחרג ומכוסה ב-E2E | 80% על הכול | יעד ריאלי: בדיקות unit ו-integration נושאות את הכיסוי |
+| D8 | i18n | en + he; מילון עם טיפוסים ו-`dir` דינמי; `_locales` רק למחרוזות ה-manifest | i18next | החלפת שפה בזמן ריצה, בלי תלות בשפת הדפדפן |
+| D9 | auth | fine-grained PAT שהמשתמש מדביק; ב-`storage.local`; מוסתר, לא סודי | OAuth device flow (P11) | אין שרת; הרשאות מינימליות [דוח §6] |
+| D10 | טוקן ל-Lists | אותו טוקן אם S1 יאשר; אחרת משבצת classic `user` נפרדת | טוקן classic אחד לכול | לא להרחיב את הטוקן הראשי |
+| D11 | UI ראשי | לוח בקרה בלשונית (`dashboard.html`) | side panel | עמידות לשינויי DOM [דוח §6]; side panel שונה בין דפדפנים [הנחה — לאימות: A16] |
+| D12 | popup (עודכנה ב-2026-11-02) | popup קטן מ-P7 עם שתי פעולות: שמירת הלשונית הפעילה כקישור (FR-17) ופתיחת הלוח. עד P7 הלחיצה על האייקון פותחת את הלוח. הערך הקודם, עד 2026-11-02: "אין; לחיצה על האייקון פותחת את הלוח" | תפריט הקשר בלבד, והלחיצה על האייקון ממשיכה לפתוח את הלוח | FR-17: לשמור את הלשונית הפתוחה (מסמך Drive, צ'אט מחקר) בלי לעבור ללוח. הנימוק לערך הקודם היה "פחות קוד" |
+| D13 | מקור הקורפוס | REST + Link pagination | GraphQL `starredRepositories` | `isOverLimit` לא מתועד [דוח §6] |
+| D14 | גרסת API | `X-GitHub-Api-Version: 2026-03-10` | ברירת המחדל `2022-11-28` (נתמכת עד כמרץ 2028) | מונע הגירה כפויה [GNF Q3] |
+| D15 | היקף "בבעלות" | `affiliation=owner&visibility=all` | גם collaborator ו-organization_member | טוקן fine-grained קשור ל-resource owner אחד [GNF Q2] |
+| D16 | תדירות סנכרון | אינקרמנטלי כל 6 שעות ובפתיחת הלוח; מלא בהפעלת הדפדפן (אם עברו 12 שעות) ופעם ביום | מלא בכל פתיחה | העלות כאחוז מהתקציב [דוח §1] |
+| D17 | תזכורות | alarm סורק אחד (15 דקות) + alarm חד-פעמי לפריט הקרוב + catch-up בהפעלה | alarm לכל ריפו | עמידות להפעלה מחדש [הנחה — לאימות: A1]; מגבלות כמות [הנחה — לאימות: A32] |
+| D18 | `notifications` | הרשאה אופציונלית, עם badge כ-fallback | חובה בהתקנה | מזעור הרשאות |
+| D19 | הגדרת "לא מסווג" | בלי תגים ובלי תיקיות; "דלג" תקף לסשן בלבד | דגל "נסקר" מתמיד | מודל פשוט |
+| D20 | auto-tag | סף של לפחות 5 ריפוזיטוריז, עד 30 הצעות לסבב, אישור חובה | בלי סף | BGSM #9 [BE ראיות]; האזהרה של Starcat [דוח §6] |
+| D21 | undo | יומן מתמיד: 20 פעולות או 7 ימים | בזיכרון בלבד | שורד סגירת לשונית |
+| D22 | ייצוא JSON | ב-Phase 3 | אחרי ההזרקות (הסדר שהוצע בבריף) | "מהיום הראשון" [דוח §6]; האזהרה "uninstalling may delete notes" [דוח §2] |
+| D23 | Gist | Gist סודי אחד; LWW לכל רשומה + tombstones + עותקי קונפליקט; debounce של 30 שניות | LWW לכל הקובץ | לא לאבד עריכות |
+| D24 | Lists | חד-כיווני; opt-in לכל תיקייה; פרטי כברירת מחדל; throttle של 60 לדקה ו-450 לשעה; ריפוזיטוריז בבעלות שלא בכוכב מוחרגים עד S2 | דו-כיווני | replace-all ותקרת 32 [דוח §1] |
+| D25 | spikes נוספים | S6 ו-S7, בנוסף ל-S1–S5 | רק S1–S5 | `node_id`, `parent`, ETag ומגבלות Gist לא נבדקו במחקר |
+| D26 | הזרקה | content script יחיד עם router ו-Shadow DOM; מתג גלובלי, מתג לכל משטח ו"הסתר" | שלושה scripts | בידוד סגנונות, ונקודת כשל אחת |
+| D27 | חיפוש | חיפוש פנימי בזיכרון (tokens עם AND) | MiniSearch | מספיק ל-10,000; MiniSearch רק אם תקציב הביצועים לא מתקיים |
+| D28 | רשת ורשימה וירטואליות | `@tanstack/react-virtual`, גם לרשת הכרטיסים (שורות של כרטיסים בגובה קבוע, D52) | react-window | BGSM משתמש בטבלה וירטואלית [BE ראיות] |
+| D29 | תאריכים | date-fns | Temporal | שעון קיץ ואזורי זמן |
+| D30 | מזהים | `crypto.randomUUID()` | ulid | בלי תלות נוספת |
+| D31 | רישיון | MIT (placeholder) | Apache-2.0 | ER-7 |
+| D32 | Node | ה-LTS הנוכחי (24.x) [הנחה — לאימות: A34] | 22.x | – |
+| D33 | git | commit bootstrap יחיד על `main` (החריג היחיד); ענף לכל שלב; PR + סקירה; commitlint ו-husky שחוסם commit על `main` | – | ER-6: אין דרך ליצור את `main` כבסיס ל-PR בלי commit שורש |
+| D34 | חומרי המחקר ב-repo | `research_notes/` ו-`reports/` ב-`.gitignore` עד סקירת פרטיות | לכלול אותם | הם עשויים להכיל פרטי חשבון |
+| D35 | logger | `src/shared/logger.ts` מדפיס רק כש-`import.meta.env.DEV`; ב-production – רק ring buffer לאבחון | – | ER-4 |
+| D36 | אכיפה מכנית | ESLint: `no-console`, `max-lines` (אזהרה ב-400, שגיאה ב-800), `max-lines-per-function` 50, `max-depth` 4, `functional/immutable-data`, `react/no-danger`, `react/jsx-no-literals` (כל מחרוזת גלויה דרך i18n, FR-16) | code review בלבד | ER-2, ER-3, ER-4 |
+| D37 | שם | "Repo Organizer for GitHub" | – | דפוס "X for GitHub" [דוח §2]; [הנחה — לאימות: A33] |
+| D38 | סוג קישור | נגזר מקומית מה-hostname בטבלה קבועה ב-`link-kind.ts` (Google Drive, Claude, ChatGPT, Gemini, Perplexity, GitHub, Notion, וידאו, ו"אתר" לכל השאר), ולא נשמר ברשומה | unfurl: שליפת כותרת ו-favicon מהדף | NFR-02: אין קריאות לאתרי צד שלישי; עדכון הטבלה לא דורש מיגרציה, וייבוא או Gist לא יכולים להביא סוג שגוי |
+| D39 | אחסון קישורים | רשומה נפרדת לכל קישור בטבלה `links`, עם `SyncMeta`; עד 50 קישורים פעילים לבעלים; URL כפול אצל אותו בעלים נדחה | מערך קישורים בתוך רשומה אחת לכל ריפו | LWW לכל רשומה לא מאבד הוספות מקבילות משני מכשירים (3.7); מערך היה נדרס כולו |
+| D40 | שמירה מהירה | popup (D12) עם `activeTab`, ופריט "שמירה כקישור לריפו…" בתפריט ההקשר על דפים ועל קישורים, שפותח את `dashboard.html#/capture` | הדבקת URL ידנית בלוח בלבד | בלי הרשאת `tabs` ובלי host permissions חדשות [הנחה — לאימות: A36] |
+| D41 | עומק תיקיות | עד 4 רמות; תיקייה ברמה העליונה היא רמה 1 | בלי מגבלה; 2 רמות | עץ עמוק פוגע בשימושיות ובניווט מהמקלדת (R26), ו-4 רמות מספיקות לתחום, תת-תחום, נושא ופרויקט |
+| D42 | מחיקת תיקייה עם תת-תיקיות | תת-התיקיות הישירות עולות רמה אחת; ריפוזיטוריז לא נמחקים, הם רק מאבדים את החברות בתיקייה שנמחקה | מחיקה של כל תת-העץ, באישור | לא לאבד מבנה בטעות |
+| D43 | סינון ומונים לפי תיקיית אב | כוללים את כל הצאצאים; המונים סופרים ריפוזיטוריז ייחודיים בתת-העץ | רק מה שישירות בתיקייה, עם מתג "כולל תת-תיקיות" | כך מתנהגות תיקיות שמשתמשים מכירים |
+| D44 | שיקוף תיקייה ל-Lists | תיקייה ממופה נכתבת עם כל הצאצאים שלה לרשימה אחת שטוחה; תת-תיקייה ממופה בנפרד רק בבחירה מפורשת, וכל בחירה צורכת רשימה מתוך 32 | רשימה לכל תיקייה בעץ, עם שמות `parent/child` (כמו ב-Nested star lists, later) | Lists שטוחות, עם תקרה של 32 רשימות ושמות של עד 32 תווים [דוח §1]; ההיררכיה נשמרת בתוסף, בייצוא וב-Gist |
+| D45 | ברירת מחדל בייבוא מדף בעלים | שמירה בתוסף בלבד: פרטית, ובלי הרשאת כתיבה. "סימון בכוכב ב-GitHub" במרחק לחיצה אחת, לכל שורה ולכולן | סימון בכוכב כברירת מחדל | כוכב הוא פעולה ציבורית ב-GitHub ודורש Starring write; שמירה לא משאירה עקבות בחשבון |
+| D46 | forks ו-archived ב-picker | מוסתרים כברירת מחדל, עם מתג ומונה גלוי של המוסתרים | מוצגים | בארגונים רבים הם חלק ניכר מהרשימה, ובדרך כלל לא מחפשים אותם |
+| D47 | יעד ברירת מחדל בייבוא | תיקייה חדשה בשם הבעלים, שנוצרת רק באישור; לכל שורה אפשר לבחור תיקייה או תת-תיקייה קיימת | בלי תיקייה (הריפוזיטוריז נכנסים ל"לא מסווג") | הבעלים נשאר יחידה אחת, ו-undo מוחק את התיקייה אם היא ריקה |
+| D48 | חלק "ארגונים" בסרגל הצד | 8 הבעלים עם הכי הרבה ריפוזיטוריז, והשאר תחת "עוד" | כל הבעלים | רשימה ארוכה דוחקת את עץ התיקיות |
+| D49 | unstar מתוך התוסף | ברירת המחדל "להשאיר כשמור בתוסף"; "הסרה" בלחיצה אחת | "הסרה" כברירת מחדל | לא לאבד ריפו שהמשתמש עדיין מארגן |
+| D50 | סגנון חזותי | "קטלוג" בכל המסכים: שחור-לבן, כרטיסי אינדקס וצורות מרובעות. פונטים: Secular One לכותרות, Heebo לממשק ו-Space Mono לקוד ולמזהים. צבע הדגשה יחיד, רק למצבי נבחר, פעיל ו"due היום". ערכה בהירה וכהה, עברית RTL ואנגלית LTR. הטוקנים מוגדרים בקוד ולא בתוכנית | עיצוב ברירת המחדל של shadcn/ui, או סגנון GitHub (Primer) | בחירת המשתמש [בקשת משתמש 2026-11-02] |
+| D51 | ערכת נושא | בהירה, כהה או לפי המערכת; ברירת המחדל: לפי המערכת. חלה על הלוח, על ה-popup ועל כל דף של התוסף, אבל לא על ה-UI המוזרק (D53). החלטה שהמשתמש יכול לבטל | בהירה בלבד; כהה כברירת מחדל | מכבדת את העדפת המערכת בלי הגדרה ידנית |
+| D52 | תצוגת הרשימה בלוח | רשת וירטואלית של כרטיסי אינדקס בגובה קבוע, ומצב רשימה צפופה (שורה אחת לריפו) עם מתג שנשמר ב-`settings.v1` | רשימה וירטואלית של שורות בלבד (התוכנית הקודמת) | סגנון הקטלוג (D50); גובה קבוע שומר על וירטואליזציה פשוטה ומהירה (NFR-04) |
+| D53 | UI מוזרק ב-github.com | וריאנט "שקט" של הקטלוג: קווים דקים של 1px בצבע ניטרלי, תגים קטנים, בלי מסגרות כבדות, וסימן ריבועי קטן שמבדיל את הרכיבים שלנו משל GitHub. בהיר או כהה לפי מצב הצבע של GitHub [הנחה — לאימות: A42], לא לפי D51. הגופן של GitHub, בלי פונטים מהתוסף. `lang` ו-`dir` לפי שפת התוסף, על ה-Shadow root בלבד | הסגנון המלא, לפי הגדרת הערכה של התוסף | השתלבות בדף ובערכה של GitHub; פונטים מהתוסף בתוך הדף היו דורשים `web_accessible_resources`, שחושף את התוסף לדפי האתר |
+| D54 | פונטים | שלוש המשפחות נארזות בתוסף כ-woff2 (subsets עברית ולטינית לפי מה שכל משפחה צריכה), עם קובצי רישיון OFL. לעולם לא נטענות מ-Google Fonts בזמן ריצה, וה-CSP של דפי התוסף כולל `font-src 'self'` | Google Fonts בזמן ריצה | NFR-02: בלי שרתי צד שלישי (Google הייתה רואה כל פתיחה של הלוח); עובד גם בלי רשת |
+
+**סטיות מכוונות מהבריף:**
+1. ייצוא וייבוא JSON הוקדמו ל-Phase 3 (D22), כדי לקיים את "מהיום הראשון".
+2. נוספו שני spikes, S6 ו-S7 (D25).
+3. הבריף מניח ש-`chrome.alarms` שורדים הפעלה מחדש. ההנחה סומנה A1, והתכנון לא מסתמך עליה: `ensureAlarms` ו-catch-up בכל הפעלה.
+4. `notifications` הוגדרה הרשאה אופציונלית, ונוספה `unlimitedStorage` [הנחה — לאימות: A14].
+5. ייבוא Lists קיימות כתיקיות (קריאה בלבד) הוקדם ל-Phase 4. הוא תלוי ב-S1.
+6. E2E רץ ב-CI כ-job לא-חוסם, עד שיתייצב.
+7. הנעילה של הסנכרון כוללת fallback מבוסס TTL, למקרה ש-Web Locks לא זמין בכל ההקשרים [הנחה — לאימות: A19].
+
+---
+
+## 5. שלבי ביצוע
+
+### 5.0 כללי הנדסה (Engineering rules) – חלים על כל שלב, בנוסח המקורי
+
+- **ER-1:** TDD: write tests first (RED), minimal implementation (GREEN), refactor; 80% minimum coverage.
+- **ER-2:** Many small files: 200-400 lines typical, 800 max; organize by feature/domain, not by type; functions under 50 lines; no deep nesting.
+- **ER-3:** Immutability always (never mutate objects/arrays).
+- **ER-4:** No console.log in production code; proper try/catch error handling; input validation with Zod.
+- **ER-5:** No hardcoded secrets; environment variables / user-provided tokens only.
+- **ER-6:** Conventional commits (feat:, fix:, refactor:, docs:, test:, chore:); never commit to main directly; PRs require review; all tests pass before merge.
+- **ER-7:** Phase 1 must include: git init, .gitignore, tooling (WXT, TS strict, ESLint, Prettier, Vitest, Playwright), GitHub Actions CI (lint + typecheck + unit tests + build for all three browsers), MIT or similar OSS license placeholder.
+- **ER-8** (מ-CLAUDE.md של המשתמש): No emojis in code, comments, or documentation.
+
+**Definition of Done לכל שלב** (שער לפני merge):
+- [ ] הבדיקות נכתבו לפני המימוש: ב-git, ה-commits מסוג `test:` קודמים ל-`feat:` של אותו מודול (ER-1). מומלץ להפעיל את הסוכן tdd-guide בכל משימה מסוג RED→GREEN.
+- [ ] כיסוי של לפחות 80% (statements, branches, functions, lines) על `src/features/**` ו-`src/shared/**` (ER-1).
+- [ ] אין קובץ מעל 800 שורות (היעד 200–400), אין פונקציה מעל 50 שורות, ועומק הקינון לכל היותר 4 – נאכף ב-ESLint (ER-2).
+- [ ] אין מוטציות: `functional/immutable-data` וטיפוסי `readonly` (ER-3).
+- [ ] אין `console.log`; שגיאות מטופלות ב-try/catch עם סוגי שגיאה מוגדרים; Zod בכל גבול חדש של השלב (ER-4).
+- [ ] אין סודות בקוד, בבדיקות או ב-fixtures, ו-gitleaks נקי (ER-5).
+- [ ] ענף ייעודי, Conventional Commits, PR עם סקירה (הסוכן code-reviewer; ב-P2, P7, P8 ו-P9 גם security-reviewer), ו-CI ירוק לפני merge (ER-6).
+- [ ] אין emojis (ER-8).
+
+---
+
+### Phase 0 — Spikes (Low–Medium · 6–8 שעות)
+
+- **מטרה:** לסגור את אי-הוודאויות שמעצבות את מודל ההרשאות, את ה-write-back ל-Lists ואת הסנכרון, לפני שכותבים קוד מוצר.
+- **תלויות:** אין. (עודכן 2026-11-03) ה-repo כבר קיים, ו-`.gitignore` כבר כולל את הדפוסים של T0.01, עוד לפני שקיים `.env`. השלב רץ בענף `chore/p0-spikes`.
+- **צעדים:**
+  1. `.gitignore` מינימלי (בוצע 2026-11-03) ו-`.env.example` (שמות המשתנים בלבד).
+  2. helper משותף: `spikes/lib/gh.ts`.
+  3. שבעה סקריפטים וסקריפט ניקוי.
+  4. [ידני] המשתמש יוצר טוקנים עם תפוגה של 7 ימים. הוא מריץ קודם את הסקריפטים שרק קוראים, ואחר כך את אלה שמבצעים מוטציות. הוא ממלא את היומן ומבטל את הטוקנים.
+  5. הכרעה בשערי ההחלטה G1–G7, ועדכון של סעיף 4 ושל השלבים התלויים.
+- **קבצים:** `spikes/lib/gh.ts`, `spikes/cleanup.ts`, `spikes/s1-lists-token-permissions.ts`, `spikes/s2-lists-autostar-replace-all.ts`, `spikes/s3-lists-secondary-limit.ts`, `spikes/s4-user-repos-private-permission.ts`, `spikes/s5-graphql-overlimit.ts`, `spikes/s6-rest-fields-etag.ts`, `spikes/s7-gist-limits.ts`, `spikes/out/` (ב-`.gitignore`), `.env.example`, `.gitignore`.
+- **הרצה:** `node spikes/<file>.ts`, אם גרסת Node תומכת ב-type stripping [הנחה — לאימות: A23]; אחרת `npx tsx spikes/<file>.ts`. אין תלויות – רק `fetch` הגלובלי.
+- **בדיקות קודם:** spikes הם קוד זריקה שלא נשלח למשתמשים, ולכן הם פטורים מ-TDD (ER-1 חל על קוד המוצר). במקום זה, כל סקריפט שמבצע מוטציות רץ קודם ב-`--dry-run` ומדפיס את התוכנית – זו "הבדיקה הראשונה" שלו.
+- **כללי בטיחות (חובה):**
+  - טוקנים רק ממשתני סביבה (`.env`, ב-`.gitignore`), עם תפוגה של 7 ימים וביטול בסוף השלב.
+  - `--dry-run` הוא ברירת המחדל; מוטציות נשלחות רק עם `--confirm`.
+  - שמות הבדיקה מתחילים ב-`zz-spike-`, ורשימות בדיקה תמיד `isPrivate: true`.
+  - ניקוי ב-`finally`, ובנוסף `spikes/cleanup.ts` עצמאי.
+  - הפלט נכתב ל-`spikes/out/*.json`, ש-`.gitignore` מתעלם ממנו.
+  - ביומן ב-PRD נרשמות רק תשובות בוליאניות והרשאות – לא handle ולא מספרים של החשבון.
+  - S3 שלב B רץ רק באישור מפורש של המשתמש, כדי לא לבזבז את תקציב ה-content-creating.
+  - ESLint מוחרג עבור `spikes/`.
+- **טוקני ה-spike** (ב-`.env.example`):
+  - `SPIKE_TOKEN_FG_STARRING`: Starring R/W, ריפוזיטוריז ציבוריים.
+  - `SPIKE_TOKEN_FG_ALL_ACCOUNT`: כל הרשאות ה-Account ב-R/W, כדי לבודד את ההרשאה של S1.
+  - `SPIKE_TOKEN_FG_REPOS_PUBLIC`
+  - `SPIKE_TOKEN_FG_REPOS_META`: All repositories + Metadata: Read.
+  - `SPIKE_TOKEN_FG_REPOS_CONTENTS`: גם Contents: Read.
+  - `SPIKE_TOKEN_FG_GISTS`
+  - `SPIKE_TOKEN_CLASSIC_USER`: scope `user` בלבד.
+  - `SPIKE_TEST_REPO`: ריפו ציבורי שהמשתמש לא סימן, למשל `octocat/Spoon-Knife`.
+- **קבלה:**
+  - לכל spike יש תשובה ביומן, או "לא חד-משמעי" עם ברירת מחדל שמרנית.
+  - אין שאריות `zz-spike-*` ב-GitHub, ומצב הכוכב של ריפו הבדיקה שוחזר.
+  - הטוקנים בוטלו.
+  - היומן לא מכיל handle ולא מספרים של החשבון.
+- **כללי הנדסה בשלב:** ER-5 (טוקנים רק מ-env) ו-ER-8. (עודכן 2026-11-03) ה-repo כבר קיים, ולכן ER-6 חל כבר כאן: ענף `chore/p0-spikes`, commits מסוג `chore:` ו-`docs:`, ו-PR בסוף השלב עם הסקריפטים והיומן.
+
+#### יומן Spikes (Spike Log)
+
+| ID | שאלה | מקור אי-הוודאות | סקריפט | שיטה | תשובה | תאריך | שער | שלבים תלויים |
+|---|---|---|---|---|---|---|---|---|
+| S1 | איזו הרשאת fine-grained, אם בכלל, מאפשרת לקרוא ולכתוב Lists? | [דוח §1] (yutkat: fine-grained נדחה, נדרש classic `user`), [GNF Q2] | `s1-lists-token-permissions.ts` | מטריצה של 3 טוקנים (FG_STARRING, FG_ALL_ACCOUNT, CLASSIC_USER) מול 5 פעולות: קריאת `viewer.lists`, `createUserList` (רשימה פרטית), `updateUserList`, `updateUserListsForItem`, `deleteUserList`. אם רק FG_ALL_ACCOUNT מצליח – בידוד ידני של ההרשאה | טרם הורץ | – | G1 | P4 (ייבוא), P9 |
+| S2 | האם `updateUserListsForItem` מסמן בכוכב? האם `listIds` הוא replace-all? האם unstar מוציא ריפו מהרשימות? | [דוח §1]; [GNF Q2] ("should be tested") | `s2-lists-autostar-replace-all.ts` | בודקים `viewerHasStarred` לפני ואחרי הוספה לרשימה פרטית A. אחר כך שולחים `[B]` בלבד ובודקים את החברות. אחר כך unstar ובודקים את החברות שוב. בסוף ניקוי ושחזור מצב הכוכב (בודק גם את A9 ו-A10) | טרם הורץ | – | G2 | P6 (אזהרת unstar), P9 |
+| S3 | האם מוטציות של Lists נספרות במגבלת ה-content-creating (בערך 80 לדקה ו-500 לשעה)? | [דוח §6], [GNF Q10] | `s3-lists-secondary-limit.ts` | שלב A: עד 20 מוטציות toggle בקצב 1 לשנייה, ורישום של `rateLimit { cost remaining resetAt }`, כותרות `x-ratelimit-*` ושגיאות. שלב B (רק עם `--burst` ואישור מפורש): 85 מוטציות בדקה | טרם הורץ | – | G3 | P9 |
+| S4 | איזו הרשאה צריך ל-`GET /user/repos` כדי לקבל גם ריפוזיטוריז פרטיים? האם `GET /user` עובד? | [דוח §6] ("לא נבדקה"); [הנחה — לאימות: A22] | `s4-user-repos-private-permission.ts` | קריאה בלבד, עם 3 טוקנים: Public; All + Metadata; All + Metadata + Contents. בודקים: האם הוחזרו רשומות עם `private: true` ועם `fork: true`, והאם `GET /user` הצליח | טרם הורץ | – | G4 | P2 |
+| S5 | האם `isOverLimit` נדלק בחשבונות גדולים? | [דוח §1], [GNF Q3] (נצפה `false` בחשבון שנבדק במחקר) | `s5-graphql-overlimit.ts` | קריאה בלבד: `viewer { starredRepositories(first: 1) { totalCount isOverLimit } }` מול ספירת REST (Link `rel="last"` עם `per_page=1`). נרשמת תשובה בוליאנית בלבד | טרם הורץ | – | G5 | P2 |
+| S6 (נוסף) | האם רשימות REST מחזירות `node_id`, `parent`, `topics`, `private`? האם תשובת 304 נספרת במגבלה? מה המשמעות של `since`? | [הנחה — לאימות: A4–A7] | `s6-rest-fields-etag.ts` | קריאה בלבד, תחת `X-GitHub-Api-Version: 2026-03-10`: נוכחות שדות, `If-None-Match` על עמוד 1, `x-ratelimit-remaining` לפני ואחרי, ו-`since` מול `pushed_at`/`updated_at` | טרם הורץ | – | G6 | P2, P9, P11 |
+| S7 (נוסף) | מה גבולות ה-Gist (קובץ גדול → `truncated`)? האם "Gists: Read and write" ב-fine-grained מספיק? האם Gist סודי נגיש בלי אימות? | [דוח §2] (BGSM מבקש Gists R/W); [הנחה — לאימות: A11, A12] | `s7-gist-limits.ts` | Gist סודי `zz-spike` עם קבצים של 0.5, 1, 2 ו-5 MB. קריאה חוזרת, `raw_url`, קריאה בלי אימות, ומחיקה | טרם הורץ | – | G7 | P8 |
+
+**שערי החלטה:**
+- **G1 (S1):**
+  - fine-grained מצליח לקרוא ולכתוב → טוקן אחד, וההרשאה המינימלית שנמצאה נכנסת לטבלה 3.9.
+  - רק קריאה מצליחה → ייבוא Lists ב-P4 עם הטוקן הרגיל, והמוטציות דרך משבצת classic `user` נפרדת (T9.02).
+  - גם הקריאה נכשלת → הייבוא ב-P4 מותנה בכך שהמשתמש סיפק טוקן classic, ואחרת מדלגים עליו.
+- **G2 (S2):**
+  - המוטציה מסמנת בכוכב → ריפוזיטוריז בבעלות שלא בכוכב מוחרגים כברירת מחדל, ומותרים רק ב-opt-in עם אזהרה.
+  - המוטציה לא מסמנת, אבל נכשלת לריפו שלא בכוכב → הם מוחרגים תמיד.
+  - בכל מקרה, אלגוריתם ה-union נשאר חובה, כי הוא בטוח גם עם replace-all וגם בלעדיו.
+  - unstar מוציא ריפו מרשימות → אזהרה ב-preview של bulk unstar.
+- **G3 (S3):**
+  - המוטציות נספרות, או שהתשובה לא חד-משמעית → 60 לדקה ו-450 לשעה.
+  - לא נספרות → 120 לדקה, בתוך תקציב ה-secondary של GraphQL: 2,000 נקודות לדקה, 5 נקודות למוטציה [GNF Q10].
+- **G4 (S4):** הסט המינימלי שמחזיר ריפוזיטוריז פרטיים נכנס להוראות ה-onboarding ול-`verify-token`.
+
+> **הערת עורך (המתאם):** הנוסח המקורי של סוכן התכנון לשערים G5–G7 ולפתיח של Phase 1 (עד פריט ה-E2E `dashboard-smoke.spec.ts`) לא הגיע בשלמותו. הקטע שלהלן, עד הסימון "סוף הקטע המשוחזר", שוחזר על ידי המתאם מתוך שאר התוכנית: שורות S5–S7 ביומן ה-spikes, סעיפים 3.3, 3.5, 3.7, טבלת ברירות המחדל (סעיף 4) ומשימות T1.01–T1.16. התוכן נגזר מהתוכנית עצמה ולא מוסיף החלטות חדשות.
+
+- **G5 (S5):**
+  - `isOverLimit === false` וספירת GraphQL (`totalCount`) שווה לספירת REST → REST נשאר מקור הקורפוס (D13), ומותר להשתמש ב-`totalCount` כבדיקה זולה (נקודה אחת) של "האם נוסף משהו" לפני סנכרון אינקרמנטלי.
+  - `isOverLimit === true`, או שהספירות לא תואמות → GraphQL `starredRepositories` לא משמש לקורפוס בכלל, הבדיקה הזולה מבוטלת, והכול דרך REST עם Link pagination; נרשמת רשומת אבחון אם החשבון חוצה את הסף שזוהה.
+- **G6 (S6):**
+  - `node_id` מוחזר בתשובות הרשימה → נשמר כ-`Repo.nodeId` כבר בסנכרון (3.3), ומשמש כ-`itemId` ב-P9. לא מוחזר → P9 מוסיף צעד backfill שמביא מזהי GraphQL ב-batches (aliases, עד 100 לשאילתה) לפני כל write-back, ו-`nodeId` הופך ל-nullable בסכמה (ואז `Repo.nodeId`, האינדקס `nodeId` בטבלת `repos` ו-`repoRefs` ב-`ExportFile` – כולם בסעיף 3.3 – מתעדכנים ל-nullable).
+  - `parent`/`source` לא מוחזרים (הציפייה) → מידע upstream ל-forks נשאר later (T11.06) ודורש קריאות `GET /repos/{owner}/{repo}` פר-ריפו תחת תקציב. מוחזרים → T11.06 ללא קריאות נוספות.
+  - תשובת 304 לא נספרת במגבלה הראשית ו-ETag יציב → הסנכרון האינקרמנטלי שולח `If-None-Match` על עמוד 1 (3.5). נספרת, או ETag לא יציב → בלי בקשות מותנות; האינקרמנטלי מסתמך על `highWaterMark` בלבד.
+  - `since` ב-`/user/repos` פירושו "עודכנו אחרי" לפי `updated_at` → משמש כאופטימיזציה לסנכרון הריפוזיטוריז בבעלות (3.5). המשמעות לא ברורה → reconcile מלא של הריפוזיטוריז בבעלות בכל ריצה (בדרך כלל עמודים בודדים).
+- **G7 (S7):**
+  - קבצים עד הגדלים שנבדקו חוזרים עם `truncated: false`, וההרשאה fine-grained "Gists: Read and write" מספיקה → Gist סודי יחיד עם `repo-organizer.sync.json` (3.7). קובץ של 1 MB ומעלה חוזר `truncated: true` או דורש `raw_url` → פיצול ה-payload לפי ישות (`tags.json`, `notes.json`, `folders.json`, ...) וקריאה דרך `raw_url`, עם שומר גודל שמזהיר ב-80% מהגודל הקטן ביותר שעבד.
+  - ההרשאה fine-grained ל-Gists נדחית → Gist sync דורש טוקן classic עם scope `gist` במשבצת טוקן נפרדת (כמו D10), או שהתכונה מושבתת.
+  - Gist סודי נקרא בלי אימות לפי ה-URL → אזהרת "סודי אינו פרטי" (3.7, R12) נשארת, ושמות של ריפוזיטוריז פרטיים לא נכנסים ל-payload. לא נקרא בלי אימות → האזהרה נשארת בכל זאת, בנוסח מרוכך, כי ההתנהגות עשויה להשתנות.
+
+### Phase 1 — Scaffold + CI (Medium · 10–16 שעות)
+
+- **מטרה:** שלד הפרויקט עם כל הכלים, אכיפה מכנית של כללי ההנדסה, ו-CI ירוק – לפני הפיצ'ר הראשון (ER-7).
+- **תלויות:** P0 הושלם (היומן מלא, הטוקנים בוטלו). הנחות A2, A24, A26, A34.
+- **צעדים:**
+  1. הרחבת `.gitignore` ו-`git init -b main` (בוצע 2026-11-03).
+  2. commit bootstrap יחיד על `main` (בוצע 2026-11-03). P1 מתחיל בענף `chore/p1-scaffold` מ-`main` (D33).
+  3. scaffold של WXT + React + TypeScript ב-pnpm, עם `srcDir: 'src'` ו-`manifestVersion: 3` לכל הדפדפנים.
+  4. `tsconfig.json` strict וסקריפט `typecheck`.
+  5. ESLint לפי D36, איסור ייבוא של `features/auth` מה-content script, והחרגה של `spikes/`; Prettier.
+  6. Tailwind בלוח הבקרה, עם utilities לוגיים בלבד (RTL/LTR).
+  7. Vitest + fake-indexeddb + msw, וספי כיסוי של 80 על `src/features/**` ו-`src/shared/**`.
+  8. תשתית משותפת ב-RED→GREEN: `logger`, `result`, `clock`, `use-debounce`, i18n (en/he, `direction`).
+  9. entrypoints: `background.ts` (לחיצה על האייקון פותחת את `dashboard.html`), `dashboard/` (מסך עם מתג שפה), `options/` (הפניה).
+  10. Playwright עם persistent context, fixtures לשליפת ה-extension id ובדיקת smoke ללוח.
+  11. husky, lint-staged ו-commitlint, ו-pre-commit שחוסם commit על `main`.
+  12. GitHub Actions CI (lint, typecheck, unit + כיסוי, build במטריצה chrome/edge/firefox, `web-ext lint`, gitleaks, E2E לא-חוסם) ו-Dependabot.
+  13. repo פרטי ב-GitHub ו-push של `main` (בוצעו 2026-11-03); [ידני] push של הענף ו-branch protection על `main`.
+  14. (סבב 4) בסיס העיצוב "קטלוג" (D50): ערכה בהירה וכהה (D51), הפונטים בחבילה עם `font-src 'self'` (D54), וכלל `react/jsx-no-literals` (D36).
+- **קבצים:** `.gitignore`, `LICENSE`, `package.json`, `pnpm-lock.yaml`, `wxt.config.ts`, `tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `vitest.config.ts`, `playwright.config.ts`, `commitlint.config.js`, `.husky/pre-commit`, `.husky/commit-msg`, `.github/workflows/ci.yml`, `.github/dependabot.yml`, `src/entrypoints/background.ts`, `src/entrypoints/dashboard/{index.html,main.tsx,App.tsx,routes.tsx}`, `src/entrypoints/options/{index.html,main.ts}`, `src/shared/{logger.ts,result.ts}`, `src/shared/time/clock.ts`, `src/shared/hooks/use-debounce.ts`, `src/shared/i18n/{en.ts,he.ts,use-t.ts,direction.ts}`, `tests/setup/vitest.setup.ts`, `tests/msw/server.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/dashboard-smoke.spec.ts`.
+- **בדיקות קודם:**
+  - `logger.test.ts`: אין פלט מחוץ ל-DEV; ring buffer של 200 רשומות.
+  - `result.test.ts`, `clock.test.ts`, `use-debounce.test.tsx`.
+  - `i18n.test.ts`: מפתחות זהים ב-`en.ts` וב-`he.ts` נאכפים בטיפוס; `direction('he') === 'rtl'`.
+  - בדיקת "קנרית" ל-ESLint: קובץ זמני עם `console.log` ו-`arr.push()` נכשל ב-lint, ואז נמחק.
+
+*(סוף הקטע המשוחזר; מכאן הנוסח המקורי של סוכן התכנון.)*
+
+  - E2E `dashboard-smoke.spec.ts` (הלוח נפתח עם `dir` נכון).
+  - `theme.test.ts`: בהירה, כהה ולפי המערכת (`matchMedia` מדומה), ושינוי בזמן ריצה; יחס ניגודיות של לפחות 4.5:1 לכל זוג טקסט-רקע בשתי הערכות.
+  - בדיקת build: הפונטים ורישיונות ה-OFL בחבילה, ואין הפניה לשרת פונטים חיצוני.
+  - lint: מחרוזת קשיחה ב-JSX נכשלת (`react/jsx-no-literals`).
+- **קבלה:**
+  - `pnpm lint`, `pnpm typecheck`, `pnpm test:coverage` ו-`pnpm build:all` עוברים מקומית וב-CI.
+  - התוסף הבנוי נטען ידנית ב-Chrome, ב-Edge וב-Firefox.
+  - `console.log` או `push` מכשילים את ה-lint, ו-commit על `main` נחסם.
+  - מסך הדמו מוצג בסגנון "קטלוג" בערכה בהירה וכהה, בעברית ובאנגלית, עם הפונטים מהחבילה ובלי בקשת רשת לפונט.
+- **כללי הנדסה בשלב:** ER-7 במלואו. ענף `chore/p1-scaffold`. commits מסוג `chore:`, `test:` ו-`ci:`. DoD 5.0.
+
+### Phase 2 — Auth, GitHub client, סנכרון הקורפוס, לוח בקרה (High · 27–36 שעות)
+
+- **מטרה:** MVP לקריאה בלבד: כל הכוכבים וכל הריפוזיטוריז בבעלות ברשימה אחת, עם חיפוש, פילטרים ומיון.
+- **תלויות:** P1. spikes: S4 (G4), S5 (G5), S6 (G6). הנחות A1, A3, A8, A19–A22, A28, A30.
+- **צעדים:**
+  1. Dexie v1.
+  2. auth: אחסון טוקן מוסתר, ו-`verify-token` (login, גישה לפרטיים, הרשאת כתיבת כוכבים). אשף onboarding עם טבלת ההרשאות מ-3.9 והצהרת הכנות מ-3.10.
+  3. github-api: `http-client` עם base URL שאפשר להחליף (`WXT_GITHUB_API_BASE`, בשביל E2E [הנחה — לאימות: A3]), כותרות, Link, rate limit, סוגי שגיאה ו-Zod.
+  4. corpus לפי 3.5: merge בפונקציה טהורה, סנכרון מלא ואינקרמנטלי עם checkpoints, reconcile, נעילה ו-scheduler.
+  5. search: `repo-view`, filters, sort, search, ומצב השאילתה ב-URL hash.
+  6. dashboard-ui: רשת וירטואלית של כרטיסי אינדקס בגובה קבוע, ומצב רשימה צפופה (D52); שם ב-`<bdi>` ותיאור ב-`dir="auto"`; סרגל פילטרים; מיון; סטטוס סנכרון; ותקציב ה-rate limit (`GET /rate_limit` ← `resources.core` [GNF Q3]).
+  7. settings (כולל ערכת נושא, D51, ומצב תצוגה, D52) ו-`PrivacyStatement`.
+  8. background: router ו-alarms.
+  9. שרת mock ל-E2E.
+- **קבצים:** `src/shared/db/*`, `src/shared/messaging/*`, `src/features/{auth,github-api,corpus,search,dashboard-ui,settings}/*`, `tests/fixtures/github-api/*.json` (סינתטיים), `tests/msw/handlers/github-rest.ts`, `tests/e2e/{mock-github-server.ts,onboarding-sync.spec.ts}`.
+- **בדיקות קודם:**
+  - `link-header.test.ts`: `next`, `last`, והיעדר כותרת.
+  - `schemas.test.ts`: מפתחות לא מוכרים מושמטים [הנחה — לאימות: A30]; היעדר `has_downloads` תקין [GNF Q3]; payload פגום נדחה.
+  - `http-client.test.ts` (msw):
+    - הכותרות `Authorization`, `X-GitHub-Api-Version` ו-`Accept` נשלחות.
+    - 401 → `GitHubAuthError`.
+    - 403 או 429 עם `x-ratelimit-remaining: 0` → `GitHubRateLimitError` עם `resetAt`.
+    - secondary → backoff.
+    - 304.
+    - שגיאת רשת.
+  - `user-repos-api.test.ts`: אין `type` יחד עם `affiliation` או `visibility` (רגרסיה ל-422 [GNF Q6]).
+  - `merge-repos.test.ts`: dedupe לפי `id`, שינוי שם, `sources`, וקלטים מוקפאים לא משתנים (ER-3).
+  - `corpus-sync.test.ts` (fake-indexeddb + msw):
+    - 5,000 כוכבים = 50 בקשות רשימה.
+    - המשך מ-`nextUrl` אחרי קטיעה מדומה.
+    - הסנכרון האינקרמנטלי נעצר ב-high-water mark.
+    - ETag לפי G6.
+  - `reconcile.test.ts`:
+    - הסרות נרשמות רק אחרי ריצה שלמה.
+    - עד 20 הסרות חשודות מאומתות.
+    - ריפו `gone` בלי נתונים נמחק אחרי 30 יום.
+  - `sync-lock.test.ts` ו-`sync-scheduler.test.ts` (fake browser, `ensureAlarms`).
+  - `protocol.test.ts`: הודעה לא תקינה ושולח זר נדחים.
+  - `filters`, `sort`, `search`, `query-state`: כולל טקסט בעברית, ותקציב ביצועים ל-10,000 רשומות.
+  - רכיבים: `RepoGrid.test.tsx` (וירטואליזציה בכרטיסים וברשימה הצפופה), `FilterBar.test.tsx` (ה-hash מתעדכן), RTL ו-LTR.
+  - E2E: `onboarding-sync.spec.ts`.
+  - E2E: `grid-scroll.spec.ts` (גלילה של 10,000 רשומות בשני המצבים).
+- **קבלה:**
+  - רשימה אחת מציגה כוכבים, ריפוזיטוריז בבעלות (הפרטיים בכפוף ל-G4) ו-forks, בכרטיס אחד לכל ריפו (או בשורה אחת במצב הצפוף).
+  - כל הפילטרים והמיונים של FR-09 שלא תלויים בתגים, בתיקיות, בתאריכים, במקור השמור (FR-19) או בבעלים (FR-20) – עובדים.
+  - סנכרון מדומה של 5,000 פריטים = 50 בקשות רשימה, כמו בדוח [דוח §1].
+  - הריגת ה-SW באמצע סנכרון ממשיכה מנקודת הביקורת.
+  - 401 עוצר את הסנכרון בלי לגעת בנתונים.
+  - המעבר בין כרטיסים לרשימה צפופה נשמר, והגלילה חלקה בשני המצבים ב-10,000 רשומות (NFR-04).
+  - ערכת הנושא (בהירה, כהה או לפי המערכת) חלה מיד על הלוח ועל דף ה-options.
+- **כללי הנדסה בשלב:** ענף `feat/p2-corpus-sync`. גבולות Zod: תשובות REST, `storage.local` (טוקן, הגדרות, התקדמות) והודעות. code-reviewer ו-security-reviewer. DoD 5.0.
+
+### Phase 3 — תגים, הערות, ייצוא/ייבוא JSON (Medium–High · 24–32 שעות) – MVP אישי
+
+- **מטרה:** הנתונים הראשונים שהמשתמש יוצר, עם רשת ביטחון כבר מהיום הראשון. מ-FR-17 גם קישורים מהריפו לחומרים שמחוץ ל-GitHub. מ-FR-19 גם מקור שלישי לקורפוס, "שמורים בתוסף".
+- **תלויות:** P2. אין spikes; הרענון של השמורים משתמש בהכרעת G6 (`node_id`).
+- **צעדים:**
+  1. Dexie v2: `tags`, `repoTags`, `notes`, `backups`.
+  2. `SyncMeta`: `deviceId`, `updatedAt` מונוטוני ו-tombstones.
+  3. normalize לתגים, ו-stores.
+  4. הרחבת החיפוש והפילטרים.
+  5. רכיבי UI: `TagPicker` (יצירה תוך כדי הקלדה, מהמקלדת), `TagManager`, ו-`NoteEditor` (`dir="auto"`, שמירה אוטומטית אחרי 800ms).
+  6. ייצוא וייבוא:
+     - `ExportFile` v1 מלא, כולל מערכים ריקים לתיקיות ולתאריכי מעקב (בצעד 8 הוא עולה ל-v2 עם `links`).
+     - ייצוא.
+     - ייבוא: Zod, תצוגה מקדימה, גיבוי אוטומטי, merge או replace, ו-undo של הייבוא.
+  7. באנר "לא בוצע ייצוא 14 יום".
+  8. קישורים (FR-17): `link-schema` ו-`link-kind`, הטבלה `links` ב-Dexie v2, `link-store`, `LinksSection` בפאנל הפרטים, chip עם מספר בכרטיס ובשורה, חיפוש בכותרות וב-hosts, ו-`ExportFile` v2 עם `links` ומיגרציה בייבוא מ-v1.
+  9. שמורים בתוסף (FR-19): `SavedRepo` והטבלאות `savedRepos` ו-`importBatches` ב-Dexie v2, reconcile שלא מסמן ריפו שמור כ-`gone`, `graphql-client` ורענון ב-batches של 100, פילטר "שמורים בתוסף", סימן סימנייה, "סימון בכוכב ב-GitHub" בפאנל הפרטים, שמירה לפי `owner/name` או URL, ו-`savedRepos` ב-`ExportFile` v2. ב-P3 ולא ב-P2, כי מצב השמירה הוא נתון משתמש עם `SyncMeta`, שמגיע ב-P3, והוא נכנס לאותו `ExportFile` v2.
+- **קבצים:** `src/shared/sync-meta/*`, `src/features/{tags,notes,export-import}/*`, `src/features/links/*` ו-`src/features/saved/*` (בלי קובצי P7), `src/features/github-api/graphql-client.ts`.
+- **בדיקות קודם:**
+  - normalize: NFC, רווחים, lowercase ועברית.
+  - `tag-store`: ייחודיות; שינוי שם להתנגשות מחזיר הצעת מיזוג; החייאת tombstone.
+  - `repo-tag-store`: אידמפוטנטיות. בנוסף, הסרת תג נשמרת אחרי טעינה מחדש – רגרסיה ל-BGSM #76 "Save doesn't work for removed tags" [BE ראיות].
+  - `note-store`.
+  - חיפוש בהערות בעברית.
+  - ייצוא: בלי טוקן ובלי הגדרות, ובסדר דטרמיניסטי.
+  - ייבוא:
+    - round-trip מחזיר שוויון עמוק.
+    - קובץ פגום, גדול מדי או מגרסה עתידית לא משנה כלום.
+    - undo של ייבוא משחזר את הגיבוי.
+  - תיוג מהמקלדת בלבד.
+  - `link-schema`: schemes אסורים נדחים, נרמול וגבולות אורך.
+  - `link-kind`: טבלת ה-hostnames, בלי אף בקשת רשת.
+  - `link-store`: תקרה, כפילות, tombstone והזזה שכותבת רשומה אחת.
+  - ייבוא של קובץ v1 מצליח, בלי קישורים.
+  - `saved-store`: שמירה אידמפוטנטית; ריפו שמור לא מסומן `gone` ב-reconcile; כוכב מעביר את ה-`SavedRepo` ל-tombstone.
+  - `saved-refresh` (msw): עד 100 לבקשה; רק `null` מסמן `gone`; שגיאה כללית לא משנה כלום.
+  - E2E.
+- **קבלה:**
+  - אוצר תגים אחד משמש גם את הכוכבים וגם את הריפוזיטוריז בבעלות.
+  - הערות ניתנות לחיפוש.
+  - ייצוא ואחריו ייבוא ל-DB ריק לא מאבדים מידע.
+  - ייבוא שגוי מציג שגיאה ולא משנה נתונים.
+  - קישור שנוסף לריפו מופיע בפאנל הפרטים ובכרטיס (או בשורה), ונמצא בחיפוש לפי כותרת או host.
+  - URL עם scheme שאינו `http:` או `https:` לא נשמר באף מסלול.
+  - ייצוא ואחריו ייבוא לא מאבדים קישורים, וקובץ v1 מיובא בלי קישורים.
+  - ריפו שנשמר בתוסף מופיע בפילטר "שמורים בתוסף" עם סימן סימנייה, ואפשר לסמן אותו בכוכב מהפאנל.
+  - אפשר לעבוד עם התוסף ביומיום.
+- **כללי הנדסה בשלב:** ענף `feat/p3-tags-notes-export`. גבולות Zod: קובץ ייבוא, הודעות, `storage.local` וקלט קישור מה-UI. DoD 5.0.
+
+### Phase 4 — תיקיות + תור "לא מסווג" (Medium · 19–27 שעות)
+
+- **מטרה:** קיבוץ בלי תקרה, ותור טריאז' לכל המקורות. מ-FR-18 גם תת-תיקיות, ומ-FR-17 קישורים לתיקייה. מ-FR-20 גם קבוצות אוטומטיות לפי בעלים.
+- **תלויות:** P3. S1 (G1, קריאה) – רק לייבוא Lists.
+- **צעדים:**
+  1. Dexie v3: `folders`, `folderItems`, `listsSnapshot`.
+  2. stores ו-`unsorted.ts`.
+  3. פילטרים `folder` ו-`unsorted`.
+  4. `FolderSidebar` ו-`FolderView` (`#/folders/:id`), כולל חיפוש בתוך תיקייה.
+  5. `UnsortedQueue` עם מקשים: `t` תג, `f` תיקייה, `j`/`k` ניווט, `s` דילוג לסשן, `o` פתיחה ב-GitHub.
+  6. תיקיות בייצוא ובייבוא.
+  7. [תלוי G1] ייבוא חד-פעמי של Lists קיימות כתיקיות ברמה העליונה (קריאה בלבד), ופילטר "לא באף רשימה" (36 הצבעות [דוח §5]).
+  8. קישורי תיקייה (FR-17): `LinksSection` בכותרת של `FolderView`. מחיקת תיקייה מעבירה ל-tombstone את הקישורים שלה.
+  9. עץ תיקיות (FR-18): `parentId` ו-`position`, ולידציה (בלי מעגלים, עומק עד 4, שם ייחודי בין תיקיות אחיות), `repairTree`, עץ בסרגל הצד עם קיפול ופתיחה מהמקלדת, פירורי לחם ו"תת-תיקייה חדשה" בכותרת, העברה, שינוי שם ומחיקה (תת-התיקיות עולות רמה), סינון ומונים שכוללים צאצאים, ובורר תיקיות כעץ בפאנל הפרטים ובתור הטריאז'.
+  10. קבוצות לפי בעלים (FR-20): `owner-groups` ו-`OwnersSection` בסרגל הצד, ופילטר `owner`. ב-P4, כי סרגל הצד נבנה כאן.
+- **קבצים:** `src/features/folders/*`, `src/features/owners/{owner-groups.ts,OwnersSection.tsx}`, `src/features/github-api/graphql-client.ts` (נוצר ב-P3; כאן מורחב ל-Lists), `src/features/github-lists/{lists-graphql.ts,lists-read.ts,membership-index.ts,import-lists.ts}`.
+- **בדיקות קודם:**
+  - stores.
+  - `unsorted.test.ts`: מכסה את כל המקורות, כולל שמורים בתוסף (FR-19), ו-`gone` לא נכלל.
+  - טריאז' מהמקלדת.
+  - round-trip עם תיקיות.
+  - `lists-read.test.ts`: דפדוף ברשימה עם יותר מ-100 פריטים, ואינדקס `Map<nodeId, Set<listId>>` [GNF Q2].
+  - `import-lists.test.ts`: אידמפוטנטי, ולא כותב ל-GitHub.
+  - קישורי תיקייה: אותה ולידציה ותקרה כמו בריפו, ומחיקת תיקייה.
+  - `folder-tree.test.ts`: מעגל, רמה 5 ושם כפול בין תיקיות אחיות נדחים; `repairTree` דטרמיניסטי; צאצאים ומונים ייחודיים.
+  - עץ בסרגל הצד מהמקלדת, כולל חצים הפוכים ב-RTL.
+  - `owner-groups`: מונים משלושת המקורות, בלי `gone`; סדר ושוויון; 8 הראשונים ו"עוד".
+  - E2E: `folder-tree.spec.ts`.
+- **קבלה:**
+  - ריפו יכול להשתייך לכמה תיקיות.
+  - המונה של "לא מסווג" נכון בכל המקורות.
+  - טריאז' של 10 ריפוזיטוריז מהמקלדת בלבד.
+  - ייבוא Lists לא שולח אף מוטציה.
+  - לתיקייה אפשר לצרף קישורים, והם נשמרים בייצוא ובייבוא.
+  - אפשר ליצור תת-תיקייה עד רמה 4, להעביר, לשנות שם ולמחוק בלי לאבד ריפוזיטוריז, ובחירה של תיקיית אב מציגה גם את הצאצאים שלה.
+  - בחירת בעלים בחלק "ארגונים" מסננת את הרשימה, והמונים נכונים בכל המקורות.
+- **כללי הנדסה בשלב:** ענף `feat/p4-folders-unsorted`. גבולות Zod: תשובות GraphQL. DoD 5.0.
+
+### Phase 5 — תאריכי מעקב ותזכורות (Medium · 14–18 שעות)
+
+- **מטרה:** הבידול של התוסף – תאריך מעקב על הריפו עצמו, ותזכורת שלא הולכת לאיבוד [דוח §6].
+- **תלויות:** P2 (alarms), P4 (מקש `d` בתור). הנחות A1, A17, A26, A29, A32.
+- **צעדים:**
+  1. Dexie v4: `followUps`, עם אינדקס על `nextFireAt`.
+  2. `due-calc`: קבוצות (overdue, today, week, later) ובחירות מהירות (מחר ב-09:00, עוד 3 ימים, עוד שבוע, עוד חודש, תאריך חופשי).
+  3. store ו-snooze.
+  4. `reminder-scheduler` לפי 3.6.
+  5. `notifier` ו-`badge`, ובקשת ההרשאה האופציונלית `notifications`.
+  6. `FollowUpPicker` ו-`DueView` (`#/due`), מיון לפי תאריך מעקב, פילטר overdue, ומקש `d` בתור.
+  7. תאריכי מעקב בייצוא ובייבוא.
+- **קבצים:** `src/features/follow-ups/*`.
+- **בדיקות קודם:**
+  - `due-calc`: גבולות, ומעברי שעון קיץ ב-`Asia/Jerusalem` וב-`America/New_York`, עם `clock` מוזרק.
+  - snooze.
+  - scheduler עם fake alarms: `ensureAlarms`, ו-catch-up אחרי "כיבוי".
+  - notifier:
+    - בלי הרשאה – badge בלבד.
+    - התראה אחת לכל `nextFireAt`.
+    - יותר מ-3 פריטים – התראת סיכום אחת.
+  - `DueView`.
+  - round-trip.
+  - E2E: `due-reminders.spec.ts`.
+- **קבלה:**
+  - פריט שזמנו עבר מייצר בדיוק התראה אחת (או badge) – תוך 15 דקות מהמועד, או מיד בהפעלה הבאה אם המועד הוחמץ.
+  - snooze מזיז את הפריט, ו-done מסיר אותו.
+  - [ידני] הכול עובד גם אחרי הפעלה מחדש של הדפדפן.
+- **כללי הנדסה בשלב:** ענף `feat/p5-follow-ups`. DoD 5.0.
+
+### Phase 6 — פעולות bulk עם undo, והצעות תיוג (High · 17–23 שעות)
+
+- **מטרה:** עבודה בכמות בלי פחד: preview לפני כל פעולה, ו-undo אחריה.
+- **תלויות:** P3–P5. unstar דורש Starring write, שהיא הרשאה מתועדת [דוח §1], [GNF Q3]. G2 (אזהרת unstar). הנחה A9.
+- **צעדים:**
+  1. Dexie v5: `undoLog`.
+  2. `selection`: toggle, טווח עם shift, ובחירת כל מה שעבר את הסינון.
+  3. `bulk-plan`: פונקציה טהורה שמחזירה תוכנית שינויים, no-ops ואזהרות.
+  4. `bulk-apply`: טרנזקציה אחת, ושמירת הפעולה ההפוכה.
+  5. `undo-log`: 20 פעולות או 7 ימים. הוא גם מדווח על מה שכבר לא אפשר לבטל בגלל עריכות מאוחרות יותר.
+  6. מחיקה ומיזוג של תגים עוברים דרך ה-undo.
+  7. `unstar-runner`:
+     - בדיקת הרשאה.
+     - `DELETE` סדרתי, בקצב של 1 לשנייה.
+     - דיווח על כשל חלקי.
+     - undo = `PUT` עם `Content-Length: 0` [GNF Q3], ואזהרה שתאריך הכוכב יתאפס [הנחה — לאימות: A9].
+  8. `BulkBar` ו-`BulkPreviewDialog`.
+  9. auto-tag:
+     - `topic-frequency` ו-`suggest-tags`: סף של לפחות 5, עד 30 הצעות, ומיפוי לתגים קיימים.
+     - `AutoTagReview`: עריכה ומיזוג לפני ההחלה. ההחלה עוברת דרך bulk-plan, preview ו-undo.
+  10. unstar עם "להשאיר כשמור בתוסף" (FR-19, D49): בחירה ב-preview, `SavedRepo` אחרי `DELETE` מוצלח, ו-undo שמבטל את שניהם. מ-P7 ה-`unstar-runner` עובר ל-bucket המשותף (3.8).
+- **קבצים:** `src/features/{bulk,auto-tag}/*`.
+- **בדיקות קודם:**
+  - `selection`: בלי מוטציות.
+  - `bulk-plan`: כל סוגי הפעולה, ו-no-op.
+  - apply ואחריו undo מחזירים מצב זהה.
+  - `unstar-runner` עם msw ו-fake timers: throttle, כשל חלקי, ו-403 בלי הרשאה.
+  - `suggest-tags` עם fixture של 800 topics שונים מחזיר עד 30 הצעות – רגרסיה ל-BGSM #9 [BE ראיות].
+  - unstar עם "להשאיר": הריפו עובר ל"שמורים בתוסף" ולא ל-`gone`; undo מחזיר מצב זהה.
+  - E2E: `bulk-undo.spec.ts`.
+- **קבלה:**
+  - אין apply בלי preview.
+  - undo של פעולה מקומית מחזיר מצב זהה.
+  - auto-tag לא יוצר תג בלי אישור ולא חורג מהתקרה.
+  - unstar דורש אישור שמציג את מספר הריפוזיטוריז, ומדווח על כשלים.
+  - unstar מציע "להשאיר כשמור בתוסף" (ברירת המחדל) או "הסרה".
+- **כללי הנדסה בשלב:** ענף `feat/p6-bulk-undo-autotag`. DoD 5.0.
+
+### Phase 7 — הזרקות ל-github.com (High · 26–38 שעות)
+
+- **מטרה:** נראות במקום שבו המשתמש כבר מסמן בכוכב ("having a secondary service is a faff" [דוח §5]), בלי שתלות ב-DOM תשבור פונקציונליות [דוח §6]. מ-FR-17 גם שמירה מהירה של הלשונית הפתוחה כקישור. מ-FR-19 גם הוספת ריפוזיטוריז מדפי ארגון ומשתמש, בכוכב או בשמירה בתוסף.
+- **תלויות:** P2–P6. הרשאה חדשה: content script על `https://github.com/*`, ומ-FR-17 גם `activeTab` ו-`contextMenus`. הנחות A15, A18, A36–A42. Starring write אופציונלית: בלעדיה הייבוא שומר בלבד.
+- **צעדים:**
+  1. content script יחיד, עם router (`page-detect`).
+  2. כל ה-selectors בקובץ אחד. העוגנים הם `href` של הריפו, לא classes.
+  3. `nav-observer` לניווט SPA. הסימפטום שזה פותר הוא Remu #34: "צריך רענון ידני אחרי הוספת תגים" [BE KQ5].
+  4. handlers ב-background, עם בדיקת sender.
+  5. `annotations-client`: batch ו-cache.
+  6. UI ב-Shadow root:
+     - badges בשני הטאבים: תגים, תחילת ההערה, due ותאריך הכוכב.
+     - פאנל עריכה בדף הריפו.
+  7. מתגים: גלובלי, לכל משטח, ו"הסתר" בכל עמוד (כמו "hide table" של BGSM [דוח §6]).
+  8. אבחון: עוגן חסר → העמוד לא משתנה, ונרשמת רשומה ב-Diagnostics.
+  9. fixtures מנוקים, ו-workflow שבועי לזיהוי DOM drift.
+  10. קישורים בהזרקות (FR-17): `linkCount` בתשובה של `annotations/byFullNames` ו-chip בשני הטאבים. ב-`RepoPagePanel` – רשימת הקישורים של הריפו, עם הוספה, עריכת כותרת והסרה, דרך `links/*` ורק לריפו שבדף.
+  11. popup (D12): `capture/activeTab` ב-background, ו-`CaptureForm` משותף ל-popup ולנתיב `dashboard.html#/capture`. בורר התיקיות מוצג כעץ (FR-18).
+  12. תפריט הקשר (D40): "שמירה כקישור לריפו…" על דפים ועל קישורים → `capture.pending` → `dashboard.html#/capture`.
+  13. דפי בעלים (FR-19): זיהוי `github.com/<owner>`, `?tab=repositories` ו-`/orgs/<org>/repositories` (לא בפרופיל של המשתמש עצמו), כפתור ב-`InjectToolbar` שפותח את `OwnerPicker` בלי תלות בעוגן DOM, ורשימה מה-API דרך `owner/listRepos`.
+  14. ייבוא (FR-19): preview, `ImportBatch`, כתיבות כוכב דרך `write-throttle` (ה-bucket המשותף; גם ה-unstar של P6 עובר אליו) עם התקדמות ו-`import:resume`, ו-undo.
+  15. ריפו שמור בפאנל של דף הריפו, וכפתור "שמירה בתוסף" בדף של ריפו שלא בקורפוס (`saved/*`).
+  16. וריאנט "שקט" (D53): קווים דקים, תגים קטנים וסימן ריבועי קטן; מצב הצבע לפי ה-attributes של GitHub על `<html>` (`github-color-mode`), הגופן של GitHub, ו-`lang` ו-`dir` לפי שפת התוסף על ה-Shadow root.
+  17. בדיקת LTR בכל המשטחים (FR-16): E2E שמחליף שפה ובודק כל משטח.
+- **קבצים:** `src/entrypoints/github.content/index.ts`, `src/features/inject/*`, `src/features/settings/Diagnostics.tsx`, `tests/fixtures/github-dom/{stars-tab,repos-tab,repo-page}.html`, `.github/workflows/dom-drift.yml`, `tests/e2e/injections.spec.ts`, `src/entrypoints/popup/*`, `src/features/links/{link-handlers,capture,context-menu}.ts`, `src/features/links/CaptureForm.tsx`, `tests/e2e/link-capture.spec.ts`, `src/features/owners/*` (קובצי P7), `src/features/saved/saved-handlers.ts`, `src/features/github-api/{owner-repos-api,write-throttle}.ts`, `src/features/inject/RepoPageSaved.tsx`, `tests/e2e/owner-import.spec.ts`, `src/features/inject/github-color-mode.ts`, `tests/fixtures/github-dom/color-mode-*.html`, `tests/e2e/ltr-rtl.spec.ts`.
+- **בדיקות קודם:**
+  - `page-detect`: וריאציות של query string, ונתיבים שמורים (`/settings`, `/orgs/...` חוץ מ-`/orgs/<org>/repositories`, `/stars/...`); דפי בעלים (FR-19), בלי הפרופיל של המשתמש עצמו.
+  - selectors מול fixtures: עוגן חסר מחזיר `null` בלי חריגה.
+  - `nav-observer`: render אחד לכל מעבר.
+  - הודעה מ-sender זר נדחית.
+  - mount אידמפוטנטי: אין badges כפולים.
+  - batching.
+  - E2E עם `context.route('https://github.com/**')` שמגיש את ה-fixtures.
+  - `link-handlers`: קישורים רק לריפו שבדף; sender זר נדחה; URL אסור נדחה גם כשה-UI נעקף.
+  - `capture`: בלי הענקה, או עם scheme אסור – שגיאה; `capture.pending` קודם ללשונית הפעילה, ונמחק בקריאה.
+  - `context-menu`: רישום אידמפוטנטי; `linkUrl` מול `pageUrl`.
+  - E2E: `link-capture.spec.ts`.
+  - `owner-repos-api` (msw): ארגון מול משתמש לפי `type`; דפדוף; Zod.
+  - `import-runner`: bucket משותף, המשך אחרי הריגה, 403 משני → המתנה; undo.
+  - E2E: `owner-import.spec.ts`.
+  - `github-color-mode`: בהיר, כהה, auto, שינוי בזמן ריצה ו-fallback.
+  - E2E: `ltr-rtl.spec.ts`.
+- **קבלה:**
+  - badges מופיעים בטאב הכוכבים ובטאב הריפוזיטוריז של המשתמש עצמו, ובדפי ריפו שבקורפוס.
+  - "הסתר" מסיר את כל ה-UI המוזרק מיד.
+  - עוגן חסר לא משנה את העמוד ומדווח באבחון.
+  - ניווט SPA מתעדכן בלי רענון.
+  - מספר הקישורים מופיע בשורות של שני הטאבים, ורשימת הקישורים עם הוספה מופיעה בדף הריפו.
+  - הלשונית הפתוחה נשמרת כקישור מה-popup ומתפריט ההקשר, בלי הרשאת `tabs` ובלי host permissions חדשות.
+  - בדף ארגון אפשר לבחור ריפוזיטוריז, לשמור או לסמן בכוכב לכל שורה, ולבטל את הייבוא כולו.
+  - ריפו שמור לא מופיע בטאב הכוכבים, ומופיע בפאנל של דף הריפו.
+  - ה-UI המוזרק "שקט", מסומן בריבוע קטן, ועוקב אחרי מצב הצבע של GitHub בלי קשר להגדרת הערכה של התוסף.
+  - כל משטח עובד באנגלית (LTR) ובעברית (RTL).
+- **כללי הנדסה בשלב:** ענף `feat/p7-github-injections`. Zod על כל הודעה מה-content script ומה-popup, ועל כל תשובת API לרשימת הבעלים. `react/no-danger`. security-reviewer. DoD 5.0.
+
+### Phase 8 — Gist sync (High · 20–28 שעות)
+
+- **מטרה:** סנכרון בין מכשירים בלי שרת ובלי לאבד עריכות.
+- **תלויות:** P3–P6 (ישויות עם `SyncMeta`). S7 (G7). הרשאה: Gists read/write. הנחות A11, A12.
+- **צעדים (לפי 3.7):**
+  1. `gist-api`.
+  2. `gist-payload`: פיצול לפי G7, ו-`repoRefs` פרטיים בלי `fullName`.
+  3. `merge` כפונקציה טהורה.
+  4. `note-conflicts-store` (Dexie v6).
+  5. `gist-sync`: pull, merge, push ואימות, עם עד 3 ניסיונות וגיבוי לפני כל מיזוג.
+  6. `gist-scheduler` ו-`tombstone-gc`.
+  7. מסך הגדרות ומסך קונפליקטים, עם אזהרת "סודי אינו פרטי".
+  8. קישורים (FR-17) ב-payload וב-merge, כרשומות נפרדות עם tombstones.
+  9. עץ תיקיות (FR-18): `repairTree` אחרי כל מיזוג – מעגלים, תיקיות יתומות וחריגת עומק – עם הודעה חד-פעמית ורשומת אבחון.
+  10. שמורים בתוסף ו-batches של ייבוא (FR-19) ב-payload, עם כותב יחיד ל-batch (3.7).
+- **קבצים:** `src/features/github-api/gist-api.ts`, `src/features/gist-sync/*`.
+- **בדיקות קודם:**
+  - property tests למיזוג: `merge(a,b) == merge(b,a)` ו-`merge(a,a) == a`.
+  - tombstone מול עדכון.
+  - תגים כפולים.
+  - עותק קונפליקט להערות.
+  - מונוטוניות של החותמות תחת סטיית שעון.
+  - `gist-sync` עם msw: מרוץ → ניסיון חוזר; `truncated`; 404 → השבתה מסודרת.
+  - schema שמוודא שאין טוקן, הגדרות או metadata של GitHub.
+  - אינטגרציה: שני DB-ים מול שרת Gist מדומה.
+  - קישורים: הוספות מקבילות לאותו ריפו משני מכשירים נשמרות שתיהן; URL כפול; סדר זהה בשני המכשירים.
+  - עץ: העברות מקבילות שיוצרות מעגל או חריגת עומק, ומחיקה מקבילה שמשאירה תיקייה יתומה, מתכנסות לעץ תקין.
+  - שמורים: שמירה במכשיר אחד מגיעה לשני; `fullName` של שמור פרטי לא נכנס ל-payload; batch רץ רק במכשיר המקור.
+- **קבלה:**
+  - שני מכשירים מתכנסים אחרי עריכות בשני הצדדים.
+  - מחיקות מתפשטות.
+  - עריכה מקבילה של הערה לא מאבדת טקסט.
+  - ה-payload לא מכיל טוקן ולא שמות של ריפוזיטוריז פרטיים.
+  - כשל סנכרון לא פוגע ב-DB המקומי.
+  - הוספות מקבילות של קישורים בשני מכשירים לא הולכות לאיבוד.
+  - העברות מקבילות של תיקיות לא משאירות מעגל, תיקייה יתומה או עומק מעל 4.
+  - ריפו שנשמר בתוסף במכשיר אחד מופיע כשמור גם במכשיר השני.
+- **כללי הנדסה בשלב:** ענף `feat/p8-gist-sync`. Zod על כל payload נכנס. security-reviewer. DoD 5.0.
+
+### Phase 9 — כתיבה ל-GitHub Lists (High · 21–30 שעות)
+
+- **מטרה:** לכתוב תיקיות נבחרות ל-GitHub Lists, שכבת ההישרדות, בלי לאבד חברויות קיימות.
+- **תלויות:** P4 (תיקיות, `lists-read`). S1 (G1), S2 (G2), S3 (G3), S6 (G6). הנחות A10, A13, A27, A31.
+- **צעדים (לפי 3.8):**
+  1. [תלוי G1] `lists-token`.
+  2. Dexie v7: `listsOutbox`, `listsRuns`.
+  3. מוטציות, וטיפול ב-`errors` בגוף התשובה [הנחה — לאימות: A27].
+  4. `budget` ו-`plan-writeback`.
+  5. `throttle` מתמיד, מעל ה-bucket המשותף מ-P7 (`write-throttle`).
+  6. `outbox-store` ו-`outbox-runner` (alarms, backoff).
+  7. `verify`, snapshot לפני ריצה ושחזור ממנו.
+  8. `ListsMappingPanel` (מונה X/32, ברירת מחדל `isPrivate: true`) ו-`WritebackPreview`.
+  9. שיטוח (FR-18, D44): תיקייה ממופה נכתבת יחד עם כל הצאצאים שלה לרשימה אחת, ותת-תיקייה ממופה בנפרד רק בבחירה מפורשת. `ListsMappingPanel` מסביר שההיררכיה לא עוברת ל-GitHub.
+  10. ריפו ששמור בתוסף (FR-19) מדולג, עם הערה ב-`WritebackPreview` והצעה לסמן אותו בכוכב.
+- **קבצים:** `src/features/github-lists/{lists-token,budget,plan-writeback,throttle,outbox-store,outbox-runner,verify}.ts`, `ListsMappingPanel.tsx`, `WritebackPreview.tsx`.
+- **בדיקות קודם:**
+  - `plan-writeback` – בדיקת הרגרסיה המרכזית: החברות ברשימות לא מנוהלות נשמרת תמיד. בנוסף:
+    - no-op כשאין הבדל.
+    - חריגה מ-32 רשימות נחסמת.
+    - שם ארוך מ-32 תווים, ושם כפול.
+    - ריפוזיטוריז שלא בכוכב מוחרגים לפי G2.
+    - ריפו פרטי לא נכתב לרשימה ציבורית.
+    - drift מזוהה.
+  - `throttle`: לא חורג מהקצב גם אחרי הפעלה מחדש מדומה.
+  - `outbox-runner`: ממשיך אחרי הריגה; 403 משני → המתנה.
+  - `verify`: אי-התאמה → עד 2 ניסיונות חוזרים → failed.
+  - GraphQL שמחזיר HTTP 200 עם `errors`.
+  - שיטוח: הסט הרצוי הוא הריפוזיטוריז הייחודיים בתת-העץ; ריפו פרטי בתת-תיקייה לא נכתב לרשימה ציבורית; drift של הסרה בתת-תיקייה מוצג ב-preview.
+  - ריפו שמור בתיקייה ממופה לא נשלח לאף מוטציה.
+  - E2E מול GraphQL מדומה.
+- **קבלה:**
+  - אף מוטציה לא נשלחת בלי אישור של ה-preview.
+  - אחרי ריצה, החברות ברשימות המנוהלות זהה לתיקיות, באימות בקריאה חוזרת.
+  - החברות ברשימות הלא-מנוהלות לא השתנתה.
+  - הקצב לא חורג מה-throttle.
+  - רשימה של תיקייה ממופה מכילה גם את הריפוזיטוריז של הצאצאים שלה.
+  - ריפו ששמור בתוסף לא נכתב לרשימה, וה-preview מציג אותו עם הצעה לסמן בכוכב.
+  - ריצה ממשיכה אחרי הפעלה מחדש.
+  - [ידני] ניסוי אמיתי על תיקייה של עד 5 ריפוזיטוריז, ברשימה פרטית.
+- **כללי הנדסה בשלב:** ענף `feat/p9-lists-writeback`. Zod על כל תשובת GraphQL. security-reviewer. DoD 5.0.
+
+### Phase 10 — אריזה ל-Edge ו-Firefox ודפי חנות (Medium · 10–15 שעות)
+
+- **מטרה:** ארטיפקטים לשלוש החנויות ובדיקת smoke ידנית. הפרסום בחנויות אופציונלי, כי המטרה היא שימוש עצמי.
+- **תלויות:** P1–P9, או כל תת-קבוצה שמוכנה. הנחות A16, A17, A25, A33, A38.
+- **צעדים:**
+  1. Firefox:
+     - `browser_specific_settings.gecko` (`id` placeholder, `strict_min_version`).
+     - הצהרת איסוף נתונים. ב-AMO מוצגות הצהרות כאלה, למשל אצל BGSM [BE ראיות], [הנחה — לאימות: A25].
+     - `web-ext lint` נקי.
+     - בדיקה והענקה של host permission בזמן ריצה [הנחה — לאימות: A16].
+     - זיהוי תמיכה בכפתורי התראה [הנחה — לאימות: A17].
+  2. Edge: build עם `-b edge`.
+  3. נכסי חנות ב-`store/`: אייקונים בגדלים 16, 32, 48 ו-128, צילומי מסך ב-en וב-he, טקסטי listing והצדקה לכל הרשאה.
+  4. `README.md` ו-`PRIVACY.md`. ייתכן שה-hook שחוסם קבצי `.md` ידרוש אישור.
+  5. סקירת פרטיות לפני שה-repo הופך לציבורי.
+  6. `wxt zip` ב-CI.
+  7. בדיקת שחרור לפונטים (D54): ה-zip כולל את רישיונות ה-OFL ולא מפנה לשרת פונטים.
+- **רשימת smoke ידנית** (לכל דפדפן):
+  1. התקנה נקייה, onboarding, טוקן וסנכרון.
+  2. חיפוש, פילטר ומיון; RTL ב-he ו-LTR ב-en; ערכה בהירה, כהה ולפי המערכת; כרטיסים ורשימה צפופה.
+  3. תג, הערה, קישור (גם מה-popup ומתפריט ההקשר), תיקייה ותת-תיקייה, שמירה בתוסף בלי כוכב, תאריך, ייצוא וייבוא.
+  4. תזכורת שזמנה עבר → התראה או badge, ו-snooze.
+  5. bulk ו-undo.
+  6. הזרקות בשלושת המשטחים, ייבוא מדף ארגון, והסתרה.
+  7. Gist sync, אם הוא מופעל.
+  8. preview של Lists.
+  9. הפעלה מחדש של הדפדפן: ה-alarms חוזרים והסנכרון ממשיך.
+  10. Firefox: הענקת host permission, ואין כפתורים בהתראות.
+- **בדיקות קודם:** `host-permission-check.test.ts`, `notification-capabilities.test.ts`, ובדיקת ה-zip לפונטים (T10.12).
+- **קבלה:**
+  - ה-CI מפיק שלושה קובצי zip.
+  - רשימת ה-smoke עוברת ב-Chrome, ב-Edge וב-Firefox.
+  - חיפוש של ה-handle ומספרי החשבון ב-repo לא מחזיר כלום.
+  - כל zip כולל את הפונטים ואת רישיונות ה-OFL, ואין בו הפניה לשרת פונטים.
+- **כללי הנדסה בשלב:** ענף `chore/p10-release`. DoD 5.0.
+
+### Phase 11 — later, אופציונלי (Medium · 12–20 שעות)
+
+- ייצוא ICS: בלי הרשאות, כהורדת Blob [הנחה — לאימות: A35].
+- ייצוא ל-Raindrop ול-Todoist דרך `optional_host_permissions` וטוקן של המשתמש. ל-API של Raindrop יש מגבלה של 120 בקשות לדקה [דוח §4], [הנחה — לאימות: A35].
+- OAuth device flow [הנחה — לאימות: A35].
+- side panel [הנחה — לאימות: A16].
+- מידע upstream ל-forks (לפי G6).
+- כל פריט נבנה ב-RED→GREEN, בענף וב-PR משלו.
+
+---
+
+## 6. תלויות
+
+### 6.1 ספריות
+
+הגרסה היא הגרסה היציבה העדכנית בזמן Phase 1, נעולה ב-`pnpm-lock.yaml`. Dependabot מעדכן פעם בשבוע.
+
+| חבילה | סוג | למה | שלב |
+|---|---|---|---|
+| `react`, `react-dom` | runtime | UI ללוח ולהזרקות | P1 |
+| `zod` | runtime | ולידציה בכל גבול (ER-4) | P1 |
+| `dexie`, `dexie-react-hooks` | runtime | IndexedDB עם גרסאות, מיגרציות ו-`liveQuery` | P2 |
+| `@tanstack/react-virtual` | runtime | רשת כרטיסים ורשימה צפופה וירטואליות ל-5,000–10,000 ריפוזיטוריז (D52) | P2 |
+| קובצי woff2 מקומיים של Secular One, Heebo ו-Space Mono (למשל מחבילות `@fontsource/*`), עם רישיונות OFL | נכסים בחבילה | פונטים בלי שרת חיצוני (D54) | P1 |
+| `date-fns` | runtime | חישובי תאריכים מקומיים ושעון קיץ | P2/P5 |
+| `clsx`, `tailwind-merge`, `@radix-ui/*` (רק עם shadcn/ui) | runtime, אופציונלי | הרכבת classes ורכיבים נגישים | P1 |
+| `wxt`, `@wxt-dev/module-react` | dev | build של MV3 לשלושה דפדפנים [דוח §6] | P1 |
+| `typescript` | dev | strict | P1 |
+| `tailwindcss` (+ plugin ל-Vite) | dev | utilities לוגיים ל-RTL | P1 |
+| `eslint`, `typescript-eslint`, `eslint-plugin-react`, `eslint-plugin-react-hooks`, `eslint-plugin-functional`, `eslint-config-prettier` | dev | אכיפה של ER-2, ER-3 ו-ER-4 | P1 |
+| `prettier` | dev | פורמט | P1 |
+| `vitest`, `@vitest/coverage-v8`, `jsdom` | dev | unit ו-integration, וכיסוי | P1 |
+| `fake-indexeddb` | dev | Dexie בבדיקות | P1 |
+| `msw` | dev | mock של REST, GraphQL ו-Gists | P1 |
+| `@testing-library/react`, `@testing-library/user-event` | dev | בדיקות רכיבים | P1 |
+| `@playwright/test` | dev | E2E ב-Chromium | P1 |
+| `web-ext` | dev | `web-ext lint` | P1 |
+| `husky`, `lint-staged`, `@commitlint/cli`, `@commitlint/config-conventional` | dev | ER-6 | P1 |
+| ב-CI: `actions/checkout`, `actions/setup-node`, `pnpm/action-setup`, `gitleaks/gitleaks-action` (נעולים לגרסה) | CI | build, בדיקות וסריקת סודות | P1 |
+
+### 6.2 נקודות קצה של GitHub
+
+| נקודת קצה | שימוש | הרשאה | שלב | מקור |
+|---|---|---|---|---|
+| `GET /user` | login (לזיהוי עמוד הפרופיל של המשתמש) ואימות הטוקן | [הנחה — לאימות: A22] | P2 | – |
+| `GET /user/starred` עם `Accept: application/vnd.github.star+json`, `sort=created`, `direction=desc`, `per_page=100` | קורפוס הכוכבים, כולל `starred_at` | Starring: Read | P2 | [דוח §1], [GNF Q3] |
+| `GET /user/starred/{owner}/{repo}` | אימות הסרות חשודות (204/404) | Starring: Read | P2 | [GNF Q3] |
+| `DELETE` / `PUT /user/starred/{owner}/{repo}` (`Content-Length: 0`) | bulk unstar, ו-undo שלו; סימון בכוכב של ריפו שמור ומייבוא (FR-19) | Starring: Write | P3, P6, P7 | [GNF Q3] |
+| `GET /user/repos?affiliation=owner&visibility=all&sort=pushed&direction=desc&per_page=100[&since=]` | קורפוס הריפוזיטוריז בבעלות | S4 | P2 | [GNF Q6] |
+| `GET /rate_limit` (`resources.core`, `resources.graphql`) | תצוגת התקציב | – | P2 | [GNF Q3], [GNF Q10] |
+| `POST /graphql`: `viewer { lists(first: 100) { nodes { id name slug description isPrivate lastAddedAt items(first: 100, after: $c) { pageInfo { hasNextPage endCursor } nodes { ... on Repository { id nameWithOwner } } } } } }` | קריאת Lists ובניית אינדקס החברות | S1 | P4/P9 | [GNF Q2] |
+| המוטציות `createUserList`, `updateUserList`, `deleteUserList`, `updateUserListsForItem` | write-back | S1 | P9 | [דוח §1], [GNF Q2] |
+| `rateLimit { cost remaining resetAt }` | ניטור עלות | – | P9 | [GNF Q10] |
+| `POST /gists`, `GET /gists/{gist_id}`, `PATCH /gists/{gist_id}` | Gist sync | Gists: R/W (S7) | P8 | [הנחה — לאימות: A12]; ההרשאה: [דוח §2] |
+| `GET /users/{owner}`, `GET /orgs/{org}/repos`, `GET /users/{user}/repos` (`per_page=100`) | סוג הבעלים, ורשימת הריפוזיטוריז הציבוריים ל-picker (FR-19) | [הנחה — לאימות: A40] | P7 | – |
+| `POST /graphql`: `nodes(ids: [...]) { ... on Repository { ... } }`, עד 100 לבקשה | רענון ה-metadata של השמורים בתוסף (FR-19) | [הנחה — לאימות: A41] | P3 | – |
+| **לא בשימוש:** `GET /users/{username}/starred` (בסיכון לאור הכיוון של GitHub ב-2026 [דוח §1]); REST ל-Lists (לא קיים [GNF Q2]); `PUT .../topics` (לא בתכולה) | – | – | – | – |
+
+### 6.3 הרשאות
+
+ראו סעיף 3.9: טבלת הרשאות ה-manifest וטבלת הרשאות הטוקן.
+
+---
+
+## 7. סיכונים
+
+| # | סיכון | חומרה | מקור | מיטיגציה |
+|---|---|---|---|---|
+| R1 | שינויי DOM ב-GitHub שוברים את ההזרקות | MEDIUM (סבירות גבוהה, פגיעה בנוחות בלבד) | [דוח §6], [BE KQ5] (Remu ב-2020, ושוב עם Lists) | הלוח הוא המסך הראשי; selectors בקובץ אחד; עוגנים לפי `href`; כשל שקט עם אבחון; מתג הסתרה; fixtures ובדיקת DOM drift שבועית |
+| R2 | eviction של service worker באמצע סנכרון או outbox | MEDIUM | NFR-05, [הנחה — לאימות: A1] | checkpoints; Web Locks עם TTL; `sync:resume`; ריצה בלוח כשהוא פתוח; upsert אידמפוטנטי |
+| R3 | דליפת טוקן | HIGH | [דוח §5] (אמון, Astral) | fine-grained מינימלי עם תפוגה; הטוקן לא בייצוא, ב-Gist, בלוגים או ב-content scripts; תצוגה דרך React בלבד; gitleaks; הצהרת כנות בממשק |
+| R4 | rate limits (ראשי ומשני) | LOW בקריאה, MEDIUM בכתיבה | [דוח §1] (כאחוז מהתקציב), [GNF Q10] | בקשות סדרתיות; קריאת `x-ratelimit-*`; backoff; throttle משותף ל-unstar, לכוכבים מייבוא ול-Lists |
+| R5 | תקרת 32 רשימות ו-replace-all גורמים לאובדן חברות ברשימות | HIGH | [דוח §1], [GNF Q2] | union עם רשימות לא מנוהלות; קריאה טרייה לפני כתיבה; dry-run; snapshot ושחזור; אימות בקריאה חוזרת; מונה תקציב; בדיקת רגרסיה ייעודית |
+| R6 | Lists API, שעדיין ב-"public preview", ישתנה | MEDIUM | [דוח §1] | מודול מבודד מאחורי מתג; Zod; כשל לא נוגע בנתונים המקומיים |
+| R7 | קונפליקטים ב-Gist sync | MEDIUM | [דוח ט7], [BE KQ5] (Remu #63, #16) | LWW לכל רשומה, tombstones, עותקי קונפליקט, גיבוי לפני מיזוג וניסיון חוזר אופטימי |
+| R8 | פינוי של IndexedDB, מחיקה בהסרת התוסף או בניקוי נתוני גלישה | HIGH | [דוח §2] (Noisepoint: "uninstall may delete notes"), [BE KQ5] (Ivans-11: "Clearing browser data erases them") | `unlimitedStorage` ו-`navigator.storage.persist()` [הנחה — לאימות: A14]; הצגת סטטוס ה-persist; תזכורת ייצוא כל 14 יום; Gist; Lists |
+| R9 | דחייה במדיניות החנויות | MEDIUM | [דוח §2] (ניקוי ה-MV2) | MV3 בלבד; הרשאות מינימליות עם הצדקה; privacy policy; בלי קוד מרוחק; הצהרות איסוף נתונים [הנחה — לאימות: A25] |
+| R10 | הבדלים ב-Firefox | MEDIUM | [BE KQ7] | WXT; זיהוי יכולות; בדיקת host permission [הנחה — לאימות: A16]; smoke ידני |
+| R11 | auto-tag מייצר רעש | MEDIUM | [BE ראיות] (BGSM #9) | סף, תקרה, אישור ו-undo; בדיקת רגרסיה עם 800 topics |
+| R12 | Gist סודי אינו פרטי | MEDIUM | [הנחה — לאימות: A11] | אזהרה בממשק; בלי שמות של ריפוזיטוריז פרטיים ב-payload; הצפנה later |
+| R13 | unstar בטעות (פעולה בצד GitHub) | MEDIUM | [הנחה — לאימות: A9] | preview עם ספירה; אישור; throttle; undo = סימון מחדש, עם אזהרה שתאריך הכוכב יתאפס |
+| R14 | שחיקה של מתחזק יחיד, או scope creep | MEDIUM | [דוח §3] (פרויקטי סוף-שבוע שנעצרים תוך שנה) | MVP אישי ב-P3; שלבים עצמאיים; Dependabot; קוד פתוח |
+| R15 | BGSM סוגר את הפער, או ש-GitHub מוסיפה תגים או מעלה את התקרה של 32 | LOW | [דוח §6] | המטרה שימוש עצמי; ייצוא JSON מאפשר מעבר לכלי אחר |
+| R16 | ביצועים בחשבון גדול | MEDIUM | [BE ראיות] (BGSM משתמש בטבלה וירטואלית) | וירטואליזציה של רשת הכרטיסים ושל הרשימה הצפופה, כרטיסים בגובה קבוע, ובדיקות תקציב ל-10,000 רשומות בשני המצבים (T2.15, T2.20) |
+| R17 | תופעות לוואי של ה-spikes על החשבון האמיתי | LOW | Phase 0 | רשימות פרטיות `zz-spike-`; ניקוי; dry-run; burst רק באישור |
+| R18 | סטיית שעון בין מכשירים | LOW | – | חותמות זמן מונוטוניות ואזהרה |
+| R19 | חשיפת פרטים אישיים ב-repo ציבורי (חומרי המחקר) | LOW | הבריף | `.gitignore` לחומרי המחקר; סקירה ב-P10 |
+| R20 | שעון קיץ ואזורי זמן בתזכורות | LOW | – | UTC, date-fns ובדיקות למעברי שעון |
+| R21 | URL זדוני (`javascript:`, `data:` ודומיהם) מגיע דרך ייבוא, Gist או הודעה ומופעל בלחיצה | HIGH | FR-17, 3.10 | `link-schema` אחד בכל גבול (UI, ייבוא, Gist, הודעות) עם allowlist של `http:` ו-`https:` אחרי parse עם `URL`; הצגה רק כ-`<a>` דרך React עם `rel="noopener noreferrer"`; בדיקות רגרסיה לכל scheme אסור (T3.16, T3.21, T7.16, T8.13) |
+| R22 | עדכון שמוסיף הרשאות (`activeTab`, `contextMenus`) מציג אזהרה או משבית את התוסף עד אישור | LOW | [הנחה — לאימות: A36] | שתי ההרשאות לא אמורות להציג אזהרה; בדיקה בעדכון של חבילה ארוזה בשלושת הדפדפנים (T7.20); אם מופיעה אזהרה – להעביר את ההרשאה ל-`optional_permissions` ולבקש אותה בשימוש הראשון בשמירה המהירה |
+| R23 | המשתמש מתייחס לקישורים כגיבוי של קבצים, ומאבד חומר כשהקובץ נמחק או שהשיתוף בוטל | LOW | FR-17, 2.3 | הממשק אומר "קישור רק מצביע, ולא נשמר עותק"; העלאה ואחסון של קבצים ובדיקת קישורים שבורים – לא בתכולה (2.3) |
+| R24 | קישורי שיתוף ש"כל מי שיש לו את הקישור" יכול לפתוח (Drive, צ'אטים משותפים) נחשפים דרך קובץ הייצוא או ה-Gist הסודי | MEDIUM | [הנחה — לאימות: A11], 3.7 | אזהרת "סודי אינו פרטי" מזכירה קישורים במפורש; אזהרה גם בייצוא; הצפנת ה-Gist – later |
+| R25 | מעגלים, תיקיות יתומות וחריגת עומק בעץ התיקיות אחרי סנכרון של העברות ומחיקות מקבילות | MEDIUM | FR-18, 3.7 | `repairTree` דטרמיניסטי אחרי כל מיזוג ובייבוא במצב merge: התיקייה שעודכנה אחרונה במעגל, תיקייה יתומה ותיקייה ברמה 5 עוברות לרמה העליונה; רשומת אבחון והודעה חד-פעמית; בדיקת העברות מקבילות (T8.14) |
+| R26 | עץ עמוק פוגע בשימושיות ובניווט מהמקלדת | LOW | FR-18 | תקרת עומק של 4 (D41); פירורי לחם; קיפול ופתיחה; סינון שכולל צאצאים (D43) |
+| R27 | השיקוף השטוח ל-Lists מאבד את ההיררכיה ב-GitHub | LOW | FR-18, [דוח §1] | מתועד בממשק ובסעיף 3.8: ההיררכיה נשמרת בתוסף, בייצוא ה-JSON וב-Gist, וב-GitHub נשמרת רק החברות (D44) |
+| R28 | secondary rate limits כשמסמנים בכוכב ריפוזיטוריז רבים בייבוא | MEDIUM | [GNF Q10], FR-19 | bucket משותף (60 לדקה, 450 לשעה) לכוכבים, ל-unstar ול-Lists; התקדמות גלויה; המשך אחרי הפעלה מחדש (`import:resume`); 403 משני → המתנה (T7.23) |
+| R29 | ריפוזיטוריז שמורים לא נראים ב-GitHub, והמשתמש שוכח שהם לא בכוכב | LOW | FR-19 | סימנייה בשורה ובדף הריפו; פילטר "שמורים בתוסף"; הערה ב-preview של Lists; "סימון בכוכב ב-GitHub" בלחיצה (T3.25) |
+| R30 | דפי ארגון ודפי משתמש שונים בנתיבים ובמבנה | MEDIUM | [BE KQ5], FR-19 | הרשימה מה-API ולא מה-DOM; הכפתור ב-`InjectToolbar`, בלי עוגן DOM; בדיקות זיהוי נתיב לכל הווריאציות ולנתיבים השמורים (T7.21) |
+| R31 | ארגון גדול עם מאות ריפוזיטוריז | LOW | FR-19 | דפדוף של 100 לעמוד, picker וירטואלי, ועד 500 פריטים לייבוא אחד (T7.22) |
+| R32 | GitHub משנה את ה-attributes של מצב הצבע, וה-UI המוזרק מוצג בערכה הלא נכונה | LOW | [הנחה — לאימות: A42], D53 | fallback ל-`prefers-color-scheme` ורשומה באבחון; ה-attributes מוגדרים במקום אחד; ה-workflow השבועי של DOM drift בודק גם אותם (T7.27) |
+| R33 | הפונטים מגדילים את החבילה, או שחסר בהם גליף | LOW | D54 | woff2, subsets ורק המשקלים שבשימוש; fallback לפונטי מערכת; בדיקות ה-build וה-zip ב-CI (T1.18, T10.12) |
+| R34 | ניגודיות חלשה בערכה הכהה או בצבע ההדגשה | LOW | D50, D51, NFR-09 | בדיקת יחידה של ניגודיות AA לכל זוג טקסט-רקע בשתי הערכות (T1.17); צבע ההדגשה רק לשלושה מצבים |
+| R35 | רגרסיות LTR כשהפיתוח היומיומי נעשה בעברית | LOW | FR-16 | `react/jsx-no-literals` (T1.19); utilities לוגיים בלבד (T1.06); E2E בשתי השפות בכל משטח (T7.28) |
+
+---
+
+## 8. שאלות פתוחות והנחות לאימות
+
+כל ההחלטות המוצריות נמצאות כברירות מחדל בסעיף 4, ואפשר לשנות אותן באישור. הטבלה כאן מרכזת טענות טכניות שלא מופיעות במחקר.
+
+| ID | הנחה — לאימות | השפעה | איך מאמתים |
+|---|---|---|---|
+| A1 | התמדת `chrome.alarms` בין הפעלות של הדפדפן לא מובטחת. המחזור המינימלי ב-Chrome הוא 30 שניות (נמסר בבריף) | 3.5, 3.6, P2, P5 | T5.10 ידני; תיעוד Chrome |
+| A2 | Playwright טוען תוספים רק ב-Chromium, דרך persistent context. לא ודאי שזה עובד headless (נמסר בבריף) | D6, CI | T1.12, ריצה ב-CI |
+| A3 | יירוט בקשות של service worker ב-Playwright לא אמין, ולכן E2E משתמש בשרת mock דרך `WXT_GITHUB_API_BASE` | T2.17 | T2.17 |
+| A4 | רשימות REST מחזירות `node_id` | 3.3, P9 | S6 |
+| A5 | `parent` ו-`source` לא מוחזרים בתשובות של רשימה | 3.3, P11 | S6 |
+| A6 | תשובת 304 לבקשה מותנית לא נספרת במגבלה הראשית | 3.5 | S6 |
+| A7 | `since` ב-`/user/repos` פירושו "עודכנו אחרי" | 3.5 | S6 |
+| A8 | ה-`id` המספרי של ריפו יציב בשינוי שם ובהעברה | 3.3 | בדיקה ידנית: שינוי שם של ריפו בדיקה ב-P2 |
+| A9 | סימון כוכב מחדש (undo של unstar) מאפס את `starred_at` | P6 | S2 |
+| A10 | unstar מוציא את הריפו מ-Lists | P6, P9 | S2 |
+| A11 | Gist סודי אינו פרטי – כל מי שמחזיק ב-URL יכול לקרוא | 3.7 | S7 |
+| A12 | נקודות הקצה `POST`/`GET`/`PATCH /gists`, ומגבלות הגודל, `truncated` ו-`raw_url` | 3.7, P8 | S7 |
+| A13 | לא ידוע אם ריפו פרטי ברשימה ציבורית חושף את קיומו | 3.8 | לא נבדק; התכנון נמנע מהמצב הזה |
+| A14 | `unlimitedStorage` ו-`persist()` מגינים על ה-IndexedDB של התוסף מפינוי. הסרת התוסף מוחקת את הנתונים | R8 | תיעוד הדפדפנים ובדיקה ידנית ב-P10 |
+| A15 | content scripts קוראים `chrome.storage.local` כברירת מחדל, ו-`setAccessLevel` אולי מגביל את זה | 3.10 | תיעוד; ניסוי ב-P7 |
+| A16 | ב-Firefox MV3: רקע כ-event page; host permissions עשויות לדרוש הענקה בזמן ריצה; side panel ממומש כ-`sidebar_action` | 3.1, P10 | smoke ב-P10 |
+| A17 | התראות ב-Firefox לא תומכות בכפתורים | 3.6, P10 | P10 |
+| A18 | github.com משתמש בניווט soft. אופן הניווט ועוגני ה-DOM שונים בין משתמש מחובר לבין צפייה ציבורית | P7 | T7.02, T7.05, T7.13 |
+| A19 | Web Locks API זמין ומשותף בין ה-service worker לבין דפי התוסף | 3.5 | T2.09 (יש fallback עם TTL) |
+| A20 | `liveQuery` של Dexie מתעדכן גם בין הקשרים | 3.2 | T2.15 (יש fallback `db/changed`) |
+| A21 | קידומות הטוקן הן `github_pat_` (fine-grained) ו-`ghp_` (classic) | T2.07 | משמש רק לאזהרה רכה, לא לחסימה |
+| A22 | `GET /user` עובד עם טוקן fine-grained בלי הרשאה נוספת | 3.9 | S4 |
+| A23 | Node בגרסה 22.18 / 23.6 ומעלה מריץ קובצי `.ts` עם type stripping | P0 | T0.03 (fallback: `npx tsx`) |
+| A24 | WXT בונה ל-Firefox כ-MV2 אלא אם מוגדר `manifestVersion: 3`, ותומך ב-`-b edge` | P1 | T1.03 |
+| A25 | מדיניות החנויות: CWS דורש privacy policy, הצדקה לכל הרשאה ודמי רישום. AMO דורש קוד מקור לבנייה ממוזערת והצהרת איסוף נתונים | P10 | P10 |
+| A26 | `tabs.create` עובד בלי הרשאת `tabs`, ו-`notifications` נתמכת כהרשאה אופציונלית ב-Chrome וב-Firefox | 3.1, 3.6 | T1.11, T5.06 |
+| A27 | GraphQL של GitHub מחזיר שגיאות עם HTTP 200 ומערך `errors` | P9 | T9.04 |
+| A28 | תשובות של secondary rate limit כוללות `retry-after` | 3.5 | T2.05 |
+| A29 | IndexedDB לא מאנדקס ערכים בוליאניים או null | 3.4 | T5.04 |
+| A30 | `z.object` של Zod משמיט מפתחות לא מוכרים כברירת מחדל | 3.3 | T2.04 |
+| A31 | scope `user` בטוקן classic נותן גישה לפרופיל בלבד, לא לריפוזיטוריז | 3.8 | S1 ותיעוד |
+| A32 | Chrome מגביל את מספר ה-alarms הפעילים | D17 | התכנון לא תלוי בזה |
+| A33 | שם בדפוס "X for GitHub" מותר במדיניות סימני המסחר של החנויות | D37 | P10 |
+| A34 | Node 24.x הוא ה-LTS הנוכחי | D32 | T1.03 |
+| A35 | פרטי ICS (RFC 5545), API התזכורות של Raindrop, ה-API של Todoist, ו-device flow ל-GitHub App עם הרשאות fine-grained | P11 | P11 |
+| A36 | הוספת `activeTab` ו-`contextMenus` לא מציגה אזהרת הרשאות בהתקנה או בעדכון, ולא משביתה את התוסף עד אישור, ב-Chrome, ב-Edge וב-Firefox | 3.9, D12, D40, R22 | תיעוד אזהרות ההרשאה של כל דפדפן; T7.20 (עדכון של חבילה ארוזה, כי טעינה unpacked לא מציגה אזהרות) |
+| A37 | לחיצה על פריט בתפריט ההקשר מעניקה `activeTab` ללשונית, ולכן `tab.url` ו-`tab.title` קריאים ב-`contextMenus.onClicked`; כך גם לחיצה על האייקון שפותחת את ה-popup | 3.2, P7 | T7.17, T7.18 (fake browser), T7.20 (ידני) |
+| A38 | Firefox MV3 תומך ב-`activeTab`, ב-`contextMenus` (לצד `menus`) וב-`action.default_popup` באותה התנהגות; ייתכן שפריטי התפריט צריכים רישום מחדש ב-`runtime.onStartup` | 3.9, P7, P10 | T7.20; smoke ב-P10 (T10.09) |
+| A39 | Playwright לא יכול ללחוץ על האייקון בסרגל הכלים או על תפריט ההקשר של הדפדפן. לכן ה-E2E זורע `capture.pending` דרך `serviceWorker.evaluate()` ופותח את `popup.html` כדף, וההענקה האמיתית של `activeTab` נבדקת ידנית | P7 | T7.19, T7.20 |
+| A40 | `GET /users/{owner}` (השדה `type`), `GET /orgs/{org}/repos` ו-`GET /users/{user}/repos` עובדים עם טוקן fine-grained לבעלים ציבוריים, בלי הרשאה נוספת | FR-19, 3.5, 3.9 | msw ב-T7.21; T7.26 (ידני) מול ארגון ציבורי |
+| A41 | GraphQL `nodes(ids:)` מקבל את ה-`node_id` של REST, מחזיר `null` לריפו שנמחק או שאין אליו גישה, ועולה בערך נקודה אחת לכל 100 ריפוזיטוריז, כך שהרענון של N שמורים נשאר הרחק מהתקציב | 3.5, FR-19 | msw ב-T3.24; מדידת `rateLimit { cost }` ב-T7.26 |
+| A42 | GitHub מציבה את מצב הצבע על `<html>`: `data-color-mode` (`light`, `dark` או `auto`) ו-`data-light-theme` ו-`data-dark-theme`. ב-`auto` המצב בפועל לפי `prefers-color-scheme`, ושינוי מצב קורה בזמן ריצה בלי טעינה מחדש | D53, P7 | fixtures של `<html>` בשלושת המצבים, שנלכדים ידנית (כמו ב-T7.02); בדיקות T7.27; ה-workflow של DOM drift |
+
+---
+
+## 9. הערכת מורכבות כוללת
+
+ההערכה היא [ברירת מחדל]: מפתח אחד עם עזרת AI, כולל TDD וסקירות, ובלי זמן ההמתנה לאישור בחנויות.
+
+| שלב | תוכן | מורכבות | שעות | מצטבר |
+|---|---|---|---|---|
+| P0 | Spikes | Low–Medium | 6–8 | 6–8 |
+| P1 | Scaffold + CI + בסיס העיצוב | Medium | 10–16 | 16–24 |
+| P2 | Auth, סנכרון, לוח בקרה (כרטיסים ורשימה צפופה) | High | 27–36 | 43–60 (חיפוש מאוחד, קריאה בלבד) |
+| P3 | תגים, הערות, קישורים, שמורים בתוסף, ייצוא/ייבוא | Medium–High | 24–32 | 67–92 (**MVP אישי**) |
+| P4 | תיקיות, תת-תיקיות, "לא מסווג", קישורי תיקייה, קיבוץ לפי בעלים | Medium | 19–27 | 86–119 |
+| P5 | תאריכי מעקב + תזכורות | Medium | 14–18 | 100–137 (**MVP עם הבידול**) |
+| P6 | bulk + undo + auto-tag | High | 17–23 | 117–160 |
+| P7 | הזרקות + שמירת טאב + ייבוא מדף בעלים | High | 26–38 | 143–198 |
+| P8 | Gist sync | High | 20–28 | 163–226 |
+| P9 | Lists write-back | High | 21–30 | 184–256 |
+| P10 | אריזה וחנויות | Medium | 10–15 | **194–271 (ליבה)** |
+| P11 | later (אופציונלי) | Medium | 12–20 | 206–291 |
+
+FR-17 עד FR-20 (2026-11-02) הוסיפו לליבה 24–36 שעות: FR-17 – 8–12 (P3 +3–4, P4 +1–2, P7 +3–5, P8 +1); FR-18 – 6–9 (P4 +4–6, P8 +1–2, P9 +1); FR-19 – 8–12 (P3 +3–4, P6 +1, P7 +4–5, P8 +0–1, P9 +0–1); FR-20 – 2–3 (P4). הליבה של FR-19 ב-P3 ולא ב-P2, כי מצב השמירה הוא נתון משתמש עם `SyncMeta` (מ-P3) והוא נכנס לאותו `ExportFile` v2; ההוספה מדף בעלים ב-P7, כי היא הזרקה; FR-20 ב-P4, כי סרגל הצד נבנה שם. סבב 4 (סגנון "קטלוג", ערכה כהה, רשת כרטיסים ובדיקת LTR) הוסיף לליבה עוד 8–13 שעות, לפי הערכה [ברירת מחדל]: P1 +2–4, P2 +3–4, P7 +3–4, P10 +0–1. סעיף 10 כולל עכשיו 202 משימות: 157 במקור, 15 של FR-17, 8 של FR-18, 13 של FR-19, 1 של FR-20 ו-8 של סבב 4.
+
+---
+
+## 10. Implementation Task List
+
+**איך לקרוא את הרשימה:**
+- כל משימה מבוצעת לפי הסדר.
+- "RED→GREEN" פירושו: קודם כותבים את קובץ הבדיקה, ומוודאים שהוא נכשל בלי מימוש. רק אז כותבים מימוש מינימלי ומבצעים refactor.
+- **[ידני — עצירה]** פירושו שהמבצע האוטומטי עוצר ומבקש מהמשתמש לבצע את הצעד.
+- **[תלוי Gn]** פירושו שצריך קודם לבדוק את התוצאה ביומן ה-spikes.
+- כל שלב נגמר ב-PR ובעצירה לסקירה אנושית. אין merge אוטומטי.
+- משימות שנוספו ב-2026-11-02 (FR-17 עד FR-20, וסבב 4) ממוספרות אחרי המשימה האחרונה של השלב, אבל מופיעות במקום שבו הן מבוצעות: לפני השער של השלב, ולפני הבדיקות הידניות שקודמות לשער (P7, P8, P9, P10). הסדר לביצוע הוא סדר ההופעה.
+
+### Phase 0 — Spikes
+- [x] **T0.01** ליצור `.gitignore` מינימלי בשורש עם `.env*`, `!.env.example`, `spikes/out/`, `node_modules/`. קבלה: ארבעת הדפוסים בקובץ. (בוצע 2026-11-03, יחד עם T1.01. לפני T0.02: `git switch -c chore/p0-spikes`.)
+- [ ] **T0.02** ליצור `.env.example` עם שמות המשתנים מסעיף Phase 0 בלבד, בלי ערכים. קבלה: אין בקובץ אף ערך.
+- [ ] **T0.03** לכתוב את `spikes/lib/gh.ts`: טוקן לפי שם משתנה, REST ו-GraphQL עם `X-GitHub-Api-Version: 2026-03-10`, `--dry-run` כברירת מחדל ו-`--confirm` למוטציות, השמטה של `Authorization` מכל פלט, וכתיבה ל-`spikes/out/<id>.json`. קבלה: הרצה בלי טוקן נכשלת בהודעה ברורה, בלי ערך של טוקן.
+- [ ] **T0.04** לכתוב את `spikes/cleanup.ts`, שמוחק רשימות `zz-spike-*` ו-Gists שהתיאור שלהם מתחיל ב-`zz-spike`. קבלה: ב-`--dry-run` מדפיס את מה שהיה נמחק.
+- [ ] **T0.05** לכתוב את `spikes/s1-lists-token-permissions.ts`. קבלה: `--dry-run` מדפיס את המטריצה של טוקן מול פעולה, בלי לשלוח מוטציות.
+- [ ] **T0.06** לכתוב את `spikes/s2-lists-autostar-replace-all.ts`, עם ניקוי ב-`finally`. קבלה: `--dry-run` מדפיס את כל הצעדים, כולל הניקוי ושחזור מצב הכוכב.
+- [ ] **T0.07** לכתוב את `spikes/s3-lists-secondary-limit.ts`: שלב A עם עד 20 מוטציות, ושלב B רק עם `--burst --confirm`. קבלה: בלי `--burst` לא מתוכננות יותר מ-20 מוטציות.
+- [ ] **T0.08** לכתוב את `spikes/s4-user-repos-private-permission.ts` (קריאה בלבד). קבלה: לכל טוקן מודפס אם הוחזרו `private: true` ו-`fork: true`, ואם `GET /user` הצליח.
+- [ ] **T0.09** לכתוב את `spikes/s5-graphql-overlimit.ts` (קריאה בלבד). קבלה: מודפסים רק `isOverLimit` והשוויון בין GraphQL ל-REST, בלי מספרים.
+- [ ] **T0.10** לכתוב את `spikes/s6-rest-fields-etag.ts` (קריאה בלבד). קבלה: מודפסים נוכחות השדות, תוצאת ה-304, ההפרש ב-`x-ratelimit-remaining` וההתנהגות של `since`.
+- [ ] **T0.11** לכתוב את `spikes/s7-gist-limits.ts`. קבלה: `--dry-run` מדפיס את התוכנית: יצירה, 4 גדלים, קריאה חוזרת, קריאה בלי אימות ומחיקה.
+- [ ] **T0.12** [ידני — עצירה] המשתמש יוצר את טוקני ה-spike עם תפוגה של 7 ימים, וממלא את `.env`. קבלה: המשתמש מאשר.
+- [ ] **T0.13** [ידני] להריץ את S4, S5 ו-S6 ולמלא את שורותיהם ביומן ה-spikes. קבלה: עמודת "תשובה" מלאה, בלי handle ובלי מספרי חשבון.
+- [ ] **T0.14** [ידני] להריץ את S1, S2 ו-S7 עם `--confirm`, ואחריהם `spikes/cleanup.ts --confirm`. קבלה: השורות מלאות, אין `zz-spike-*` ב-GitHub, ומצב הכוכב של `SPIKE_TEST_REPO` שוחזר.
+- [ ] **T0.15** [ידני] להריץ את S3 שלב A, ואת שלב B רק באישור מפורש. קבלה: השורה מלאה וערכי ה-throttle נבחרו.
+- [ ] **T0.16** לעדכן את ה-PRD: להכריע ב-G1–G7, לעדכן את סעיף 4 ולסמן את השלבים התלויים. קבלה: לא נשאר "טרם הורץ" בלי נימוק.
+- [ ] **T0.17** [ידני — עצירה] לבטל את כל טוקני ה-spike ב-GitHub. קבלה: המשתמש מאשר.
+
+### Phase 1 — Scaffold + CI
+- [x] **T1.01** להרחיב את `.gitignore` (`.output/`, `.wxt/`, `coverage/`, `playwright-report/`, `test-results/`, `research_notes/`, `reports/`), ואז `git init -b main`. קבלה: `git status --ignored` מציג את `.env`, `spikes/out/`, `research_notes/` ו-`reports/` כ-ignored. (בוצע 2026-11-03. נבדק ב-`git check-ignore`, כי `.env` ו-`spikes/out/` עוד לא קיימים.)
+- [ ] **T1.02** commit bootstrap יחיד על `main` עם `.gitignore`, `LICENSE` (MIT, `<COPYRIGHT HOLDER>`) ו-`PRD.md`, בהודעה `chore: initial commit`. אחריו `git switch -c chore/p1-scaffold`. קבלה: על `main` יש בדיוק commit אחד. (ה-commit בוצע 2026-11-03. את `git switch -c chore/p1-scaffold` מבצעים בתחילת P1, מ-`main` המעודכן, לפני T1.03.)
+- [ ] **T1.03** scaffold של WXT + React + TS ב-pnpm, עם `srcDir: 'src'` ו-`manifestVersion: 3` לכל הדפדפנים. קבלה: `wxt build -b chrome` ו-`-b firefox` מפיקים manifest עם `"manifest_version": 3`.
+- [ ] **T1.04** `tsconfig.json` strict (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`) וסקריפט `typecheck`. קבלה: `pnpm typecheck` עובר.
+- [ ] **T1.05** `eslint.config.js` עם כללי D36, איסור על ייבוא `features/auth` מ-`entrypoints/github.content/**` והחרגה של `spikes/`; Prettier; סקריפטים. קבלה: קובץ זמני עם `console.log` ו-`arr.push()` נכשל ב-lint, ואז נמחק.
+- [ ] **T1.06** Tailwind בלוח הבקרה, עם utilities לוגיים בלבד. קבלה: מסך הדמו נראה נכון גם ב-`dir="rtl"` וגם ב-`dir="ltr"`.
+- [ ] **T1.07** `vitest.config.ts` (node ו-jsdom), `tests/setup/vitest.setup.ts` (`fake-indexeddb/auto`, msw), וספי כיסוי של 80 על `src/features/**` ו-`src/shared/**`. קבלה: בדיקת הדוגמה עוברת, וכיסוי מתחת לסף מכשיל את `pnpm test:coverage`.
+- [ ] **T1.08** RED→GREEN: `src/shared/logger.ts` (פלט רק ב-DEV, ring buffer של 200 רשומות). קבלה: הבדיקות עוברות, ואין `console.log` ב-`.output/chrome-mv3`.
+- [ ] **T1.09** RED→GREEN: `src/shared/result.ts` (`ApiResponse<T>`), `src/shared/time/clock.ts`, `src/shared/hooks/use-debounce.ts`. קבלה: הבדיקות עוברות.
+- [ ] **T1.10** RED→GREEN: `src/shared/i18n/` (`en.ts` ו-`he.ts` עם אותם מפתחות, נאכפים בטיפוס; `use-t.ts`; `direction.ts`). קבלה: מפתח שחסר ב-`he.ts` הוא שגיאת קומפילציה, ו-`direction('he') === 'rtl'`.
+- [ ] **T1.11** entrypoints: `background.ts` (לחיצה על האייקון פותחת את `dashboard.html`), `dashboard/` (מסך עם מתג שפה), `options/` (הפניה). קבלה: build לשלושת הדפדפנים עובר.
+- [ ] **T1.12** `playwright.config.ts`, `tests/e2e/fixtures.ts` (`launchPersistentContext` עם `--load-extension` ושליפת ה-extension id) ו-`dashboard-smoke.spec.ts`. קבלה: הבדיקה עוברת מקומית.
+- [ ] **T1.13** husky, lint-staged ו-commitlint, ו-`pre-commit` שחוסם commit על `main`. קבלה: `git commit -m "bad"` נדחה, וכך גם commit על `main`.
+- [ ] **T1.14** `.github/workflows/ci.yml` עם `lint`, `typecheck`, `unit`, `build` (matrix: chrome, edge, firefox), `firefox-lint`, `secrets` (gitleaks) ו-`e2e` (`continue-on-error: true`); `.github/dependabot.yml`. קבלה: הקבצים עוברים `actionlint`.
+- [ ] **T1.15** [ידני — עצירה] ליצור repo פרטי ב-GitHub, לבצע push, ולהגדיר branch protection על `main` (PR, review, checks). קבלה: CI ירוק על הענף. (2026-11-03: ה-repo הפרטי נוצר ו-`main` נדחף. נשארו push של הענף, CI ירוק ו-branch protection. ב-repo פרטי, branch protection דורש GitHub Pro ומעלה; בחשבון Free, האכיפה נשארת ה-`pre-commit` של T1.13.)
+- [ ] **T1.17** RED→GREEN: בסיס העיצוב "קטלוג" (D50) ב-Tailwind וב-`shared/ui/theme/{theme,use-theme}.ts`: שחור-לבן, צורות מרובעות, כרטיס אינדקס כרכיב בסיס, צבע הדגשה יחיד שזמין רק דרך שלושה מצבים (נבחר, פעיל, due היום), וערכה בהירה וכהה דרך `data-theme` על השורש (`system` לפי `prefers-color-scheme`, D51). קבלה: `resolveTheme` מחזיר בהיר או כהה לכל הגדרה, גם כש-`prefers-color-scheme` משתנה בזמן ריצה; יחס ניגודיות של לפחות 4.5:1 לכל זוג טקסט-רקע בשתי הערכות (בדיקת יחידה על הטוקנים); בדיקה סטטית מכשילה שימוש בצבע ההדגשה מחוץ לשלושת המצבים; מסך הדמו נראה נכון בשתי הערכות, ב-RTL וב-LTR, ונפתח בלי הבהוב של ערכה שגויה.
+- [ ] **T1.18** הפונטים בחבילה (D54): Secular One לכותרות, Heebo לממשק ו-Space Mono לקוד ולמזהים, כקובצי woff2 (subsets עברית ולטינית לפי מה שכל משפחה צריכה, ורק המשקלים שבשימוש), `@font-face` מקומי, קובצי רישיון OFL בחבילה, ו-`font-src 'self'` ב-CSP של דפי התוסף. קבלה: ה-build לשלושת הדפדפנים כולל את קובצי ה-woff2 ואת רישיונות ה-OFL; חיפוש ב-`.output` לא מוצא `fonts.googleapis.com` או `fonts.gstatic.com`; ב-E2E של הלוח אין אף בקשת רשת לפונט חיצוני; טקסט בעברית ובלטינית מוצג בפונטים הנכונים.
+- [ ] **T1.19** כלל ESLint `react/jsx-no-literals` (D36) על `src/**/*.tsx`, כדי שכל מחרוזת גלויה תעבור דרך i18n ותהיה לה גם גרסה באנגלית (FR-16). קבלה: קובץ זמני עם מחרוזת עברית קשיחה ב-JSX נכשל ב-lint, ואז נמחק; מסך הדמו עובר את הכלל.
+- [ ] **T1.16** שער: code-reviewer, ו-PR `chore: scaffold extension, tooling and CI`. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 2 — Auth, סנכרון הקורפוס ולוח בקרה
+- [ ] **T2.01** ענף `feat/p2-corpus-sync`; לבדוק ש-G4, G5 ו-G6 מוכרעים ביומן. קבלה: יש הכרעה, או ברירת מחדל שמרנית מתועדת.
+- [ ] **T2.02** RED→GREEN: `src/shared/db/{schema.ts,db.ts,types.ts}` (Dexie v1). קבלה: `db.test.ts` כותב וקורא ב-fake-indexeddb.
+- [ ] **T2.03** RED→GREEN: `github-api/link-header.ts`. קבלה: הבדיקות של `next`, `last` והיעדר כותרת עוברות.
+- [ ] **T2.04** RED→GREEN: `github-api/schemas.ts`, עם fixtures סינתטיים ב-`tests/fixtures/github-api/`. קבלה: מפתחות לא מוכרים מושמטים, היעדר `has_downloads` תקין, ו-payload פגום נדחה.
+- [ ] **T2.05** RED→GREEN: `github-api/{errors,rate-limit,http-client}.ts`. קבלה: בדיקות msw ל-401, ל-rate limit ראשי ומשני, ל-304 ולשגיאת רשת – עוברות.
+- [ ] **T2.06** RED→GREEN: `github-api/{starred-api,user-repos-api}.ts`. קבלה: נשלח header ה-star+json, ואין `type` יחד עם `affiliation` או `visibility`.
+- [ ] **T2.07** RED→GREEN: `auth/{token-schema,token-obfuscation,token-store,verify-token}.ts`, לפי G4. קבלה: הטוקן לא נשמר כטקסט גלוי, ו-`verify-token` מחזיר `{ login, canReadPrivate, canWriteStars }`.
+- [ ] **T2.08** RED→GREEN: `corpus/merge-repos.ts`. קבלה: dedupe לפי `id`, שינוי שם, `sources`, וקלטים מוקפאים לא משתנים.
+- [ ] **T2.09** RED→GREEN: `corpus/sync-lock.ts`. קבלה: משתי ריצות מקבילות רק אחת רצה, וה-fallback עם TTL עובד.
+- [ ] **T2.10** RED→GREEN: `corpus/{corpus-sync,repo-store,sync-state-store}.ts`. קבלה: 5,000 כוכבים = 50 בקשות רשימה, וריצה קטועה ממשיכה מ-`nextUrl`.
+- [ ] **T2.11** RED→GREEN: `corpus/reconcile.ts`. קבלה: הסרות נרשמות רק בריצה שלמה, עד 20 מאומתות, ו-`gone` בלי נתונים נמחק אחרי 30 יום.
+- [ ] **T2.12** RED→GREEN: `corpus/sync-scheduler.ts` והחיבור שלו ב-`background.ts`. קבלה: נוצרים `sync:incremental`, `sync:full` ו-`sync:resume`, ו-`ensureAlarms` רץ ב-`onStartup` וב-`onInstalled`.
+- [ ] **T2.13** RED→GREEN: `shared/messaging/{protocol,router,client}.ts`. קבלה: הודעה לא תקינה ושולח זר נדחים עם `{ success: false }`.
+- [ ] **T2.14** RED→GREEN: `search/{repo-view,filters,sort,search,query-state}.ts`. קבלה: הפילטרים והמיונים של שלב 2 עובדים, ו-10,000 רשומות מעובדות תוך 50ms לכל היותר (ב-CI הסף פי 3).
+- [ ] **T2.15** RED→GREEN: רכיבי `dashboard-ui/*` – `RepoGrid.tsx` (רשת וירטואלית של כרטיסי אינדקס בגובה קבוע), `RepoCard.tsx`, `RepoRow.tsx` (מצב רשימה צפופה, שורה אחת לריפו) ו-`ViewModeToggle.tsx` (D52) – ו-`corpus/SyncStatus.tsx`. קבלה: בדיקות RTL ו-LTR עוברות, עם `<bdi>` ו-`dir="auto"`; בשני המצבים רק הפריטים הנראים (ועוד buffer) נמצאים ב-DOM; מספר העמודות ברשת משתנה עם רוחב החלון בלי לשבור את הגלילה; ניווט מהמקלדת בין כרטיסים ובין שורות.
+- [ ] **T2.16** RED→GREEN: `auth/{OnboardingWizard,TokenInstructions}.tsx`, `settings/*` ו-`PrivacyStatement.tsx`. קבלה: ההצהרה "אין שרת, אין analytics" וההסבר "מוסתר, לא סודי" מוצגים.
+- [ ] **T2.17** `tests/e2e/mock-github-server.ts`, build ל-E2E עם `WXT_GITHUB_API_BASE`, ו-`onboarding-sync.spec.ts`. קבלה: תרחיש של טוקן, סנכרון, חיפוש ופילטר עובר ב-Chromium.
+- [ ] **T2.19** RED→GREEN: ההגדרות `theme` (`light`, `dark` או `system`; ברירת מחדל `system`, D51) ו-`listMode` (`cards` או `compact`; ברירת מחדל `cards`, D52) ב-`settings/settings-schema.ts`, בחירה במסך ההגדרות, ושמירת המתג של הלוח. קבלה: שינוי ערכה חל מיד על הלוח ועל דף ה-options, בלי טעינה מחדש; ערך לא תקין ב-`storage.local` חוזר לברירת המחדל ונרשם באבחון; מצב התצוגה נשמר בין פתיחות.
+- [ ] **T2.20** E2E: `tests/e2e/grid-scroll.spec.ts`: 10,000 ריפוזיטוריז מהשרת המדומה, גלילה מלאה ברשת הכרטיסים וברשימה הצפופה, ומעבר בין המצבים. קבלה: עובר ב-Chromium; אין long task מעל 50ms בזמן הגלילה (ב-CI הסף פי 3); ב-DOM נמצאים רק הפריטים הנראים ועוד buffer.
+- [ ] **T2.18** שער: lint, typecheck, כיסוי של לפחות 80, build לשלושת הדפדפנים ו-E2E; code-reviewer ו-security-reviewer; PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 3 — תגים, הערות, ייצוא/ייבוא
+- [ ] **T3.01** ענף `feat/p3-tags-notes-export`. קבלה: הענף קיים.
+- [ ] **T3.02** RED→GREEN: Dexie v2 (`tags`, `repoTags`, `notes`, `backups`). קבלה: בדיקת המיגרציה מראה שנתוני v1 נשמרו.
+- [ ] **T3.03** RED→GREEN: `shared/sync-meta/{device-id,stamp}.ts`. קבלה: החותמות ממשיכות לעלות גם כשהשעון חוזר אחורה.
+- [ ] **T3.04** RED→GREEN: `tags/tag-normalize.ts`. קבלה: NFC, trim, רווחים ו-lowercase; עברית נשמרת; עד 40 תווים.
+- [ ] **T3.05** RED→GREEN: `tags/tag-store.ts`. קבלה: `normalized` ייחודי, tombstone מוחייה בשם זהה, ושינוי שם להתנגשות מחזיר הצעת מיזוג.
+- [ ] **T3.06** RED→GREEN: `tags/repo-tag-store.ts`. קבלה: ההוספה אידמפוטנטית, והסרת תג נשמרת אחרי reload (BGSM #76).
+- [ ] **T3.07** RED→GREEN: `notes/note-store.ts`. קבלה: עד 20,000 תווים, וגוף ריק הופך ל-tombstone.
+- [ ] **T3.08** RED→GREEN: להרחיב את `search` ואת `filters` (הערות, שמות תגים, untagged, תג any/all). קבלה: מילה מהערה בעברית נמצאת בחיפוש.
+- [ ] **T3.09** RED→GREEN: `TagPicker.tsx`, `TagManager.tsx`, `TagBadge.tsx`, `NoteEditor.tsx`. קבלה: אפשר לתייג ריפו מהמקלדת בלבד, והשמירה האוטומטית עובדת.
+- [ ] **T3.10** RED→GREEN: `export-import/export-file-schema.ts` (v1 מלא; T3.21 מעלה אותו ל-v2). קבלה: `schemaVersion` עתידי נדחה.
+- [ ] **T3.11** RED→GREEN: `export-import/export.ts`. קבלה: בקובץ אין טוקן ואין הגדרות, והסדר דטרמיניסטי.
+- [ ] **T3.12** RED→GREEN: `export-import/{backup-store,import-preview,import}.ts`. קבלה: round-trip לשוויון עמוק, קובץ פגום לא משנה כלום, ו-undo של ייבוא משחזר את הגיבוי.
+- [ ] **T3.13** RED→GREEN: `ExportImportPanel.tsx` ובאנר ה-14 יום. קבלה: הבאנר מוצג לפי `backup.lastExportAt`.
+- [ ] **T3.14** E2E: `tests/e2e/tags-notes-export.spec.ts`. קבלה: עובר ב-Chromium.
+- [ ] **T3.16** RED→GREEN: `links/link-schema.ts` (Zod: trim, `https://` כשאין scheme, parse עם `URL`, רק `http:` או `https:`, בלי שם משתמש וסיסמה, URL עד 2,048 תווים, כותרת עד 200 תווים, וכותרת ריקה הופכת ל-hostname) ו-`links/link-kind.ts` (סוג לפי hostname בלבד, D38). קבלה: `javascript:`, `data:`, `file:`, `chrome:`, `blob:` ו-`about:` נדחים, גם באותיות גדולות ועם רווחים בהתחלה; `example.com/x` הופך ל-`https://example.com/x`; כל סוגי FR-17 מזוהים מטבלת hostnames, וכל השאר "אתר"; msw שמכשיל כל בקשה מראה שאין קריאות רשת.
+- [ ] **T3.17** RED→GREEN: הטבלה `links` ב-Dexie v2 (אינדקסים `repoId`, `folderId`, `updatedAt`; v2 עוד לא שוחררה, ולכן אין גרסה חדשה) ו-`links/{link-order,link-store}.ts`. קבלה: בדיקת המיגרציה מ-v1 עוברת עם הטבלה החדשה; הקישור ה-51 של בעלים נדחה בשגיאה עם סוג מוגדר; URL כפול אצל אותו בעלים נדחה; הסרה הופכת ל-tombstone; הזזה כותבת רשומה אחת בלבד; קלטים מוקפאים לא משתנים; ריפו `gone` עם קישורים לא נמחק בניקוי של 30 יום.
+- [ ] **T3.18** RED→GREEN: `links/LinksSection.tsx` בפאנל הפרטים של הריפו: הוספה (URL וכותרת אופציונלית), עריכת כותרת, הסרה, הזזה למעלה ולמטה, אייקון סוג שמתעדכן תוך כדי הקלדה, והודעות ולידציה. קבלה: הכול עובד מהמקלדת בלבד; URL אסור מציג שגיאה ולא נשמר; כל קישור הוא `<a target="_blank" rel="noopener noreferrer">`; הכותרת עם `dir="auto"`, ובדיקות RTL ו-LTR עוברות.
+- [ ] **T3.19** RED→GREEN: `linkCount` ב-`search/repo-view.ts`, ו-`links/LinkCountChip.tsx` ב-`RepoCard.tsx` וב-`RepoRow.tsx`. קבלה: ה-chip מוצג רק כשיש קישורים פעילים, בכרטיס ובשורה, ומופיע בכל תצוגה של הלוח; תקציב 10,000 הרשומות נשמר.
+- [ ] **T3.20** RED→GREEN: חיפוש בכותרות וב-hosts של הקישורים (`search/{repo-view,search}.ts`). קבלה: "drive" מוצא ריפו שההתאמה היחידה שלו היא קישור ל-`drive.google.com`; כותרת בעברית נמצאת; ה-path וה-query של ה-URL לא נכנסים לחיפוש; 50ms ל-10,000 רשומות נשמר.
+- [ ] **T3.21** RED→GREEN: `ExportFile` v2 עם `links` ב-`export-import/{export-file-schema,export,import}.ts`, ומיגרציה בייבוא מ-v1. קבלה: round-trip של v2 לשוויון עמוק, כולל קישורים; קובץ v1 מיובא עם `links: []`; `schemaVersion: 3` נדחה; קישור עם scheme אסור בקובץ דוחה את כל הייבוא בלי לשנות נתונים, עם הודעה שמזהה את הרשומה.
+- [ ] **T3.22** E2E: `tests/e2e/links.spec.ts`: הוספת קישור לריפו, עריכת כותרת, הזזה, הסרה, חיפוש לפי host, וייצוא ואחריו ייבוא. קבלה: עובר ב-Chromium.
+- [ ] **T3.23** RED→GREEN: מודל המקור השמור (FR-19): `saved/saved-store.ts` (`SavedRepo`), הטבלאות `savedRepos` ו-`importBatches` ב-Dexie v2 (שעוד לא שוחררה), `sources.saved` ו-`savedAt` ב-`search/repo-view.ts`, `savedRepos` ו-`importBatches` ב-`ExportFile` v2, ו-reconcile שלא מסמן ריפו שמור כ-`gone`. קבלה: בדיקת המיגרציה מ-v1 עוברת; השמירה אידמפוטנטית, וריפו שכבר בכוכב או בבעלות לא נשמר; ריפו שמור שחסר ברשימות הכוכבים והבעלות נשאר פעיל; round-trip של v2 כולל שמורים, וקובץ v1 מיובא עם מערכים ריקים; ריפו שמור עם נתוני משתמש לא נמחק בניקוי של 30 יום.
+- [ ] **T3.24** RED→GREEN: `github-api/graphql-client.ts` ו-`saved/saved-refresh.ts`: רענון ה-metadata של השמורים ב-`nodes(ids:)`, עד 100 לבקשה, יחד עם ה-reconcile המלא. קבלה: 250 שמורים = 3 בקשות; Zod על כל תשובה; רק `null` לריפו מסוים מסמן `gone` עם `goneAt`, ונתוני המשתמש נשמרים; שגיאת רשת, rate limit או HTTP 200 עם `errors` כללי לא משנים כלום; כשאין `nodeId` (G6) – aliases של `repository(owner:, name:)` [הנחה — לאימות: A41].
+- [ ] **T3.25** RED→GREEN: `saved/SavedBadge.tsx` (סימנייה בכרטיס ובשורה), פילטר המקור "שמורים בתוסף" והמונים שלו, ו-`saved/StarAction.tsx` בפאנל הפרטים: "סימון בכוכב ב-GitHub" לריפו שמור (`PUT` ב-`starred-api.ts`) ו"שמירה בתוסף" לריפו `gone`. קבלה: סימון בכוכב מעביר את הריפו ל"בכוכב" ואת ה-`SavedRepo` ל-tombstone; בלי Starring write הפעולה מושבתת, עם הסבר בשורה אחת והפניה לשלב ההרשאות; ריפו `gone` שנשמר חוזר לפעיל אחרי הרענון אם הוא קיים; כל המונים והפילטרים כוללים את המקור החדש.
+- [ ] **T3.26** RED→GREEN: `saved/AddRepoByName.tsx` בלוח: שמירה לפי `owner/name` או URL של ריפו ב-GitHub. קבלה: קלט שאינו ריפו ב-github.com נדחה ב-Zod; ריפו קיים נשמר עם ה-metadata שלו (שאילתת alias אחת); ריפו שלא קיים מציג שגיאה ולא נשמר; ריפו שכבר בקורפוס מסומן ולא נוסף שוב.
+- [ ] **T3.15** שער ו-PR (MVP אישי). קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 4 — תיקיות + "לא מסווג"
+- [ ] **T4.01** ענף `feat/p4-folders-unsorted`. קבלה: הענף קיים.
+- [ ] **T4.02** RED→GREEN: Dexie v3 (`folders`, `folderItems`, `listsSnapshot`). קבלה: בדיקת המיגרציה מראה שנתוני v2 נשמרו.
+- [ ] **T4.03** RED→GREEN: `folders/folder-store.ts`. קבלה: CRUD, סדר ו-tombstones.
+- [ ] **T4.04** RED→GREEN: `folders/folder-item-store.ts`. קבלה: ריפו יכול להיות בכמה תיקיות, וההוספה אידמפוטנטית.
+- [ ] **T4.05** RED→GREEN: `folders/unsorted.ts`. קבלה: נכלל כל ריפו active בלי תגים ובלי תיקיות, מכל המקורות (כולל שמורים בתוסף), ו-`gone` לא נכלל.
+- [ ] **T4.06** RED→GREEN: פילטרים `folder` ו-`unsorted`, וחיפוש בתוך תיקייה. קבלה: הבדיקות עוברות.
+- [ ] **T4.07** RED→GREEN: `FolderSidebar.tsx` ו-`FolderView.tsx`. קבלה: המונים נכונים, והנתיב `#/folders/:id` עובד.
+- [ ] **T4.08** RED→GREEN: `triage-keys.ts` ו-`UnsortedQueue.tsx`. קבלה: טריאז' של 10 ריפוזיטוריז מהמקלדת בלבד, ו"דלג" לא נשמר.
+- [ ] **T4.09** RED→GREEN: תיקיות בייצוא ובייבוא. קבלה: round-trip כולל תיקיות.
+- [ ] **T4.10** [תלוי G1] RED→GREEN: `github-api/graphql-client.ts` (קיים מ-T3.24; כאן מורחב ל-Lists) ו-`github-lists/{lists-graphql,lists-read,membership-index,import-lists}.ts`, ופילטר "לא באף רשימה". קבלה: Lists מיובאות בלי שום מוטציה, ויש דפדוף מעבר ל-100 פריטים. אם אין הרשאת קריאה – מדלגים ומתעדים.
+- [ ] **T4.11** E2E: `tests/e2e/folders-unsorted.spec.ts`. קבלה: עובר ב-Chromium.
+- [ ] **T4.13** RED→GREEN: קישורי תיקייה (FR-17): `LinksSection` בכותרת של `FolderView`, עם `folderId` כבעלים, ומחיקת תיקייה מעבירה את הקישורים שלה ל-tombstone. קבלה: אותן ולידציות ואותה תקרה כמו בריפו; קישורי תיקייה לא נספרים ב-chip של הריפוזיטוריז שבה; round-trip של ייצוא כולל קישורי תיקייה.
+- [ ] **T4.14** RED→GREEN: מודל העץ (FR-18): `parentId` ו-`position` ב-`folder-store` ובסכמת הייצוא, ו-`folders/folder-tree.ts` (בניית עץ, רמה, צאצאים, זיהוי מעגל ו-`repairTree`). קבלה: מעגל, רמה 5 ושם כפול בין תיקיות אחיות (אחרי trim, NFC ובלי תלות ברישיות) נדחים, ושם זהה תחת הורים שונים מותר; `repairTree` דטרמיניסטי, אידמפוטנטי ומתקן מעגל, תיקייה יתומה וחריגת עומק; קלטים מוקפאים לא משתנים; round-trip שומר את העץ; קובץ בלי `parentId` מיובא עם כל התיקיות ברמה העליונה; קובץ שהעץ בו לא תקין נדחה.
+- [ ] **T4.15** RED→GREEN: `FolderTree.tsx` בסרגל הצד ו-`FolderTreePicker.tsx` (בורר כעץ בפאנל הפרטים ובתור הטריאז'; גם bulk ב-P6 ו-popup השמירה ב-P7 משתמשים בו), עם קיפול ופתיחה שנשמרים ב-`ui.collapsedFolders`. קבלה: דפוס tree של WAI-ARIA עם `aria-expanded`; חצים, Home ו-End עובדים מהמקלדת בלבד, וב-RTL החצים ימינה ושמאלה מתהפכים; המצב המקופל שורד טעינה מחדש ולא נכנס לייצוא.
+- [ ] **T4.16** RED→GREEN: `FolderBreadcrumbs.tsx` והפעולה "תת-תיקייה חדשה" בכותרת של `FolderView`. קבלה: פירורי הלחם מציגים את הנתיב מהרמה העליונה, וכל פריט בהם מנווט לתיקייה שלו; "תת-תיקייה חדשה" חסומה ברמה 4, עם הסבר.
+- [ ] **T4.17** RED→GREEN: העברה, שינוי שם ומחיקה (`MoveFolderDialog.tsx` ופעולות ב-`folder-store`). קבלה: "העברה אל…" מציעה רק יעדים חוקיים (לא התיקייה עצמה, לא צאצא שלה, ובלי לחרוג מ-4 רמות); התנגשות שם בין תיקיות אחיות נדחית עם הודעה; מחיקה מעלה את תת-התיקיות הישירות רמה אחת, עם סיומת " (2)" בהתנגשות; החברויות והקישורים של התיקייה שנמחקה הופכים ל-tombstone, וכל הריפוזיטוריז נשארים; גרירה – אופציונלית, וכל פעולה זמינה גם בלי עכבר.
+- [ ] **T4.18** RED→GREEN: סינון ומונים שכוללים צאצאים (`search/repo-view.ts` עם תיקיות האב של כל תיקייה, `search/filters.ts`, והמונים ב-`FolderTree`). קבלה: בחירה של תיקיית אב מציגה גם את הריפוזיטוריז של הצאצאים שלה; ריפו שנמצא בשתי תת-תיקיות נספר פעם אחת; ריפו בתיקייה בכל רמה לא נחשב "לא מסווג"; 10,000 ריפוזיטוריז ו-200 תיקיות עומדים בתקציב של 50ms.
+- [ ] **T4.19** E2E: `tests/e2e/folder-tree.spec.ts`: יצירת תת-תיקייה, העברה, שינוי שם, מחיקה שמעלה תת-תיקיות, ובחירה של תיקיית אב. קבלה: עובר ב-Chromium.
+- [ ] **T4.20** RED→GREEN: `owners/owner-groups.ts` ו-`owners/OwnersSection.tsx` (FR-20): חלק "ארגונים" בסרגל הצד, עם אייקון שונה מזה של התיקיות, ופילטר `owner` ב-`search/filters.ts` וב-`query-state`. קבלה: המונים סופרים ריפוזיטוריז פעילים משלושת המקורות, בלי `gone`; הסדר מהגדול לקטן, ובשוויון לפי שם; 8 הראשונים ו"עוד"; בחירה מסננת את הרשימה ונשמרת ב-hash; נגיש מהמקלדת; 50ms ל-10,000 ריפוזיטוריז נשמר.
+- [ ] **T4.12** שער ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 5 — תאריכי מעקב ותזכורות
+- [ ] **T5.01** ענף `feat/p5-follow-ups`. קבלה: הענף קיים.
+- [ ] **T5.02** RED→GREEN: Dexie v4 (`followUps`, עם אינדקס `nextFireAt`). קבלה: בדיקת המיגרציה עוברת.
+- [ ] **T5.03** RED→GREEN: `follow-ups/due-calc.ts`. קבלה: הקבוצות והבחירות המהירות נכונות, כולל מעברי שעון ב-`Asia/Jerusalem` וב-`America/New_York`.
+- [ ] **T5.04** RED→GREEN: `follow-ups/{follow-up-store,snooze}.ts`. קבלה: `nextFireAt = snoozedUntil ?? dueAt`, ו-done מוציא את הפריט מהאינדקס.
+- [ ] **T5.05** RED→GREEN: `follow-ups/reminder-scheduler.ts`. קבלה: פריט שזמנו הוחמץ בזמן "כיבוי" מתריע בהפעלה הבאה.
+- [ ] **T5.06** RED→GREEN: `follow-ups/{notifier,badge}.ts` ובקשת ההרשאה האופציונלית. קבלה: בלי הרשאה רק badge; התראה אחת לכל `nextFireAt`; מעל 3 פריטים – סיכום.
+- [ ] **T5.07** RED→GREEN: `FollowUpPicker.tsx`, `DueView.tsx`, מיון לפי תאריך מעקב, פילטר overdue ומקש `d`. קבלה: הבדיקות עוברות.
+- [ ] **T5.08** RED→GREEN: תאריכי מעקב בייצוא ובייבוא. קבלה: round-trip כולל תאריכי מעקב.
+- [ ] **T5.09** E2E: `tests/e2e/due-reminders.spec.ts`. קבלה: פריט שזמנו עבר מציג badge, ו-snooze מעלים אותו.
+- [ ] **T5.10** [ידני] להפעיל מחדש את הדפדפן עם פריט שזמנו עבר. קבלה: התראה או badge מופיעים תוך דקה מההפעלה.
+- [ ] **T5.11** שער ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 6 — פעולות bulk, undo והצעות תיוג
+- [ ] **T6.01** ענף `feat/p6-bulk-undo-autotag`. קבלה: הענף קיים.
+- [ ] **T6.02** RED→GREEN: Dexie v5 (`undoLog`). קבלה: בדיקת המיגרציה עוברת.
+- [ ] **T6.03** RED→GREEN: `bulk/selection.ts`. קבלה: toggle, טווח עם shift ובחירת כל המסונן עובדים בלי מוטציות.
+- [ ] **T6.04** RED→GREEN: `bulk/bulk-plan.ts`. קבלה: כל סוגי הפעולה, זיהוי no-op ואזהרות.
+- [ ] **T6.05** RED→GREEN: `bulk/{bulk-apply,undo-log}.ts`. קבלה: apply ואחריו undo מחזירים מצב זהה, עם שמירה של 20 פעולות או 7 ימים.
+- [ ] **T6.06** RED→GREEN: מחיקה ומיזוג של תגים דרך ה-undo-log. קבלה: מחיקה של תג בשימוש ניתנת לביטול.
+- [ ] **T6.07** RED→GREEN: `bulk/unstar-runner.ts`. קבלה: בדיקות msw עם fake timers – throttle, כשל חלקי, 403 בלי הרשאה, ו-undo דרך `PUT`.
+- [ ] **T6.08** RED→GREEN: `BulkBar.tsx` ו-`BulkPreviewDialog.tsx`. קבלה: אין apply בלי preview, ו-unstar דורש אישור שמציג את המספר.
+- [ ] **T6.09** RED→GREEN: `auto-tag/{topic-frequency,suggest-tags}.ts`. קבלה: fixture של 800 topics מחזיר עד 30 הצעות, כולן מעל הסף.
+- [ ] **T6.10** RED→GREEN: `auto-tag/AutoTagReview.tsx`. קבלה: אף תג לא נוצר בלי אישור, וההחלה עוברת דרך preview ו-undo.
+- [ ] **T6.11** E2E: `tests/e2e/bulk-undo.spec.ts`. קבלה: בחירה, תג, preview, apply ו-undo עוברים.
+- [ ] **T6.13** RED→GREEN: "להשאיר כשמור בתוסף" ב-unstar (FR-19, D49): בחירה ב-`BulkPreviewDialog` (ברירת מחדל: להשאיר), ו-`bulk-plan` ו-`unstar-runner` שיוצרים `SavedRepo` אחרי `DELETE` מוצלח. קבלה: עם "להשאיר" הריפו מופיע ב"שמורים בתוסף" ולא ב-`gone`; עם "הסרה" – ההתנהגות הקיימת; undo מחזיר את הכוכב ומוחק את ה-`SavedRepo`, ומצב ה-DB זהה.
+- [ ] **T6.12** שער ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 7 — הזרקות ל-github.com
+- [ ] **T7.01** ענף `feat/p7-github-injections`. קבלה: הענף קיים.
+- [ ] **T7.02** [ידני — עצירה] ללכוד את ה-HTML של שלושת המשטחים כמשתמש מחובר, להחליף את ה-handle ב-`example-user`, להסיר מזהים ולשמור ב-`tests/fixtures/github-dom/`. קבלה: המשתמש מאשר שאין בקבצים מזהים אישיים.
+- [ ] **T7.03** RED→GREEN: `inject/page-detect.ts`. קבלה: שלושת המשטחים מזוהים, ונתיבים שמורים ודפי רשימה לא מזוהים כריפו.
+- [ ] **T7.04** RED→GREEN: `inject/selectors.ts` מול ה-fixtures. קבלה: עוגנים לפי `href` נמצאים, ועוגן חסר מחזיר `null` בלי חריגה.
+- [ ] **T7.05** RED→GREEN: `inject/nav-observer.ts`. קבלה: מעבר SPA מדומה מפעיל render אחד.
+- [ ] **T7.06** RED→GREEN: handlers ב-background (`annotations/*`, `tags/*`, `folders/list`, `dashboard/open`) עם בדיקת sender. קבלה: הודעה מ-URL שאינו github.com נדחית.
+- [ ] **T7.07** RED→GREEN: `inject/annotations-client.ts`. קבלה: 30 כרטיסים בעמוד יוצרים בקשה אחת.
+- [ ] **T7.08** RED→GREEN: `inject/mount.ts`, `StarsTabBadges.tsx`, `ReposTabBadges.tsx`, `RepoPagePanel.tsx`, `InjectToolbar.tsx`. קבלה: אין badges כפולים, ותאריך הכוכב מוצג.
+- [ ] **T7.09** RED→GREEN: `inject/inject-settings.ts` ו-`settings/Diagnostics.tsx`. קבלה: "הסתר" מסיר את כל ה-UI מיד, ועוגן חסר מופיע באבחון.
+- [ ] **T7.10** `src/entrypoints/github.content/index.ts` עם `matches: ['https://github.com/*']`. קבלה: build לשלושת הדפדפנים, וה-manifest כולל את ה-content script.
+- [ ] **T7.11** E2E: `tests/e2e/injections.spec.ts`, עם `context.route('https://github.com/**')` שמגיש את ה-fixtures. קבלה: badges מופיעים בשלושת המשטחים.
+- [ ] **T7.12** `.github/workflows/dom-drift.yml`: שבועי, על דפים ציבוריים, לא חוסם. קבלה: הרצה ב-`workflow_dispatch` עוברת.
+- [ ] **T7.15** RED→GREEN: `linkCount` בתשובה של `annotations/byFullNames`, ו-chip עם מספר ב-`StarsTabBadges.tsx` וב-`ReposTabBadges.tsx`. קבלה: השורות מציגות רק את המספר; בתשובה אין URL ואין כותרת; 30 כרטיסים בעמוד עדיין יוצרים בקשה אחת.
+- [ ] **T7.16** RED→GREEN: handlers ב-background ל-`links/listByOwner`, `links/add`, `links/update` ו-`links/remove` (`links/link-handlers.ts`), ו-`inject/RepoPageLinks.tsx` בפאנל של דף הריפו (רשימה, הוספה, עריכת כותרת והסרה). קבלה: content script מקבל ומשנה רק קישורים של הריפו שבדף (`sender.url` מול `fullName`); בקשה לריפו אחר, או מ-sender זר, נדחית; URL אסור נדחה ב-background גם כשה-UI נעקף; הקישורים נפתחים בלשונית חדשה עם `rel="noopener noreferrer"`.
+- [ ] **T7.17** RED→GREEN: `src/entrypoints/popup/` (`Popup.tsx`), `links/capture.ts` (ה-handler של `capture/activeTab`) ו-`links/CaptureForm.tsx`: שמירת הלשונית הפעילה לריפו אחד או יותר או לתיקייה, ופתיחת הלוח. קבלה: ה-URL והכותרת מגיעים רק דרך `capture/activeTab`, ורק תחת ההענקה של `activeTab`; לשונית עם scheme אסור (`chrome:`, `about:`, `file:`) מציגה הסבר ולא נשמרת; בדף ריפו מהקורפוס ב-github.com הריפו כבר מסומן; בורר התיקיות הוא `FolderTreePicker`; `capture/activeTab` מ-content script נדחית; ה-manifest כולל `activeTab` ו-`action.default_popup`, וה-handler של `action.onClicked` הוסר; ה-popup מוצג בערכת הנושא שנבחרה (D51).
+- [ ] **T7.18** RED→GREEN: `links/context-menu.ts`: הפריט "שמירה כקישור לריפו…" (en/he) על `page` ועל `link`, שנרשם באופן אידמפוטנטי (`removeAll` ואז `create`) ב-`runtime.onInstalled` וב-`runtime.onStartup`. לחיצה שומרת `capture.pending` ופותחת את `dashboard.html#/capture`. קבלה: בלחיצה על קישור נשמר `linkUrl`, ובלחיצה על דף – `pageUrl` ו-`tab.title`; `capture.pending` נמחק בקריאה הראשונה או אחרי 2 דקות; URL אסור לא נשמר; הלשונית של `#/capture` נסגרת אחרי השמירה; ה-manifest כולל `contextMenus`, ואין `tabs` ואין host permissions חדשות.
+- [ ] **T7.19** E2E: `tests/e2e/link-capture.spec.ts`: זריעת `capture.pending` דרך `serviceWorker.evaluate()`, פתיחת `popup.html` כדף, בחירת ריפו ושמירה, ובדיקה שהקישור מופיע בלוח, כמספר בטאב הכוכבים וברשימה בדף הריפו (fixtures דרך `context.route`). קבלה: עובר ב-Chromium [הנחה — לאימות: A39].
+- [ ] **T7.20** [ידני] עדכון של חבילה ארוזה מ-build בלי `activeTab` ו-`contextMenus` ל-build איתן, ב-Chrome, ב-Edge וב-Firefox, ואחר כך שמירה אמיתית מהאייקון ומתפריט ההקשר (מסמך Drive וצ'אט AI). קבלה: לא הופיעה אזהרת הרשאות והתוסף לא הושבת (A36); ה-URL והכותרת נקראו אחרי הלחיצה (A37, A38). אחרת – מתועד, ומיטיגציית R22 מופעלת.
+- [ ] **T7.21** RED→GREEN: דפי בעלים ב-`inject/page-detect.ts` (`github.com/<owner>`, `?tab=repositories`, `/orgs/<org>/repositories`), `github-api/owner-repos-api.ts` (`GET /users/{owner}` לסוג, ואז `GET /orgs/{org}/repos` או `GET /users/{user}/repos`, עם Link pagination ו-Zod) וה-handler של `owner/listRepos`. קבלה: הפרופיל של המשתמש עצמו, דף ריפו ונתיבים שמורים (`/settings`, `/orgs/<org>/people`, `/topics`, `/sponsors` וכו') לא מזוהים כדף בעלים; 250 ריפוזיטוריז = 3 בקשות רשימה; login לא תקין נדחה לפני כל בקשה; `owner/listRepos` מדף של בעלים אחר, או מ-sender זר, נדחה; בתשובה רק השדות שה-picker מציג, עם סימון "כבר בכוכב" ו"כבר שמור".
+- [ ] **T7.22** RED→GREEN: `owners/OwnerPicker.tsx` ב-Shadow root, שנפתח מכפתור ב-`InjectToolbar`: רשימה וירטואלית, forks ו-archived מוסתרים עם מתג ומונה גלוי, תיבת סימון לכל שורה, תיקיית יעד (`FolderTreePicker`; ברירת מחדל: תיקייה חדשה בשם הבעלים), ובחירה בין כוכב לשמירה – ברירת מחדל גלובלית ועקיפה לכל שורה. קבלה: ברירת המחדל היא שמירה בלבד (D45); בלי Starring write כל השורות בשמירה בלבד, עם הסבר בשורה אחת והפניה לשלב ההרשאות; שורות שכבר בכוכב או שמורות מסומנות ומושבתות; 500 שורות נגללות בלי האטה; הכול עובד מהמקלדת, ב-RTL וב-LTR.
+- [ ] **T7.23** RED→GREEN: `owners/{import-plan,import-runner,undo-import,import-batch-store}.ts`, `owners/ImportPreview.tsx`, `github-api/write-throttle.ts` (ה-bucket המשותף, `throttle.writes`) וה-handlers של `owner/import`, `owner/importStatus` ו-`owner/undoImport`. קבלה: ה-preview מציג כמה יסומנו בכוכב, כמה יישמרו ואילו תיקיות ייווצרו, ושום דבר לא נכתב לפני האישור; כתיבות הכוכב לא חורגות מ-60 לדקה ו-450 לשעה, גם יחד עם unstar ו-Lists, וממשיכות אחרי הריגה מדומה (`import:resume`); 403 משני גורם להמתנה; ה-`unstar-runner` של P6 עובר ל-bucket המשותף; undo מסיר את הכוכבים והשמירות שה-batch הוסיף ואת החברויות בתיקיות, ומוחק את התיקיות שיצר רק אם הן ריקות; undo זמין רק כשאין פריטים ממתינים; שום ריפו לא מתויק לפי topics או שפה.
+- [ ] **T7.24** RED→GREEN: `inject/RepoPageSaved.tsx` ו-`saved/saved-handlers.ts` (`saved/add`, `saved/remove`): בדף של ריפו שמור – סימן "שמור בתוסף", ובדף של ריפו שלא בקורפוס – כפתור "שמירה בתוסף". קבלה: ריפו שמור לא מקבל badge בטאב הכוכבים; בדף של ריפו שמור מוצגים התגים, ההערה והקישורים שלו; `saved/*` לריפו שאינו הריפו שבדף נדחה.
+- [ ] **T7.25** E2E: `tests/e2e/owner-import.spec.ts`: דף ארגון (fixture דרך `context.route`) ושרת mock עם forks ו-archived; בחירה, שורה אחת בכוכב והשאר בשמירה לתיקייה חדשה בשם הבעלים, preview, אישור ו-undo. קבלה: עובר ב-Chromium; אחרי ה-undo אין כוכבים חדשים ואין שמירות חדשות, והתיקייה שנוצרה נמחקה.
+- [ ] **T7.26** [ידני] ייבוא אמיתי מדף של ארגון ציבורי עם עשרות ריפוזיטוריז, forks ו-archived, ושמירה בתוסף מהדף של ריפו אחד. קבלה: הרשימה ב-picker תואמת את הריפוזיטוריז הציבוריים של הארגון, ו-forks ו-archived מוסתרים עם מונה (A40); רענון השמורים מדווח `rateLimit { cost }` נמוך (A41); ה-undo מנקה הכול.
+- [ ] **T7.27** RED→GREEN: הווריאנט "השקט" של ה-UI המוזרק (D53) ו-`inject/github-color-mode.ts`: קווים דקים של 1px בצבע ניטרלי, תגים קטנים, בלי מסגרות כבדות, וסימן ריבועי קטן על כל רכיב שלנו; מצב הצבע לפי ה-attributes ש-GitHub מציבה על `<html>`, ולא לפי הגדרת הערכה של התוסף; הגופן של GitHub, בלי `web_accessible_resources`; `lang` ו-`dir` לפי שפת התוסף, על ה-Shadow root בלבד. קבלה: fixtures של `<html>` במצב בהיר, כהה ו-auto (נלכדים ידנית, כמו ב-T7.02) מזוהים נכון; ב-auto המצב עוקב אחרי `prefers-color-scheme`; שינוי מצב ב-GitHub בזמן ריצה מתעדכן בלי רענון; כשה-attributes חסרים – fallback ל-`prefers-color-scheme` ורשומה באבחון [הנחה — לאימות: A42]; ה-workflow של DOM drift בודק שה-attributes קיימים; הכיוון של הדף של GitHub לא משתנה.
+- [ ] **T7.28** E2E: `tests/e2e/ltr-rtl.spec.ts`: בכל משטח – הלוח (כרטיסים ורשימה צפופה), onboarding, תור הטריאז', popup, badges ופאנל דף הריפו, וה-picker של דף בעלים – באנגלית ובעברית. קבלה: עובר ב-Chromium; `lang` ו-`dir` נכונים בכל משטח; בממשק באנגלית אין אותיות עבריות מחוץ לנתוני משתמש; אין גלילה אופקית, ואייקונים כיווניים מתהפכים לפי הכיוון. כותרת תפריט ההקשר נבדקת ב-T7.18.
+- [ ] **T7.13** [ידני] smoke ב-github.com האמיתי. קבלה: badges, עריכה והסתרה עובדים.
+- [ ] **T7.14** שער (כולל security-reviewer) ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 8 — Gist sync
+- [ ] **T8.01** ענף `feat/p8-gist-sync`; לבדוק ש-G7 מוכרע. קבלה: אסטרטגיית הגודל וההרשאה מתועדות.
+- [ ] **T8.02** RED→GREEN: `github-api/gist-api.ts`. קבלה: msw ל-201, 200, 404, 401 ו-`truncated`.
+- [ ] **T8.03** RED→GREEN: `gist-sync/gist-payload.ts`. קבלה: בדיקת ה-schema מראה שאין טוקן, הגדרות, metadata, או `fullName` של ריפוזיטוריז פרטיים.
+- [ ] **T8.04** RED→GREEN: `gist-sync/merge.ts`. קבלה: property tests של קומוטטיביות ואידמפוטנטיות; tombstone מול עדכון; תגים כפולים.
+- [ ] **T8.05** RED→GREEN: Dexie v6 ו-`gist-sync/note-conflicts-store.ts`. קבלה: עריכה מקבילה יוצרת עותק קונפליקט.
+- [ ] **T8.06** RED→GREEN: `gist-sync/gist-sync.ts`. קבלה: מרוץ מדומה מתכנס, יש גיבוי לפני מיזוג, ו-Gist שנמחק גורם להשבתה מסודרת.
+- [ ] **T8.07** RED→GREEN: `gist-sync/gist-scheduler.ts`. קבלה: debounce של 30 שניות, alarm שעתי והרצה בהפעלה.
+- [ ] **T8.08** RED→GREEN: `gist-sync/tombstone-gc.ts`. קבלה: לא מוחק לפני שכל המכשירים סונכרנו.
+- [ ] **T8.09** RED→GREEN: `GistSyncSettings.tsx` ו-`NoteConflicts.tsx`. קבלה: אזהרת "סודי אינו פרטי" מוצגת לפני ההפעלה.
+- [ ] **T8.10** אינטגרציה: שני DB-ים מול שרת Gist מדומה. קבלה: התכנסות אחרי עריכות בשני הצדדים.
+- [ ] **T8.13** RED→GREEN: קישורים (FR-17) ב-`gist-sync/gist-payload.ts` וב-`gist-sync/merge.ts`, כרשומות נפרדות עם tombstones. קבלה: ב-property tests ובאינטגרציה של T8.10, הוספות מקבילות של קישורים שונים לאותו ריפו בשני מכשירים נשמרות שתיהן; עריכת כותרת מול הסרה מוכרעת ב-LWW; אותו URL אצל אותו בעלים מוכרע לפי ה-`id` הקטן; הסדר זהה בשני המכשירים; רשומת קישור לא תקינה ב-Gist מדולגת ונרשמת באבחון; מיזוג שחוצה את תקרת ה-50 לא מוחק קישורים.
+- [ ] **T8.14** RED→GREEN: `repairTree` (FR-18) אחרי כל מיזוג ב-`gist-sync/merge.ts`, עם הודעה חד-פעמית ורשומת אבחון. קבלה: באינטגרציה של T8.10, העברה של X תחת Y במכשיר אחד ושל Y תחת X במכשיר השני מתכנסת לעץ בלי מעגל, והתיקייה שעודכנה אחרונה עוברת לרמה העליונה; תיקייה שתיקיית האב שלה נמחקה במכשיר אחר עוברת לרמה העליונה; העברות מקבילות שיוצרות רמה 5 מתוקנות; שני המכשירים מגיעים לאותו עץ; `repairTree` אידמפוטנטי.
+- [ ] **T8.15** RED→GREEN: `SavedRepo` ו-`ImportBatch` (FR-19) ב-`gist-sync/gist-payload.ts` וב-`gist-sync/merge.ts`. קבלה: ריפו שנשמר במכשיר אחד מופיע כשמור במכשיר השני, והרענון שם מביא את ה-metadata; `fullName` של ריפו שמור פרטי לא נכנס ל-payload; כתיבות כוכב ממתינות רצות רק במכשיר המקור; undo של batch חסום בכל מכשיר כל עוד יש פריטים ממתינים.
+- [ ] **T8.11** [ידני] בדיקה על שני פרופילי דפדפן. קבלה: תג והערה עוברים בין הפרופילים.
+- [ ] **T8.12** שער (security-reviewer) ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 9 — Lists write-back
+- [ ] **T9.01** ענף `feat/p9-lists-writeback`; לבדוק ש-G1, G2, G3 ו-G6 מוכרעים. קבלה: ערכי ה-throttle וההרשאה מתועדים.
+- [ ] **T9.02** [תלוי G1 = classic] RED→GREEN: `github-lists/lists-token.ts` והסבר ב-onboarding. קבלה: הטוקן השני משמש רק למוטציות של Lists.
+- [ ] **T9.03** RED→GREEN: Dexie v7 (`listsOutbox`, `listsRuns`). קבלה: בדיקת המיגרציה עוברת.
+- [ ] **T9.04** RED→GREEN: מוטציות ב-`github-lists/lists-graphql.ts`, וטיפול ב-`errors`. קבלה: HTTP 200 עם `errors` הופך לשגיאה עם סוג מוגדר.
+- [ ] **T9.05** RED→GREEN: `github-lists/budget.ts`. קבלה: 32 רשימות, שם של עד 32 תווים, תיאור של עד 160 תווים, וייחודיות.
+- [ ] **T9.06** RED→GREEN: `github-lists/plan-writeback.ts`. קבלה: החברות ברשימות לא מנוהלות נשמרת תמיד; no-op; ריפוזיטוריז שלא בכוכב מוחרגים לפי G2; ריפו פרטי לא נכתב לרשימה ציבורית; drift מזוהה.
+- [ ] **T9.07** RED→GREEN: `github-lists/throttle.ts`, מעל ה-bucket המשותף `github-api/write-throttle.ts` (T7.23). קבלה: לא חורג מ-60 לדקה ו-450 לשעה (או מערכי G3), גם אחרי הפעלה מחדש מדומה.
+- [ ] **T9.08** RED→GREEN: `github-lists/{outbox-store,outbox-runner}.ts`. קבלה: ממשיך אחרי הריגה, ו-403 משני גורם להמתנה.
+- [ ] **T9.09** RED→GREEN: `github-lists/verify.ts`, snapshot ושחזור. קבלה: אי-התאמה → עד 2 ניסיונות חוזרים → failed, והשחזור מחזיר את החברות.
+- [ ] **T9.10** RED→GREEN: `ListsMappingPanel.tsx` ו-`WritebackPreview.tsx`. קבלה: אין מוטציה בלי אישור, ומונה X/32 מוצג.
+- [ ] **T9.11** E2E: `tests/e2e/lists-writeback.spec.ts` מול GraphQL מדומה. קבלה: עובר ב-Chromium.
+- [ ] **T9.14** RED→GREEN: שיטוח (FR-18, D44) ב-`github-lists/plan-writeback.ts`, והסבר ב-`ListsMappingPanel.tsx`. קבלה: הסט הרצוי של תיקייה ממופה הוא הריפוזיטוריז הייחודיים בכל תת-העץ; תת-תיקייה ממופה בנפרד רק בבחירה מפורשת, וצורכת רשימה נוספת מתוך 32; ריפו פרטי בתת-תיקייה לא נכתב לרשימה ציבורית; ריפו שהוסר ב-GitHub ונמצא בתת-תיקייה מוצג ב-preview, עם בחירה בין הסרה מתת-העץ לבין החזרה לרשימה; ריפוזיטוריז שלא בכוכב בתת-התיקיות מוחרגים לפי G2.
+- [ ] **T9.15** RED→GREEN: ריפוזיטוריז ששמורים בתוסף (FR-19) ב-`plan-writeback.ts` וב-`WritebackPreview.tsx`: דילוג, הערה עם מספרם, והצעה לסמן אותם בכוכב. קבלה: ריפו שמור בתיקייה ממופה, או בתת-תיקייה שלה, לא נשלח לאף מוטציה; ההצעה לסמן בכוכב דורשת אישור ועוברת ב-bucket המשותף.
+- [ ] **T9.12** [ידני] ניסוי אמיתי: תיקיית בדיקה אחת עם עד 5 ריפוזיטוריז בכוכב, ברשימה פרטית. קבלה: הקריאה החוזרת תואמת, ורשימות אחרות לא השתנו.
+- [ ] **T9.13** שער (security-reviewer) ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 10 — אריזה וחנויות
+- [ ] **T10.01** ענף `chore/p10-release`. קבלה: הענף קיים.
+- [ ] **T10.02** הגדרות Firefox: `browser_specific_settings.gecko` (`id` placeholder, `strict_min_version`) והצהרת איסוף נתונים. קבלה: `web-ext lint` נקי.
+- [ ] **T10.03** RED→GREEN: `auth/host-permission-check.ts`. קבלה: ה-onboarding מבקש host permission כשהיא חסרה.
+- [ ] **T10.04** RED→GREEN: `follow-ups/notification-capabilities.ts`. קבלה: בלי תמיכה בכפתורים, ההתראה נשלחת בלעדיהם.
+- [ ] **T10.05** נכסי חנות ב-`store/`: אייקונים, צילומי מסך ב-en וב-he, טקסטי listing והצדקת הרשאות. קבלה: כל הקבצים קיימים.
+- [ ] **T10.06** `README.md` ו-`PRIVACY.md` (ייתכן שה-hook ידרוש אישור). קבלה: מדיניות הפרטיות מתארת "אין שרת, אין analytics" ואת אופן אחסון הטוקן.
+- [ ] **T10.07** [ידני — עצירה] סקירת פרטיות: `research_notes/` ו-`reports/` לא במעקב, gitleaks נקי, ואין handle או מספרי חשבון ב-repo. קבלה: המשתמש מאשר.
+- [ ] **T10.08** CI: `wxt zip` לשלושת הדפדפנים כ-artifacts. קבלה: שלושה קובצי zip בהרצה.
+- [ ] **T10.12** CI: בדיקת שחרור לפונטים (D54) על ה-zip של כל דפדפן, אחרי `wxt zip` (T10.08). קבלה: כל zip כולל את קובצי ה-woff2 ואת שלושת קובצי ה-OFL; אין בו הפניה ל-`fonts.googleapis.com` או ל-`fonts.gstatic.com`; כשל בבדיקה מכשיל את ה-build.
+- [ ] **T10.09** [ידני] רשימת ה-smoke מ-Phase 10 ב-Chrome, ב-Edge וב-Firefox. קבלה: כל עשרת הסעיפים עוברים בכל דפדפן.
+- [ ] **T10.10** [ידני, אופציונלי] הגשה לחנויות. קבלה: ההגשה נוצרה, או שהמשתמש החליט במפורש לא להגיש.
+- [ ] **T10.11** שער ו-PR. קבלה: ה-PR פתוח – עצירה לסקירה.
+
+### Phase 11 — later (אופציונלי)
+- [ ] **T11.01** RED→GREEN: `ics-export/ics.ts` (escaping, line folding) וכפתור הורדה. קבלה: הקובץ נפתח ביומן ומכיל את כל הפריטים הפתוחים.
+- [ ] **T11.02** RED→GREEN: ייצוא ל-Raindrop דרך optional host permission וטוקן משתמש. קבלה: ההרשאה מתבקשת רק בהפעלה.
+- [ ] **T11.03** RED→GREEN: ייצוא ל-Todoist. קבלה: נוצרת משימה עם תאריך יעד לכל פריט שנבחר.
+- [ ] **T11.04** OAuth device flow כחלופה ל-PAT. קבלה: התחברות בלי להדביק טוקן.
+- [ ] **T11.05** side panel ב-Chromium וב-Firefox. קבלה: הלוח נפתח כפאנל בשני הדפדפנים.
+- [ ] **T11.06** מידע upstream ל-forks, לפי G6. קבלה: פילטר "forks שנטשו" עובד בלי לחרוג מהתקציב.
+
+---
+
+**WAITING FOR CONFIRMATION**: Proceed with this plan? (yes / no / modify)
+
