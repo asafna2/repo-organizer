@@ -4,6 +4,9 @@
 // A failure anywhere rolls back everything, the backup included, so a failed import changes
 // nothing. Undo restores a backup the same way, as a replace, after checking the stored file
 // again. Callers parse the file first (export-file-schema.ts): a refused file never gets here.
+// Both end saved states without the saved store, so both retire, in their transaction, the rows
+// left with no source and no live save (review H1, corpus/unsourced-repos.ts).
+import { retireUnsourcedRepos } from '@/features/corpus/unsourced-repos';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
@@ -85,6 +88,7 @@ export async function importUserData(
         );
         const plan = planImport(current, await readKnownRepoIds(db), parsed, mode);
         await writePlan(db, plan);
+        await retireUnsourcedRepos(db, meta.exportedAt);
         return ok({ backupId: backup.id, preview: plan.preview });
       },
     );
@@ -98,12 +102,13 @@ export async function importUserData(
 export async function undoImport(
   db: RepoOrganizerDb,
   backupId: string,
-  options: Pick<ImportOptions, 'logger'> = {},
+  options: Pick<ImportOptions, 'logger' | 'clock'> = {},
 ): Promise<Result<void, ImportError>> {
+  const at = new Date((options.clock ?? systemClock).now()).toISOString();
   try {
     return await db.transaction(
       'rw',
-      [...userDataTables(db), db.backups],
+      [...userDataTables(db), db.backups, db.repos],
       async (): Promise<Result<void, ImportError>> => {
         const backup = await db.backups.get(backupId);
         if (backup === undefined) {
@@ -115,6 +120,7 @@ export async function undoImport(
         }
         await clearUserData(db);
         await writeRecords(db, parsed.data.file);
+        await retireUnsourcedRepos(db, at);
         return ok(undefined);
       },
     );
