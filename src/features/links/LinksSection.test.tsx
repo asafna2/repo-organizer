@@ -66,6 +66,17 @@ describe('LinksSection', () => {
     expect(plain(screen.getByText(/links$/u).textContent)).toBe('2 links');
   });
 
+  // Review M4: a failed read is said, not shown as a section without links.
+  it('says so when the links could not be read', async () => {
+    const broken: LinkStore = {
+      ...store,
+      listByOwner: () => Promise.reject(new Error('the database refused the read')),
+    };
+    renderIn('en', <LinksSection repoId={1} store={broken} />);
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.links.read']);
+  });
+
   it('says when there are no links', async () => {
     renderSection();
 

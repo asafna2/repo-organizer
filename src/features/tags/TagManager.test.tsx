@@ -57,6 +57,23 @@ describe('TagManager', () => {
     expect(plain(within(rowOf('rust')).getByText(/repository/u).textContent)).toBe('1 repository');
   });
 
+  // Review M4: a failed read is said, not shown as an empty or silent list.
+  it('says so when the tags could not be read', async () => {
+    const broken = {
+      tags: {
+        orderBy: () => {
+          throw new Error('the database refused the read');
+        },
+      },
+    };
+    renderIn(
+      'en',
+      <TagManager db={broken as unknown as UserStores['db']} tagStore={stores.tags} />,
+    );
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.tags.read']);
+  });
+
   it('says when there are no tags', async () => {
     renderManager();
 

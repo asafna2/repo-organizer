@@ -78,4 +78,11 @@ describe('DashboardScreen and the Phase 3 user data', () => {
     expect(await screen.findByText(en['empty.title'])).toBeDefined();
     expect(screen.queryByRole('list', { name: en['grid.label'] })).toBeNull();
   });
+
+  // Review M4: a failed read of the user data is said, not shown as a library without any.
+  it('says so when the user data could not be read', async () => {
+    renderIn('en', <DashboardScreen {...screenProps()} userDataFailed />);
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.userData.read']);
+  });
 });
