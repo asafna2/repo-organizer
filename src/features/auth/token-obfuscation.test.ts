@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   TokenStorageError,
   createObfuscationKey,
-  exportObfuscationKey,
-  importObfuscationKey,
   obfuscateToken,
   revealToken,
 } from './token-obfuscation';
@@ -50,24 +48,24 @@ describe('token obfuscation (hidden, not secret: PRD 3.10)', () => {
     }
   });
 
-  it('exports the key as base64 and imports it back', async () => {
+  it('makes a key that cannot be exported (review M2)', async () => {
     const key = await createObfuscationKey();
-    const encoded = await exportObfuscationKey(key);
-    const imported = await importObfuscationKey(encoded);
-    const hidden = await obfuscateToken(FAKE_TOKEN, key);
 
-    expect(encoded).toMatch(/^[A-Za-z0-9+/]{43}=$/);
-    expect(imported.success).toBe(true);
-    expect(imported.success && (await revealToken(hidden, imported.data))).toEqual({
-      success: true,
-      data: FAKE_TOKEN,
-    });
+    expect(key).toMatchObject({ extractable: false, algorithm: { name: 'AES-GCM' } });
+    await expect(crypto.subtle.exportKey('raw', key)).rejects.toThrow();
   });
 
-  it.each(['not base64!', btoa('ten bytes!')])('refuses to import %j as a key', async (encoded) => {
-    const imported = await importObfuscationKey(encoded);
+  it('binds the ciphertext to the token slot with additional data (review L7)', async () => {
+    const key = await createObfuscationKey();
+    const hidden = await obfuscateToken(FAKE_TOKEN, key);
+    const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
-    expect(imported.success).toBe(false);
-    expect(!imported.success && imported.error.messageKey).toBe('errors.auth.storage');
+    const withoutSlot = crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: bytes(hidden.iv) },
+      key,
+      bytes(hidden.data),
+    );
+
+    await expect(withoutSlot).rejects.toThrow();
   });
 });
