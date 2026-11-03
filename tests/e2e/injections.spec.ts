@@ -94,10 +94,13 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await site.goto(STARS);
   await expect(hosts(site, 'badge')).toHaveCount(2);
   await expect(hosts(site, 'toolbar')).toHaveCount(1);
-  const badges = await pieceTexts(site, 'badge');
-  expect(badges.every((text) => text.includes('Starred'))).toBe(true);
-  expect(badges.join(' ')).toContain(en['inject.badge.untagged']);
-  expect((await pieceTexts(site, 'toolbar')).join(' ')).toContain('2 repos on this page');
+  // React renders inside each closed root after the host is placed: poll the text.
+  const texts = (kind: string) => async () => (await pieceTexts(site, kind)).join(' | ');
+  const starred = async () =>
+    (await pieceTexts(site, 'badge')).filter((text) => text.includes('Starred')).length;
+  await expect.poll(starred).toBe(2);
+  await expect.poll(texts('badge')).toContain(en['inject.badge.untagged']);
+  await expect.poll(texts('toolbar')).toContain('2 repos on this page');
 
   // The repositories tab: a badge under each owned card of the library.
   await site.goto(REPOS);
@@ -106,7 +109,7 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   // A repository page of the library: the panel after its header, with the summary.
   await site.goto(REPO);
   await expect(hosts(site, 'panel')).toHaveCount(1);
-  expect((await pieceTexts(site, 'panel')).join(' ')).toContain(en['inject.panel.open']);
+  await expect.poll(texts('panel')).toContain(en['inject.panel.open']);
 
   // DOM drift: no anchor, so the page stays as it was, and Diagnostics lists the problem.
   await site.goto(DRIFT);
@@ -132,4 +135,5 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await clickButton(site, en['inject.show']);
   await expect(hosts(site, 'badge')).toHaveCount(2);
   await expect(hosts(site, 'show')).toHaveCount(0);
+  await expect.poll(texts('toolbar')).toContain('2 repos on this page');
 });
