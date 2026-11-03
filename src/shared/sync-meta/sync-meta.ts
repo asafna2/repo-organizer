@@ -1,7 +1,8 @@
 // SyncMeta for the stores of user data (PRD 3.3): who wrote a record and when, and tombstones.
 // A store asks for a WriteMeta before it opens its transaction (the device id is read from the
 // `meta` table, which the store's transaction does not cover), then stamps each record with it.
-import type { RepoOrganizerDb } from '@/shared/db/db';
+import type { Table } from 'dexie';
+import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { IsoDateTime, SyncMeta } from '@/shared/db/types';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { loadDeviceId } from './device-id';
@@ -36,6 +37,21 @@ export function createSyncMetaSource(
       return { deviceId: await deviceId, stamp: stamper.next };
     },
   };
+}
+
+/** Runs `run` with a WriteMeta in one read-write transaction over `tables` (scaffold). */
+export function stampedTransaction<T>(
+  db: RepoOrganizerDb,
+  source: SyncMetaSource,
+  tables: readonly Table[],
+  run: (meta: WriteMeta) => Promise<T>,
+): Promise<T> {
+  return db.transaction('rw', [...tables], async () => run(await source.forWrite()));
+}
+
+/** The sync meta source of this context's database (scaffold). */
+export function getSyncMeta(): SyncMetaSource {
+  return createSyncMetaSource(getDb());
 }
 
 /** Whether the record is live, not a tombstone. */
