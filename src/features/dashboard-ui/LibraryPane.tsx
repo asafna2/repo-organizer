@@ -33,6 +33,8 @@ export interface LibraryPaneProps {
   readonly banner: ReactNode;
   /** The stored repositories could not be read (review L11). */
   readonly readFailed?: boolean;
+  /** Phase 4: the head of a folder, an owner or the unsorted view, instead of the library's. */
+  readonly head?: ReactNode;
 }
 
 /**
@@ -87,7 +89,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}
-      <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />
+      {props.head ?? <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />}
       <p role="status" className="sr-only">
         {announcement}
       </p>

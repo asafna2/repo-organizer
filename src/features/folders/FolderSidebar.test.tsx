@@ -89,11 +89,17 @@ describe('FolderSidebar', () => {
   it('counts each folder with its subfolders, each repository once and no removed one', () => {
     renderSidebar();
     const tree = screen.getByRole('tree', { name: en['folders.tree'] });
-    const counts = within(tree)
+    const rows = within(tree)
       .getAllByRole('treeitem')
-      .map((item) => plain(item.textContent).replace(/\d+ repositor(y|ies)$/u, ''));
+      .map((item) => plain(item.textContent));
 
-    expect(counts).toEqual(['1Research2', '1.1Papers1', '1.2Tools1', '2Inspiration0']);
+    // The call number, the name, the visible count and the count read aloud.
+    expect(rows).toEqual([
+      '1Research22 repositories',
+      '1.1Papers11 repository',
+      '1.2Tools11 repository',
+      '2Inspiration00 repositories',
+    ]);
   });
 
   it('opens a folder from the tree, and marks the current one', () => {

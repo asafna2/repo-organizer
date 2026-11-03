@@ -145,13 +145,12 @@ function indexLinks(links: readonly Link[]): ReadonlyMap<number, readonly LinkTe
  * a folder in the live tree counts; the tree is the one the sidebar shows (folder-tree.ts).
  */
 function indexFolders(
-  folders: readonly Folder[],
+  tree: FolderTree,
   items: readonly FolderItem[],
 ): ReadonlyMap<number, RepoFolders> {
-  if (folders.length === 0 || items.length === 0) {
+  if (tree.byId.size === 0 || items.length === 0) {
     return new Map();
   }
-  const tree = buildFolderTree(folders);
   const scopeOf = new Map(
     [...tree.byId].map(([id, node]) => [id, [...node.ancestorIds, id]] as const),
   );
@@ -169,14 +168,16 @@ function indexFolders(
 /** Indexes the live records by repository; tombstones and taggings of deleted tags are left out. */
 export function indexUserData(records: UserDataRecords): RepoUserData {
   const { tags = [], repoTags = [], notes = [], links = [], savedRepos = [] } = records;
+  // Built once per change, here: the counts, the filter and the sidebar all use this tree.
+  const folderTree = buildFolderTree(records.folders ?? []);
   return {
     tagsByRepo: indexTags(tags, repoTags),
     noteByRepo: new Map(notes.filter(isLive).map((note) => [note.repoId, note.body])),
     linksByRepo: indexLinks(links),
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
-    foldersByRepo: indexFolders(records.folders ?? [], records.folderItems ?? []),
+    foldersByRepo: indexFolders(folderTree, records.folderItems ?? []),
     ...indexLists(records.listsSnapshot ?? []),
-    folderTree: EMPTY_USER_DATA.folderTree,
+    folderTree,
   };
 }
 

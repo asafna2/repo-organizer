@@ -93,7 +93,9 @@ describe('FolderView', () => {
     await waitFor(async () => {
       expect(await shownNames()).toEqual(['example-org/catalog', 'example-org/atlas']);
     });
-    expect(screen.getByText('2 repositories', { exact: true })).toBeDefined();
+    expect(
+      within(screen.getByRole('main')).getByText('2 repositories', { exact: true }),
+    ).toBeDefined();
     expect(screen.getByText(/Includes 1 subfolder/u)).toBeDefined();
     const tree = screen.getByRole('tree', { name: en['folders.tree'] });
     expect(

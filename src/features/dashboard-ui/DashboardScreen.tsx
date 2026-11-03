@@ -1,10 +1,28 @@
 // T2.15: the library route. The repositories come live from IndexedDB, become RepoViews once per
 // change, and the query from the URL hash (search, filters, sort) picks and orders what the grid
-// shows (FR-09, NFR-04). Opening the dashboard asks for an incremental sync (D16).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+// shows (FR-09, NFR-04). Opening the dashboard asks for an incremental sync (D16). Phase 4 adds
+// the folder route, the unsorted view and the folder parts of the sidebar (use-library-route.ts),
+// with the page's folder tree in one context (folders/folder-context.tsx).
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { ExportReminder } from '@/features/export-import/ExportReminder';
+import {
+  FolderInfoProvider,
+  folderInfoOf,
+  type FolderInfo,
+} from '@/features/folders/folder-context';
+import { FolderSidebar } from '@/features/folders/FolderSidebar';
+import { FolderView } from '@/features/folders/FolderView';
+import { UnsortedHead } from '@/features/folders/UnsortedHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
 import { languageFacets } from '@/features/search/filters';
 import {
@@ -16,11 +34,11 @@ import {
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
 import { LibraryNav } from './LibraryNav';
-import { LibraryPane } from './LibraryPane';
-import { scopeCounts, scopeOf, withScope } from './library-scopes';
+import { LibraryPane, type LibraryPaneProps } from './LibraryPane';
+import { scopeCounts } from './library-scopes';
 import { RepoDetails } from './RepoDetails';
 import { TAB_ORDER_ITEM } from './use-grid-navigation';
-import { useHashState } from './use-hash-state';
+import { useLibraryRoute, type LibraryRouteState } from './use-library-route';
 import { useLiveRepos, type LiveReposOptions } from './use-live-repos';
 
 export interface DashboardScreenProps {
@@ -82,6 +100,52 @@ function Banners(props: DashboardScreenProps): ReactElement {
   );
 }
 
+/** The page's folder tree; not ready while the live user data has not been read yet. */
+function usePageFolders(userData: RepoUserData | undefined): FolderInfo {
+  const data = userData ?? EMPTY_USER_DATA;
+  const ready = userData === undefined || data !== EMPTY_USER_DATA;
+  return useMemo(() => folderInfoOf(data.folderTree, ready), [data.folderTree, ready]);
+}
+
+/** The head of the library's main column for the view in the hash; undefined: the library's. */
+function headOf(route: LibraryRouteState, count: number): ReactNode {
+  return route.query.filters.unsorted ? <UnsortedHead count={count} /> : undefined;
+}
+
+/** The main column: a folder (`#/folders/:id`), or the library with the head of its view. */
+function MainColumn(props: {
+  readonly route: LibraryRouteState;
+  readonly pane: Omit<LibraryPaneProps, 'head'>;
+}): ReactElement {
+  const { route, pane } = props;
+  if (route.page.kind === 'folder') {
+    return <FolderView {...pane} folderId={route.page.id} onNavigate={route.navigate} />;
+  }
+  return <LibraryPane {...pane} head={headOf(route, pane.shown.length)} />;
+}
+
+function Sidebar(props: {
+  readonly route: LibraryRouteState;
+  readonly views: readonly RepoView[] | null;
+  readonly onShowRepo: (id: number) => void;
+}): ReactElement {
+  const { route, views } = props;
+  const counts = useMemo(() => scopeCounts(views ?? []), [views]);
+  return (
+    <LibraryNav current={route.scope} counts={counts} onSelect={route.selectScope}>
+      <FolderSidebar
+        views={views}
+        currentFolderId={route.page.kind === 'folder' ? route.page.id : null}
+        filters={route.query.filters}
+        onOpenFolder={route.openFolder}
+        onShowUnsorted={route.showUnsorted}
+        onSelectOwner={route.selectOwner}
+      />
+      <AddRepoByName onShow={props.onShowRepo} />
+    </LibraryNav>
+  );
+}
+
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
   const { start } = sync;
@@ -91,39 +155,35 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     () => (repos === null ? null : buildRepoViews(repos, userData)),
     [repos, userData],
   );
-  const { query, setQuery } = useHashState();
-  const shown = useMemo(() => (views === null ? [] : queryRepos(views, query)), [views, query]);
-  const counts = useMemo(() => scopeCounts(views ?? []), [views]);
+  const route = useLibraryRoute();
+  const { effective, query, setQuery } = route;
+  const shown = useMemo(
+    () => (views === null ? [] : queryRepos(views, effective)),
+    [views, effective],
+  );
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
   const { open, setOpenId, close, listArea } = useOpenRepo(views);
+  const folderInfo = usePageFolders(props.userData);
 
   useEffect(() => {
     start('incremental');
   }, [start]);
 
+  const pane = {
+    ...{ views, shown, facets, query, setQuery, now },
+    ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
+    ...{ openId: open?.id ?? null, onOpen: setOpenId, readFailed: failed },
+    banner: <Banners {...props} />,
+  };
   return (
-    <div className="flex flex-auto flex-wrap items-stretch">
-      <LibraryNav
-        current={scopeOf(query.filters)}
-        counts={counts}
-        onSelect={(scope) => {
-          setQuery({ ...query, filters: withScope(query.filters, scope) });
-        }}
-      >
-        <AddRepoByName onShow={setOpenId} />
-      </LibraryNav>
-      <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
-        <LibraryPane
-          {...{ views, shown, facets, query, setQuery, now }}
-          listMode={props.listMode}
-          onListModeChange={props.onListModeChange}
-          openId={open?.id ?? null}
-          onOpen={setOpenId}
-          readFailed={failed}
-          banner={<Banners {...props} />}
-        />
-        {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
-      </main>
-    </div>
+    <FolderInfoProvider value={folderInfo}>
+      <div className="flex flex-auto flex-wrap items-stretch">
+        <Sidebar route={route} views={views} onShowRepo={setOpenId} />
+        <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
+          <MainColumn route={route} pane={pane} />
+          {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
+        </main>
+      </div>
+    </FolderInfoProvider>
   );
 }

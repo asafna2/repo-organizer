@@ -1,0 +1,96 @@
+// T4.07, FR-06, FR-18 (Main.dc.html): the folder route `#/folders/:id`. It is the library's main
+// column for one folder: its repositories and those of its subfolders (D43; the screen passes
+// the views of the folder filter), with search, filters and sort inside the folder. The head
+// gives the kicker, the folder's name, the number of repositories shown and what the folder is.
+// A folder that does not exist (deleted here or on another page) says so, with a way back.
+import type { ReactElement } from 'react';
+import { LibraryPane, type LibraryPaneProps } from '@/features/dashboard-ui/LibraryPane';
+import { useT } from '@/shared/i18n/use-t';
+import { useFolderInfo } from './folder-context';
+import type { FolderNode } from './folder-tree';
+import { SECONDARY } from './folder-ui';
+
+export interface FolderViewProps extends Omit<LibraryPaneProps, 'head'> {
+  readonly folderId: string;
+  /** Goes to another route of the dashboard. */
+  readonly onNavigate: (route: string) => void;
+}
+
+const COLUMN =
+  'flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12';
+
+function MissingFolder(props: { readonly loading: boolean; readonly onBack: () => void }) {
+  const { t } = useT();
+  if (props.loading) {
+    return (
+      <section className={COLUMN}>
+        <p role="status" className="text-ink2">
+          {t('folders.loading')}
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section className={COLUMN}>
+      <div className="flex flex-col items-start gap-3 border-2 border-dashed border-frame px-5 py-14">
+        <h1 className="font-display text-[26px]">{t('folders.missing.title')}</h1>
+        <p className="text-ink2">{t('folders.missing.body')}</p>
+        <button type="button" onClick={props.onBack} className={SECONDARY}>
+          {t('folders.missing.back')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function FolderHead(props: { readonly node: FolderNode; readonly count: number }) {
+  const { t } = useT();
+  const { node, count } = props;
+  const kids = node.children.length;
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex min-h-[22px] flex-wrap items-center gap-x-1.5">
+        <span className="text-[13px] font-extrabold tracking-[0.08em] uppercase">
+          {t('folders.kicker')}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-end gap-x-[18px] gap-y-1.5">
+        <h1
+          dir="auto"
+          className="font-display text-[clamp(40px,5vw,56px)] leading-[1.05] tracking-[-0.01em] [overflow-wrap:anywhere]"
+        >
+          {node.folder.name}
+        </h1>
+        <span className="bg-inv px-2.5 font-mono text-[clamp(32px,4vw,46px)] leading-[1.1] font-bold text-inv">
+          <span aria-hidden="true">{count}</span>
+          <span className="sr-only">{t('repos.count', { count })}</span>
+        </span>
+      </div>
+      <p className="max-w-[64ch] text-base text-ink2">
+        <span>{t('folders.sub.local')}</span>
+        {kids === 0 ? null : <span className="ms-1">{t('folders.sub.kids', { count: kids })}</span>}
+      </p>
+      {node.folder.description === null ? null : (
+        <p dir="auto" className="max-w-[64ch] text-base">
+          {node.folder.description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): ReactElement {
+  const { tree, ready } = useFolderInfo();
+  const node = tree.byId.get(folderId);
+  if (node === undefined) {
+    return (
+      <MissingFolder
+        loading={!ready}
+        onBack={() => {
+          onNavigate('/');
+        }}
+      />
+    );
+  }
+  return <LibraryPane {...pane} head={<FolderHead node={node} count={pane.shown.length} />} />;
+}
