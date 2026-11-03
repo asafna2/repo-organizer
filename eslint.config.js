@@ -18,6 +18,10 @@ if (maxLinesRule === undefined) {
 // under a local plugin name: a warning above 400 lines and an error above 800 (D36, ER-2).
 const local = { rules: { 'max-lines': maxLinesRule } };
 
+// Visible or accessible text in these attributes must come from i18n too (FR-16).
+const TEXT_ATTRIBUTES =
+  'alt|aria-description|aria-label|aria-placeholder|aria-roledescription|aria-valuetext|label|placeholder|title';
+
 export default defineConfig(
   globalIgnores([
     'spikes/',
@@ -79,6 +83,21 @@ export default defineConfig(
     rules: {
       'react/no-danger': 'error',
       'react/prop-types': 'off',
+    },
+  },
+  {
+    // T1.19, FR-16: every visible string goes through i18n, so English and Hebrew both exist.
+    files: ['src/**/*.tsx'],
+    ignores: ['**/*.test.tsx'],
+    rules: {
+      'react/jsx-no-literals': ['error', { noStrings: true, ignoreProps: true }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `JSXAttribute[name.name=/^(${TEXT_ATTRIBUTES})$/][value.type='Literal']`,
+          message: 'Text in this attribute is visible or read aloud: take it from i18n (FR-16).',
+        },
+      ],
     },
   },
   {
