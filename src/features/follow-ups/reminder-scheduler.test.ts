@@ -241,6 +241,65 @@ describe('refresh: after an edit in the dashboard', () => {
   });
 });
 
+describe('one reminder task at a time across the worker and the pages (review L1)', () => {
+  /** The Web Locks API as the scheduler uses it. */
+  interface Locks {
+    request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+  }
+
+  /** One lock for every context, as `navigator.locks` is for the extension's origin. */
+  function sharedLocks() {
+    let tail: Promise<unknown> = Promise.resolve();
+    const names = vi.fn<(name: string) => void>();
+    const locks: Locks = {
+      request: (name, callback) => {
+        names(name);
+        const run = tail.then(callback);
+        tail = run.catch(() => undefined);
+        return run;
+      },
+    };
+    return { locks, names };
+  }
+
+  it('runs a refresh of a page only after the check that holds the lock in the worker', async () => {
+    const deps = testStoreDeps(testDb());
+    const store = createFollowUpStore(testDb(), deps);
+    await store.set(1, { dueAt: USER_NOW - HOUR });
+    const { locks, names } = sharedLocks();
+    let open: () => void = () => undefined;
+    const shown = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const base = { db: testDb(), store, alarms: fakeBrowser.alarms, clock: deps.clock, locks };
+    const quiet = { logger: createLogger({ dev: false }), notifications: () => undefined };
+    const worker = createReminderScheduler({
+      ...{ ...base, ...quiet, badge: fakeBrowser.action },
+      notifier: {
+        notify: async () => {
+          await shown;
+          return { kind: 'badge-only' };
+        },
+      },
+    });
+    const pageBadge = {
+      setBadgeText: vi.fn(() => Promise.resolve()),
+      setBadgeBackgroundColor: vi.fn(() => Promise.resolve()),
+    };
+    const page = createReminderScheduler({ ...base, ...quiet, badge: pageBadge });
+
+    const check = worker.runCheck();
+    const refresh = page.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(pageBadge.setBadgeText).not.toHaveBeenCalled();
+
+    open();
+    await Promise.all([check, refresh]);
+    expect(pageBadge.setBadgeText).toHaveBeenCalledWith({ text: '1' });
+    expect(names.mock.calls).toEqual([['follow-up-reminders'], ['follow-up-reminders']]);
+  });
+});
+
 describe('registerFollowUpReminders', () => {
   it('is the one call for the background: listeners and alarms in place', async () => {
     const deps = testStoreDeps(testDb());
