@@ -1,6 +1,7 @@
 // T2.15, D52: the compact list mode, one row per repository, virtualized like the card grid. The
 // whole row is a button that opens the details pane; the open row carries aria-current.
 import { memo, useRef, type ReactElement } from 'react';
+import { SelectBox } from '@/features/bulk/SelectBox';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { ROW_HEIGHT } from './grid-layout';
@@ -22,19 +23,36 @@ interface RowItemProps {
   readonly now: number;
   readonly onOpen: (id: number) => void;
   readonly onFocusItem: (id: number) => void;
+  /** Phase 6: in the bulk selection, and its select box (none without a selection). */
+  readonly selected: boolean;
+  readonly onSelect: ((id: number, range: boolean) => void) | undefined;
 }
 
 const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
-  const { repo, index, onOpen, onFocusItem } = props;
+  const { repo, index, onOpen, onFocusItem, onSelect } = props;
+  // A selected row takes the highlight on the row and on its button (D50, states.css).
+  const hl = onSelect === undefined ? undefined : 'selected';
   return (
     <li
       aria-setsize={props.total}
       aria-posinset={index + 1}
-      className="absolute inset-x-0"
+      data-selected={props.selected ? 'true' : undefined}
+      data-hl={hl}
+      className="absolute inset-x-0 flex border-b border-line"
       style={{ insetBlockStart: props.top, blockSize: ROW_HEIGHT }}
     >
+      {onSelect === undefined ? null : (
+        <SelectBox
+          name={repo.fullName}
+          selected={props.selected}
+          onSelect={(range) => {
+            onSelect(repo.id, range);
+          }}
+        />
+      )}
       <button
         type="button"
+        data-hl={hl}
         data-nav-index={index}
         tabIndex={props.tabbable ? 0 : -1}
         aria-current={props.current ? 'true' : undefined}
@@ -45,7 +63,7 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
         onFocus={() => {
           onFocusItem(repo.id);
         }}
-        className="flex size-full cursor-pointer items-center border-b border-line px-3 text-ink aria-[current=true]:bg-soft"
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center px-3 text-ink aria-[current=true]:bg-soft"
       >
         <RepoRow repo={repo} now={props.now} />
       </button>
@@ -53,17 +71,21 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
   );
 });
 
-function ListHeader(): ReactElement {
+function ListHeader({ withSelect }: { readonly withSelect: boolean }): ReactElement {
   const { t } = useT();
   return (
     <div
       aria-hidden="true"
-      className={`${ROW_COLUMNS} min-h-10 border-b border-line bg-soft px-3 text-[12.5px] font-extrabold text-ink2`}
+      className="flex min-h-10 border-b border-line bg-soft text-[12.5px] font-extrabold text-ink2"
     >
-      <span>{t('row.repo')}</span>
-      <span className="hidden md:block">{t('row.language')}</span>
-      <span className="hidden md:block">{t('row.stars')}</span>
-      <span>{t('row.date')}</span>
+      {/* Phase 6: the column of the select boxes. */}
+      {withSelect ? <span className="w-11 flex-none" /> : null}
+      <div className={`${ROW_COLUMNS} px-3`}>
+        <span>{t('row.repo')}</span>
+        <span className="hidden md:block">{t('row.language')}</span>
+        <span className="hidden md:block">{t('row.stars')}</span>
+        <span>{t('row.date')}</span>
+      </div>
     </div>
   );
 }
@@ -87,19 +109,22 @@ function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
 }
 
 export function CompactList(props: RepoGridProps): ReactElement {
-  const { repos, currentId, onOpen, now, resetKey = '' } = props;
+  const { repos, currentId, onOpen, now, resetKey = '', selection } = props;
   const { t } = useT();
   const { listRef, offset, nav, virtualizer } = useCompactRows(repos, resetKey);
 
   return (
     <div className="border-[1.5px] border-card-border">
-      <ListHeader />
+      <ListHeader withSelect={selection !== undefined} />
       <ul
         ref={listRef}
         aria-label={t('grid.label')}
         className="relative"
         style={{ blockSize: virtualizer.getTotalSize() }}
         onKeyDown={(event) => {
+          if (selection?.onKey(event, repos) === true) {
+            return;
+          }
           const next = nav.move(event);
           if (next !== null) {
             virtualizer.scrollToIndex(next);
@@ -120,6 +145,8 @@ export function CompactList(props: RepoGridProps): ReactElement {
                   current={repo.id === currentId}
                   tabbable={row.index === nav.focusIndex}
                   onFocusItem={nav.focusItem}
+                  selected={selection?.ids.has(repo.id) === true}
+                  onSelect={selection?.onSelect}
                 />,
               ];
         })}

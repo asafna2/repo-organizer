@@ -1,0 +1,99 @@
+// The bulk selection of a library list (FR-10, T6.08), over selection.ts. It lives in the library
+// pane, above the grid and the compact list, so it survives scrolling (the virtual items come and
+// go) and a switch of the view mode. Repositories that leave the list shown (a filter, a search, a
+// folder change, an apply that moves them out) leave the selection for good (`keepVisible`), so an
+// action never reaches a repository the user cannot see. The handlers keep their identity while
+// the list stays, so the memoized cards and rows do not render again for every click.
+import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
+import {
+  EMPTY_SELECTION,
+  clearSelection,
+  keepVisible,
+  selectAll,
+  selectRange,
+  selectedInOrder,
+  toggleSelection,
+  type Selection,
+} from './selection';
+import { navIndexOf, selectionKeyOf, type GridSelection } from './grid-selection';
+
+export interface BulkSelection {
+  /** The selected ids, in the order of the list. */
+  readonly selectedIds: readonly number[];
+  readonly count: number;
+  /** Every repository shown is selected (and at least one is shown). */
+  readonly allSelected: boolean;
+  readonly selectAll: () => void;
+  readonly clear: () => void;
+  /** What the grid and the list take. */
+  readonly grid: GridSelection;
+}
+
+/** The selection, pruned to the list in render (React's "adjust state on a prop change"). */
+function usePrunedSelection(orderedIds: readonly number[]) {
+  const [raw, setRaw] = useState<Selection>(EMPTY_SELECTION);
+  const pruned = keepVisible(raw, orderedIds);
+  if (pruned !== raw) {
+    setRaw(pruned);
+  }
+  return [pruned, setRaw] as const;
+}
+
+export function useBulkSelection(shown: readonly { readonly id: number }[]): BulkSelection {
+  const orderedIds = useMemo(() => shown.map((item) => item.id), [shown]);
+  const [selection, setSelection] = usePrunedSelection(orderedIds);
+  const update = useCallback(
+    (next: (current: Selection) => Selection) => {
+      setSelection((current) => next(keepVisible(current, orderedIds)));
+    },
+    [orderedIds, setSelection],
+  );
+  const onSelect = useCallback(
+    (id: number, range: boolean) => {
+      update((current) =>
+        range ? selectRange(current, orderedIds, id) : toggleSelection(current, id),
+      );
+    },
+    [update, orderedIds],
+  );
+  const onKey = useCallback(
+    (event: KeyboardEvent<HTMLElement>, items: readonly { readonly id: number }[]): boolean => {
+      const index = navIndexOf(event.target);
+      const key = selectionKeyOf(event.key, event.shiftKey);
+      const id = index === null ? undefined : items[index]?.id;
+      // Escape with nothing selected is not the list's key: a pane or a dialog may want it.
+      if (key === null || id === undefined || (key === 'clear' && selection.ids.size === 0)) {
+        return false;
+      }
+      if (key === 'clear') {
+        setSelection(clearSelection());
+      } else {
+        onSelect(id, key === 'range');
+      }
+      return stop(event);
+    },
+    [selection, setSelection, onSelect],
+  );
+  const grid = useMemo(
+    () => ({ ids: selection.ids, onSelect, onKey }),
+    [selection, onSelect, onKey],
+  );
+  return {
+    selectedIds: selectedInOrder(selection, orderedIds),
+    count: selection.ids.size,
+    allSelected: orderedIds.length > 0 && selection.ids.size === orderedIds.length,
+    selectAll: () => {
+      update((current) => selectAll(current, orderedIds));
+    },
+    clear: () => {
+      update(() => clearSelection());
+    },
+    grid,
+  };
+}
+
+function stop(event: KeyboardEvent<HTMLElement>): true {
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}

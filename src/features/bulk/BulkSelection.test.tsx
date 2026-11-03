@@ -59,7 +59,7 @@ function checkedIds(): readonly number[] {
     .map((input) => Number(/repo-(\d+)$/u.exec(plain(input.getAttribute('aria-label')))?.[1]));
 }
 
-function bar(name = en['bulk.bar.label']): HTMLElement {
+function bar(name: string = en['bulk.bar.label']): HTMLElement {
   return screen.getByRole('region', { name });
 }
 

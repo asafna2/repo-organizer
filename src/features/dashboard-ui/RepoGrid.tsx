@@ -3,13 +3,14 @@
 // buffer of rows are in the DOM. Each card is absolutely placed with logical insets, so the grid
 // mirrors itself right to left, and the column count follows the width of the list.
 import { memo, useRef, type KeyboardEvent, type ReactElement } from 'react';
+import { SelectBox } from '@/features/bulk/SelectBox';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CompactList } from './CompactList';
 import { CARD_GAP, CARD_HEIGHT, cardWidth, columnsFor } from './grid-layout';
 import type { RepoGridProps } from './grid-props';
 import { RepoCard } from './RepoCard';
-import { useGridNavigation } from './use-grid-navigation';
+import { useGridNavigation, type GridNavigation } from './use-grid-navigation';
 import { useListGeometry } from './use-list-geometry';
 import { useVirtualRows } from './use-virtual-rows';
 
@@ -31,10 +32,24 @@ interface CardItemProps {
   readonly now: number;
   readonly onOpen: (id: number) => void;
   readonly onFocusItem: (id: number) => void;
+  /** Phase 6: in the bulk selection, and its select box (none without a selection). */
+  readonly selected: boolean;
+  readonly onSelect: ((id: number, range: boolean) => void) | undefined;
 }
 
 const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
-  const { repo, index, top, start, width, onOpen, onFocusItem } = props;
+  const { repo, index, top, start, width, onOpen, onFocusItem, onSelect } = props;
+  const lead =
+    onSelect === undefined ? undefined : (
+      <SelectBox
+        name={repo.fullName}
+        selected={props.selected}
+        onSelect={(range) => {
+          onSelect(repo.id, range);
+        }}
+        className="-ms-3"
+      />
+    );
   return (
     <li
       aria-setsize={props.total}
@@ -42,7 +57,7 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       className="absolute"
       style={{ insetBlockStart: top, insetInlineStart: start, inlineSize: width }}
     >
-      <RepoCard repo={repo} now={props.now} />
+      <RepoCard repo={repo} now={props.now} selected={props.selected} lead={lead} />
       {/* The open card is current on the button, which takes the focus (review M3). A click
           also puts it in the tab order, so closing the details returns there. */}
       <button
@@ -64,7 +79,25 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
   );
 });
 
-function CardGrid({ repos, currentId, onOpen, now, resetKey = '' }: RepoGridProps): ReactElement {
+/** The list's keys: the selection keys first (Phase 6), then the movement between the items. */
+function listKeyHandler(
+  { repos, selection }: Pick<RepoGridProps, 'repos' | 'selection'>,
+  nav: GridNavigation,
+  scrollTo: (index: number) => void,
+): (event: KeyboardEvent<HTMLUListElement>) => void {
+  return (event) => {
+    if (selection?.onKey(event, repos) === true) {
+      return;
+    }
+    const next = nav.move(event);
+    if (next !== null) {
+      scrollTo(next);
+    }
+  };
+}
+
+function CardGrid(props: RepoGridProps): ReactElement {
+  const { repos, currentId, onOpen, now, resetKey = '', selection } = props;
   const { t } = useT();
   const listRef = useRef<HTMLUListElement>(null);
   const { width, offset } = useListGeometry(listRef);
@@ -76,12 +109,9 @@ function CardGrid({ repos, currentId, onOpen, now, resetKey = '' }: RepoGridProp
     ...{ count: Math.ceil(repos.length / columns), rowSize: ROW_SIZE },
     ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow },
   });
-  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>): void => {
-    const next = nav.move(event);
-    if (next !== null) {
-      virtualizer.scrollToIndex(Math.floor(next / columns));
-    }
-  };
+  const onKeyDown = listKeyHandler(props, nav, (next) => {
+    virtualizer.scrollToIndex(Math.floor(next / columns));
+  });
 
   return (
     <ul
@@ -109,6 +139,8 @@ function CardGrid({ repos, currentId, onOpen, now, resetKey = '' }: RepoGridProp
                 tabbable={row.index * columns + column === nav.focusIndex}
                 label={t('card.open', { name: repo.fullName })}
                 onFocusItem={nav.focusItem}
+                selected={selection?.ids.has(repo.id) === true}
+                onSelect={selection?.onSelect}
               />
             )),
         )}

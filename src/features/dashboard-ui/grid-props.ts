@@ -1,3 +1,4 @@
+import type { GridSelection } from '@/features/bulk/grid-selection';
 import type { RepoView } from '@/features/search/repo-view';
 import type { ListMode } from '@/features/settings/settings-schema';
 
@@ -12,4 +13,6 @@ export interface RepoGridProps {
   readonly now: number;
   /** Changes with the query: the keyboard focus then starts over at the first item. */
   readonly resetKey?: string;
+  /** Phase 6: the bulk selection (a select box on each item, Space, Shift+Space, Escape). */
+  readonly selection?: GridSelection;
 }
