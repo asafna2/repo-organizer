@@ -22,16 +22,18 @@ function failure<T>(result: Result<T, ImportFileError>): ImportFileError {
 describe('export-file-schema: stamps from the future (review M3)', () => {
   const late = iso(IMPORT_NOW + DAY_MS + 1);
   const file = exportFileFixture();
-  const [tag] = file.tags;
-  const [repoTag] = file.repoTags;
+  const [tag, otherTag] = file.tags;
+  const [repoTag, otherRepoTag] = file.repoTags;
   const [saved] = file.savedRepos;
   const [batch] = file.importBatches;
+  // Both tags stay in the file, so its tags on repositories still have their tags.
+  const lateTags = [{ ...tag, updatedAt: late }, otherTag];
 
   it('refuses a record stamped more than a day after the import, naming the record', () => {
     const cases = [
-      [{ tags: [{ ...tag, updatedAt: late }] }, { collection: 'tags', index: 0, id: 'tag-a' }],
+      [{ tags: lateTags }, { collection: 'tags', index: 0, id: 'tag-a' }],
       [
-        { repoTags: [{ ...repoTag, deletedAt: late, updatedAt: late }] },
+        { repoTags: [{ ...repoTag, deletedAt: late, updatedAt: late }, otherRepoTag] },
         { collection: 'repoTags', index: 0, id: '101:tag-a' },
       ],
       [
@@ -87,7 +89,7 @@ describe('export-file-schema: stamps from the future (review M3)', () => {
   it('checks against the clock when no time is given, and skips the check for stored backups', () => {
     const farFuture = {
       ...file,
-      tags: [{ ...tag, ...FILE_META, updatedAt: '2999-01-01T00:00:00Z' }],
+      tags: [{ ...tag, ...FILE_META, updatedAt: '2999-01-01T00:00:00Z' }, otherTag],
     };
 
     expect(failure(parseExportFile(json(farFuture)))).toMatchObject({ code: 'future-stamp' });
@@ -99,9 +101,7 @@ describe('export-file-schema: stamps from the future (review M3)', () => {
 
   it('names the record in the message, and the file when the export date is late', () => {
     const t = createTranslator('en');
-    const record = failure(
-      parseExportFile(json({ ...file, tags: [{ ...tag, updatedAt: late }] }), { now: IMPORT_NOW }),
-    );
+    const record = failure(parseExportFile(json({ ...file, tags: lateTags }), { now: IMPORT_NOW }));
     const whole = failure(
       parseExportFile(json({ ...file, exportedAt: late }), { now: IMPORT_NOW }),
     );

@@ -74,6 +74,12 @@ export type ImportFileError =
       readonly code: 'unsupported-content';
       readonly collection: ExportCollection;
       readonly messageKey: MessageKey;
+    }
+  // Review M3: a stamp more than a day after the import; `record` is null for `exportedAt`.
+  | {
+      readonly code: 'future-stamp';
+      readonly record: ImportRecordRef | null;
+      readonly messageKey: MessageKey;
     };
 
 export const NOT_JSON: ImportFileError = { code: 'not-json', messageKey: 'errors.import.notJson' };
@@ -114,6 +120,11 @@ export function unsupportedContent(collection: ExportCollection): ImportFileErro
   };
 }
 
+export function futureStamp(record: ImportRecordRef | null): ImportFileError {
+  const messageKey = record === null ? 'errors.import.futureExport' : 'errors.import.futureStamp';
+  return { code: 'future-stamp', record, messageKey };
+}
+
 /** An import or an undo that could not finish. Either way nothing was changed. */
 export type ImportError =
   | ImportFileError
@@ -151,6 +162,8 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
     case 'forbidden-link':
     case 'duplicate-record':
       return recordParams(error.record, t);
+    case 'future-stamp':
+      return error.record === null ? {} : recordParams(error.record, t);
     default:
       return {};
   }

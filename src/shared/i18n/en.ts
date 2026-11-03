@@ -283,6 +283,11 @@ export const en = {
   'export.collection.links': 'links',
   'export.collection.savedRepos': 'saved repositories',
   'export.collection.importBatches': 'owner-page imports',
+  // Phase 3 logic review fixes (2026-11-03).
+  'errors.import.futureStamp':
+    'The file was not imported: item {number} of the {collection} (id {id}) is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
+  'errors.import.futureExport':
+    'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

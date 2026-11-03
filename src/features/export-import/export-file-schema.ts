@@ -5,7 +5,9 @@
 // is refused, never half-read); its top-level fields; folders and follow-ups, which this build
 // cannot store yet (P4, P5); every link URL (one forbidden scheme or credentials rejects the whole
 // file); every record against the schema its store writes with; then duplicate keys and tags on
-// repositories whose tag is missing. Errors name a record by collection, position and id only.
+// repositories whose tag is missing; and, for a file from outside, stamps more than a day after
+// the import time (review M3, export-file-stamps.ts). Errors name a record by collection,
+// position and id only.
 import { z } from 'zod';
 import { linkRecordSchema, normalizeLinkUrl } from '@/features/links/link-schema';
 import type { ExportFile, RepoRef } from '@/shared/db/types';
@@ -21,7 +23,9 @@ import {
   tagRecordSchema,
 } from '@/shared/db/user-schema';
 import { err, ok, type Result } from '@/shared/result';
+import { systemClock } from '@/shared/time/clock';
 import { findIntegrityError } from './export-file-integrity';
+import { findFutureStamp } from './export-file-stamps';
 import {
   NOT_EXPORT,
   NOT_JSON,
@@ -48,9 +52,19 @@ export interface ParsedExportFile {
   readonly sourceVersion: 1 | 2;
 }
 
+export interface ValidateOptions {
+  /**
+   * The import time (epoch ms): a stamp more than a day after it refuses the file (review M3).
+   * Pass it for every file from outside; a stored backup is checked without it.
+   */
+  readonly now?: number;
+}
+
 export interface ParseOptions {
   /** The size limit; MAX_IMPORT_MB by default. */
   readonly maxMb?: number;
+  /** The import time for the stamp check; the system clock by default. */
+  readonly now?: number;
 }
 
 export const repoRefSchema: z.ZodType<RepoRef> = z
@@ -225,7 +239,10 @@ function readVersion(value: unknown): Result<1 | 2, ImportFileError> {
 }
 
 /** Checks a parsed JSON value as an export file (also a stored backup); migrates v1 to v2. */
-export function validateExportFile(value: unknown): Result<ParsedExportFile, ImportFileError> {
+export function validateExportFile(
+  value: unknown,
+  options: ValidateOptions = {},
+): Result<ParsedExportFile, ImportFileError> {
   const version = readVersion(value);
   if (!version.success) {
     return version;
@@ -242,8 +259,10 @@ export function validateExportFile(value: unknown): Result<ParsedExportFile, Imp
   if (!file.success) {
     return file;
   }
-  const integrity = findIntegrityError(file.data);
-  return integrity === null ? ok({ file: file.data, sourceVersion: version.data }) : err(integrity);
+  const refused =
+    findIntegrityError(file.data) ??
+    (options.now === undefined ? null : findFutureStamp(file.data, options.now));
+  return refused === null ? ok({ file: file.data, sourceVersion: version.data }) : err(refused);
 }
 
 /** Reads the text of an import file: the size first, then JSON, then the export file checks. */
@@ -261,5 +280,5 @@ export function parseExportFile(
   } catch {
     return err(NOT_JSON);
   }
-  return validateExportFile(value);
+  return validateExportFile(value, { now: options.now ?? systemClock.now() });
 }

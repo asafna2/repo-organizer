@@ -269,4 +269,9 @@ export const he: Messages = {
   'export.collection.links': 'קישורים',
   'export.collection.savedRepos': 'ריפוזיטוריז שמורים',
   'export.collection.importBatches': 'ייבואים מדפי בעלים',
+  // Phase 3 logic review fixes (2026-11-03).
+  'errors.import.futureStamp':
+    'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) מתוארך ליותר מיום אחד בעתיד. כדאי לבדוק את השעון של המכשיר שיצר אותו. שום דבר לא השתנה.',
+  'errors.import.futureExport':
+    'הקובץ לא יובא: הוא מתוארך ליותר מיום אחד בעתיד. כדאי לבדוק את השעון של המכשיר שיצר אותו. שום דבר לא השתנה.',
 };
