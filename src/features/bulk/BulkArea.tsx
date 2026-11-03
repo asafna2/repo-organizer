@@ -8,8 +8,8 @@ import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
 import { BulkActions } from './BulkActions';
 import { BulkBar } from './BulkBar';
-import { useBulkServices } from './bulk-services';
-import { createUndoLog } from './undo-log';
+import { useBulkRuns } from './bulk-runs';
+import { StarRunDialog } from './StarRunDialog';
 import { UndoStatus, type BulkOutcome } from './UndoStatus';
 import type { BulkSelection } from './use-bulk-selection';
 
@@ -48,27 +48,10 @@ function SelectAll({ bulk }: { readonly bulk: BulkSelection }): ReactElement {
   );
 }
 
-/** The last outcome, and the undo of a local action from the status. */
-function useOutcome() {
-  const { t } = useT();
-  const { db, deps } = useBulkServices();
-  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
-  const undo = (entryId: string): void => {
-    void createUndoLog(db, deps)
-      .undo(entryId)
-      .then((result) => {
-        setOutcome(
-          result.success
-            ? { kind: 'undone', restored: result.data.restored, stale: result.data.stale.length }
-            : { kind: 'error', message: t(result.error.messageKey) },
-        );
-      });
-  };
-  return { outcome, setOutcome, undo };
-}
-
 export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
-  const { outcome, setOutcome, undo } = useOutcome();
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  // The runs on GitHub live here, not in the bar: the bar goes when the selection empties.
+  const runs = useBulkRuns(setOutcome);
   const targets = useMemo(() => {
     const byId = new Map(shown.map((view) => [view.id, view]));
     return bulk.selectedIds.flatMap((id) => byId.get(id) ?? []);
@@ -78,10 +61,11 @@ export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
       {shown.length === 0 ? null : <SelectAll bulk={bulk} />}
       {bulk.count === 0 ? null : (
         <BulkBar count={bulk.count} onClear={bulk.clear}>
-          <BulkActions targets={targets} now={now} onOutcome={setOutcome} />
+          <BulkActions targets={targets} now={now} onOutcome={setOutcome} onUnstar={runs.unstar} />
         </BulkBar>
       )}
-      <UndoStatus outcome={outcome} onUndo={undo} />
+      <UndoStatus outcome={outcome} onUndo={runs.undo} />
+      <StarRunDialog runner={runs.runner} onClose={runs.finish} />
     </div>
   );
 }

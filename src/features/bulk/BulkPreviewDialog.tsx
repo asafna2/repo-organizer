@@ -24,6 +24,8 @@ export interface BulkPreviewDialogProps {
   readonly error?: string | null;
   /** The apply button's text; "Apply to N repositories" by default. */
   readonly applyLabel?: string;
+  /** The dialog title; "Preview" by default (the unstar names its count). */
+  readonly title?: string;
   /** False: the apply is not possible now (the unstar without its permission). */
   readonly canApply?: boolean;
   /** Choices of the action, above the warnings (the unstar's). */
@@ -103,7 +105,7 @@ export function BulkPreviewDialog(props: BulkPreviewDialogProps): ReactElement {
   const { t } = useT();
   const { plan, error = null } = props;
   return (
-    <Dialog title={t('bulk.preview.title')} onClose={props.onClose}>
+    <Dialog title={props.title ?? t('bulk.preview.title')} onClose={props.onClose}>
       <p className="font-bold">{t('bulk.preview.changes', { count: plan.changeCount })}</p>
       {plan.noOpCount === 0 ? null : (
         <p className="text-ink2">{t('bulk.preview.noOps', { count: plan.noOpCount })}</p>

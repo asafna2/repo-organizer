@@ -202,7 +202,8 @@ describe('the report of a run', () => {
     );
     expect(screen.getByText('example-org/one')).toBeDefined();
     expect(screen.getByText('1 could not be changed:')).toBeDefined();
-    expect(plain(screen.getByText(/^example-org\/two:/u).textContent)).toBe(
+    // The name is a string parameter, so t() wraps it in bidi isolates (plain() drops them).
+    expect(plain(screen.getByText(/example-org\/two.?:/u).textContent)).toBe(
       'example-org/two: GitHub could not unstar this repository (HTTP 422).',
     );
     expect(screen.getByText('2 were not tried.')).toBeDefined();

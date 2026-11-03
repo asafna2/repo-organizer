@@ -1,8 +1,10 @@
 // The actions of the bulk bar (T6.08, FR-10): tag, folder and follow-up open their picker; save
-// and unsave go straight to the preview. Every action reaches the database only from the preview's
-// Apply (no apply without a preview), through applyBulkPlan, which records its undo entry in the
-// same transaction; the outcome goes to the status with "Undo".
-import { useState, type ReactElement, type ReactNode } from 'react';
+// and unsave go straight to the preview; unstar asks in its own confirmation (T6.13) and needs the
+// Starring write permission: without it the button is disabled and one line says why. Every local
+// action reaches the database only from the preview's Apply (no apply without a preview), through
+// applyBulkPlan, which records its undo entry in the same transaction; the outcome goes to the
+// status with "Undo". An unstar hands its plan to the bulk area, which runs it on GitHub.
+import { useId, useState, type ReactElement, type ReactNode } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { applyBulkPlan } from './bulk-apply';
@@ -12,6 +14,7 @@ import { BulkFolderDialog } from './BulkFolderDialog';
 import { BulkFollowUpDialog } from './BulkFollowUpDialog';
 import { BulkPreviewDialog } from './BulkPreviewDialog';
 import { BulkTagDialog } from './BulkTagDialog';
+import { UnstarConfirm } from './UnstarConfirm';
 import type { BulkOutcome } from './UndoStatus';
 
 export interface BulkActionsProps {
@@ -19,6 +22,8 @@ export interface BulkActionsProps {
   readonly targets: readonly RepoView[];
   readonly now: number;
   readonly onOutcome: (outcome: BulkOutcome) => void;
+  /** A confirmed unstar plan, to run on GitHub. */
+  readonly onUnstar: (plan: BulkPlan) => void;
 }
 
 type Picker = 'tag' | 'folder' | 'followUp';
@@ -26,7 +31,8 @@ type Picker = 'tag' | 'folder' | 'followUp';
 type Step =
   | { readonly kind: 'idle' }
   | { readonly kind: 'pick'; readonly picker: Picker }
-  | { readonly kind: 'preview'; readonly plan: BulkPlan };
+  | { readonly kind: 'preview'; readonly plan: BulkPlan }
+  | { readonly kind: 'unstar' };
 
 const IDLE: Step = { kind: 'idle' };
 
@@ -66,24 +72,6 @@ function useApply(onDone: (outcome: BulkOutcome) => void) {
   return { busy, error, apply, reset: () => setError(null) };
 }
 
-function PickerDialog(props: {
-  readonly picker: Picker;
-  readonly targets: readonly RepoView[];
-  readonly now: number;
-  readonly onPlanned: (plan: BulkPlan) => void;
-  readonly onClose: () => void;
-}): ReactElement {
-  const { picker, now, ...rest } = props;
-  if (picker === 'tag') {
-    return <BulkTagDialog {...rest} />;
-  }
-  return picker === 'folder' ? (
-    <BulkFolderDialog {...rest} />
-  ) : (
-    <BulkFollowUpDialog {...rest} now={now} />
-  );
-}
-
 /** Which dialog is open, and the moves between them. */
 function useSteps({ targets, onOutcome }: BulkActionsProps) {
   const { t } = useT();
@@ -105,16 +93,85 @@ function useSteps({ targets, onOutcome }: BulkActionsProps) {
       onOutcome({ kind: 'error', message: t(planned.error.messageKey) });
     }
   };
-  const pick = (picker: Picker) => () => {
-    setStep({ kind: 'pick', picker });
+  return { step, setStep, applier, close, preview };
+}
+
+type Steps = ReturnType<typeof useSteps>;
+
+/** Unstar: disabled without the Starring write permission, described by one line. */
+function UnstarButton(props: { readonly onClick: () => void }): ReactElement {
+  const { t } = useT();
+  const { context } = useBulkServices();
+  const why = useId();
+  const allowed = context.canWriteStars;
+  return (
+    <>
+      <button
+        type="button"
+        aria-disabled={allowed ? undefined : 'true'}
+        aria-describedby={allowed ? undefined : why}
+        onClick={allowed ? props.onClick : undefined}
+        className="min-h-11 cursor-pointer px-3.5 font-bold text-danger aria-disabled:cursor-default aria-disabled:text-ink3"
+      >
+        {t('bulk.action.unstar')}
+      </button>
+      {allowed ? null : (
+        <p id={why} className="order-last basis-full text-[13px] text-ink2">
+          {t('bulk.unstar.needsPermission')}
+        </p>
+      )}
+    </>
+  );
+}
+
+function StepDialog(props: BulkActionsProps & { readonly steps: Steps }): ReactElement | null {
+  const { targets, now, steps } = props;
+  const { step, setStep, applier, close } = steps;
+  const toPreview = (plan: BulkPlan): void => {
+    setStep({ kind: 'preview', plan });
   };
-  return { step, setStep, applier, close, preview, pick };
+  switch (step.kind) {
+    case 'pick':
+      if (step.picker === 'tag') {
+        return <BulkTagDialog {...{ targets, onPlanned: toPreview, onClose: close }} />;
+      }
+      return step.picker === 'folder' ? (
+        <BulkFolderDialog {...{ targets, onPlanned: toPreview, onClose: close }} />
+      ) : (
+        <BulkFollowUpDialog {...{ targets, now, onPlanned: toPreview, onClose: close }} />
+      );
+    case 'preview':
+      return (
+        <BulkPreviewDialog
+          {...{ plan: step.plan, busy: applier.busy, error: applier.error, onClose: close }}
+          onApply={() => {
+            applier.apply(step.plan);
+          }}
+        />
+      );
+    case 'unstar':
+      return (
+        <UnstarConfirm
+          targets={targets}
+          onClose={close}
+          onConfirm={(plan) => {
+            close();
+            props.onUnstar(plan);
+          }}
+        />
+      );
+    default:
+      return null;
+  }
 }
 
 export function BulkActions(props: BulkActionsProps): ReactElement {
-  const { targets, now } = props;
   const { t } = useT();
-  const { step, setStep, applier, close, preview, pick } = useSteps(props);
+  const steps = useSteps(props);
+  const { setStep, preview } = steps;
+  const pick = (picker: Picker) => () => {
+    setStep({ kind: 'pick', picker });
+  };
   return (
     <>
       <ActionButton onClick={pick('tag')}>{t('bulk.action.tag')}</ActionButton>
@@ -124,25 +181,8 @@ export function BulkActions(props: BulkActionsProps): ReactElement {
       <ActionButton onClick={() => preview({ kind: 'unsave' })}>
         {t('bulk.action.unsave')}
       </ActionButton>
-      {step.kind === 'pick' ? (
-        <PickerDialog
-          {...{ targets, now, picker: step.picker, onClose: close }}
-          onPlanned={(planned) => {
-            setStep({ kind: 'preview', plan: planned });
-          }}
-        />
-      ) : null}
-      {step.kind === 'preview' ? (
-        <BulkPreviewDialog
-          plan={step.plan}
-          busy={applier.busy}
-          error={applier.error}
-          onApply={() => {
-            applier.apply(step.plan);
-          }}
-          onClose={close}
-        />
-      ) : null}
+      <UnstarButton onClick={() => setStep({ kind: 'unstar' })} />
+      <StepDialog {...props} steps={steps} />
     </>
   );
 }
