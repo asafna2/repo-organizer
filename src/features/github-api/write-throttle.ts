@@ -5,8 +5,10 @@
 // `throttle.lock`), so the worker's import and the dashboard's unstar never take a slot twice.
 // `acquire` takes a slot when one is free, or says when the next one is; `take` waits for it in
 // place up to `maxWaitMs` (a page waits; the service worker, which must not sleep for minutes,
-// defers to an alarm). `report` turns a rate limit answer into a pause for every writer, and a
-// success clears the secondary strikes. A damaged state starts afresh with a warning (PRD 3.4).
+// defers to an alarm), and an abort ends that wait at once. `report` turns a rate limit answer
+// into a pause for every writer, and a success clears the secondary strikes; `reportingWrites`
+// wraps a client so that each PUT and DELETE reports its answer by itself. A damaged state starts
+// afresh with a warning (PRD 3.4).
 import { browser } from 'wxt/browser';
 import { createSyncLock, type LockStorage, type SyncLock } from '@/features/corpus/sync-lock';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -161,8 +163,23 @@ async function take(ctx: Context, options: TakeOptions): Promise<TakeOutcome> {
     if (delay > maxWaitMs) {
       return { kind: 'deferred', retryAt: acquired.retryAt };
     }
-    await ctx.wait(Math.max(0, delay));
+    await abortableWait(ctx, Math.max(0, delay), options.signal);
   }
+}
+
+/** Waits `ms`, or less when `signal` aborts first; the timer itself runs out unheard. */
+function abortableWait(ctx: Context, ms: number, signal: AbortSignal | undefined): Promise<void> {
+  if (signal === undefined) {
+    return ctx.wait(ms);
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    signal.addEventListener('abort', done, { once: true });
+    void ctx.wait(ms).then(done, done);
+  });
 }
 
 function afterAnswer(
@@ -233,7 +250,19 @@ export function getWriteThrottle(): WriteThrottle {
   return shared;
 }
 
-/** T7.23 stub: specified by write-throttle.test.ts. */
-export const reportingWrites: (client: GitHubClient, throttle: WriteThrottle) => GitHubClient = (
-  client,
-) => client;
+/**
+ * `client` with every PUT and DELETE reporting its answer to `throttle` (a GET never does), for a
+ * runner that takes its slots elsewhere and must not change how it sends (bulk/unstar-runner.ts).
+ */
+export function reportingWrites(client: GitHubClient, throttle: WriteThrottle): GitHubClient {
+  return {
+    ...client,
+    getStatus: async (pathOrUrl, accepted, options) => {
+      const result = await client.getStatus(pathOrUrl, accepted, options);
+      if (options?.method === 'PUT' || options?.method === 'DELETE') {
+        await throttle.report(result);
+      }
+      return result;
+    },
+  };
+}
