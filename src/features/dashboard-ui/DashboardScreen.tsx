@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { ExportReminder } from '@/features/export-import/ExportReminder';
+import { AddRepoByName } from '@/features/saved/AddRepoByName';
 import { languageFacets } from '@/features/search/filters';
 import {
   EMPTY_USER_DATA,
@@ -63,8 +64,26 @@ function useOpenRepo(views: readonly RepoView[] | null) {
   return { open, setOpenId, close, listArea };
 }
 
-export function DashboardScreen(props: DashboardScreenProps): ReactElement {
+/** The banners above the library: a refused token (review L7: straight to the token step) and
+ * the export reminder (T3.13). */
+function Banners(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
+  return (
+    <>
+      {sync.authFailed ? (
+        <TokenInvalidBanner
+          onReconnect={() => {
+            onNavigate('/onboarding/token');
+          }}
+        />
+      ) : null}
+      <ExportReminder hasUserData={props.hasUserData ?? false} now={now} />
+    </>
+  );
+}
+
+export function DashboardScreen(props: DashboardScreenProps): ReactElement {
+  const { sync, now } = props;
   const { start } = sync;
   const { repos, failed } = useLiveRepos(liveOptionsOf(sync));
   const userData = props.userData ?? EMPTY_USER_DATA;
@@ -82,11 +101,6 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     start('incremental');
   }, [start]);
 
-  // Review L7: the banner leads straight to the token step.
-  const reconnect = () => {
-    onNavigate('/onboarding/token');
-  };
-
   return (
     <div className="flex flex-auto flex-wrap items-stretch">
       <LibraryNav
@@ -95,7 +109,9 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
         onSelect={(scope) => {
           setQuery({ ...query, filters: withScope(query.filters, scope) });
         }}
-      />
+      >
+        <AddRepoByName onShow={setOpenId} />
+      </LibraryNav>
       <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
         <LibraryPane
           {...{ views, shown, facets, query, setQuery, now }}
@@ -104,12 +120,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           openId={open?.id ?? null}
           onOpen={setOpenId}
           readFailed={failed}
-          banner={
-            <>
-              {sync.authFailed ? <TokenInvalidBanner onReconnect={reconnect} /> : null}
-              <ExportReminder hasUserData={props.hasUserData ?? false} now={now} />
-            </>
-          }
+          banner={<Banners {...props} />}
         />
         {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
       </main>

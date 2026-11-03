@@ -2,7 +2,7 @@
 // privacy note. The current view is inverted and its count takes the highlight as the active
 // state (D50). Later phases add sections below the library: tags (P3), folders and owners (P4),
 // the unsorted queue (P4) and follow-ups (P5).
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { LIBRARY_SCOPES, SCOPE_TEXT, type LibraryScope } from './library-scopes';
 
@@ -10,9 +10,11 @@ export interface LibraryNavProps {
   readonly current: LibraryScope | null;
   readonly counts: Readonly<Record<LibraryScope, number>>;
   readonly onSelect: (scope: LibraryScope) => void;
+  /** Below the library views: saving a repository by name (T3.26). */
+  readonly children?: ReactNode;
 }
 
-export function LibraryNav({ current, counts, onSelect }: LibraryNavProps): ReactElement {
+export function LibraryNav({ current, counts, onSelect, children }: LibraryNavProps): ReactElement {
   const { t } = useT();
   return (
     <aside
@@ -43,6 +45,7 @@ export function LibraryNav({ current, counts, onSelect }: LibraryNavProps): Reac
           );
         })}
       </nav>
+      {children}
       <div className="mx-4 flex flex-col gap-1.5 bg-inv px-[18px] py-4 text-inv">
         <p className="text-[13.5px] leading-[1.55]">{t('app.privacy')}</p>
       </div>
