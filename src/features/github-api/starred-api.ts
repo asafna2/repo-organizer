@@ -6,7 +6,12 @@ import { err, map, type Result } from '@/shared/result';
 import { GitHubValidationError, type GitHubApiError } from './errors';
 import type { GitHubClient } from './http-client';
 import { signalOnly, toRepoPage, type PageRequestOptions, type RepoPage } from './repo-page';
-import { restListSchema, starredRepoSchema, type StarredRepo } from './schemas';
+import {
+  restListSchema,
+  restStarredIdSchema,
+  starredRepoSchema,
+  type StarredRepo,
+} from './schemas';
 
 export const STAR_JSON = 'application/vnd.github.star+json';
 
@@ -27,7 +32,12 @@ export async function fetchStarredPage(
     ...signalOnly(options),
   });
   return map(response, (page) =>
-    toRepoPage(page, starredRepoSchema, options.logger ?? logger, 'starred'),
+    toRepoPage(
+      page,
+      { item: starredRepoSchema, id: restStarredIdSchema },
+      options.logger ?? logger,
+      'starred',
+    ),
   );
 }
 

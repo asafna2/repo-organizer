@@ -70,6 +70,8 @@ export const syncStateSchema: z.ZodType<SyncState> = z
       .object({ code: z.string(), message: z.string(), at: isoDateTime })
       .readonly()
       .nullable(),
+    // Added by the Phase 2 review fixes, before v1 was released: rows without it read as 0.
+    skippedItems: z.number().int().nonnegative().default(0),
   })
   .readonly();
 
@@ -99,5 +101,6 @@ export function initialSyncState(key: SyncKey): SyncState {
     lastFullAt: null,
     lastSuccessAt: null,
     lastError: null,
+    skippedItems: 0,
   };
 }

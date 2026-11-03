@@ -7,7 +7,7 @@ import { map, type Result } from '@/shared/result';
 import type { GitHubApiError } from './errors';
 import type { GitHubClient } from './http-client';
 import { signalOnly, toRepoPage, type PageRequestOptions, type RepoPage } from './repo-page';
-import { repoFieldsSchema, restListSchema } from './schemas';
+import { repoFieldsSchema, restListSchema, restRepoIdSchema } from './schemas';
 
 export type RepoVisibility = 'all' | 'public' | 'private';
 
@@ -43,6 +43,11 @@ export async function fetchUserReposPage(
 ): Promise<Result<RepoPage<GitHubRepoFields>, GitHubApiError>> {
   const response = await client.getJson(pageUrl, restListSchema, signalOnly(options));
   return map(response, (page) =>
-    toRepoPage(page, repoFieldsSchema, options.logger ?? logger, 'owned'),
+    toRepoPage(
+      page,
+      { item: repoFieldsSchema, id: restRepoIdSchema },
+      options.logger ?? logger,
+      'owned',
+    ),
   );
 }

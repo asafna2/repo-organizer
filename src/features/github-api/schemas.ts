@@ -76,6 +76,17 @@ export const starredRepoSchema = restStarredItemSchema.transform((item): Starred
   repo: toRepoFields(item.repo),
 }));
 
+/**
+ * Only the id of a list item that failed full validation: the run still saw that repository, so
+ * reconcile must not count it as missing (review H1). Its stored fields are left as they are.
+ */
+export const restRepoIdSchema = z
+  .object({ id: restRepoSchema.shape.id })
+  .transform((item) => item.id);
+export const restStarredIdSchema = z
+  .object({ repo: restRepoIdSchema })
+  .transform((item) => item.repo);
+
 /** An item that failed validation: where it was and which fields failed, never its values. */
 export interface InvalidItem {
   readonly index: number;

@@ -77,6 +77,14 @@ export function mergeRepo(
   };
 }
 
+/**
+ * A stored record that the run saw in its list but could not validate in full (review H1): only
+ * `seen` changes, so reconcile does not count it as missing; its GitHub fields stay as they were.
+ */
+export function markSeen(stored: Repo, context: MergeContext): Repo {
+  return { ...stored, seen: withSeen(stored.seen, context) };
+}
+
 /** The records to write for a page: one per distinct incoming id. Inputs are never changed. */
 export function mergeRepos(
   existing: ReadonlyMap<number, Repo>,

@@ -28,6 +28,7 @@ import {
   laterOf,
   nowIso,
   summarize,
+  toPageWrite,
   toRun,
   writePage,
   type CorpusSyncDeps,
@@ -74,6 +75,7 @@ function freshFullRun(run: Run, state: SyncState, source: CorpusSource): Unfinis
     nextUrl: FIRST_PAGE[source],
     checkpointAt: nowIso(run),
     lastError: null,
+    skippedItems: 0,
   };
 }
 
@@ -114,7 +116,7 @@ async function fullStep(
     return { kind: 'stop', outcome: await stopFull(run, source, start, state, page.error) };
   }
   const next = { ...state, nextUrl: page.data.nextUrl, checkpointAt: nowIso(run) };
-  const written = await writePage(run, source, start.runId, page.data.items, next);
+  const written = await writePage(run, source, start.runId, toPageWrite(page.data), next);
   if (!written.success) {
     return { kind: 'stop', outcome: await failRun(run, source, 'full', state, written.error) };
   }
@@ -130,7 +132,7 @@ async function fullStep(
     pages: moved.pages,
     items: moved.items,
   });
-  return { kind: 'next', state: next, cursor: moved };
+  return { kind: 'next', state: written.data ?? next, cursor: moved };
 }
 
 async function completeFull(
@@ -141,7 +143,7 @@ async function completeFull(
   cursor: Cursor,
 ): Promise<SourceOutcome> {
   // The run saw every page: only now may the repositories it did not see lose the source.
-  await reconcileSource(run.reconcile, source, start.runId);
+  await reconcileSource(run.reconcile, source, start.runId, { clean: state.skippedItems === 0 });
   const newest =
     source === 'starred'
       ? laterOf(state.highWaterMark, await run.repos.newestStarredAt(start.runId))
@@ -247,8 +249,9 @@ async function incrementalStep(
     return { kind: 'stop', outcome };
   }
   const fresh = page.data.items.filter(newerThan(since));
+  const write = { items: fresh, seenIds: [], unidentified: 0 };
   const written =
-    fresh.length === 0 ? ok(undefined) : await writePage(run, 'starred', state.runId, fresh, null);
+    fresh.length === 0 ? ok(null) : await writePage(run, 'starred', state.runId, write, null);
   if (!written.success) {
     const outcome = await failRun(run, 'starred', 'incremental', state, written.error);
     return { kind: 'stop', outcome };

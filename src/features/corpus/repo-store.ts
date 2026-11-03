@@ -11,6 +11,8 @@ export interface PutManyResult {
   readonly written: number;
   /** Records that failed validation; they are logged by index and field path, never by value. */
   readonly skipped: number;
+  /** The ids of the skipped records, so a sync can tell which repositories were not written. */
+  readonly skippedIds: readonly number[];
 }
 
 export interface RepoStore {
@@ -65,7 +67,11 @@ export function createRepoStore(db: RepoOrganizerDb, log: Logger = sharedLogger)
         });
       }
       await db.repos.bulkPut([...valid]);
-      return { written: valid.length, skipped: invalid.length };
+      const skippedIds = invalid.flatMap(({ index }) => {
+        const id = records[index]?.id;
+        return id === undefined ? [] : [id];
+      });
+      return { written: valid.length, skipped: invalid.length, skippedIds };
     },
     deleteMany: (ids) => db.repos.bulkDelete([...ids]),
   };

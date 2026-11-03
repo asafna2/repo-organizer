@@ -51,7 +51,7 @@ describe('reconcileSource: starred', () => {
 
     const result = await reconcileSource(reconcileDeps(), 'starred', 'run-9');
 
-    expect(result).toEqual({ candidates: 1, verified: 1, kept: 0, removed: 1, gone: 1 });
+    expect(result).toEqual({ candidates: 1, verified: 1, kept: 0, marked: 0, removed: 1, gone: 1 });
     expect(checked()).toEqual(['example-user/repo-2']);
     expect(await stored(1)).toEqual(storedRepo(1, starredBy('run-9')));
     expect(await stored(2)).toMatchObject({

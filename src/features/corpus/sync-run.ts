@@ -1,6 +1,7 @@
 // The parts of a corpus sync run that the full and the incremental walks share (PRD 3.5): the
 // dependencies, the outcomes, fetching one page, and writing it with its checkpoint in one Dexie
 // transaction. Logs carry codes and counts only, never names, URLs or tokens.
+import type { Table } from 'dexie';
 import {
   GitHubHttpError,
   GitHubNetworkError,
@@ -21,6 +22,7 @@ import { systemClock, type Clock } from '@/shared/time/clock';
 import {
   fromOwned,
   fromStarred,
+  markSeen,
   mergeRepos,
   type CorpusSource,
   type IncomingRepo,
@@ -65,6 +67,8 @@ export interface CorpusSyncDeps {
   readonly verifyLimit?: number;
   /** Reconcile: which gone repositories have user data and must be kept (none before P3). */
   readonly hasUserData?: UserDataProbe;
+  /** Reconcile: the tables `hasUserData` reads, held in the purge's transaction (P3). */
+  readonly userTables?: readonly Table[];
 }
 
 /** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
@@ -174,6 +178,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
       logger: log,
       ...(deps.verifyLimit === undefined ? {} : { verifyLimit: deps.verifyLimit }),
       ...(deps.hasUserData === undefined ? {} : { hasUserData: deps.hasUserData }),
+      ...(deps.userTables === undefined ? {} : { userTables: deps.userTables }),
     },
   };
 }
@@ -191,9 +196,27 @@ export const CLEARED_RUN = {
   runId: null,
   nextUrl: null,
   checkpointAt: null,
+  skippedItems: 0,
 } as const;
 
 export type PageResult = Result<RepoPage<IncomingRepo>, GitHubApiError>;
+
+/** What a page writes: its valid items, and the stored repositories it listed but not validly. */
+export interface PageWrite {
+  readonly items: readonly IncomingRepo[];
+  /** Invalid items with a readable id: only `seen` changes on their stored records (H1). */
+  readonly seenIds: readonly number[];
+  /** Invalid items without a readable id: the run cannot tell which repositories they were. */
+  readonly unidentified: number;
+}
+
+export function toPageWrite(page: RepoPage<IncomingRepo>): PageWrite {
+  return {
+    items: page.items,
+    seenIds: page.invalidIds,
+    unidentified: page.invalid.length - page.invalidIds.length,
+  };
+}
 
 export async function fetchPage(run: Run, source: CorpusSource, url: string): Promise<PageResult> {
   const options: PageRequestOptions = {
@@ -210,23 +233,36 @@ export async function fetchPage(run: Run, source: CorpusSource, url: string): Pr
 
 /**
  * Merges and writes a page and, for a full run, its checkpoint, in one transaction: either both
- * land or neither does. Only Dexie calls run inside it (a fetch would end the transaction).
+ * land or neither does. Only Dexie calls run inside it (a fetch would end the transaction). A
+ * stored repository the page listed but could not write keeps its fields and is stamped as seen;
+ * the items the run cannot account for add up in the checkpoint's `skippedItems` (review H1).
+ * Answers the saved checkpoint, or null without one.
  */
 export function writePage(
   run: Run,
   source: CorpusSource,
   runId: string,
-  items: readonly IncomingRepo[],
+  page: PageWrite,
   checkpoint: SyncState | null,
-): Promise<Result<void, CorpusStorageError>> {
+): Promise<Result<SyncState | null, CorpusStorageError>> {
+  const context = { source, runId };
+  const validIds = new Set(page.items.map((item) => item.fields.id));
+  const seenIds = page.seenIds.filter((id) => !validIds.has(id));
   return tryCatchAsync(
     () =>
       run.db.transaction('rw', run.db.repos, run.db.syncState, async () => {
-        const stored = await run.repos.findByIds(items.map((item) => item.fields.id));
-        await run.repos.putMany(mergeRepos(stored, items, { source, runId }));
-        if (checkpoint !== null) {
-          await run.states.save(checkpoint);
+        const stored = await run.repos.findByIds([...validIds, ...seenIds]);
+        const merged = await run.repos.putMany(mergeRepos(stored, page.items, context));
+        const unwritten = [...seenIds, ...merged.skippedIds].flatMap((id) => {
+          const repo = stored.get(id);
+          return repo === undefined ? [] : [markSeen(repo, context)];
+        });
+        const stamped = await run.repos.putMany(unwritten);
+        if (checkpoint === null) {
+          return null;
         }
+        const skipped = page.unidentified + stamped.skipped;
+        return run.states.save({ ...checkpoint, skippedItems: checkpoint.skippedItems + skipped });
       }),
     () => new CorpusStorageError(),
   );

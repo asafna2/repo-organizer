@@ -79,6 +79,11 @@ export interface SyncState {
   readonly lastFullAt: IsoDateTime | null;
   readonly lastSuccessAt: IsoDateTime | null;
   readonly lastError: SyncError | null;
+  /**
+   * Items of the current full run that failed validation without a readable id, so the run cannot
+   * tell which repositories it saw: a run with any removes nothing unchecked (review H1).
+   */
+  readonly skippedItems: number;
 }
 
 /** Rows of the `meta` table (key `key`): the device id and schema bookkeeping. */
