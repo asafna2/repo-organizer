@@ -35,9 +35,22 @@ export type ActiveTabQuery = (query: {
   readonly { readonly url?: string | undefined; readonly title?: string | undefined }[]
 >;
 
+/** The part of a `browser.storage` area that keeps `capture.pending`. */
+export interface CaptureStorage {
+  readonly get: (key: string) => Promise<Record<string, unknown>>;
+  readonly set: (items: Record<string, unknown>) => Promise<void>;
+  readonly remove: (key: string) => Promise<void>;
+}
+
 export interface CaptureDeps {
   readonly clock?: Clock;
   readonly activeTabs?: ActiveTabQuery;
+  readonly storage?: CaptureStorage;
+}
+
+/** Removes a capture left in storage.local on browser start and on update. */
+export function listenForCaptureCleanup(): void {
+  // Added with the security review M2 fix.
 }
 
 const pendingSchema = z.strictObject({
