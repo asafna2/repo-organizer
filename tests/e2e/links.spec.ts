@@ -76,7 +76,7 @@ test('adds, edits, moves and removes links, finds them by host, and restores the
   await details.getByRole('button', { name: en['details.close'] }).click();
   const search = page.getByRole('searchbox', { name: en['search.label'] });
   await search.fill('drive');
-  await expect(grid.getByRole('listitem')).toHaveCount(1);
+  await expect(grid.getByRole('article')).toHaveCount(1);
   await expect(grid.getByRole('heading').first()).toHaveText(name);
   await search.fill('');
   await waitForRepos(page, COUNT);

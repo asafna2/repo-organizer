@@ -54,7 +54,8 @@ async function openAndCloseAtRow(
   await card.click();
 
   const details = page.getByRole('complementary', { name: en['details.label'] });
-  const heading = details.getByRole('heading');
+  // The pane's title; its sections (tags, links) have headings of their own.
+  const heading = details.getByRole('heading', { level: 2 });
   await expect(heading).toBeInViewport();
   await expect(heading).toBeFocused();
   expect(await details.evaluate((pane) => getComputedStyle(pane).position)).toBe(position);

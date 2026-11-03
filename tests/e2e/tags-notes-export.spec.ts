@@ -52,10 +52,11 @@ test('tags and notes from the keyboard, searchable, exported and imported back',
   await expect(grid.getByText(NOTE)).toBeVisible();
   await details.getByRole('button', { name: en['details.close'] }).click();
   await search.fill('הרישיון');
-  await expect(grid.getByRole('listitem')).toHaveCount(1);
+  // Count the cards: a card's tags are a list of their own.
+  await expect(grid.getByRole('article')).toHaveCount(1);
   await expect(grid.getByRole('heading').first()).toHaveText(name);
   await search.fill('research');
-  await expect(grid.getByRole('listitem')).toHaveCount(1);
+  await expect(grid.getByRole('article')).toHaveCount(1);
   await search.fill('');
   await waitForRepos(page, COUNT);
 
