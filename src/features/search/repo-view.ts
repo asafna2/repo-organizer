@@ -6,6 +6,8 @@
 // 2 callers that pass repositories only keep working. Build the views again when data changes:
 // indexing 10,000 repositories is a one-off cost outside the 50 ms query budget (NFR-04).
 import type {
+  Folder,
+  FolderItem,
   IsoDateTime,
   Link,
   Note,
@@ -42,6 +44,10 @@ export interface RepoView extends Repo {
   readonly note: string | null;
   /** Its live links (T3.19): the chip shows when it is above 0. Folder links do not count. */
   readonly linkCount: number;
+  /** The live folders it is in (live memberships of live folders), by id (FR-06). */
+  readonly folderIds: readonly string[];
+  /** `folderIds` and all of their ancestors, each once, by id: the folder filter (D43). */
+  readonly folderScopeIds: readonly string[];
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -56,6 +62,13 @@ export interface RepoUserData {
   readonly noteByRepo: ReadonlyMap<number, string>;
   readonly linksByRepo: ReadonlyMap<number, readonly LinkText[]>;
   readonly savedAtByRepo: ReadonlyMap<number, IsoDateTime>;
+  readonly foldersByRepo: ReadonlyMap<number, RepoFolders>;
+}
+
+/** The folders of one repository: where it is, and where it counts (with the ancestors). */
+export interface RepoFolders {
+  readonly direct: readonly string[];
+  readonly scope: readonly string[];
 }
 
 /** The records of the user data tables, as the stores list them; tombstones may be included. */
@@ -65,6 +78,8 @@ export interface UserDataRecords {
   readonly notes?: readonly Note[];
   readonly links?: readonly Link[];
   readonly savedRepos?: readonly SavedRepo[];
+  readonly folders?: readonly Folder[];
+  readonly folderItems?: readonly FolderItem[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -72,6 +87,7 @@ export const EMPTY_USER_DATA: RepoUserData = {
   noteByRepo: new Map(),
   linksByRepo: new Map(),
   savedAtByRepo: new Map(),
+  foldersByRepo: new Map(),
 };
 
 function compareText(a: string, b: string): number {
@@ -116,6 +132,7 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     noteByRepo: new Map(notes.filter(isLive).map((note) => [note.repoId, note.body])),
     linksByRepo: indexLinks(links),
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
+    foldersByRepo: new Map(),
   };
 }
 
@@ -161,6 +178,8 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     tagIds: tags.map((tag) => tag.id),
     note,
     linkCount: links.length,
+    folderIds: [],
+    folderScopeIds: [],
   };
 }
 

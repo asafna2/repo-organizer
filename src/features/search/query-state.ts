@@ -140,6 +140,8 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
     filters: {
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
       ...{ tags, tagMode, untagged },
+      ...{ folder: DEFAULT_FILTERS.folder, unsorted: DEFAULT_FILTERS.unsorted },
+      owner: DEFAULT_FILTERS.owner,
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };

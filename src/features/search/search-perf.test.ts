@@ -3,9 +3,11 @@
 // once per data change and is left out of the timing; each case runs once to warm up, then the
 // median of five runs is compared with the budget.
 import { describe, expect, it } from 'vitest';
+import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
 import { sampleRepo } from '../../../tests/fixtures/repos';
-import type { Link, Repo, RepoTag, Tag } from '@/shared/db/types';
-import { DEFAULT_FILTERS } from './filters';
+import { countUnsorted } from '@/features/folders/unsorted';
+import type { Folder, FolderItem, Link, Repo, RepoTag, Tag } from '@/shared/db/types';
+import { DEFAULT_FILTERS, folderCounts } from './filters';
 import { DEFAULT_QUERY, type RepoQuery } from './query-state';
 import { buildRepoViews, indexUserData } from './repo-view';
 import { queryRepos } from './search';
@@ -23,12 +25,17 @@ function word(index: number): string {
   return WORDS[index % WORDS.length] ?? 'misc';
 }
 
+function ownerOf(index: number): string {
+  return index % 4 === 0 ? 'example-user' : `example-org-${String(index % 25)}`;
+}
+
 function syntheticRepo(index: number): Repo {
   const owned = index % 4 === 0;
   return sampleRepo({
     id: index + 1,
     nodeId: `R_example_${String(index + 1)}`,
-    fullName: `example-org/${word(index * 3)}-repo-${String(index)}`,
+    ownerLogin: ownerOf(index),
+    fullName: `${ownerOf(index)}/${word(index * 3)}-repo-${String(index)}`,
     description: `${word(index)} and ${word(Math.floor(index / 8))}, project ${String(index)}`,
     topics: [word(index * 7), `topic-${String(index % 50)}`],
     language: LANGUAGES[index % LANGUAGES.length] ?? null,
@@ -98,6 +105,24 @@ function userDataOf(index: number) {
   };
 }
 
+// Phase 4: 200 folders, 20 at the top level with 3 subfolders each and 2 more below each of
+// those; a third of the repositories sit in a level 3 folder and a seventh in a level 2 one.
+const TOPS = 20;
+const tops = Array.from({ length: TOPS }, (_, top) => `f-${String(top)}`);
+const mids = tops.flatMap((top) => [0, 1, 2].map((mid) => `${top}-${String(mid)}`));
+const leaves = mids.flatMap((mid) => [0, 1].map((leaf) => `${mid}-${String(leaf)}`));
+const folders: readonly Folder[] = [
+  ...tops.map((id) => folderFixture(id)),
+  ...mids.map((id) => folderFixture(id, { parentId: id.slice(0, id.lastIndexOf('-')) })),
+  ...leaves.map((id) => folderFixture(id, { parentId: id.slice(0, id.lastIndexOf('-')) })),
+];
+const folderItems: readonly FolderItem[] = Array.from({ length: COUNT }, (_, index) => [
+  ...(index % 3 === 0
+    ? [folderItemFixture(leaves[index % leaves.length] ?? 'f-0', index + 1)]
+    : []),
+  ...(index % 7 === 0 ? [folderItemFixture(mids[index % mids.length] ?? 'f-0', index + 1)] : []),
+]).flat();
+
 const perRepo = Array.from({ length: COUNT }, (_, index) => userDataOf(index));
 const userData = indexUserData({
   tags,
@@ -105,6 +130,8 @@ const userData = indexUserData({
   notes: perRepo.flatMap((data) => data.notes),
   links: perRepo.flatMap((data) => data.links),
   savedRepos: perRepo.flatMap((data) => data.savedRepos),
+  folders,
+  folderItems,
 });
 
 const views = buildRepoViews(
@@ -168,6 +195,27 @@ const cases: readonly [string, RepoQuery][] = [
       sort: { key: 'name', direction: 'asc' },
     },
   ],
+  [
+    'a top-level folder with all of its subfolders and a text query (Phase 4)',
+    { ...DEFAULT_QUERY, text: 'repo', filters: { ...DEFAULT_FILTERS, folder: 'f-3' } },
+  ],
+  [
+    'the unsorted queue, by name (Phase 4)',
+    {
+      ...DEFAULT_QUERY,
+      filters: { ...DEFAULT_FILTERS, unsorted: true },
+      sort: { key: 'name', direction: 'asc' },
+    },
+  ],
+  [
+    'one owner of many (Phase 4)',
+    { ...DEFAULT_QUERY, filters: { ...DEFAULT_FILTERS, owner: 'EXAMPLE-ORG-7' } },
+  ],
+];
+
+const counters: readonly [string, () => number][] = [
+  ['the unique repositories of each of the 200 folders', () => folderCounts(views).size],
+  ['the unsorted queue', () => countUnsorted(views)],
 ];
 
 describe(`queryRepos over ${String(COUNT)} repositories`, () => {
@@ -178,5 +226,21 @@ describe(`queryRepos over ${String(COUNT)} repositories`, () => {
 
     expect(result.length).toBeGreaterThan(0);
     expect(elapsed).toBeLessThanOrEqual(BUDGET_MS);
+  });
+
+  it.for(counters)('counts %s within the budget', async ([, count], { annotate }) => {
+    const total = count();
+    const elapsed = medianMs(count);
+    await annotate(`median ${elapsed.toFixed(1)} ms for ${String(total)}`);
+
+    expect(total).toBeGreaterThan(0);
+    expect(elapsed).toBeLessThanOrEqual(BUDGET_MS);
+  });
+
+  it('gives each folder the unique repositories of its subtree', () => {
+    const counts = folderCounts(views);
+
+    expect(counts.size).toBe(folders.length);
+    expect(counts.get('f-0') ?? 0).toBeGreaterThanOrEqual(counts.get('f-0-0') ?? 0);
   });
 });

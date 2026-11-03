@@ -37,6 +37,12 @@ export interface RepoFilters {
   readonly tagMode: TagMode;
   /** Only repositories without any tag (the "untagged" filter of FR-09). */
   readonly untagged: boolean;
+  /** Phase 4: a folder id; its subfolders' repositories count too (D43). Null: any folder. */
+  readonly folder: string | null;
+  /** Phase 4: only the "unsorted" queue, no tags and no folder at any level (FR-07). */
+  readonly unsorted: boolean;
+  /** Phase 4: one owner login, compared without case (FR-20). Null: any owner. */
+  readonly owner: string | null;
 }
 
 export const DEFAULT_FILTERS: RepoFilters = {
@@ -49,6 +55,9 @@ export const DEFAULT_FILTERS: RepoFilters = {
   tags: [],
   tagMode: 'any',
   untagged: false,
+  folder: null,
+  unsorted: false,
+  owner: null,
 };
 
 export type RepoPredicate = (view: RepoView) => boolean;
@@ -121,6 +130,13 @@ export function languageFacets(views: readonly RepoView[]): readonly LanguageFac
     .map(([language, uses]) => ({ language, count: uses.length }))
     .toSorted((a, b) => b.count - a.count || (a.language < b.language ? -1 : 1));
 }
+
+function notImplemented(): never {
+  throw new Error('not implemented');
+}
+
+export const folderCounts: (views: readonly RepoView[]) => ReadonlyMap<string, number> =
+  notImplemented;
 
 /**
  * How many of the views have each tag, most used first and then by normalized name (then id),
