@@ -5,12 +5,12 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Link } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
-import type { Result } from '@/shared/result';
 import { CloseIcon, DownIcon, EditIcon, UpIcon } from '@/shared/ui/icons';
 import { linkKind } from './link-kind';
 import { LinkKindIcon, linkKindLabel } from './LinkKindIcon';
 import { linkHost } from './link-schema';
 import type { LinkError, LinkStore } from './link-store';
+import type { MoveAction } from './use-link-actions';
 
 export interface LinkItemProps {
   readonly link: Link;
@@ -19,6 +19,9 @@ export interface LinkItemProps {
   readonly store: LinkStore;
   /** Reports a failed change, or null after a successful one. */
   readonly onResult: (error: LinkError | null) => void;
+  /** Moves the link one place (use-link-actions.ts runs the moves one after the other). */
+  readonly onMove: (action: MoveAction) => void;
+  readonly onRemove: () => void;
 }
 
 const ICON_BUTTON =
@@ -29,10 +32,17 @@ function ItemButton(props: {
   readonly label: string;
   readonly onClick: () => void;
   readonly disabled?: boolean;
+  readonly action?: MoveAction | 'remove';
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <button type="button" onClick={props.onClick} disabled={props.disabled} className={ICON_BUTTON}>
+    <button
+      type="button"
+      onClick={props.onClick}
+      disabled={props.disabled}
+      data-action={props.action}
+      className={ICON_BUTTON}
+    >
       {props.children}
       <span className="sr-only">{props.label}</span>
     </button>
@@ -112,32 +122,33 @@ function TitleEditor(props: {
   );
 }
 
-function MoveAndRemove(
-  props: LinkItemProps & { readonly report: (r: Result<unknown, LinkError>) => void },
-) {
+function MoveAndRemove(props: LinkItemProps) {
   const { t } = useT();
-  const { link, index, total, store, report } = props;
+  const { link, index, total } = props;
   const name = { title: link.title };
   return (
     <>
       <ItemButton
         label={t('links.moveUp', name)}
+        action="up"
         disabled={index === 0}
-        onClick={() => void store.move(link.id, index - 1).then(report)}
+        onClick={() => {
+          props.onMove('up');
+        }}
       >
         <UpIcon className="size-4" />
       </ItemButton>
       <ItemButton
         label={t('links.moveDown', name)}
+        action="down"
         disabled={index === total - 1}
-        onClick={() => void store.move(link.id, index + 1).then(report)}
+        onClick={() => {
+          props.onMove('down');
+        }}
       >
         <DownIcon className="size-4" />
       </ItemButton>
-      <ItemButton
-        label={t('links.remove', name)}
-        onClick={() => void store.remove(link.id).then(report)}
-      >
+      <ItemButton label={t('links.remove', name)} action="remove" onClick={props.onRemove}>
         <CloseIcon className="size-4" />
       </ItemButton>
     </>
@@ -149,23 +160,20 @@ export function LinkItem(props: LinkItemProps): ReactElement {
   const { t } = useT();
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLSpanElement>(null);
-  const report = (result: Result<unknown, LinkError>) => {
-    onResult(result.success ? null : result.error);
-  };
   const stopEditing = () => {
     setEditing(false);
     editButton.current?.querySelector('button')?.focus();
   };
   const save = (title: string) => {
     void store.updateTitle(link.id, title).then((result) => {
-      report(result);
+      onResult(result.success ? null : result.error);
       if (result.success) {
         stopEditing();
       }
     });
   };
   return (
-    <li className="flex items-stretch border-b border-line last:border-b-0">
+    <li data-link-id={link.id} className="flex items-stretch border-b border-line last:border-b-0">
       {editing ? (
         <TitleEditor link={link} onSave={save} onCancel={stopEditing} />
       ) : (
@@ -181,7 +189,7 @@ export function LinkItem(props: LinkItemProps): ReactElement {
           <EditIcon className="size-4" />
         </ItemButton>
       </span>
-      <MoveAndRemove {...props} report={report} />
+      <MoveAndRemove {...props} />
     </li>
   );
 }

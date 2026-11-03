@@ -3,7 +3,7 @@
 // (no request is made). Submitting goes through the store, which checks the URL with the one link
 // schema: a forbidden scheme, credentials, a duplicate or the 50-link limit shows an error, linked
 // to the URL field, and nothing is saved.
-import { useId, useState, type ReactElement, type SyntheticEvent } from 'react';
+import { useId, useRef, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { linkKind } from './link-kind';
 import { LinkKindIcon, linkKindLabel } from './LinkKindIcon';
@@ -38,17 +38,31 @@ function useLinkForm({ repoId, store }: LinkFormProps) {
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [error, setError] = useState<LinkError | null>(null);
+  // Review L6: one add at a time, so a second Enter is not refused as a duplicate of the first.
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
   const submit = (event: SyntheticEvent): void => {
     event.preventDefault();
-    void store.add({ repoId }, { url, title }).then((result) => {
-      setError(result.success ? null : result.error);
-      if (result.success) {
-        setUrl('');
-        setTitle('');
-      }
-    });
+    if (saving.current) {
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    void store
+      .add({ repoId }, { url, title })
+      .then((result) => {
+        setError(result.success ? null : result.error);
+        if (result.success) {
+          setUrl('');
+          setTitle('');
+        }
+      })
+      .finally(() => {
+        saving.current = false;
+        setBusy(false);
+      });
   };
-  return { url, setUrl, title, setTitle, error, submit };
+  return { url, setUrl, title, setTitle, error, submit, busy };
 }
 
 interface FieldProps {
@@ -135,6 +149,7 @@ export function LinkForm(props: LinkFormProps): ReactElement {
         />
         <button
           type="submit"
+          aria-disabled={form.busy}
           className="min-h-[46px] flex-none cursor-pointer border-2 border-inv bg-inv px-[18px] font-bold text-inv"
         >
           {t('links.add')}
