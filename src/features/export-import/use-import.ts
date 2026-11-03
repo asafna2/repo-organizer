@@ -8,6 +8,7 @@
 // mode is no longer the chosen one is made again (Confirm waits for it), and every step is the
 // answer to the latest request only, so a slower earlier file or preview never replaces it.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReminderRefresh } from '@/features/follow-ups/follow-up-services';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { parseExportFile, type ParsedExportFile } from './export-file-schema';
 import { importUserData, undoImport } from './import';
@@ -40,6 +41,8 @@ async function readText(file: File): Promise<string | null> {
 export interface ImportDeps {
   readonly db?: RepoOrganizerDb;
   readonly appVersion?: string;
+  /** T5.07: refreshed after an import or its undo; the page's reminder scheduler by default. */
+  readonly reminders?: ReminderRefresh;
 }
 
 async function previewStep(

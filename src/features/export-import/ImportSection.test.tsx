@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { exportFileFixture } from '../../../tests/fixtures/export-file';
 import { APP_VERSION } from '../../../tests/support/export-import';
+import { fakeReminders } from '../../../tests/support/follow-up-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { createUserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb } from '@/shared/db/db';
@@ -175,5 +176,27 @@ describe('ImportSection: focus, announcements and the warning', () => {
 
     const id = radio('replace').getAttribute('aria-describedby') ?? '';
     expect(plain(document.getElementById(id)?.textContent)).toBe(en['import.replaceWarning']);
+  });
+});
+
+// T5.07, PRD 3.6: an import or its undo may change follow-up dates, so the reminders (the badge
+// and the next alarm) are refreshed after each one that was written.
+describe('ImportSection: the reminders', () => {
+  it('refreshes the reminders after an import and after its undo', async () => {
+    const reminders = fakeReminders();
+    renderIn('en', <ImportSection db={getDb()} appVersion={APP_VERSION} reminders={reminders} />);
+    choose(fileOf('1.2.3'));
+    await tagsRow();
+    expect(reminders.refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(confirmButton());
+    expect(await screen.findByText(en['import.done'])).toBeDefined();
+    expect(reminders.refresh).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: en['import.undo'] }));
+    await waitFor(() => {
+      expect(plain(screen.getByRole('status').textContent)).toBe(en['import.undone']);
+    });
+    expect(reminders.refresh).toHaveBeenCalledTimes(2);
   });
 });
