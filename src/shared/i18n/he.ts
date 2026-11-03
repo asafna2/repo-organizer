@@ -503,4 +503,6 @@ export const he: Messages = {
   // Phase 7, logic half: the security review fixes (M1-M3). A github.com page deletes nothing
   // itself and has a budget of changes; the dashboard keeps the note as it was before edits there.
   'errors.inject.useDashboard': 'כדי למחוק את זה, צריך לפתוח את הריפו בלוח.',
+  'errors.inject.busy':
+    'יותר מדי שינויים מ-github.com בדקה אחת. אפשר לחכות רגע, או לעשות אותם בלוח.',
 };

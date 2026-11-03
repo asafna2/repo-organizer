@@ -54,6 +54,7 @@ export const libraryMessages = {
     }),
     response: z.strictObject({ link: linkViewSchema }),
     senders: CONTENT,
+    cost: ['write'],
   },
   'links/update': {
     request: z.strictObject({
@@ -63,12 +64,14 @@ export const libraryMessages = {
     }),
     response: z.strictObject({ link: linkViewSchema }),
     senders: CONTENT,
+    cost: ['write'],
   },
   /** Opens a link of the repository on the sender's page in a new tab, from the background. */
   'links/open': {
     request: z.strictObject({ fullName: fullNameSchema, id: recordIdSchema }),
     response: z.strictObject({ opened: z.boolean() }),
     senders: CONTENT,
+    cost: ['open'],
   },
   /** Saves the repository of the sender's page in the extension (FR-19). */
   'saved/add': {
@@ -78,6 +81,7 @@ export const libraryMessages = {
       repoId: z.number().int().positive(),
     }),
     senders: CONTENT,
+    cost: ['write', 'token'],
   },
   /** The popup and `#/capture`: the pending context menu capture, else the active tab. */
   'capture/activeTab': {

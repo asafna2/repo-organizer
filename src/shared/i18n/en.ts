@@ -526,6 +526,8 @@ export const en = {
   // Phase 7, logic half: the security review fixes (M1-M3). A github.com page deletes nothing
   // itself and has a budget of changes; the dashboard keeps the note as it was before edits there.
   'errors.inject.useDashboard': 'To delete this, open the repository in the dashboard.',
+  'errors.inject.busy':
+    'Too many changes from github.com in one minute. Wait a moment, or make them in the dashboard.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

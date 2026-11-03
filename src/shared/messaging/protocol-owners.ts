@@ -120,6 +120,7 @@ export const ownerMessages = {
     }),
     // The picker lives in the dashboard (T7.23); the owner-page check binds the content script.
     senders: ['github-content', 'extension-page'],
+    cost: ['token'],
   },
   /** `preview`: the plan only, nothing written; `start`: the batch, and its stars begin. */
   'owner/import': {

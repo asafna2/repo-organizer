@@ -257,9 +257,11 @@ describe('listenForMessages', () => {
     const stop = listenForMessages(router);
     const sendResponse = vi.fn();
 
+    // The fake browser types a full MessageSender; the router reads the SenderInfo part of it.
+    type MessageSender = Parameters<typeof fakeBrowser.runtime.onMessage.trigger>[1];
     const returned = await fakeBrowser.runtime.onMessage.trigger(
       { type: 'sync/cancel', payload: {} },
-      DASHBOARD,
+      DASHBOARD as MessageSender,
       sendResponse,
     );
 

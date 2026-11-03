@@ -15,6 +15,7 @@ import { createImportScheduler } from '@/features/owners/import-scheduler';
 import { createOwnerHandlers } from '@/features/owners/owner-handlers';
 import { createSavedHandlers } from '@/features/saved/saved-handlers';
 import { getDb } from '@/shared/db/db';
+import { contentAdmission, createContentBudget } from '@/shared/messaging/content-budget';
 import { createMessageRouter, listenForMessages } from '@/shared/messaging/router';
 import { openDashboard } from '@/shared/navigation/open-dashboard';
 
@@ -46,6 +47,8 @@ export default defineBackground(() => {
   imports.register();
   listenForMessages(
     createMessageRouter({
+      // Security review M3: each github.com tab has a budget of writes, token requests and opens.
+      admit: contentAdmission(createContentBudget()),
       handlers: {
         ...createSyncHandlers({ scheduler, repos: createRepoStore(getDb()) }),
         ...createListsHandlers(),

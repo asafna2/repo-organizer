@@ -153,7 +153,7 @@ export interface SenderInfo {
   /** 0 for the top frame of a tab. */
   readonly frameId?: number;
   /** The tab of a content script; its id keys the budget of security review M3. */
-  readonly tab?: { readonly id?: number };
+  readonly tab?: { readonly id?: number | undefined };
 }
 
 export interface SenderPolicy {

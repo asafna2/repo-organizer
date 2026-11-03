@@ -12,7 +12,12 @@ import {
   CHECK_PERIOD_MINUTES,
   registerFollowUpReminders,
 } from '../../src/features/follow-ups/reminder-scheduler';
+import type { SenderInfo } from '../../src/shared/messaging/protocol';
 import { DASHBOARD_SENDER, githubSender } from '../support/inject';
+
+/** The fake browser types a full MessageSender; the router reads the SenderInfo part of it. */
+type MessageSender = Parameters<typeof fakeBrowser.runtime.onMessage.trigger>[1];
+const asSender = (sender: SenderInfo) => sender as MessageSender;
 
 vi.mock(import('../../src/features/follow-ups/reminder-scheduler'), async (importOriginal) => {
   const actual = await importOriginal();
@@ -63,7 +68,7 @@ describe('the background service worker', () => {
 
     const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
       { type: 'tags/search', payload: { query: '' } },
-      githubSender('/example-user?tab=stars'),
+      asSender(githubSender('/example-user?tab=stars')),
       sendResponse,
     );
 
@@ -80,7 +85,7 @@ describe('the background service worker', () => {
       const sendResponse = vi.fn();
       const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
         { type: 'tags/create', payload: { name: `tag-${String(index)}` } },
-        githubSender('/example-user?tab=stars', tabId),
+        asSender(githubSender('/example-user?tab=stars', tabId)),
         sendResponse,
       );
       expect(returned).toEqual([true]);
@@ -109,12 +114,12 @@ describe('the background service worker', () => {
 
     const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
       message,
-      DASHBOARD_SENDER,
+      asSender(DASHBOARD_SENDER),
       fromDashboard,
     );
     const refused: unknown = await fakeBrowser.runtime.onMessage.trigger(
       message,
-      githubSender('/orgs/example-org/repositories'),
+      asSender(githubSender('/orgs/example-org/repositories')),
       fromPage,
     );
 

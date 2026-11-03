@@ -141,6 +141,7 @@ export const injectMessages = {
       .refine((change) => change.note !== undefined || change.tagIds !== undefined),
     response: z.strictObject({ annotation: annotationDetailSchema }),
     senders: CONTENT,
+    cost: ['write'],
   },
   'tags/search': {
     request: z.strictObject({
@@ -154,6 +155,7 @@ export const injectMessages = {
     request: z.strictObject({ name: z.string().min(1).max(USER_DATA_LIMITS.tagName) }),
     response: z.strictObject({ tag: tagChipSchema }),
     senders: CONTENT,
+    cost: ['write'],
   },
   /** The live folders, for a folder picker in the page (FR-18, FR-19). */
   'folders/list': {
@@ -171,6 +173,7 @@ export const injectMessages = {
     request: z.strictObject({ route: z.string().max(ROUTE_MAX).optional() }),
     response: z.strictObject({ opened: z.boolean() }),
     senders: ['github-content', 'extension-page'],
+    cost: ['open'],
   },
   /** The injection's context: the token's login, the language, the switches of the sender's page. */
   'inject/context': {
@@ -190,11 +193,13 @@ export const injectMessages = {
     request: z.strictObject({ hidden: z.boolean(), pageKey: pageKeySchema }),
     response: z.strictObject({ hiddenHere: z.boolean() }),
     senders: CONTENT,
+    cost: ['write'],
   },
   /** A missing anchor or color mode, for the Diagnostics screen; never with a URL. */
   'inject/diagnostic': {
     request: injectDiagnosticSchema,
     response: z.strictObject({ recorded: z.boolean() }),
     senders: CONTENT,
+    cost: ['report'],
   },
 } as const satisfies Readonly<Record<string, MessageDefinition>>;
