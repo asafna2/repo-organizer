@@ -10,6 +10,7 @@ import { fixedClock } from '@/shared/time/clock';
 import { exportUserData, serializeExportFile } from './export';
 import { ExportImportPanel } from './ExportImportPanel';
 import { LAST_EXPORT_KEY } from './last-export';
+import { userDataTables } from './user-data-snapshot';
 
 // T3.13, FR-05: the export downloads every user record as a JSON file and remembers when; the
 // import reads a chosen file (its size first), shows what a merge or a replace would do, imports
@@ -27,16 +28,7 @@ class BigFile extends File {
 async function clearUserData(): Promise<void> {
   const db = getDb();
   await Promise.all(
-    [
-      db.repos,
-      db.tags,
-      db.repoTags,
-      db.notes,
-      db.links,
-      db.savedRepos,
-      db.importBatches,
-      db.backups,
-    ].map((table) => table.clear()),
+    [...userDataTables(db), db.repos, db.backups, db.listsSnapshot].map((table) => table.clear()),
   );
 }
 
