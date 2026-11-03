@@ -550,6 +550,14 @@ export const en = {
     'An automatic group: everything you have from this owner, starred, your own or saved in the extension.',
   'owners.link': '{login} on GitHub',
   'folders.links': 'Folder links',
+  'lists.import.action': 'Import GitHub Lists',
+  'lists.import.working': 'Importing GitHub Lists…',
+  'lists.import.hint':
+    'Reads your GitHub Lists once and makes a top-level folder for each. Nothing is written to GitHub.',
+  'lists.import.done':
+    'Imported {lists} lists: {created} new folders, {reused} existing folders used again, {added} repositories filed.',
+  'folders.chip.none': 'No folder',
+  'folders.chip.more': '+{count}',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

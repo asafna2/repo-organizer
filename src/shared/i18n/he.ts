@@ -528,4 +528,12 @@ export const he: Messages = {
   'owners.sub': 'קבוצה אוטומטית: כל מה שיש לך מהבעלים האלה, מסומן בכוכב, שלך או שמור בתוסף.',
   'owners.link': 'הדף של {login} ב-GitHub',
   'folders.links': 'קישורים לתיקייה',
+  'lists.import.action': 'ייבוא הרשימות מ-GitHub',
+  'lists.import.working': 'מייבא את הרשימות מ-GitHub…',
+  'lists.import.hint':
+    'קורא את הרשימות שלך ב-GitHub פעם אחת ויוצר תיקייה ברמה העליונה לכל אחת. שום דבר לא נכתב ל-GitHub.',
+  'lists.import.done':
+    'יובאו {lists} רשימות: {created} תיקיות חדשות, {reused} תיקיות קיימות שוב בשימוש, {added} ריפוזיטוריז תויקו.',
+  'folders.chip.none': 'בלי תיקייה',
+  'folders.chip.more': '+{count}',
 };
