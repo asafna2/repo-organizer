@@ -158,7 +158,7 @@ async function notify(ctx: Context, items: readonly FollowUp[]): Promise<NotifyO
 }
 
 /** The browser's notifications API, or undefined where it is missing (no permission). */
-function browserNotifications(): NotificationsApi | undefined {
+export function browserNotifications(): NotificationsApi | undefined {
   return (browser as { readonly notifications?: NotificationsApi }).notifications;
 }
 
