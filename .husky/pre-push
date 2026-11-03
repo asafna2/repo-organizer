@@ -1,0 +1,9 @@
+# ER-6, D55: main changes only through a reviewed PR, and the free plan has no branch
+# protection for private repositories. Any push that updates or deletes main on the remote
+# (`git push origin main`, `HEAD:main`, `--all`, `--mirror`, `:main`) stops here.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "pre-push: pushing to main is blocked (ER-6). Push a branch and open a PR." >&2
+    exit 1
+  fi
+done
