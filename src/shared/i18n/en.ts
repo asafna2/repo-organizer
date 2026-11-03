@@ -125,6 +125,16 @@ export const en = {
   'export.collection.links': 'links',
   'export.collection.savedRepos': 'saved repositories',
   'export.collection.importBatches': 'owner-page imports',
+  // Phase 4, part A: folders, the folder tree and the read import of GitHub Lists (T4.03-T4.18).
+  // A folder error fills `{name}` with the sibling that has the name, and `{max}` with a limit.
+  'errors.folders.empty': 'Type a name for the folder.',
+  'errors.folders.tooLong': 'A folder name can have up to {max} characters.',
+  'errors.folders.descriptionTooLong': 'A folder description can have up to {max} characters.',
+  'errors.folders.duplicateName': 'A folder named {name} is already in this place.',
+  'errors.folders.tooDeep': 'Folders can be nested up to {max} levels deep.',
+  'errors.folders.intoItself': 'A folder cannot move into itself or into one of its subfolders.',
+  'errors.folders.parentNotFound': 'The folder to put it in no longer exists.',
+  'errors.folders.notFound': 'This folder no longer exists.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

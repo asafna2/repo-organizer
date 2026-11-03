@@ -112,4 +112,13 @@ export const he: Messages = {
   'export.collection.links': 'קישורים',
   'export.collection.savedRepos': 'ריפוזיטוריז שמורים',
   'export.collection.importBatches': 'ייבואים מדפי בעלים',
+  // Phase 4, part A: folders, the folder tree and the read import of GitHub Lists (see en.ts).
+  'errors.folders.empty': 'יש להקליד שם לתיקייה.',
+  'errors.folders.tooLong': 'שם של תיקייה יכול להכיל עד {max} תווים.',
+  'errors.folders.descriptionTooLong': 'תיאור של תיקייה יכול להכיל עד {max} תווים.',
+  'errors.folders.duplicateName': 'כבר יש כאן תיקייה בשם {name}.',
+  'errors.folders.tooDeep': 'אפשר לקנן תיקיות עד {max} רמות.',
+  'errors.folders.intoItself': 'אי אפשר להעביר תיקייה לתוך עצמה או לתוך אחת מתת-התיקיות שלה.',
+  'errors.folders.parentNotFound': 'התיקייה שאליה רצית להכניס אותה כבר לא קיימת.',
+  'errors.folders.notFound': 'התיקייה הזו כבר לא קיימת.',
 };
