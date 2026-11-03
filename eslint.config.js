@@ -48,6 +48,7 @@ export default defineConfig(
   globalIgnores([
     'spikes/',
     '.output/',
+    '.output-e2e/',
     '.wxt/',
     'coverage/',
     'playwright-report/',

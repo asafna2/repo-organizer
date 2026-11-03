@@ -6,8 +6,9 @@
 node_modules/
 spikes/out/
 
-# Build, test and coverage output (T1.01)
+# Build, test and coverage output (T1.01); the E2E build has its own directory (T2.17, M1)
 .output/
+.output-e2e/
 .wxt/
 coverage/
 playwright-report/

@@ -14,5 +14,5 @@ if (problems.length > 0) {
 
 process.stdout.write(
   `check:build passed for ${BUILD_TARGETS.join(', ')}: woff2 fonts, OFL licenses, ` +
-    'CSP and permissions of the manifest, no font host, no console.log\n',
+    'CSP and permissions of the manifest, no font host, no console.log, no loopback URL\n',
 );

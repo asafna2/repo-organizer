@@ -132,14 +132,22 @@ export function resolveApiBase(raw: unknown): string {
   return parsed.data;
 }
 
+/**
+ * Security review M1: the build modes that may read WXT_GITHUB_API_BASE. A release build always
+ * talks to GitHub, whatever its environment held, so the token never goes to a local port.
+ */
+const API_BASE_OVERRIDE_MODES: ReadonlySet<string> = new Set(['e2e', 'development', 'test']);
+
 /** The API base for a build mode: WXT_GITHUB_API_BASE in E2E, development and test builds only. */
 export function apiBaseForMode(mode: unknown, raw: unknown): string {
-  throw new Error(`not implemented: ${typeof mode} ${typeof raw}`);
+  return typeof mode === 'string' && API_BASE_OVERRIDE_MODES.has(mode)
+    ? resolveApiBase(raw)
+    : DEFAULT_API_BASE;
 }
 
 function configuredApiBase(): string {
   const raw: unknown = import.meta.env.WXT_GITHUB_API_BASE;
-  return resolveApiBase(raw);
+  return apiBaseForMode(import.meta.env.MODE, raw);
 }
 
 interface Context {

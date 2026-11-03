@@ -1,12 +1,16 @@
-// T1.12: Playwright fixtures that load the built Chrome extension (.output/chrome-mv3, built by
-// `pnpm e2e`) and expose its id. Use `test` and `expect` from this file in every spec:
+// T1.12: Playwright fixtures that load the built Chrome extension and expose its id. Use `test`
+// and `expect` from this file in every spec:
 //   test('...', async ({ page, extensionId }) => {
 //     await page.goto(`chrome-extension://${extensionId}/dashboard.html`);
 //   });
+// T2.17, security review M1: `pnpm e2e` builds the e2e mode into .output-e2e/chrome-mv3, pointed at
+// the local mock server (mock-github-server.ts); the release .output/ is never loaded here.
 import { chromium, test as base, type BrowserContext } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
-export const EXTENSION_PATH = fileURLToPath(new URL('../../.output/chrome-mv3', import.meta.url));
+export const EXTENSION_PATH = fileURLToPath(
+  new URL('../../.output-e2e/chrome-mv3', import.meta.url),
+);
 
 interface ExtensionFixtures {
   readonly context: BrowserContext;

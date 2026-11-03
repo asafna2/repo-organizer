@@ -43,6 +43,9 @@ export const FONT_LICENSES = [
 const FONT_FILE = /\.(?:woff2?|ttf|otf|eot)$/i;
 const FONT_HOST = /fonts\.(?:googleapis|gstatic)\.com/i;
 const CONSOLE_LOG = /\bconsole\.log\b/;
+// Security review M1: only E2E builds (in .output-e2e) talk to a local mock server. Whole URLs
+// only: Dexie carries the bare word localhost in a regular expression.
+const LOOPBACK_URL = /http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-])/i;
 const TEXT_FILES: ReadonlySet<string> = new Set(['.css', '.html', '.js', '.json', '.mjs', '.txt']);
 
 /** Every file under `root`, relative to it, with forward slashes. */
@@ -140,6 +143,22 @@ function manifestProblems(
   ];
 }
 
+function scriptProblems(file: string, text: string): readonly string[] {
+  if (extname(file) !== '.js') {
+    return [];
+  }
+  const loopback = LOOPBACK_URL.exec(text)?.[0];
+  return [
+    ...(CONSOLE_LOG.test(text) ? [`${file} calls console.log`] : []),
+    ...(loopback === undefined
+      ? []
+      : [
+          `${file} names the loopback URL ${loopback}; ` +
+            'release builds talk to https://api.github.com only',
+        ]),
+  ];
+}
+
 function contentProblems(root: string, files: readonly string[]): readonly string[] {
   return files
     .filter((file) => TEXT_FILES.has(extname(file)))
@@ -147,7 +166,7 @@ function contentProblems(root: string, files: readonly string[]): readonly strin
       const text = readFileSync(join(root, file), 'utf8');
       return [
         ...(FONT_HOST.test(text) ? [`${file} mentions a Google font host`] : []),
-        ...(extname(file) === '.js' && CONSOLE_LOG.test(text) ? [`${file} calls console.log`] : []),
+        ...scriptProblems(file, text),
       ];
     });
 }
