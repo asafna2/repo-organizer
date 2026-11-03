@@ -137,6 +137,8 @@ export const en = {
   'errors.folders.notFound': 'This folder no longer exists.',
   'errors.import.invalidTree':
     'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
+  'errors.lists.noAccess':
+    'This token cannot read your GitHub Lists, so none were imported. Importing Lists needs a classic token with the user scope.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

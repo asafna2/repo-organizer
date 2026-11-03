@@ -152,6 +152,7 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
     filters: {
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
       ...{ tags, tagMode, untagged, folder, unsorted, owner },
+      notInList: DEFAULT_FILTERS.notInList,
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };

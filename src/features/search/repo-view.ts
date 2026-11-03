@@ -11,6 +11,7 @@ import type {
   FolderItem,
   IsoDateTime,
   Link,
+  ListSnapshot,
   Note,
   Repo,
   RepoSources,
@@ -50,6 +51,8 @@ export interface RepoView extends Repo {
   readonly folderIds: readonly string[];
   /** `folderIds` and all of their ancestors, each once, by id: the folder filter (D43). */
   readonly folderScopeIds: readonly string[];
+  /** The GitHub Lists that held it at the last read import, by id (T4.10). */
+  readonly listIds: readonly string[];
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -65,6 +68,9 @@ export interface RepoUserData {
   readonly linksByRepo: ReadonlyMap<number, readonly LinkText[]>;
   readonly savedAtByRepo: ReadonlyMap<number, IsoDateTime>;
   readonly foldersByRepo: ReadonlyMap<number, RepoFolders>;
+  /** The lists of each repository, by REST id and by node id (an item may lack either). */
+  readonly listsByRepo: ReadonlyMap<number, readonly string[]>;
+  readonly listsByNode: ReadonlyMap<string, readonly string[]>;
 }
 
 /** The folders of one repository: where it is, and where it counts (with the ancestors). */
@@ -82,6 +88,8 @@ export interface UserDataRecords {
   readonly savedRepos?: readonly SavedRepo[];
   readonly folders?: readonly Folder[];
   readonly folderItems?: readonly FolderItem[];
+  /** GitHub-derived, not user data: the last read of the Lists (T4.10). */
+  readonly listsSnapshot?: readonly ListSnapshot[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -90,6 +98,8 @@ export const EMPTY_USER_DATA: RepoUserData = {
   linksByRepo: new Map(),
   savedAtByRepo: new Map(),
   foldersByRepo: new Map(),
+  listsByRepo: new Map(),
+  listsByNode: new Map(),
 };
 
 function compareText(a: string, b: string): number {
@@ -161,6 +171,8 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     linksByRepo: indexLinks(links),
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
     foldersByRepo: indexFolders(records.folders ?? [], records.folderItems ?? []),
+    listsByRepo: new Map(),
+    listsByNode: new Map(),
   };
 }
 
@@ -209,6 +221,7 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     linkCount: links.length,
     folderIds: folders?.direct ?? [],
     folderScopeIds: folders?.scope ?? [],
+    listIds: [],
   };
 }
 

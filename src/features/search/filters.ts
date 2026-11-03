@@ -45,6 +45,8 @@ export interface RepoFilters {
   readonly unsorted: boolean;
   /** Phase 4: one owner login, compared without case (FR-20). Null: any owner. */
   readonly owner: string | null;
+  /** Phase 4: only repositories in no GitHub List at the last read import (T4.10). */
+  readonly notInList: boolean;
 }
 
 export const DEFAULT_FILTERS: RepoFilters = {
@@ -60,6 +62,7 @@ export const DEFAULT_FILTERS: RepoFilters = {
   folder: null,
   unsorted: false,
   owner: null,
+  notInList: false,
 };
 
 export type RepoPredicate = (view: RepoView) => boolean;
