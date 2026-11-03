@@ -74,9 +74,23 @@ describe('notifier: one notification per item (PRD 3.6)', () => {
       'follow-up:9': {
         ...basic,
         title: `Follow-up: ${isolated(`Repository ${isolated('9')}`)}`,
-        message: 'Check the release notes',
+        message: 'Time to come back to this repository.',
       },
     });
+  });
+
+  it('leaves the reason out unless the repository is known to be public (review L10)', async () => {
+    await seedRepos();
+    await testDb().repos.put(storedRepo(2, { isPrivate: true }));
+
+    await notifier().notify([followUpFixture(2), followUpFixture(5), followUpFixture(9)]);
+
+    const messages = Object.values(fakeBrowser.notifications.getAllCreateOptions()).map(
+      (options) => options.message,
+    );
+    expect(messages).toEqual(
+      Array.from({ length: 3 }, () => 'Time to come back to this repository.'),
+    );
   });
 
   it('writes in the interface language', async () => {
