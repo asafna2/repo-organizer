@@ -8,8 +8,11 @@
 // metadata (status active, so a gone repository that exists again comes back), or, only for an
 // item GitHub answered with null, `gone` with `goneAt` (kept from the first time). User data is
 // never touched. A node of another repository or of a wrong shape, or a repository unsaved in
-// the meantime, is skipped. Logs carry counts only.
-import type { GitHubApiError } from '@/features/github-api/errors';
+// the meantime, is skipped. Logs carry counts only. The run's abort signal reaches every request,
+// and a stopped run sends no further request and writes nothing (review L1). When more than half
+// of over 20 repositories come back missing, nothing is marked gone: that looks like a GitHub
+// incident, an SSO or IP block, or another account's token, not like deletions (review L2).
+import { GitHubNetworkError, type GitHubApiError } from '@/features/github-api/errors';
 import type { GraphQLClient } from '@/features/github-api/graphql-client';
 import {
   MAX_REPOS_PER_REQUEST,
@@ -28,6 +31,8 @@ import { isLive } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
 
 export const SAVED_REFRESH_BATCH = MAX_REPOS_PER_REQUEST;
+/** Review L2: more missing answers than this share of more than MIN targets marks none gone. */
+export const MISSING_BUDGET = { minTargets: 20, maxShare: 0.5 } as const;
 
 export interface SavedRefreshDeps {
   readonly db: RepoOrganizerDb;
@@ -36,6 +41,8 @@ export interface SavedRefreshDeps {
   readonly logger?: Logger;
   /** Repositories per request; at most (and by default) 100. */
   readonly batchSize?: number;
+  /** The run's signal: stops the refresh between and during requests (review L1). */
+  readonly signal?: AbortSignal;
 }
 
 export interface SavedRefreshResult {
@@ -109,21 +116,27 @@ function chunks<T>(items: readonly T[], size: number): readonly (readonly T[])[]
 function lookUp(
   client: GraphQLClient,
   batch: readonly Target[],
+  signal: AbortSignal | undefined,
 ): Promise<Result<RepoLookupBatch, GitHubApiError>> {
+  const options = signal === undefined ? {} : { signal };
   const nodeIds = batch.flatMap((target) => (target.nodeId === null ? [] : [target.nodeId]));
   return nodeIds.length === batch.length
-    ? lookupReposByNodeId(client, nodeIds)
+    ? lookupReposByNodeId(client, nodeIds, options)
     : lookupReposByFullName(
         client,
         batch.map((target) => target.fullName),
+        options,
       );
 }
 
-/** Every batch, serially; the first failure is returned and nothing else is asked. */
+const STOPPED = new GitHubNetworkError(true);
+
+/** Every batch, serially; the first failure, or a stop, is returned and nothing else is asked. */
 async function fetchAll(
   client: GraphQLClient,
   targets: readonly Target[],
   size: number,
+  signal: AbortSignal | undefined,
 ): Promise<Result<Fetched, GitHubApiError>> {
   const byNode = targets.filter((target) => target.nodeId !== null);
   const byName = targets.filter((target) => target.nodeId === null);
@@ -131,7 +144,10 @@ async function fetchAll(
   let answers: readonly Answer[] = [];
   let cost: number | null = null;
   for (const batch of batches) {
-    const result = await lookUp(client, batch);
+    if (signal?.aborted === true) {
+      return err(STOPPED);
+    }
+    const result = await lookUp(client, batch, signal);
     if (!result.success) {
       return result;
     }
@@ -157,33 +173,49 @@ function refreshedRow(row: Repo | undefined, fields: GitHubRepoFields): Repo {
   };
 }
 
+/** Review L2: whether the missing answers look like deletions, not like an outage or a block. */
+function trustsMissing(answers: readonly Answer[]): boolean {
+  const missing = answers.filter((answer) => answer.lookup.kind === 'missing').length;
+  return (
+    answers.length <= MISSING_BUDGET.minTargets ||
+    missing <= answers.length * MISSING_BUDGET.maxShare
+  );
+}
+
 function decide(
   answer: Answer,
   row: Repo | undefined,
   stillSaved: boolean,
-  at: IsoDateTime,
+  at: IsoDateTime | null,
 ): Decision {
   const { lookup, target } = answer;
-  if (!stillSaved || hasGitHubSource(row) || lookup.kind === 'invalid') {
+  const untrusted = lookup.kind === 'missing' && at === null;
+  if (!stillSaved || hasGitHubSource(row) || lookup.kind === 'invalid' || untrusted) {
     return { outcome: 'skipped', row: null };
   }
-  if (lookup.kind === 'missing') {
+  if (lookup.kind === 'missing' && at !== null) {
     const marked =
       row === undefined || row.status === 'gone'
         ? null
         : { ...row, status: 'gone' as const, goneAt: at };
     return { outcome: 'gone', row: marked };
   }
+  if (lookup.kind !== 'found') {
+    return { outcome: 'skipped', row: null };
+  }
   return lookup.repo.id === target.repoId
     ? { outcome: 'refreshed', row: refreshedRow(row, lookup.repo) }
     : { outcome: 'skipped', row: null };
 }
 
-/** Writes the answers in one transaction, re-reading the saved state and the rows first. */
+/**
+ * Writes the answers in one transaction, re-reading the saved state and the rows first; `at` is
+ * null when missing answers must not mark anything gone (review L2).
+ */
 function writeAnswers(
   db: RepoOrganizerDb,
   answers: readonly Answer[],
-  at: IsoDateTime,
+  at: IsoDateTime | null,
 ): Promise<readonly Outcome[]> {
   return db.transaction('rw', db.repos, db.savedRepos, async () => {
     const ids = answers.map((answer) => answer.target.repoId);
@@ -213,14 +245,19 @@ export async function refreshSavedRepos(
   const size = Math.min(Math.max(1, deps.batchSize ?? SAVED_REFRESH_BATCH), SAVED_REFRESH_BATCH);
   try {
     const targets = await readTargets(deps.db);
-    const fetched = await fetchAll(deps.client, targets, size);
-    if (!fetched.success) {
-      log.warn('The saved repository refresh failed; nothing was changed.', {
-        code: fetched.error.code,
-      });
-      return fetched;
+    const fetched = await fetchAll(deps.client, targets, size, deps.signal);
+    if (!fetched.success || deps.signal?.aborted === true) {
+      const error = fetched.success ? STOPPED : fetched.error;
+      log.warn('The saved repository refresh failed; nothing was changed.', { code: error.code });
+      return err(error);
     }
-    const at = new Date(deps.clock.now()).toISOString();
+    const trusted = trustsMissing(fetched.data.answers);
+    if (!trusted) {
+      log.warn('Most saved repositories came back missing; none was marked gone.', {
+        targets: targets.length,
+      });
+    }
+    const at = trusted ? new Date(deps.clock.now()).toISOString() : null;
     const outcomes = await writeAnswers(deps.db, fetched.data.answers, at);
     const count = (outcome: Outcome) => outcomes.filter((each) => each === outcome).length;
     const { requests, cost } = fetched.data;

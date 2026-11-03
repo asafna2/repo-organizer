@@ -74,6 +74,26 @@ export type ImportFileError =
       readonly code: 'unsupported-content';
       readonly collection: ExportCollection;
       readonly messageKey: MessageKey;
+    }
+  // Review M3: a stamp more than a day after the import; `record` is null for `exportedAt`.
+  | {
+      readonly code: 'future-stamp';
+      readonly record: ImportRecordRef | null;
+      readonly messageKey: MessageKey;
+    }
+  // Review M5: a collection with more than `max` records (MAX_FILE_RECORDS).
+  | {
+      readonly code: 'too-many';
+      readonly collection: ExportCollection;
+      readonly max: number;
+      readonly messageKey: MessageKey;
+    }
+  // Review M2: the link that takes its owner past `max` live links.
+  | {
+      readonly code: 'too-many-links';
+      readonly record: ImportRecordRef;
+      readonly max: number;
+      readonly messageKey: MessageKey;
     };
 
 export const NOT_JSON: ImportFileError = { code: 'not-json', messageKey: 'errors.import.notJson' };
@@ -114,6 +134,19 @@ export function unsupportedContent(collection: ExportCollection): ImportFileErro
   };
 }
 
+export function futureStamp(record: ImportRecordRef | null): ImportFileError {
+  const messageKey = record === null ? 'errors.import.futureExport' : 'errors.import.futureStamp';
+  return { code: 'future-stamp', record, messageKey };
+}
+
+export function tooMany(collection: ExportCollection, max: number): ImportFileError {
+  return { code: 'too-many', collection, max, messageKey: 'errors.import.tooMany' };
+}
+
+export function tooManyLinks(record: ImportRecordRef, max: number): ImportFileError {
+  return { code: 'too-many-links', record, max, messageKey: 'errors.import.tooManyLinks' };
+}
+
 /** An import or an undo that could not finish. Either way nothing was changed. */
 export type ImportError =
   | ImportFileError
@@ -151,6 +184,12 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
     case 'forbidden-link':
     case 'duplicate-record':
       return recordParams(error.record, t);
+    case 'future-stamp':
+      return error.record === null ? {} : recordParams(error.record, t);
+    case 'too-many':
+      return { collection: t(COLLECTION_LABELS[error.collection]), max: error.max };
+    case 'too-many-links':
+      return { ...recordParams(error.record, t), max: error.max };
     default:
       return {};
   }

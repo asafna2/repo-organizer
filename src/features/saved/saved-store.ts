@@ -4,9 +4,14 @@
 // mark a saved repository gone (corpus/reconcile.ts). Saving is idempotent, and a repository that
 // is already starred or owned is not saved. A saved repository without a `repos` row is valid: its
 // metadata arrives with the next refresh (PRD 3.7). `remove` ends the saved state with a
-// tombstone, both when the user removes it and after a successful star (T3.25).
+// tombstone, both when the user removes it and after a successful star (T3.25). In the same
+// transaction the `repos` row follows (review H1): a row left with no source turns gone at the
+// removal stamp (FR-02: user data kept, the 30-day cleanup applies), or, after a star from the
+// extension, the row takes the starred source instead.
+import { isUnsourced, retired } from '@/features/corpus/unsourced-repos';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { SavedRepo } from '@/shared/db/types';
+import { repoRecordSchema } from '@/shared/db/schema';
+import type { IsoDateTime, Repo, SavedRepo } from '@/shared/db/types';
 import { savedRepoRecordSchema } from '@/shared/db/user-schema';
 import {
   guardedWrite,
@@ -31,6 +36,15 @@ export interface SaveRepoInput {
 export type SavedError =
   { readonly code: 'already-sourced'; readonly messageKey: MessageKey } | UserStoreError;
 
+export interface RemoveSavedOptions {
+  /**
+   * T3.25: GitHub just starred the repository (`PUT /user/starred`). Its row takes the starred
+   * source in the same transaction, so it never shows as gone in between; the next sync brings
+   * the exact star date.
+   */
+  readonly starred?: boolean;
+}
+
 export interface SavedStore {
   /** The live saved record of a repository, or null. */
   readonly get: (repoId: number) => Promise<SavedRepo | null>;
@@ -39,8 +53,14 @@ export interface SavedStore {
   readonly findAll: () => Promise<readonly SavedRepo[]>;
   /** Saves a repository that is neither starred nor owned; an existing save is returned as is. */
   readonly save: (input: SaveRepoInput) => Promise<Result<SavedRepo, SavedError>>;
-  /** Ends the saved state (a tombstone); nothing happens when the repository is not saved. */
-  readonly remove: (repoId: number) => Promise<Result<void, SavedError>>;
+  /**
+   * Ends the saved state (a tombstone) and retires a row left with no source; nothing happens
+   * when the repository is not saved, except that `starred` always gives the row its star.
+   */
+  readonly remove: (
+    repoId: number,
+    options?: RemoveSavedOptions,
+  ) => Promise<Result<void, SavedError>>;
 }
 
 const ALREADY_SOURCED: SavedError = {
@@ -81,14 +101,49 @@ function saveRepo(
   );
 }
 
-function removeSaved(ctx: UserStoreContext, repoId: number): Promise<Result<void, SavedError>> {
+/** The row after a star from the extension: starred and active, its star date kept or `at`. */
+function asStarred(repo: Repo, at: IsoDateTime): Repo {
+  const sources = { ...repo.sources, starred: true };
+  return { ...repo, sources, starredAt: repo.starredAt ?? at, status: 'active', goneAt: null };
+}
+
+/** The row once the save ended at `at`, or null when it does not change. */
+function rowAfterRemoval(
+  repo: Repo | undefined,
+  ended: boolean,
+  at: IsoDateTime,
+  options: RemoveSavedOptions,
+): Repo | null {
+  if (repo === undefined) {
+    return null;
+  }
+  if (options.starred === true) {
+    return asStarred(repo, at);
+  }
+  return ended && isUnsourced(repo) ? retired(repo, at) : null;
+}
+
+function removeSaved(
+  ctx: UserStoreContext,
+  repoId: number,
+  options: RemoveSavedOptions,
+): Promise<Result<void, SavedError>> {
   const { db } = ctx;
   return guardedWrite(ctx, 'saved.remove', (meta) =>
-    db.transaction('rw', db.savedRepos, async () => {
+    db.transaction('rw', db.savedRepos, db.repos, async () => {
       const existing = await db.savedRepos.get(repoId);
-      if (existing !== undefined && isLive(existing)) {
-        const ended = { ...existing, ...tombstoneMeta(meta, existing) };
-        await db.savedRepos.put(savedRepoRecordSchema.parse(ended));
+      const live = existing !== undefined && isLive(existing) ? existing : null;
+      const ended =
+        live === null
+          ? null
+          : savedRepoRecordSchema.parse({ ...live, ...tombstoneMeta(meta, live) });
+      if (ended !== null) {
+        await db.savedRepos.put(ended);
+      }
+      const at = ended?.updatedAt ?? meta.stamp();
+      const row = rowAfterRemoval(await db.repos.get(repoId), ended !== null, at, options);
+      if (row !== null) {
+        await db.repos.put(repoRecordSchema.parse(row));
       }
       return ok(undefined);
     }),
@@ -102,6 +157,6 @@ export function createSavedStore(db: RepoOrganizerDb, deps: UserStoreDeps = {}):
     listLive: () => db.savedRepos.filter(isLive).toArray(),
     findAll: () => db.savedRepos.toArray(),
     save: (input) => saveRepo(ctx, input),
-    remove: (repoId) => removeSaved(ctx, repoId),
+    remove: (repoId, options = {}) => removeSaved(ctx, repoId, options),
   };
 }

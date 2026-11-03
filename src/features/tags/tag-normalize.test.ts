@@ -22,6 +22,16 @@ describe('cleanTagName', () => {
   it('drops invisible bidi marks and control characters', () => {
     expect(cleanTagName(`${RLM}react\u0007 ${RLM} hooks`)).toBe('react hooks');
   });
+
+  // Review L3: every invisible format character (\p{Cf}) goes, as in search, so "ab" and "a<ZWSP>b"
+  // are one tag. ZWNJ and ZWJ stay: they change Persian and Arabic words and emoji sequences.
+  it('drops the other invisible format characters too, but keeps ZWNJ and ZWJ', () => {
+    for (const invisible of ['​', '⁠', '­', '᠎', '⁡', '⁤']) {
+      expect(cleanTagName(`a${invisible}b`)).toBe('ab');
+    }
+    expect(cleanTagName('می‌خواهم')).toBe('می‌خواهم');
+    expect(cleanTagName('\u{1F468}‍\u{1F469}')).toBe('\u{1F468}‍\u{1F469}');
+  });
 });
 
 describe('normalizeTagName', () => {

@@ -1,9 +1,12 @@
 // The preview of an import (FR-05, T3.12) and the plan the import writes come from one pure
 // function, so the counts the user confirms are what the import does. Merge: last write wins per
-// record (import-merge.ts), tags matched by name first, and nothing local is removed. Replace:
-// the file becomes the user data, and the local records it lacks are removed. Either way the
-// records keep the stamps of the file. The preview also counts the repositories the file's live
-// records refer to that the corpus does not hold yet: they show after the next sync or refresh.
+// record (import-merge.ts); tags by id first, then by name for ids this device lacks, and two
+// tags with one name keep the smaller id (import-tags.ts, review M1); an owner keeps no URL twice
+// (import-links.ts, review M2). Replace: the file becomes the user data, and the local records it
+// lacks are removed. The records keep the stamps of the file, except those a merge rule changes:
+// the plan lists them unstamped, and the import stamps them as changes of this device. The
+// preview also counts the repositories the file's live records refer to that the corpus does not
+// hold yet: they show after the next sync or refresh.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type {
   ImportBatch,
@@ -19,7 +22,9 @@ import { err, ok, type Result } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import type { ParsedExportFile } from './export-file-schema';
 import { IMPORT_STORAGE_ERROR, type ImportError } from './import-errors';
-import { compareMeta, mergeByKey, unifyTags, type KeyedMerge } from './import-merge';
+import { planLinkMerge } from './import-links';
+import { compareMeta, mergeByKey, type KeyedMerge } from './import-merge';
+import { planTagMerge } from './import-tags';
 import {
   readUserData,
   referencedRepoIds,
@@ -34,7 +39,10 @@ export interface CollectionPreview {
   readonly added: number;
   readonly updated: number;
   readonly unchanged: number;
-  /** Replace only: local records the file does not have. */
+  /**
+   * Local records the import removes: in a replace, those the file does not have; in a merge, the
+   * tags merged into a tag with their name, and their taggings (review M1).
+   */
   readonly removed: number;
 }
 
@@ -46,6 +54,24 @@ export interface ImportPreview {
   readonly collections: Readonly<Record<UserDataCollection, CollectionPreview>>;
   /** Repositories the file's live records refer to that are not in the corpus yet. */
   readonly unknownRepos: number;
+  /** Merge: tags merged into another tag with their name, the smaller id kept (review M1). */
+  readonly mergedTags: number;
+  /** Merge: links ended because their owner has their URL under a smaller id (review M2). */
+  readonly duplicateLinks: number;
+}
+
+/** Records a merge rule changes: the import stamps them as changes of this device. */
+export interface ImportRestamp {
+  readonly liveTags: readonly Tag[];
+  readonly liveRepoTags: readonly RepoTag[];
+  readonly endedRepoTags: readonly RepoTag[];
+  readonly endedLinks: readonly Link[];
+}
+
+/** Records a merge removes: tags merged into another tag with their name, with their taggings. */
+export interface ImportRemovals {
+  readonly tags: readonly string[];
+  readonly repoTags: readonly (readonly [number, string])[];
 }
 
 export interface ImportPlan {
@@ -54,6 +80,10 @@ export interface ImportPlan {
   readonly writes: UserDataSnapshot;
   /** Replace: every user table is cleared before the writes. */
   readonly clearFirst: boolean;
+  /** Merge: removed before the writes. */
+  readonly removals: ImportRemovals;
+  /** Merge: put after the writes, with stamps of this device. */
+  readonly restamp: ImportRestamp;
 }
 
 type Counts = Readonly<Record<UserDataCollection, CollectionPreview>>;
@@ -61,7 +91,18 @@ type Counts = Readonly<Record<UserDataCollection, CollectionPreview>>;
 interface PlannedWrites {
   readonly writes: UserDataSnapshot;
   readonly counts: Counts;
+  readonly removals: ImportRemovals;
+  readonly restamp: ImportRestamp;
+  readonly mergedTags: number;
 }
+
+const NO_REMOVALS: ImportRemovals = { tags: [], repoTags: [] };
+const NO_RESTAMP: ImportRestamp = {
+  liveTags: [],
+  liveRepoTags: [],
+  endedRepoTags: [],
+  endedLinks: [],
+};
 
 const tagKey = (tag: Tag) => tag.id;
 const repoTagKey = (record: RepoTag) => `${String(record.repoId)}:${record.tagId}`;
@@ -75,30 +116,30 @@ function mergeCounts<T>(merged: KeyedMerge<T>): CollectionPreview {
 }
 
 function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): PlannedWrites {
-  const unified = unifyTags(current.tags, incoming.tags);
-  const movedTags = incoming.repoTags.map((record) => {
-    const tagId = unified.idMap.get(record.tagId) ?? record.tagId;
-    return tagId === record.tagId ? record : { ...record, tagId };
-  });
-  const tags = mergeByKey(current.tags, unified.tags, tagKey);
-  const repoTags = mergeByKey(current.repoTags, movedTags, repoTagKey);
+  const tags = planTagMerge(current, incoming);
   const notes = mergeByKey(current.notes, incoming.notes, noteKey);
-  const links = mergeByKey(current.links, incoming.links, linkKey);
+  const links = planLinkMerge(current.links, incoming.links);
   const savedRepos = mergeByKey(current.savedRepos, incoming.savedRepos, savedKey);
   const importBatches = mergeByKey(current.importBatches, incoming.importBatches, batchKey);
   return {
     writes: {
-      ...{ tags: tags.writes, repoTags: repoTags.writes, notes: notes.writes },
-      links: links.writes,
+      ...{ tags: tags.tags, repoTags: tags.repoTags, notes: notes.writes },
+      links: links.links,
       savedRepos: savedRepos.writes,
       importBatches: importBatches.writes,
     },
     counts: {
-      ...{ tags: mergeCounts(tags), repoTags: mergeCounts(repoTags), notes: mergeCounts(notes) },
-      links: mergeCounts(links),
+      ...{ tags: tags.counts.tags, repoTags: tags.counts.repoTags, notes: mergeCounts(notes) },
+      links: links.counts,
       savedRepos: mergeCounts(savedRepos),
       importBatches: mergeCounts(importBatches),
     },
+    removals: { tags: tags.removedTags, repoTags: tags.removedRepoTags },
+    restamp: {
+      ...{ liveTags: tags.revivedTags, liveRepoTags: tags.movedRepoTags },
+      ...{ endedRepoTags: tags.endedRepoTags, endedLinks: links.endedLinks },
+    },
+    mergedTags: tags.removedTags.length,
   };
 }
 
@@ -125,6 +166,9 @@ function replaceCounts<T extends SyncMeta>(
 function planReplace(current: UserDataSnapshot, incoming: UserDataSnapshot): PlannedWrites {
   return {
     writes: incoming,
+    removals: NO_REMOVALS,
+    restamp: NO_RESTAMP,
+    mergedTags: 0,
     counts: {
       tags: replaceCounts(current.tags, incoming.tags, tagKey),
       repoTags: replaceCounts(current.repoTags, incoming.repoTags, repoTagKey),
@@ -162,9 +206,13 @@ export function planImport(
       ...{ mode, sourceVersion, exportedAt: file.exportedAt, appVersion: file.appVersion },
       collections: planned.counts,
       unknownRepos: referenced.filter((id) => !knownRepoIds.has(id)).length,
+      mergedTags: planned.mergedTags,
+      duplicateLinks: planned.restamp.endedLinks.length,
     },
     writes: planned.writes,
     clearFirst: mode === 'replace',
+    removals: planned.removals,
+    restamp: planned.restamp,
   };
 }
 

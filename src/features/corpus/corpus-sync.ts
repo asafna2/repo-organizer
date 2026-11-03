@@ -229,13 +229,18 @@ function isCleanRun(result: CorpusSyncResult): boolean {
 
 /**
  * T3.24, D16: the saved repositories with the full reconcile. A failure is logged by the refresh
- * and changes nothing; the sync stays completed, and the next full sync tries again.
+ * and changes nothing; the sync stays completed, and the next full sync tries again. The run's
+ * signal stops the refresh too (review L1).
  */
 async function refreshSaved(run: Run): Promise<void> {
   if (run.graphql === null || isAborted(run)) {
     return;
   }
-  await refreshSavedRepos({ db: run.db, client: run.graphql, clock: run.clock, logger: run.log });
+  const signal = run.signal === null ? {} : { signal: run.signal };
+  await refreshSavedRepos({
+    ...{ db: run.db, client: run.graphql, clock: run.clock, logger: run.log },
+    ...signal,
+  });
 }
 
 /**

@@ -24,6 +24,7 @@ import type { Logger } from '@/shared/logger';
 import type { Clock } from '@/shared/time/clock';
 import type { CorpusSource } from './merge-repos';
 import { createRepoStore } from './repo-store';
+import { retireUnsourced } from './unsourced-repos';
 import {
   createSavedProbe,
   createUserDataProbe,
@@ -289,13 +290,19 @@ function isExpired(cutoff: number): (repo: Repo) => boolean {
 /**
  * Deletes the repositories gone for 30 days or more that have no user data; returns the count.
  * The gone records are read, probed and deleted in one read-write transaction that also holds the
- * user tables, so a note written meanwhile is never orphaned (review M7).
+ * user tables, so a note written meanwhile is never orphaned (review M7). First, in the same
+ * transaction, rows left with no source and no live save turn gone (review H1,
+ * unsourced-repos.ts); their 30 days start now.
  */
 export async function purgeGoneRepos(deps: ReconcileDeps): Promise<number> {
-  const cutoff = deps.clock.now() - GONE_RETENTION_MS;
+  const now = deps.clock.now();
+  const cutoff = now - GONE_RETENTION_MS;
   const hasUserData = deps.hasUserData ?? createUserDataProbe(deps.db);
+  const isSaved = deps.isSaved ?? createSavedProbe(deps.db);
+  const at = new Date(now).toISOString();
   const doomed = await deps.db.transaction('rw', transactionTables(deps), async () => {
-    const expired = (await deps.db.repos.toArray()).filter(isExpired(cutoff));
+    const rows = await retireUnsourced(deps.db, await deps.db.repos.toArray(), at, isSaved);
+    const expired = rows.filter(isExpired(cutoff));
     if (expired.length === 0) {
       return [];
     }

@@ -20,7 +20,13 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
-import { EXPORT_FORMAT, EXPORT_SCHEMA_VERSION, repoRefSchema } from './export-file-schema';
+import {
+  CHARS_PER_MB,
+  EXPORT_FORMAT,
+  EXPORT_SCHEMA_VERSION,
+  MAX_IMPORT_MB,
+  repoRefSchema,
+} from './export-file-schema';
 import type { ExportCollection } from './import-errors';
 import {
   readUserData,
@@ -168,6 +174,14 @@ export async function exportUserData(
 /** The text of the file: indented JSON with a final newline. */
 export function serializeExportFile(file: ExportFile): string {
   return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/**
+ * Review L4: whether the text of an export is larger than an import reads (MAX_IMPORT_MB): the UI
+ * warns that the file is a backup that cannot be imported back as it is (`export.tooLargeForImport`).
+ */
+export function exceedsImportLimit(text: string): boolean {
+  return text.length > MAX_IMPORT_MB * CHARS_PER_MB;
 }
 
 /** `repo-organizer-export-YYYY-MM-DD.json`, by the UTC day of the export. */

@@ -188,3 +188,60 @@ describe('purgeGoneRepos with the user data of Phase 3', () => {
     expect(scope()).toEqual({ mode: 'readwrite', stores: USER_TABLES });
   });
 });
+
+// Review H1: a row that is neither starred nor owned stays active only while it is saved. A
+// replace import, an undo or (later) Gist sync can end a save without touching `repos`; the purge
+// that follows every completed sync retires such rows like any repository that left GitHub.
+describe('purgeGoneRepos and rows left without a source (review H1)', () => {
+  const unsourced = (id: number, overrides: Partial<Repo> = {}): Repo =>
+    storedRepo(id, {
+      sources: { starred: false, owned: false },
+      starredAt: null,
+      seen: { starredRunId: null, ownedRunId: null },
+      ...overrides,
+    });
+
+  it('marks active rows that are not starred, owned or saved gone, and keeps their user data', async () => {
+    await createRepoStore(testDb()).putMany([
+      unsourced(1),
+      unsourced(2),
+      storedRepo(3),
+      storedRepo(4, ownedBy('run-0')),
+    ]);
+    await saveRepo(2);
+    await seedUserData(testDb());
+
+    expect(await purgeGoneRepos(reconcileDeps())).toBe(0);
+
+    expect(await stored(1)).toEqual(unsourced(1, { status: 'gone', goneAt: SYNC_NOW_ISO }));
+    expect(await stored(2)).toEqual(unsourced(2));
+    expect(await stored(3)).toEqual(storedRepo(3));
+    expect(await stored(4)).toEqual(storedRepo(4, ownedBy('run-0')));
+    expect(await testDb().repoTags.where('repoId').equals(1).count()).toBe(1);
+  });
+
+  it('deletes a retired row without user data only 30 days later', async () => {
+    const clock = manualClock(SYNC_NOW);
+    await createRepoStore(testDb()).putMany([unsourced(7)]);
+
+    expect(await purgeGoneRepos(reconcileDeps({ clock }))).toBe(0);
+    expect(await stored(7)).toMatchObject({ status: 'gone', goneAt: SYNC_NOW_ISO });
+    clock.advance(GONE_RETENTION_MS);
+    expect(await purgeGoneRepos(reconcileDeps({ clock }))).toBe(1);
+  });
+
+  it('asks the injected saved probe inside the purge transaction', async () => {
+    await createRepoStore(testDb()).putMany([unsourced(8), unsourced(9)]);
+    const { probe, scope } = scopeProbe();
+    const isSaved = async (ids: readonly number[]) => {
+      await probe();
+      return new Set(ids.filter((id) => id === 9));
+    };
+
+    await purgeGoneRepos(reconcileDeps({ isSaved }));
+
+    expect(scope()).toEqual({ mode: 'readwrite', stores: USER_TABLES });
+    expect(await stored(8)).toMatchObject({ status: 'gone' });
+    expect(await stored(9)).toMatchObject({ status: 'active' });
+  });
+});

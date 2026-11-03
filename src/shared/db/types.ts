@@ -116,7 +116,18 @@ export interface SyncAccountEntry {
   readonly value: string;
 }
 
-export type MetaEntry = DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry | SyncAccountEntry;
+/**
+ * The newest SyncMeta stamp this device gave (review M4): every user data write reads it and
+ * advances it in its own transaction, so stamps stay monotonic per device across contexts and
+ * restarts, also after the clock steps back (PRD 3.3).
+ */
+export interface LastStampEntry {
+  readonly key: 'lastStamp';
+  readonly value: IsoDateTime;
+}
+
+export type MetaEntry =
+  DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry | SyncAccountEntry | LastStampEntry;
 export type MetaKey = MetaEntry['key'];
 
 // Phase 3: user data (PRD 3.3). Every record the user creates carries SyncMeta, so the Gist sync

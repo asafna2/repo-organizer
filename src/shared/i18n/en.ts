@@ -378,8 +378,6 @@ export const en = {
   'export.done': 'Exported {file}.',
   'export.last': 'Last export: {when}',
   'export.never': 'No export yet.',
-  'export.tooLargeForImport':
-    'The file is larger than {max} MB, so this version cannot import it back. Keep it as a copy.',
   'export.banner.never':
     'Your tags, notes and links exist only in this browser. Export a backup file.',
   'export.banner.stale': 'You have not exported a backup for 14 days. Export a new file.',
@@ -431,6 +429,17 @@ export const en = {
   'tags.manager.delete': 'Delete {name}',
   'tags.manager.confirmDelete': 'Delete {name} from every repository',
   'tags.manager.merge': 'Merge {source} into {target}',
+  // Phase 3 logic review fixes (2026-11-03).
+  'errors.import.futureStamp':
+    'The file was not imported: item {number} of the {collection} (id {id}) is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
+  'errors.import.futureExport':
+    'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
+  'errors.import.tooMany':
+    'The file was not imported: it has more than {max} {collection}, more than this extension keeps. Nothing was changed.',
+  'errors.import.tooManyLinks':
+    'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
+  'export.tooLargeForImport':
+    'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

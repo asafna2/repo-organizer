@@ -358,8 +358,6 @@ export const he: Messages = {
   'export.done': 'הקובץ {file} יוצא.',
   'export.last': 'ייצוא אחרון: {when}',
   'export.never': 'עדיין לא בוצע ייצוא.',
-  'export.tooLargeForImport':
-    'הקובץ גדול מ-{max} MB, ולכן הגרסה הזו לא תוכל לייבא אותו בחזרה. כדאי לשמור אותו כעותק.',
   'export.banner.never': 'התגים, ההערות והקישורים שלך קיימים רק בדפדפן הזה. כדאי לייצא קובץ גיבוי.',
   'export.banner.stale': 'לא בוצע ייצוא כבר 14 יום. כדאי לייצא קובץ חדש.',
   'export.banner.action': 'ייצוא עכשיו',
@@ -410,4 +408,15 @@ export const he: Messages = {
   'tags.manager.delete': 'מחיקת {name}',
   'tags.manager.confirmDelete': 'מחיקת {name} מכל הריפוזיטוריז',
   'tags.manager.merge': 'מיזוג {source} לתוך {target}',
+  // Phase 3 logic review fixes (2026-11-03).
+  'errors.import.futureStamp':
+    'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) מתוארך ליותר מיום אחד בעתיד. כדאי לבדוק את השעון של המכשיר שיצר אותו. שום דבר לא השתנה.',
+  'errors.import.futureExport':
+    'הקובץ לא יובא: הוא מתוארך ליותר מיום אחד בעתיד. כדאי לבדוק את השעון של המכשיר שיצר אותו. שום דבר לא השתנה.',
+  'errors.import.tooMany':
+    'הקובץ לא יובא: יש בו יותר מ-{max} {collection}, יותר ממה שהתוסף שומר. שום דבר לא השתנה.',
+  'errors.import.tooManyLinks':
+    'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) נותן לריפו או לתיקייה אחת יותר מ-{max} קישורים. שום דבר לא השתנה.',
+  'export.tooLargeForImport':
+    'קובץ הייצוא גדול מ-{max} MB, הגודל המרבי שייבוא קורא. כדאי לשמור אותו כגיבוי; אי אפשר לייבא אותו בחזרה כמו שהוא.',
 };

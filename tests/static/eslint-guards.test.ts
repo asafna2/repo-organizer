@@ -10,6 +10,9 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const eslint = new ESLint({ cwd: ROOT });
+// The first config lookup loads eslint.config.js and every plugin; on a busy machine (a coverage
+// run, other jobs) that alone can pass Vitest's default 5 s.
+const FIRST_LOOKUP_MS = 30_000;
 
 async function rulesFor(path: string): Promise<Linter.RulesRecord> {
   const config: unknown = await eslint.calculateConfigForFile(path);
@@ -52,9 +55,13 @@ describe('the content-script import guard', () => {
     'src/entrypoints/github.content.tsx',
     'src/entrypoints/github.content/index.ts',
     'src/entrypoints/github.content/ui/Panel.tsx',
-  ])('applies to %s', async (path) => {
-    expect(isOn((await rulesFor(path))['no-restricted-imports'])).toBe(true);
-  });
+  ])(
+    'applies to %s',
+    async (path) => {
+      expect(isOn((await rulesFor(path))['no-restricted-imports'])).toBe(true);
+    },
+    FIRST_LOOKUP_MS,
+  );
 
   it('does not apply to the extension pages', async () => {
     expect(

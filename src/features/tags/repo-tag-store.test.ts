@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../../../tests/fixtures/corpus';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
-import {
-  TEST_DEVICE,
-  USER_NOW_ISO,
-  stampAt,
-  testStoreDeps,
-} from '../../../tests/support/user-data';
+import { TEST_DEVICE, stampAt, testStoreDeps } from '../../../tests/support/user-data';
 import { createDb } from '@/shared/db/db';
 import { createRepoTagStore } from './repo-tag-store';
 import { createTagStore } from './tag-store';
 
 const testDb = setupTestDb();
 
-/** Three tags made by a store with its own stamper, so the tagging stamps start at USER_NOW. */
+/**
+ * Three tags made by a store with its own source. The device's stamp high-water mark is shared
+ * through the database (review M4), so the tagging stamps come after the three tags: the first is
+ * `stampAt(3)` while the clock stays at USER_NOW.
+ */
 async function setup() {
   const tags = createTagStore(testDb(), testStoreDeps(testDb(), 'tag'));
   let ids: readonly string[] = [];
@@ -40,7 +39,7 @@ describe('repo-tag-store: add and remove', () => {
         repoId: 1001,
         tagId: alpha,
         origin: 'manual',
-        updatedAt: USER_NOW_ISO,
+        updatedAt: stampAt(3),
         deletedAt: null,
         deviceId: TEST_DEVICE,
       },

@@ -4,11 +4,12 @@
 // features/links/link-schema.ts, next to the URL rules it depends on.
 import { z } from 'zod';
 import { STICKER_TONES } from '@/shared/ui/theme/tokens';
+import { TAG_NAME_LIMIT, isStoredTagName } from './tag-name';
 import type { ImportBatch, Note, RepoTag, SavedRepo, SyncMeta, Tag } from './types';
 
 /** Limits of PRD 3.2, 3.3 and 3.10, in UTF-16 code units (what `maxLength` and Zod count). */
 export const USER_DATA_LIMITS = {
-  tagName: 40,
+  tagName: TAG_NAME_LIMIT,
   noteBody: 20_000,
   linkUrl: 2048,
   linkTitle: 200,
@@ -37,6 +38,11 @@ export const syncMetaSchema: z.ZodType<SyncMeta> = z.object(syncMetaShape).reado
 
 export const tagColorSchema = z.enum(STICKER_TONES);
 
+/**
+ * A tag as the tag store writes it (review M6): its name is clean (tag-name.ts) and at most 40
+ * characters, and `normalized` is the lower-case name. One rule for the stores, import and Gist
+ * sync, so no file can bring two spellings of one name or names that only look alike.
+ */
 export const tagRecordSchema: z.ZodType<Tag> = z
   .object({
     id: recordIdSchema,
@@ -48,6 +54,10 @@ export const tagRecordSchema: z.ZodType<Tag> = z
       .max(USER_DATA_LIMITS.tagName * 2),
     color: tagColorSchema.nullable(),
     ...syncMetaShape,
+  })
+  .refine((tag) => isStoredTagName(tag.name, tag.normalized), {
+    message: 'The name is not clean, or normalized is not the lower-case name.',
+    path: ['name'],
   })
   .readonly();
 

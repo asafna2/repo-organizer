@@ -73,3 +73,18 @@ describe('backup-store (T3.12)', () => {
     expect(await createBackupStore(testDb()).list()).toEqual([]);
   });
 });
+
+describe('backup-store: metadata without the files (review L7)', () => {
+  it('lists the kept backups newest first, by id and time only', async () => {
+    const clock = manualClock(USER_NOW);
+    for (const id of ['backup-1', 'backup-2']) {
+      clock.advance(1000);
+      await putBackup(testDb(), { id, reason: 'import', file: exportFileFixture() }, clock);
+    }
+
+    expect(await createBackupStore(testDb()).summaries()).toEqual([
+      { id: 'backup-2', createdAt: stampAt(2000) },
+      { id: 'backup-1', createdAt: stampAt(1000) },
+    ]);
+  });
+});
