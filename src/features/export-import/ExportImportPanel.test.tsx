@@ -89,7 +89,9 @@ describe('ExportImportPanel: export', () => {
         new Date(NOW).toISOString(),
       );
     });
-    expect(plain(screen.getByRole('status').textContent)).toBe(`Exported ${FILE_NAME}.`);
+    // The export and the import each keep a status region on the page (review M4).
+    const statuses = screen.getAllByRole('status').map((status) => plain(status.textContent));
+    expect(statuses).toContain(`Exported ${FILE_NAME}.`);
   });
 });
 
