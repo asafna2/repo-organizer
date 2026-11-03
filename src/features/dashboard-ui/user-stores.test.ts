@@ -8,6 +8,8 @@ import { createUserStores, uiSyncMeta } from './user-stores';
 beforeEach(async () => {
   await getDb().tags.clear();
   await getDb().notes.clear();
+  await getDb().folders.clear();
+  await getDb().folderItems.clear();
 });
 
 describe('uiSyncMeta', () => {
@@ -43,5 +45,21 @@ describe('createUserStores', () => {
 
     expect(stores.db).toBe(getDb());
     expect(await getDb().links.where('repoId').equals(3).count()).toBe(1);
+  });
+
+  it('has the folder and membership stores of Phase 4 on the same source (T4.07)', async () => {
+    const stores = createUserStores(getDb());
+    const folder = await stores.folders.create({ name: 'Research' });
+    if (!folder.success) {
+      throw new Error('the folder was not created');
+    }
+    const item = await stores.folderItems.add(folder.data.id, 7);
+    if (!item.success) {
+      throw new Error('the membership was not added');
+    }
+
+    expect(item.data.updatedAt > folder.data.updatedAt).toBe(true);
+    expect(item.data.deviceId).toBe(folder.data.deviceId);
+    expect(await stores.folderItems.listByRepo(7)).toHaveLength(1);
   });
 });

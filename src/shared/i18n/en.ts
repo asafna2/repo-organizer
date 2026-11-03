@@ -462,6 +462,29 @@ export const en = {
     other: '{count} repositories',
   },
   'errors.folders.collapsedStorage': 'The folder tree could not remember which folders are closed.',
+  'folders.views': 'Views',
+  'nav.unsorted': 'Unsorted',
+  'folders.none': 'No folders yet. Make one to group repositories your way.',
+  'folders.new': 'New folder',
+  'folders.new.name': 'Folder name',
+  'folders.new.create': 'Create',
+  'folders.cancel': 'Cancel',
+  'folders.created': 'Folder {name} created.',
+  'folders.kicker': 'Folder',
+  'folders.sub.local': 'A local folder, with no 32-list limit.',
+  'folders.sub.kids': {
+    one: 'Includes 1 subfolder, and the list also shows what is inside it.',
+    other: 'Includes {count} subfolders, and the list also shows what is inside them.',
+  },
+  'folders.loading': 'Loading the folder…',
+  'folders.missing.title': 'This folder no longer exists',
+  'folders.missing.body':
+    'It was deleted, here or on another page. Its repositories are still in your library.',
+  'folders.missing.back': 'Back to all repositories',
+  'unsorted.kicker': 'View',
+  'head.unsorted.title': 'Unsorted',
+  'head.unsorted.body':
+    'Repositories with no tags and no folders, from all three sources. One tag or one folder takes a repository out.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

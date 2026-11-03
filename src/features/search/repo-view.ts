@@ -20,7 +20,7 @@ import type {
   Tag,
 } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
-import { buildFolderTree } from '@/features/folders/folder-tree';
+import { buildFolderTree, type FolderTree } from '@/features/folders/folder-tree';
 import { buildMembershipIndex, listIdsOf } from '@/features/github-lists/membership-index';
 import { linkHost } from '@/features/links/link-schema';
 import { normalizeSearchText } from './search';
@@ -72,6 +72,8 @@ export interface RepoUserData {
   /** The lists of each repository, by REST id and by node id (an item may lack either). */
   readonly listsByRepo: ReadonlyMap<number, readonly string[]>;
   readonly listsByNode: ReadonlyMap<string, readonly string[]>;
+  /** The live folder tree the memberships were counted against (the sidebar shows it). */
+  readonly folderTree: FolderTree;
 }
 
 /** The folders of one repository: where it is, and where it counts (with the ancestors). */
@@ -101,6 +103,7 @@ export const EMPTY_USER_DATA: RepoUserData = {
   foldersByRepo: new Map(),
   listsByRepo: new Map(),
   listsByNode: new Map(),
+  folderTree: buildFolderTree([]),
 };
 
 function compareText(a: string, b: string): number {
@@ -173,6 +176,7 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
     foldersByRepo: indexFolders(records.folders ?? [], records.folderItems ?? []),
     ...indexLists(records.listsSnapshot ?? []),
+    folderTree: EMPTY_USER_DATA.folderTree,
   };
 }
 

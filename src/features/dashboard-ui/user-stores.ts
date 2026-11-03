@@ -1,6 +1,9 @@
-// The Phase 3 user data stores as the dashboard pages use them. Every store of a page shares ONE
-// SyncMetaSource, so the stamps of all its writes keep increasing together (PRD 3.3); this module
-// is the only place the UI gets it from, so it can switch to a shared accessor in one line.
+// The Phase 3 user data stores, and the folder stores of Phase 4, as the dashboard pages use them.
+// Every store of a page shares ONE SyncMetaSource, so the stamps of all its writes keep increasing
+// together (PRD 3.3); this module is the only place the UI gets it from, so it can switch to a
+// shared accessor in one line.
+import { createFolderItemStore, type FolderItemStore } from '@/features/folders/folder-item-store';
+import { createFolderStore, type FolderStore } from '@/features/folders/folder-store';
 import { createLinkStore, type LinkStore } from '@/features/links/link-store';
 import { createNoteStore, type NoteStore } from '@/features/notes/note-store';
 import { createSavedStore, type SavedStore } from '@/features/saved/saved-store';
@@ -20,6 +23,8 @@ export interface UserStores {
   readonly notes: NoteStore;
   readonly links: LinkStore;
   readonly saved: SavedStore;
+  readonly folders: FolderStore;
+  readonly folderItems: FolderItemStore;
 }
 
 // Pages use getDb() and share the context's one source (getSyncMeta); tests may open other
@@ -40,7 +45,7 @@ export function uiSyncMeta(db: RepoOrganizerDb = getDb()): SyncMetaSource {
   return meta;
 }
 
-/** The five user data stores on `db`, all with the page's SyncMetaSource. */
+/** The user data stores on `db`, all with the page's SyncMetaSource. */
 export function createUserStores(db: RepoOrganizerDb = getDb()): UserStores {
   const deps = { meta: uiSyncMeta(db) };
   return {
@@ -50,5 +55,7 @@ export function createUserStores(db: RepoOrganizerDb = getDb()): UserStores {
     notes: createNoteStore(db, deps),
     links: createLinkStore(db, deps),
     saved: createSavedStore(db, deps),
+    folders: createFolderStore(db, deps),
+    folderItems: createFolderItemStore(db, deps),
   };
 }

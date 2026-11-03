@@ -12,7 +12,10 @@ import { createUserStores } from './user-stores';
 async function clearUserTables(): Promise<void> {
   const db = getDb();
   await Promise.all(
-    [db.tags, db.repoTags, db.notes, db.links, db.savedRepos].map((t) => t.clear()),
+    [
+      ...[db.tags, db.repoTags, db.notes, db.links, db.savedRepos],
+      ...[db.folders, db.folderItems, db.listsSnapshot],
+    ].map((t) => t.clear()),
   );
 }
 
@@ -71,6 +74,25 @@ describe('useLiveUserData', () => {
     await firstRead(result);
     expect(result.current.data.noteByRepo.size).toBe(0);
     expect(result.current.hasData).toBe(false);
+  });
+
+  it('joins the folders and their memberships, and counts a live folder as data (T4.07)', async () => {
+    const stores = createUserStores(getDb());
+    const { result } = renderHook(() => useLiveUserData());
+    await firstRead(result);
+    const research = await stores.folders.create({ name: 'Research' });
+    const papers = await stores.folders.create({
+      name: 'Papers',
+      parentId: research.success ? research.data.id : null,
+    });
+    const papersId = papers.success ? papers.data.id : '';
+    await stores.folderItems.add(papersId, 12);
+
+    await waitFor(() => {
+      expect(result.current.data.foldersByRepo.get(12)?.direct).toEqual([papersId]);
+    });
+    expect(result.current.data.folderTree.byId.size).toBe(2);
+    expect(result.current.hasData).toBe(true);
   });
 
   it('delivers the writes of a sync at most once per interval', async () => {
