@@ -4,7 +4,7 @@
 // undo history (D21) at the end of their row; the bulk bar with its actions while something is
 // selected; and the status of the last action with its Undo, which stays when the selection is
 // cleared.
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
@@ -81,6 +81,39 @@ function HistoryLink(): ReactElement {
   );
 }
 
+/**
+ * Review M4: what a screen reader hears of the selection, in a status that is always there (one
+ * that appears with its text already in it is not announced): the count, or that it was cleared.
+ */
+function useSelectionAnnouncement(count: number): string {
+  const { t } = useT();
+  const [announced, setAnnounced] = useState({ count: 0, text: '' });
+  if (announced.count !== count) {
+    setAnnounced({
+      count,
+      text: count > 0 ? t('bulk.selected', { count }) : t('bulk.selection.cleared'),
+    });
+  }
+  return announced.text;
+}
+
+/** The lasting parts of the selection: its status, the "Selected" text and the keys (M4). */
+function SelectionSpeech({ bulk }: { readonly bulk: BulkSelection }): ReactElement {
+  const { t } = useT();
+  const announcement = useSelectionAnnouncement(bulk.count);
+  return (
+    <>
+      <p role="status" data-bulk-selection="" className="sr-only">
+        {announcement}
+      </p>
+      <span id={bulk.selectedTextId} hidden>
+        {t('bulk.selected.item')}
+      </span>
+      {bulk.selecting ? <p className="text-[13px] text-ink2">{t('bulk.keys')}</p> : null}
+    </>
+  );
+}
+
 function BulkAreaBody({ bulk, shown, now }: BulkAreaProps): ReactElement {
   // The runs on GitHub and the status are the page's (review H1): the bar goes when the
   // selection empties, and the whole area when the route changes.
@@ -100,6 +133,7 @@ function BulkAreaBody({ bulk, shown, now }: BulkAreaProps): ReactElement {
         )}
         <HistoryLink />
       </div>
+      <SelectionSpeech bulk={bulk} />
       {bulk.count === 0 ? null : (
         <BulkBar count={bulk.count} onClear={bulk.clear}>
           <BulkActions

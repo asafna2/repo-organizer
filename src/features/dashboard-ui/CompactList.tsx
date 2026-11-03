@@ -5,7 +5,7 @@ import { SelectBox } from '@/features/bulk/SelectBox';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { ROW_HEIGHT } from './grid-layout';
-import type { RepoGridProps } from './grid-props';
+import { itemSelection, type RepoGridProps } from './grid-props';
 import { ROW_COLUMNS, RepoRow } from './RepoRow';
 import { useGridNavigation } from './use-grid-navigation';
 import { useListGeometry } from './use-list-geometry';
@@ -26,6 +26,8 @@ interface RowItemProps {
   /** Phase 6: in the bulk selection, and its select box (only in selection mode, NFR-04). */
   readonly selected: boolean;
   readonly onSelect: ((id: number, range: boolean) => void) | undefined;
+  /** The hidden "Selected" text a selected row's button points to (review M4). */
+  readonly describedBy: string | undefined;
 }
 
 const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
@@ -56,6 +58,7 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
         data-hl={hl}
         data-nav-index={index}
         tabIndex={props.tabbable ? 0 : -1}
+        aria-describedby={props.selected ? props.describedBy : undefined}
         aria-current={props.current ? 'true' : undefined}
         onClick={() => {
           onFocusItem(repo.id);
@@ -146,8 +149,7 @@ export function CompactList(props: RepoGridProps): ReactElement {
                   current={repo.id === currentId}
                   tabbable={row.index === nav.focusIndex}
                   onFocusItem={nav.focusItem}
-                  selected={selection?.ids.has(repo.id) === true}
-                  onSelect={selection?.active === true ? selection.onSelect : undefined}
+                  {...itemSelection(selection, repo.id)}
                 />,
               ];
         })}

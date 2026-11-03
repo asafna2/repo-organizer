@@ -7,7 +7,7 @@
 // the select boxes show in selection mode only, which the toggle and any selection start (Space
 // on the focused item, a box, select all); it stays after Clear and ends with the toggle, which
 // clears the selection too.
-import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import {
   EMPTY_SELECTION,
   clearSelection,
@@ -23,6 +23,8 @@ import { navIndexOf, selectionKeyOf, type GridSelection } from './grid-selection
 export interface BulkSelection {
   /** The selected ids, in the order of the list. */
   readonly selectedIds: readonly number[];
+  /** The id of the hidden "Selected" text the selected items' buttons point to (review M4). */
+  readonly selectedTextId: string;
   readonly count: number;
   /** Every repository shown is selected (and at least one is shown). */
   readonly allSelected: boolean;
@@ -75,6 +77,15 @@ function useSelectionKeys(
   );
 }
 
+/** What the grid takes, the same object while its parts stay. */
+function useGrid(parts: Omit<GridSelection, 'describedBy'>, describedBy: string): GridSelection {
+  const { ids, active, onSelect, onKey } = parts;
+  return useMemo(
+    () => ({ ids, active, onSelect, onKey, describedBy }),
+    [ids, active, onSelect, onKey, describedBy],
+  );
+}
+
 export function useBulkSelection(shown: readonly { readonly id: number }[]): BulkSelection {
   const orderedIds = useMemo(() => shown.map((item) => item.id), [shown]);
   const [selection, setSelection] = usePrunedSelection(orderedIds);
@@ -100,16 +111,15 @@ export function useBulkSelection(shown: readonly { readonly id: number }[]): Bul
     setSelection(clearSelection());
   }, [setSelection]);
   const onKey = useSelectionKeys(selection, onSelect, clear);
-  const grid = useMemo(
-    () => ({ ids: selection.ids, active: selecting, onSelect, onKey }),
-    [selection, selecting, onSelect, onKey],
-  );
+  const selectedTextId = useId();
+  const grid = useGrid({ ids: selection.ids, active: selecting, onSelect, onKey }, selectedTextId);
   const selectedIds = useMemo(
     () => selectedInOrder(selection, orderedIds),
     [selection, orderedIds],
   );
   return {
     selectedIds,
+    selectedTextId,
     count: selection.ids.size,
     allSelected: orderedIds.length > 0 && selection.ids.size === orderedIds.length,
     selectAll: () => {

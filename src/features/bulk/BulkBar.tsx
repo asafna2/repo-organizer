@@ -30,9 +30,8 @@ export function BulkBar({ count, onClear, children }: BulkBarProps): ReactElemen
         <CloseIcon className="size-4" />
         <span className="sr-only">{t('bulk.clear')}</span>
       </button>
-      <p className="basis-full text-[13px] text-ink2">
-        <span>{t('bulk.hint')}</span> <span>{t('bulk.keys')}</span>
-      </p>
+      {/* The selection keys are the bulk area's: they show in selection mode (review M4). */}
+      <p className="basis-full text-[13px] text-ink2">{t('bulk.hint')}</p>
     </section>
   );
 }

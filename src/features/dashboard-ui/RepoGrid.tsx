@@ -8,7 +8,7 @@ import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CompactList } from './CompactList';
 import { CARD_GAP, CARD_HEIGHT, cardWidth, columnsFor } from './grid-layout';
-import type { RepoGridProps } from './grid-props';
+import { itemSelection, type RepoGridProps } from './grid-props';
 import { RepoCard } from './RepoCard';
 import { useGridNavigation, type GridNavigation } from './use-grid-navigation';
 import { useListGeometry } from './use-list-geometry';
@@ -35,6 +35,8 @@ interface CardItemProps {
   /** Phase 6: in the bulk selection, and its select box (only in selection mode, NFR-04). */
   readonly selected: boolean;
   readonly onSelect: ((id: number, range: boolean) => void) | undefined;
+  /** The hidden "Selected" text a selected card's button points to (review M4). */
+  readonly describedBy: string | undefined;
 }
 
 const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
@@ -65,6 +67,7 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
         data-nav-index={index}
         tabIndex={props.tabbable ? 0 : -1}
         aria-label={props.label}
+        aria-describedby={props.selected ? props.describedBy : undefined}
         aria-current={props.current ? 'true' : undefined}
         onClick={() => {
           onFocusItem(repo.id);
@@ -139,8 +142,7 @@ function CardGrid(props: RepoGridProps): ReactElement {
                 tabbable={row.index * columns + column === nav.focusIndex}
                 label={t('card.open', { name: repo.fullName })}
                 onFocusItem={nav.focusItem}
-                selected={selection?.ids.has(repo.id) === true}
-                onSelect={selection?.active === true ? selection.onSelect : undefined}
+                {...itemSelection(selection, repo.id)}
               />
             )),
         )}

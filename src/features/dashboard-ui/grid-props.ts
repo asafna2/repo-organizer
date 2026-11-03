@@ -16,3 +16,12 @@ export interface RepoGridProps {
   /** Phase 6: the bulk selection (a select box on each item, Space, Shift+Space, Escape). */
   readonly selection?: GridSelection;
 }
+
+/** What a card or a row takes of the bulk selection (Phase 6): its state, box and description. */
+export function itemSelection(selection: GridSelection | undefined, id: number) {
+  return {
+    selected: selection?.ids.has(id) === true,
+    onSelect: selection?.active === true ? selection.onSelect : undefined,
+    describedBy: selection?.describedBy,
+  };
+}

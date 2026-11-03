@@ -13,6 +13,8 @@ export interface GridSelection {
    * that is only scrolled mounts none. The selection keys work in and out of it.
    */
   readonly active: boolean;
+  /** The id of the hidden "Selected" text that describes a selected item's button (review M4). */
+  readonly describedBy?: string;
   /** A click on the select box of `id`; `range` when Shift was held. */
   readonly onSelect: (id: number, range: boolean) => void;
   /** A key on a list item: true when it was a selection key and was handled. */
