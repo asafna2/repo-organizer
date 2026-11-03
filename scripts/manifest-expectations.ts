@@ -51,13 +51,26 @@ const PHASE_2: ManifestExpectation = {
 // on; without it the due count shows on the badge alone.
 const PHASE_5: ManifestExpectation = { ...PHASE_2, optional_permissions: ['notifications'] };
 
-// Phase 7 (PRD 3.1, 3.9, D26, D53): one content script on github.com only. The injected UI uses
+// Phase 7 (PRD 3.1, 3.9, D26, D53): one content script on github.com only, and never on the
+// settings, login, session and password reset pages (security review L7). The injected UI uses
 // GitHub's font and Shadow DOM styles, so there are still no page resources. FR-17 (D12, D40):
 // activeTab and contextMenus save the clicked tab as a link; never tabs, and no new host.
 const PHASE_7: ManifestExpectation = {
   ...PHASE_5,
   permissions: [...PHASE_5.permissions, 'activeTab', 'contextMenus'],
-  content_scripts: [{ matches: ['https://github.com/*'], js: ['content-scripts/github.js'] }],
+  content_scripts: [
+    {
+      matches: ['https://github.com/*'],
+      exclude_matches: [
+        'https://github.com/settings/*',
+        'https://github.com/login*',
+        'https://github.com/session',
+        'https://github.com/sessions/*',
+        'https://github.com/password_reset*',
+      ],
+      js: ['content-scripts/github.js'],
+    },
+  ],
 };
 
 export const MANIFEST_EXPECTATIONS: Readonly<Record<BuildTarget, ManifestExpectation>> = {
