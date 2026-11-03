@@ -12,7 +12,7 @@ import {
   CHECK_PERIOD_MINUTES,
   registerFollowUpReminders,
 } from '../../src/features/follow-ups/reminder-scheduler';
-import { githubSender } from '../support/inject';
+import { DASHBOARD_SENDER, githubSender } from '../support/inject';
 
 vi.mock(import('../../src/features/follow-ups/reminder-scheduler'), async (importOriginal) => {
   const actual = await importOriginal();
@@ -74,19 +74,30 @@ describe('the background service worker', () => {
     });
   });
 
-  it('answers the owner import messages of an owner page (T7.23)', async () => {
+  it('answers the owner import messages of the dashboard only (T7.23, security review M3)', async () => {
     background.main();
-    const sendResponse = vi.fn();
+    const fromDashboard = vi.fn();
+    const fromPage = vi.fn();
+    const message = { type: 'owner/importStatus', payload: { login: 'example-org' } };
 
     const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
-      { type: 'owner/importStatus', payload: { login: 'example-org' } },
+      message,
+      DASHBOARD_SENDER,
+      fromDashboard,
+    );
+    const refused: unknown = await fakeBrowser.runtime.onMessage.trigger(
+      message,
       githubSender('/orgs/example-org/repositories'),
-      sendResponse,
+      fromPage,
     );
 
-    expect(returned).toEqual([true]);
+    expect([returned, refused]).toEqual([[true], [true]]);
     await vi.waitFor(() => {
-      expect(sendResponse).toHaveBeenCalledWith({ success: true, data: { status: null } });
+      expect(fromDashboard).toHaveBeenCalledWith({ success: true, data: { status: null } });
+      expect(fromPage).toHaveBeenCalledWith({
+        success: false,
+        error: 'errors.messaging.forbidden',
+      });
     });
   });
 

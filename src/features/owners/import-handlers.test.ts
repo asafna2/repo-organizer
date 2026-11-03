@@ -1,8 +1,9 @@
-// T7.23 (FR-19, PRD 3.2, 3.10): the owner import from the content script on that owner's page,
-// or from an extension page. `owner/import` previews (nothing written) or starts a batch, after
-// checking each chosen repository against the owner's listing from the API; `owner/importStatus`
-// and `owner/undoImport` act on a batch of that owner. msw serves an organization or a user, and
-// the stars go through the shared write bucket.
+// T7.23 (FR-19, PRD 3.2, 3.10): the owner import, from extension pages only (security review M3:
+// a compromised github.com renderer can send any content script message, so the import is
+// confirmed in the dashboard, never from the page). `owner/import` previews (nothing written) or
+// starts a batch, after checking each chosen repository against the owner's listing from the
+// API; `owner/importStatus` and `owner/undoImport` act on a batch of that owner. msw serves an
+// organization or a user, and the stars go through the shared write bucket.
 import { describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { RepoOrganizerDb } from '@/shared/db/db';
@@ -79,7 +80,7 @@ describe('owner/import', () => {
     const { router } = setup();
     const now = harness.deps().clock.now();
 
-    const answer = await ask(router, ORG_PAGE, 'owner/import', {
+    const answer = await ask(router, DASHBOARD_SENDER, 'owner/import', {
       login: 'example-org',
       mode: 'preview',
       items: [
@@ -106,11 +107,11 @@ describe('owner/import', () => {
     expect(harness.requests()).toEqual([]);
   });
 
-  it('imports from a user page, then undo leaves no new star, save or folder', async () => {
+  it('imports the repositories of a user, then undo leaves no new star, save or folder', async () => {
     const owner = serveOwner('example-dev', 'User', 3);
     harness.starEndpoint();
     const { router, imports } = setup();
-    const page = githubSender('/example-dev');
+    const page = DASHBOARD_SENDER;
 
     const started = await ask(router, page, 'owner/import', {
       login: 'example-dev',
@@ -169,11 +170,15 @@ describe('owner/import', () => {
     const { router, imports } = setup();
     const items = [1, 2, 3].map((id) => ({ id, action: 'star', target: NONE }));
 
-    await ask(router, ORG_PAGE, 'owner/import', { login: 'example-org', mode: 'start', items });
+    await ask(router, DASHBOARD_SENDER, 'owner/import', {
+      login: 'example-org',
+      mode: 'start',
+      items,
+    });
     await imports.idle();
 
     expect(
-      await ask(router, ORG_PAGE, 'owner/importStatus', { login: 'example-org' }),
+      await ask(router, DASHBOARD_SENDER, 'owner/importStatus', { login: 'example-org' }),
     ).toMatchObject({
       data: { status: { state: 'done', counts: { starDone: 2, starFailed: 1 }, canUndo: true } },
     });
@@ -191,11 +196,15 @@ describe('owner/import', () => {
     const now = harness.deps().clock.now();
     const items = [1, 2].map((id) => ({ id, action: 'star', target: NONE }));
 
-    await ask(router, ORG_PAGE, 'owner/import', { login: 'example-org', mode: 'start', items });
+    await ask(router, DASHBOARD_SENDER, 'owner/import', {
+      login: 'example-org',
+      mode: 'start',
+      items,
+    });
     await imports.idle();
 
     expect(
-      await ask(router, ORG_PAGE, 'owner/importStatus', { login: 'example-org' }),
+      await ask(router, DASHBOARD_SENDER, 'owner/importStatus', { login: 'example-org' }),
     ).toMatchObject({
       data: {
         status: {
@@ -217,7 +226,7 @@ describe('owner/import', () => {
     const { router, imports } = setup(false);
     const items = [1, 2].map((id) => ({ id, action: 'star', target: NONE }));
 
-    const started = await ask(router, ORG_PAGE, 'owner/import', {
+    const started = await ask(router, DASHBOARD_SENDER, 'owner/import', {
       login: 'example-org',
       mode: 'start',
       items,
@@ -236,7 +245,7 @@ describe('owner/import', () => {
     const { router } = setup();
 
     expect(
-      await ask(router, ORG_PAGE, 'owner/import', {
+      await ask(router, DASHBOARD_SENDER, 'owner/import', {
         login: 'example-org',
         mode: 'start',
         items: [{ id: 99, action: 'save', target: NONE }],
@@ -245,45 +254,49 @@ describe('owner/import', () => {
     expect(await live(testDb())).toEqual(NOTHING);
   });
 
-  it('answers only that owner page, the dashboard, and never a foreign sender', async () => {
-    serveOwner('example-org', 'Organization', 2);
-    const { router } = setup();
-    const payload = {
-      login: 'example-org',
-      mode: 'preview',
-      items: [{ id: 1, action: 'save', target: NONE }],
-    };
-
-    expect(await ask(router, githubSender('/someone-else'), 'owner/import', payload)).toEqual({
-      success: false,
-      error: 'errors.ownerImport.notOwnerPage',
-    });
-    expect(
-      await ask(router, githubSender('/example-user'), 'owner/import', {
-        ...payload,
-        login: 'example-user',
-      }),
-    ).toEqual({ success: false, error: 'errors.ownerImport.notOwnerPage' });
-    expect(
-      await ask(router, FOREIGN_SENDER, 'owner/importStatus', { login: 'example-org' }),
-    ).toEqual({ success: false, error: 'errors.messaging.forbidden' });
-    expect(await ask(router, DASHBOARD_SENDER, 'owner/import', payload)).toMatchObject({
-      success: true,
-    });
-  });
-
-  it('keeps the batches of another owner out of reach of this owner page', async () => {
+  it('refuses the content script for all three, even on that owner page (security review M3)', async () => {
     serveOwner('example-org', 'Organization', 2);
     harness.starEndpoint();
     const { router, imports } = setup();
-    await ask(router, ORG_PAGE, 'owner/import', {
+    const start = {
+      login: 'example-org',
+      mode: 'start',
+      items: [{ id: 1, action: 'save', target: NONE }],
+    };
+    const forbidden = { success: false, error: 'errors.messaging.forbidden' };
+
+    expect(await ask(router, ORG_PAGE, 'owner/import', start)).toEqual(forbidden);
+    expect(await ask(router, ORG_PAGE, 'owner/import', { ...start, mode: 'preview' })).toEqual(
+      forbidden,
+    );
+    await ask(router, DASHBOARD_SENDER, 'owner/import', start);
+    await imports.idle();
+    const [batch] = await testDb().importBatches.toArray();
+    const batchId = batch?.id ?? '';
+    expect(
+      await ask(router, ORG_PAGE, 'owner/importStatus', { login: 'example-org', batchId }),
+    ).toEqual(forbidden);
+    expect(
+      await ask(router, ORG_PAGE, 'owner/undoImport', { login: 'example-org', batchId }),
+    ).toEqual(forbidden);
+    expect(
+      await ask(router, FOREIGN_SENDER, 'owner/importStatus', { login: 'example-org' }),
+    ).toEqual(forbidden);
+    expect(await live(testDb())).toMatchObject({ batches: 1, saved: 1 });
+  });
+
+  it('acts only on a batch of the owner named', async () => {
+    serveOwner('example-org', 'Organization', 2);
+    harness.starEndpoint();
+    const { router, imports } = setup();
+    await ask(router, DASHBOARD_SENDER, 'owner/import', {
       login: 'example-org',
       mode: 'start',
       items: [{ id: 1, action: 'save', target: NONE }],
     });
     await imports.idle();
     const [batch] = await testDb().importBatches.toArray();
-    const other = githubSender('/someone-else');
+    const other = DASHBOARD_SENDER;
 
     expect(await ask(router, other, 'owner/importStatus', { login: 'someone-else' })).toEqual({
       success: true,
