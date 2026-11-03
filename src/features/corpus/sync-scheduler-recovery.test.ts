@@ -15,7 +15,8 @@ import { fired, serveCorpus, testScheduler } from '../../../tests/support/sync-s
 import { initialSyncState } from '@/shared/db/schema';
 import type { SyncState } from '@/shared/db/types';
 import { createProgressReporter, readSyncProgress } from './sync-progress';
-import { ALARM_INCREMENTAL, ALARM_RESUME } from './sync-scheduler';
+import { createSyncLock } from './sync-lock';
+import { ALARM_FULL, ALARM_INCREMENTAL, ALARM_RESUME } from './sync-scheduler';
 
 // How the scheduler recovers from a 401, a cancel without a request in flight, and a stopped
 // worker (review M2, M6).
@@ -87,6 +88,51 @@ describe('after a 401', () => {
 
     expect(requests.starred()).toEqual([]);
     expect(await fakeBrowser.alarms.get(ALARM_RESUME)).toBeUndefined();
+  });
+});
+
+describe('a scheduled full sync that finds the lock taken (review M3)', () => {
+  const RETRY_ALARM = 'sync:full-retry';
+
+  it('tries again a few minutes later instead of being dropped', async () => {
+    const lock = createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` });
+    let release: () => void = () => undefined;
+    const holding = lock.runExclusive(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const scheduled = testScheduler(testDb(), { lock });
+    scheduled.register();
+
+    await fakeBrowser.alarms.onAlarm.trigger(fired(ALARM_FULL));
+    await scheduled.idle();
+
+    expect(await fakeBrowser.alarms.get(RETRY_ALARM)).toMatchObject({
+      scheduledTime: SYNC_NOW + 5 * 60_000,
+    });
+
+    release();
+    await holding;
+    const requests = serveCorpus();
+    await fakeBrowser.alarms.onAlarm.trigger(fired(RETRY_ALARM));
+    await scheduled.idle();
+
+    expect(requests.owned()).toEqual([1]);
+    expect((await loadStates(testDb())).starred.lastFullAt).toBe(SYNC_NOW_ISO);
+  });
+
+  it('skips the retry when a full sync completed in the meantime', async () => {
+    const requests = serveCorpus();
+    await seedState(testDb(), { ...initialSyncState('starred'), lastFullAt: SYNC_NOW_ISO });
+    const scheduled = testScheduler(testDb());
+    scheduled.register();
+
+    await fakeBrowser.alarms.onAlarm.trigger(fired(RETRY_ALARM));
+    await scheduled.idle();
+
+    expect(requests.starred()).toEqual([]);
   });
 });
 
