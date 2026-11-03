@@ -118,6 +118,13 @@ describe('repo-nodes-api: nodes(ids:) (T3.24)', () => {
     );
   });
 
+  it('sends no request for no ids or no names', async () => {
+    const empty = { items: [], cost: null };
+
+    expect(await successOf(lookupReposByNodeId(client(), []))).toEqual(empty);
+    expect(await successOf(lookupReposByFullName(client(), []))).toEqual(empty);
+  });
+
   it('refuses more than 100 ids in one request', async () => {
     const ids = Array.from({ length: 101 }, (_, index) => `R_example_${String(index)}`);
 

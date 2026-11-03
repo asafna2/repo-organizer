@@ -17,6 +17,7 @@ import { createBackupStore } from './backup-store';
 import { parseExportFile, validateExportFile } from './export-file-schema';
 import { exportUserData, serializeExportFile } from './export';
 import { importUserData, undoImport } from './import';
+import { previewImport } from './import-preview';
 
 const testDb = setupTestDb();
 const EXPORT_OPTIONS = { appVersion: APP_VERSION, clock: fixedClock(USER_NOW + 60_000) };
@@ -207,5 +208,43 @@ describe('import: failures change nothing', () => {
     expect(parseExportFile(good, { maxMb: 0.001 }).success).toBe(false);
     expect(await userTables(testDb())).toEqual(before);
     expect(await testDb().backups.count()).toBe(0);
+  });
+
+  it('refuses to import when the local data cannot be backed up', async () => {
+    await seedExportableData(testDb());
+    const [tag] = await testDb().tags.toArray();
+    await testDb().tags.put({ ...tag, id: 'tag-bad', normalized: 'bad', color: 'neon' } as never);
+    const before = await userTables(testDb());
+    const parsed = await successOf(validateExportFile(exportFileFixture()));
+
+    expect(await failureOf(importUserData(testDb(), parsed, 'replace', importOptions()))).toEqual({
+      code: 'storage',
+      messageKey: 'errors.import.storage',
+    });
+    expect(await userTables(testDb())).toEqual(before);
+    expect(await testDb().backups.count()).toBe(0);
+  });
+
+  it('refuses to restore a stored backup whose file no longer passes the checks', async () => {
+    await seedExportableData(testDb());
+    const parsed = await successOf(validateExportFile(exportFileFixture()));
+    const outcome = await successOf(importUserData(testDb(), parsed, 'replace', importOptions()));
+    const backup = await testDb().backups.get(outcome.backupId);
+    await testDb().backups.put({ ...backup, file: { ...backup?.file, schemaVersion: 3 } } as never);
+    const before = await userTables(testDb());
+
+    expect(await failureOf(undoImport(testDb(), outcome.backupId))).toMatchObject({
+      code: 'future-version',
+    });
+    expect(await userTables(testDb())).toEqual(before);
+  });
+
+  it('reports a database failure of the undo and of the preview as a storage error', async () => {
+    vi.spyOn(testDb(), 'transaction').mockRejectedValue(new Error('disk'));
+    const parsed = await successOf(validateExportFile(exportFileFixture()));
+    const storage = { code: 'storage', messageKey: 'errors.import.storage' };
+
+    expect(await failureOf(undoImport(testDb(), 'backup-1'))).toEqual(storage);
+    expect(await failureOf(previewImport(testDb(), parsed, 'merge'))).toEqual(storage);
   });
 });

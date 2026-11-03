@@ -1,5 +1,5 @@
 import { HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { refreshedFields, repoGraph, repoNodeJson } from '../../../tests/fixtures/repo-nodes';
 import {
@@ -222,6 +222,15 @@ describe('saved-refresh: nothing changes on failure', () => {
       expect((await refreshSavedRepos(deps())).success).toBe(false);
       expect(await testDb().repos.toArray()).toEqual(before);
     }
+  });
+
+  it('reports a database failure as a storage error', async () => {
+    vi.spyOn(testDb(), 'transaction').mockRejectedValue(new Error('disk'));
+
+    expect(await failureOf(refreshSavedRepos(deps()))).toEqual({
+      code: 'storage',
+      messageKey: 'errors.sync.storage',
+    });
   });
 
   it('returns the typed error of the client', async () => {
