@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
@@ -87,7 +87,7 @@ describe('OnboardingWizard', () => {
 
     await checkToken('not a token');
 
-    expect(screen.getByRole('alert').textContent).toBe(en['errors.auth.tokenFormat']);
+    expect(screen.getByRole('status').textContent).toBe(en['errors.auth.tokenFormat']);
   });
 
   it('checks the token and shows what it can read', async () => {
@@ -119,10 +119,107 @@ describe('OnboardingWizard', () => {
 
     await checkToken(TEST_TOKEN);
 
-    expect(screen.getByRole('alert').textContent).toBe(en['errors.github.auth']);
+    expect(screen.getByRole('status').textContent).toBe(en['errors.github.auth']);
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: en['onboarding.continue'] }).disabled,
     ).toBe(true);
+  });
+
+  // Review M3: Start and Continue unmount the focused button; the new step takes the focus.
+  it('moves the focus to the heading of each new step, not on the first one', () => {
+    renderIn('en', <OnboardingWizard onDone={vi.fn()} />);
+    expect(document.activeElement).toBe(document.body);
+
+    fireEvent.click(screen.getByRole('button', { name: en['onboarding.start'] }));
+
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
+  // Review M3: a region that is there before the check is announced when its text changes.
+  it('reports the check in one status region that exists before the check starts', async () => {
+    serveAccount([]);
+    renderIn('en', <OnboardingWizard onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: en['onboarding.start'] }));
+    const region = screen.getByRole('status');
+    expect(region.textContent).toBe('');
+
+    fireEvent.change(screen.getByLabelText(en['token.label']), { target: { value: TEST_TOKEN } });
+    fireEvent.click(screen.getByRole('button', { name: en['token.check'] }));
+
+    expect(region.textContent).toBe(en['token.checking']);
+    await waitFor(() => {
+      expect(plain(region.textContent)).toContain('Signed in as example-user');
+    });
+  });
+
+  // Review M6: a check that finishes after the field changed must not verify the new value.
+  it('ignores the result of a check for a value that was edited meanwhile', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get(`${TEST_API}/user`, async () => {
+        await answered;
+        return HttpResponse.json({ login: 'example-user', id: 501 });
+      }),
+      http.get(`${TEST_API}/user/repos`, () => HttpResponse.json([])),
+    );
+    renderIn('en', <OnboardingWizard onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: en['onboarding.start'] }));
+    const field = screen.getByLabelText(en['token.label']);
+    fireEvent.change(field, { target: { value: TEST_TOKEN } });
+    fireEvent.click(screen.getByRole('button', { name: en['token.check'] }));
+
+    fireEvent.change(field, { target: { value: `${TEST_TOKEN}9` } });
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+    });
+
+    expect(screen.queryByRole('list', { name: en['token.results'] })).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: en['onboarding.continue'] }).disabled,
+    ).toBe(true);
+  });
+
+  // Review L2: React mirrors a controlled value into the value attribute, in plain text.
+  it('keeps the pasted token out of the markup of the page', () => {
+    renderIn('en', <OnboardingWizard onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: en['onboarding.start'] }));
+
+    fireEvent.change(screen.getByLabelText(en['token.label']), { target: { value: TEST_TOKEN } });
+
+    expect(document.body.outerHTML).not.toContain(TEST_TOKEN);
+  });
+
+  // Review L3: the reset time in the language of the interface, without seconds.
+  it('tells when the request limit resets in the interface language, to the minute', async () => {
+    const reset = Math.floor(Date.now() / 1000) + 600;
+    server.use(
+      http.get(`${TEST_API}/user`, () =>
+        HttpResponse.json(
+          { message: 'API rate limit exceeded' },
+          {
+            status: 403,
+            headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) },
+          },
+        ),
+      ),
+    );
+    renderIn('he', <OnboardingWizard onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: he['onboarding.start'] }));
+    fireEvent.change(screen.getByLabelText(he['token.label']), { target: { value: TEST_TOKEN } });
+    fireEvent.click(screen.getByRole('button', { name: he['token.check'] }));
+
+    const time = new Intl.DateTimeFormat('he', { hour: '2-digit', minute: '2-digit' }).format(
+      reset * 1000,
+    );
+    await waitFor(() => {
+      expect(plain(document.body.textContent)).toContain(`אחרי ${time}.`);
+    });
   });
 
   it('saves the token hidden with its profile, starts the first sync and opens the library', async () => {

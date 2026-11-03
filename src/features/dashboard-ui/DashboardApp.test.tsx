@@ -215,10 +215,15 @@ describe('DashboardApp', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: he['auth.invalid.action'] }));
 
-    expect(window.location.hash).toBe('#/onboarding');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: he['onboarding.welcome.title'] }),
-    ).toBeDefined();
+    // Review L7: straight to the token step, which takes the focus.
+    expect(window.location.hash).toBe('#/onboarding/token');
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: he['onboarding.token.title'],
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(heading);
+    });
   });
 
   it('opens the settings route and applies a theme at once', async () => {

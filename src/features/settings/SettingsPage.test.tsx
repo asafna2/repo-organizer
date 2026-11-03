@@ -85,6 +85,19 @@ describe('SettingsPage', () => {
     expect(onNavigate).toHaveBeenCalledWith('/onboarding');
   });
 
+  it('replaces the token on the token step of the onboarding (review L7)', async () => {
+    await connect();
+    const onNavigate = vi.fn();
+    renderIn(
+      'en',
+      <SettingsPage settings={DEFAULT_SETTINGS} onChange={vi.fn()} onNavigate={onNavigate} />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: en['settings.account.replace'] }));
+
+    expect(onNavigate).toHaveBeenCalledWith('/onboarding/token');
+  });
+
   it('shows the connected account, and forgets the token and stops a running sync', async () => {
     await connect();
     const seen = playBackground(defaultAnswers());
