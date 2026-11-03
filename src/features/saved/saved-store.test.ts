@@ -8,6 +8,7 @@ import {
   testStoreDeps,
 } from '../../../tests/support/user-data';
 import { createRepoStore } from '@/features/corpus/repo-store';
+import type { Repo } from '@/shared/db/types';
 import { createSavedStore } from './saved-store';
 
 const testDb = setupTestDb();
@@ -132,5 +133,71 @@ describe('saved-store: remove', () => {
       success: true,
       data: { savedAt: stampAt(3_600_000), deletedAt: null },
     });
+  });
+});
+
+// Review H1: a saved repository's row has no GitHub source, so ending the save must not leave it
+// active with no source at all. It turns gone (FR-02: user data kept, the 30-day cleanup applies).
+describe('saved-store: remove and the corpus row (review H1)', () => {
+  const savedRow = (id: number, overrides: Partial<Repo> = {}): Repo =>
+    storedRepo(id, {
+      sources: { starred: false, owned: false },
+      starredAt: null,
+      seen: { starredRunId: null, ownedRunId: null },
+      ...overrides,
+    });
+
+  it('marks the row of a repository with no other source gone, at the removal stamp', async () => {
+    const { saved, clock } = setup();
+    await createRepoStore(testDb()).putMany([savedRow(INPUT.repoId)]);
+    await saved.save(INPUT);
+    clock.advance(1000);
+
+    expect(await saved.remove(INPUT.repoId)).toEqual({ success: true, data: undefined });
+
+    expect(await testDb().repos.get(INPUT.repoId)).toEqual(
+      savedRow(INPUT.repoId, { status: 'gone', goneAt: stampAt(1000) }),
+    );
+  });
+
+  it('leaves the row active when the repository got a GitHub source meanwhile', async () => {
+    const { saved } = setup();
+    await saved.save(INPUT);
+    await createRepoStore(testDb()).putMany([storedRepo(INPUT.repoId)]);
+
+    await saved.remove(INPUT.repoId);
+
+    expect(await testDb().repos.get(INPUT.repoId)).toEqual(storedRepo(INPUT.repoId));
+  });
+
+  it('gives the row the starred source instead after a star from the extension (T3.25)', async () => {
+    const { saved, clock } = setup();
+    await createRepoStore(testDb()).putMany([
+      savedRow(INPUT.repoId, { status: 'gone', goneAt: '2026-10-01T00:00:00.000Z' }),
+    ]);
+    await saved.save(INPUT);
+    clock.advance(1000);
+
+    expect(await saved.remove(INPUT.repoId, { starred: true })).toEqual({
+      success: true,
+      data: undefined,
+    });
+
+    expect(await saved.get(INPUT.repoId)).toBeNull();
+    expect(await testDb().repos.get(INPUT.repoId)).toEqual(
+      savedRow(INPUT.repoId, {
+        sources: { starred: true, owned: false },
+        starredAt: stampAt(1000),
+      }),
+    );
+  });
+
+  it('changes no row when the repository was not saved', async () => {
+    const { saved } = setup();
+    await createRepoStore(testDb()).putMany([savedRow(5)]);
+
+    await saved.remove(5);
+
+    expect(await testDb().repos.get(5)).toEqual(savedRow(5));
   });
 });
