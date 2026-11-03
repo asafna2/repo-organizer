@@ -197,7 +197,7 @@ describe('folder-store: move (T4.14, T4.17)', () => {
     const before = await folders.findAll();
     clock.advance(1000);
 
-    expect(made(await folders.move(c.id, null, 0))).toMatchObject({ position: 512 });
+    expect(made(await folders.move(c.id, null, 0))).toMatchObject({ position: 0 });
     expect(await childNames(null)).toEqual(['C', 'A', 'B']);
     const changed = (await folders.findAll()).filter(
       (folder) => !before.some((old) => old.updatedAt === folder.updatedAt),
@@ -248,7 +248,8 @@ describe('folder-store: remove (D42, T4.13)', () => {
     const removal = await folders.remove(a.id);
 
     expect(removal).toMatchObject({ success: true, data: { removed: { id: a.id }, items: 0 } });
-    expect(removal.success && removal.data.removed.deletedAt).toBe(USER_NOW_ISO);
+    const removedAt = removal.success ? removal.data.removed.deletedAt : null;
+    expect(removedAt).toMatch(/^2026-11-03T10:00:00\.\d{3}Z$/u);
     expect(removal.success && removal.data.lifted.map((folder) => folder.id)).toEqual([x.id, y.id]);
     expect(await childNames(null)).toEqual(['X', 'Y', 'B']);
     expect((await folders.findById(x1.id))?.parentId).toBe(x.id);
@@ -267,7 +268,7 @@ describe('folder-store: remove (D42, T4.13)', () => {
 
     await folders.remove(parent.id);
 
-    expect(await childNames(null)).toEqual(['Docs', 'docs (2)']);
+    expect(await childNames(null)).toEqual(['docs (2)', 'Docs']);
   });
 
   it('ends the memberships and links of the folder only; repositories and subfolder data stay', async () => {

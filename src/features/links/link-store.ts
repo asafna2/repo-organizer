@@ -214,6 +214,22 @@ function moveLink(
   );
 }
 
+/**
+ * Ends every live link of `owner` (a deleted folder, T4.13); returns how many. Runs inside the
+ * caller's transaction, which must cover `links`. Links of other owners are never touched.
+ */
+export async function removeOwnerLinks(
+  db: RepoOrganizerDb,
+  meta: WriteMeta,
+  owner: LinkOwner,
+): Promise<number> {
+  const live = await listByOwner(db, owner);
+  await db.links.bulkPut(
+    live.map((link) => linkRecordSchema.parse({ ...link, ...tombstoneMeta(meta, link) })),
+  );
+  return live.length;
+}
+
 export function createLinkStore(db: RepoOrganizerDb, deps: UserStoreDeps = {}): LinkStore {
   const ctx = userStoreContext(db, deps);
   return {
