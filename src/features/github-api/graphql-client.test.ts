@@ -1,5 +1,5 @@
 import { HttpResponse, http } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import {
@@ -21,7 +21,7 @@ import {
   GitHubValidationError,
 } from './errors';
 import { createGraphQLClient, type GraphQLClientOptions } from './graphql-client';
-import { GITHUB_API_VERSION } from './http-client';
+import { DEFAULT_API_BASE, GITHUB_API_VERSION } from './http-client';
 
 const NOW = Date.parse('2026-11-03T10:00:00Z');
 const viewerSchema = z.object({ viewer: z.object({ login: z.string() }) });
@@ -246,5 +246,66 @@ describe('graphql-client: HTTP and network failures', () => {
 
     expect(JSON.stringify(error)).not.toContain(TEST_TOKEN);
     expect(error.message).not.toContain(TEST_TOKEN);
+  });
+});
+
+// The hardening of the REST client applies to GraphQL too: the M1-safe API base, the one-hour
+// clamp on a reset time (L2) and the size cap on error bodies (L4).
+describe('graphql-client: the hardening of the REST client', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('builds a release client for GitHub even when WXT_GITHUB_API_BASE is set (M1)', () => {
+    vi.stubEnv('MODE', 'production');
+    vi.stubEnv('WXT_GITHUB_API_BASE', 'http://127.0.0.1:43117/');
+
+    expect(createGraphQLClient({ token: TEST_TOKEN }).endpoint).toBe(`${DEFAULT_API_BASE}/graphql`);
+  });
+
+  it('reads WXT_GITHUB_API_BASE in an E2E build, like the REST client', () => {
+    vi.stubEnv('MODE', 'e2e');
+    vi.stubEnv('WXT_GITHUB_API_BASE', 'http://127.0.0.1:43117/');
+
+    expect(createGraphQLClient({ token: TEST_TOKEN }).endpoint).toBe(
+      'http://127.0.0.1:43117/graphql',
+    );
+  });
+
+  it('waits at most an hour for a reset time further away (security review L2)', async () => {
+    const farReset = {
+      'x-ratelimit-remaining': '0',
+      'x-ratelimit-reset': String(NOW / 1000 + 86_400),
+    };
+    answerOnce(() =>
+      HttpResponse.json({ message: 'API rate limit exceeded' }, { status: 403, headers: farReset }),
+    );
+    expect(await failureOf(client().query(QUERY, {}, viewerSchema))).toMatchObject({
+      resetAt: NOW + 60 * 60_000,
+    });
+
+    answerOnce(() =>
+      HttpResponse.json({ errors: [{ type: 'RATE_LIMITED' }] }, { headers: farReset }),
+    );
+    expect(await failureOf(client().query(QUERY, {}, viewerSchema))).toMatchObject({
+      resetAt: NOW + 60 * 60_000,
+    });
+  });
+
+  it('does not read an error body above the size cap (security review L4)', async () => {
+    const message = JSON.stringify({ message: 'You have exceeded a secondary rate limit.' });
+    const fetch = () =>
+      Promise.resolve(
+        new Response(message, {
+          status: 403,
+          headers: { 'content-type': 'application/json', 'content-length': '99999999' },
+        }),
+      );
+
+    const error = await failureOf(
+      client({ fetch, maxBodyChars: 1000 }).query(QUERY, {}, viewerSchema),
+    );
+
+    expect(error).toBeInstanceOf(GitHubHttpError);
   });
 });

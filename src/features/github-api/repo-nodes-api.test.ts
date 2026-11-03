@@ -9,6 +9,7 @@ import {
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { TEST_TOKEN, failureOf, successOf } from '../../../tests/support/github-client';
+import { REPO_FIELD_CAPS } from '@/shared/db/schema';
 import { GitHubGraphQLError, GitHubValidationError } from './errors';
 import { createGraphQLClient } from './graphql-client';
 import {
@@ -108,6 +109,30 @@ describe('repo-nodes-api: nodes(ids:) (T3.24)', () => {
         topics: [],
       },
     });
+  });
+
+  it('marks a node above the field caps of the REST schema as invalid (security review L4)', async () => {
+    const topics = (count: number, length: number) => ({
+      nodes: Array.from({ length: count }, (_, index) => ({
+        topic: { name: String(index).padEnd(length, 't') },
+      })),
+    });
+    const nodes = [
+      repoNodeJson(1, { description: 'd'.repeat(REPO_FIELD_CAPS.description + 1) }),
+      repoNodeJson(2, { owner: { login: 'o'.repeat(REPO_FIELD_CAPS.login + 1) } }),
+      repoNodeJson(3, { repositoryTopics: topics(REPO_FIELD_CAPS.topics + 1, 5) }),
+      repoNodeJson(4, { repositoryTopics: topics(1, REPO_FIELD_CAPS.topic + 1) }),
+      repoNodeJson(5, { primaryLanguage: { name: 'l'.repeat(REPO_FIELD_CAPS.language + 1) } }),
+      repoNodeJson(6, { url: 'https://example.com/example-org/saved-6' }),
+      repoNodeJson(7, { url: 'http://github.com/example-org/saved-7' }),
+      repoNodeJson(8, { id: 'R'.repeat(REPO_FIELD_CAPS.nodeId + 1) }),
+    ];
+    answerNodes(nodes);
+
+    const ids = nodes.map((_, index) => `R_example_${String(index + 1)}`);
+    const batch = await successOf(lookupReposByNodeId(client(), ids));
+
+    expect(batch.items.map((item) => item.kind)).toEqual(nodes.map(() => 'invalid'));
   });
 
   it('refuses an answer with another number of nodes than ids', async () => {
