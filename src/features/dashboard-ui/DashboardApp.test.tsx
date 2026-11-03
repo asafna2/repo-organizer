@@ -1,0 +1,185 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { defaultAnswers, playBackground, syncStatus } from '../../../tests/support/background';
+import { TEST_TOKEN } from '../../../tests/support/github-client';
+import { plain, stubElementWidth } from '../../../tests/support/ui';
+import { parseToken } from '@/features/auth/token-schema';
+import { createTokenStore } from '@/features/auth/token-store';
+import { createRepoStore } from '@/features/corpus/repo-store';
+import { SETTINGS_KEY } from '@/features/settings/settings-schema';
+import { getDb } from '@/shared/db/db';
+import { en } from '@/shared/i18n/en';
+import { he } from '@/shared/i18n/he';
+import { DashboardApp } from './DashboardApp';
+
+async function connect(): Promise<void> {
+  const token = parseToken(TEST_TOKEN);
+  if (!token.success) {
+    throw new Error('The test token does not parse.');
+  }
+  await createTokenStore().saveToken(token.data);
+}
+
+async function seedRepos(): Promise<void> {
+  await createRepoStore(getDb()).putMany([
+    storedRepo(1, { fullName: 'example-org/catalog', description: 'A catalog of stars' }),
+    storedRepo(2, { fullName: 'example-org/atlas', description: 'Maps and tiles' }),
+    storedRepo(3, {
+      fullName: 'example-user/dotfiles',
+      description: 'Shell settings',
+      starredAt: null,
+      sources: { starred: false, owned: true },
+    }),
+  ]);
+}
+
+function cardNames(): readonly string[] {
+  return within(screen.getByRole('list', { name: en['grid.label'] }))
+    .getAllByRole('heading')
+    .map((heading) => heading.textContent);
+}
+
+beforeEach(async () => {
+  stubElementWidth(1000);
+  vi.stubGlobal('scrollTo', vi.fn());
+  window.history.replaceState(null, '', '#');
+  localStorage.clear();
+  await getDb().repos.clear();
+  vi.spyOn(fakeBrowser.runtime, 'getManifest').mockReturnValue({
+    manifest_version: 3,
+    name: 'Repo Organizer for GitHub',
+    version: '0.1.0',
+  });
+});
+
+afterEach(() => {
+  document.documentElement.removeAttribute('data-theme');
+});
+
+describe('DashboardApp', () => {
+  it('opens the onboarding in Hebrew, right to left, when no token is connected', async () => {
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveProperty(
+      'textContent',
+      he['onboarding.welcome.title'],
+    );
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `${he['language.toggle.label']} ${he['language.toggle.aria']}`,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('lang')).toBe('en');
+    });
+    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+    expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toMatchObject({
+      locale: 'en',
+    });
+  });
+
+  it('shows the library with the synced repos and asks for an incremental sync (D16)', async () => {
+    await connect();
+    await seedRepos();
+    const seen = playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: he['head.all.title'] }),
+    ).toBeDefined();
+    await waitFor(() => {
+      expect(cardNames()).toHaveLength(3);
+    });
+    expect(seen).toHaveBeenCalledWith({ type: 'sync/start', payload: { mode: 'incremental' } });
+  });
+
+  it('searches, filters by the library view and writes both into the hash', async () => {
+    await connect();
+    await seedRepos();
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await waitFor(() => {
+      expect(cardNames()).toHaveLength(3);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${he['nav.mine']}`) }));
+    await waitFor(() => {
+      expect(cardNames()).toEqual(['example-user/dotfiles']);
+    });
+    expect(window.location.hash).toBe('#/?source=owned');
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${he['nav.all']}`) }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'atlas' } });
+
+    await waitFor(() => {
+      expect(cardNames()).toEqual(['example-org/atlas']);
+    });
+    expect(window.location.hash).toBe('#/?q=atlas');
+  });
+
+  it('keeps the compact list mode in settings.v1 and opens the details of a repo', async () => {
+    await connect();
+    await seedRepos();
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await waitFor(() => {
+      expect(cardNames()).toHaveLength(3);
+    });
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: he['view.compact'] })[0] ?? document.body,
+    );
+    await waitFor(async () => {
+      expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toMatchObject({
+        listMode: 'compact',
+      });
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /atlas/ }));
+
+    const details = await screen.findByRole('complementary', { name: he['details.label'] });
+    expect(within(details).getByRole('heading').textContent).toBe('example-org/atlas');
+    const link = within(details).getByRole('link', { name: new RegExp(he['details.openGitHub']) });
+    expect(link.getAttribute('href')).toBe('https://github.com/example-user/repo-2');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('shows the token banner after GitHub rejected the token, leading to a new token', async () => {
+    await connect();
+    await seedRepos();
+    playBackground(
+      defaultAnswers(
+        syncStatus({
+          starred: {
+            lastError: { code: 'auth', message: 'errors.github.auth', at: '2026-11-03T10:00:00Z' },
+          },
+        }),
+      ),
+    );
+    render(<DashboardApp />);
+
+    fireEvent.click(await screen.findByRole('button', { name: he['auth.invalid.action'] }));
+
+    expect(window.location.hash).toBe('#/onboarding');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: he['onboarding.welcome.title'] }),
+    ).toBeDefined();
+  });
+
+  it('opens the settings route and applies a theme at once', async () => {
+    window.history.replaceState(null, '', '#/settings');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    fireEvent.click(await screen.findByRole('radio', { name: he['theme.dark'] }));
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(plain(screen.getByRole('heading', { level: 1 }).textContent)).toBe(he['settings.title']);
+  });
+});
