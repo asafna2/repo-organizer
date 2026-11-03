@@ -95,16 +95,10 @@ export async function restoreStar(client: Client, repoId: string, wanted: boolea
 
 export type ListInfo = { readonly id: string; readonly name: string };
 
-const CAN_READ_LISTS = 'query { viewer { lists(first: 1) { totalCount } } }';
 const LISTS_PAGE =
   'query($after: String) { viewer { lists(first: 100, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } } }';
 const ITEMS_PAGE =
   'query($id: ID!, $after: String) { node(id: $id) { ... on UserList { items(first: 100, after: $after) { nodes { ... on Repository { id } } pageInfo { hasNextPage endCursor } } } } }';
-
-export async function readListsOutcome(client: Client): Promise<Outcome> {
-  const res = await client.graphql(CAN_READ_LISTS);
-  return res.ok && typeof dig(res.data, 'viewer', 'lists', 'totalCount') === 'number' ? OK : failed(describeFailure(res));
-}
 
 function nextCursor(connection: unknown): string | null {
   const cursor = dig(connection, 'pageInfo', 'endCursor');
