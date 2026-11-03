@@ -201,4 +201,17 @@ describe('createSyncLock with the storage fallback (TTL)', () => {
       value: 'ok',
     });
   });
+
+  it('falls back to the storage lease when the browser has no Web Locks', async () => {
+    vi.stubGlobal('navigator', {});
+    const lock = createSyncLock({
+      storage: fakeBrowser.storage.local,
+      clock: manualClock(NOW),
+      settle: () => Promise.resolve(),
+    });
+
+    await lock.runExclusive(async () => {
+      expect(await storedLease()).toMatchObject({ expiresAt: NOW + SYNC_LOCK_TTL_MS });
+    });
+  });
 });
