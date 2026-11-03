@@ -65,6 +65,35 @@ describe('follow-ups in export and import (T5.08)', () => {
     ]);
   });
 
+  it.each(['merge', 'replace'] as const)(
+    '%s writes a notification mark after the import time as none: it is bookkeeping (review M1)',
+    async (mode) => {
+      const due = { snoozedUntil: null, nextFireAt: '2026-11-02T07:00:00.000Z' };
+      const file = exportFileFixture({
+        followUps: [
+          fileFollowUp({ ...due, lastNotifiedAt: '2099-01-01T00:00:00.000Z' }),
+          fileFollowUp({ ...due, repoId: 102, lastNotifiedAt: '2026-11-02T07:00:00.000Z' }),
+          fileFollowUp({ ...due, repoId: 103, lastNotifiedAt: '2026-11-03T11:00:00.001Z' }),
+        ],
+      });
+      const parsed = await successOf(validateExportFile(file));
+
+      const outcome = await successOf(importUserData(testDb(), parsed, mode, options()));
+
+      expect(outcome.preview.collections).toMatchObject({ followUps: { added: 3 } });
+      expect(
+        (await testDb().followUps.toArray()).map(({ repoId, lastNotifiedAt }) => ({
+          repoId,
+          lastNotifiedAt,
+        })),
+      ).toEqual([
+        { repoId: 101, lastNotifiedAt: null },
+        { repoId: 102, lastNotifiedAt: '2026-11-02T07:00:00.000Z' },
+        { repoId: 103, lastNotifiedAt: null },
+      ]);
+    },
+  );
+
   it('replace removes the local follow-ups the file lacks, and undo brings them back', async () => {
     await testDb().followUps.put(fileFollowUp({ repoId: 555 }));
     const before = await testDb().followUps.toArray();

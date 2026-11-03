@@ -24,6 +24,20 @@ function quickPicks(): HTMLElement {
 }
 
 describe('FollowUpPicker', () => {
+  it('hints today as the earliest date, in the page zone (review L6)', () => {
+    // UI_NOW is 12:00 on 3 November in Jerusalem; 23:30 UTC that day is already the 4th there.
+    const { unmount } = renderFollowUps('en', <FollowUpPicker repoId={7} now={UI_NOW} />);
+    expect(screen.getByLabelText(en['followUps.picker.date']).getAttribute('min')).toBe(
+      '2026-11-03',
+    );
+    unmount();
+
+    renderFollowUps('en', <FollowUpPicker repoId={7} now={Date.parse('2026-11-03T23:30:00Z')} />);
+    expect(screen.getByLabelText(en['followUps.picker.date']).getAttribute('min')).toBe(
+      '2026-11-04',
+    );
+  });
+
   it('offers the four quick picks, in English and in Hebrew', () => {
     const { unmount } = renderFollowUps('en', <FollowUpPicker repoId={7} now={UI_NOW} />);
     expect(

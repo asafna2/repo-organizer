@@ -1,10 +1,9 @@
-// Phase 6 UI (T6.08, T6.10, T6.11, T6.13): the messages of the bulk selection, the bulk bar, the
-// preview, the unstar run, the undo status and history, and the auto-tag review. English is the
-// source of truth for these keys; en.ts spreads them in, and bulk-messages.he.ts must have the same
-// keys (CatalogShape), so the parity of the two catalogs still holds. Wording follows Main.dc.html.
-import type { MessageCatalog } from './types';
+// The bulk UI (Phase 6, T6.08, T6.10, T6.11, T6.13): the bulk selection, the bulk bar, the
+// preview, the unstar run, the undo status and history, and the auto-tag review. The errors and
+// plan warnings of the bulk logic are in bulk.en.ts. Wording follows Main.dc.html.
+import type { MessageCatalog } from '../types';
 
-export const bulkMessages = {
+export const bulkUiEn = {
   // Selection (FR-10): a select box on each card and row, "select all shown" and the count.
   'bulk.select.repo': 'Select {name}',
   'bulk.selectAll': 'Select all shown',

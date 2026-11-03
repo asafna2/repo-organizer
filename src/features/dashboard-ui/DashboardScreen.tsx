@@ -31,6 +31,7 @@ import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
+import { isTimedDueFilter } from '@/features/search/due-filter';
 import { languageFacets } from '@/features/search/filters';
 import {
   EMPTY_USER_DATA,
@@ -132,13 +133,18 @@ function usePageFolders(userData: RepoUserData | undefined, failed: boolean): Fo
   );
 }
 
-/** What the query picks; the follow-up filter (T5.07) groups at the page's "now" and zone. */
+/**
+ * What the query picks; the follow-up filter (T5.07) groups at the page's "now" and zone. Only a
+ * time group of it reads "now", so the 30-second tick of the page runs the query again only then
+ * (review L7).
+ */
 function useShown(views: readonly RepoView[] | null, query: RepoQuery, now: number) {
   const { timeZone } = useFollowUpServices();
-  return useMemo(
-    () => (views === null ? [] : queryRepos(views, query, { now, timeZone })),
-    [views, query, now, timeZone],
-  );
+  const clock = isTimedDueFilter(query.filters.due) ? now : null;
+  return useMemo(() => {
+    const context = clock === null ? { timeZone } : { now: clock, timeZone };
+    return views === null ? [] : queryRepos(views, query, context);
+  }, [views, query, clock, timeZone]);
 }
 
 /** The head of the library's main column for the view in the hash; undefined: the library's. */
@@ -267,6 +273,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     ...{ views, shown, facets, query, setQuery, now },
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
     ...{ openId: open?.id ?? null, onOpen: setOpenId, readFailed: failed },
+    listsKnown: userData.listsKnown,
     banner: <Banners {...props} />,
   };
   return (

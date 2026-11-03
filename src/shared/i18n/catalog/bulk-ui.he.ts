@@ -1,8 +1,8 @@
-// Phase 6 UI: the Hebrew messages of bulk-messages.ts, with the same keys (see there).
-import type { bulkMessages } from './bulk-messages';
-import type { CatalogShape } from './types';
+// The Hebrew messages of bulk-ui.en.ts, with the same keys (the type enforces them).
+import type { CatalogShape } from '../types';
+import type { bulkUiEn } from './bulk-ui.en';
 
-export const bulkMessagesHe: CatalogShape<typeof bulkMessages> = {
+export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
   'bulk.select.repo': 'בחירת {name}',
   'bulk.selectAll': 'בחירת כל המוצגים',
   'bulk.selected': {

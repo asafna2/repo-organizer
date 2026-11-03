@@ -4,8 +4,10 @@
 // without one, the question of when to come back. The picker sets or changes the date, and the
 // notice says whether a due follow-up can notify. Every written edit refreshes the reminders
 // (follow-up-actions.ts) and is announced in a status region that stays on the page; a refused
-// one is an alert. Keyed by the repository, so nothing leaks into the next one.
-import { useId, useState, type ReactElement } from 'react';
+// one is an alert. Done and Remove take the open follow-up and its buttons away once the change is
+// read back, so they move the focus to the section's heading first, as DueView does (review M2).
+// Keyed by the repository, so nothing leaks into the next one.
+import { useId, useRef, useState, type ReactElement, type RefObject } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import type { FollowUp } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
@@ -39,16 +41,27 @@ function useDescribe(now: number): (fireAt: number) => ReturnType<typeof describ
 }
 
 /** The edits of the section, each announced once written or shown as an alert. */
-function useSectionActions(repoId: number, now: number) {
+function useSectionActions(
+  repoId: number,
+  now: number,
+  heading: RefObject<HTMLHeadingElement | null>,
+) {
   const { t } = useT();
   const actions = useFollowUpActions();
   const describe = useDescribe(now);
   const [announcement, setAnnouncement] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const report = <T,>(edit: Promise<Result<T, FollowUpError>>, said: (data: T) => string) => {
+  const report = <T,>(
+    edit: Promise<Result<T, FollowUpError>>,
+    said: (data: T) => string,
+    leaves = false,
+  ) => {
     void edit.then((result) => {
       setError(result.success ? null : t(result.error.messageKey));
       setAnnouncement(result.success ? said(result.data) : '');
+      if (result.success && leaves) {
+        heading.current?.focus();
+      }
     });
   };
   const fireTime = (followUp: FollowUp) => Date.parse(followUp.nextFireAt ?? followUp.dueAt);
@@ -56,10 +69,10 @@ function useSectionActions(repoId: number, now: number) {
     announcement,
     error,
     done: () => {
-      report(actions.complete(repoId), () => t('followUps.announce.done'));
+      report(actions.complete(repoId), () => t('followUps.announce.done'), true);
     },
     remove: () => {
-      report(actions.remove(repoId), () => t('followUps.announce.removed'));
+      report(actions.remove(repoId), () => t('followUps.announce.removed'), true);
     },
     snooze: (until: number) => {
       report(actions.snooze(repoId, until), (followUp) =>
@@ -106,34 +119,49 @@ function OpenFollowUp(props: {
   );
 }
 
+/** The open follow-up with Done, Snooze and Remove, and the line before the picker. */
+function OpenActions(props: {
+  readonly fireAt: number;
+  readonly reason: string | null;
+  readonly now: number;
+  readonly section: ReturnType<typeof useSectionActions>;
+}): ReactElement {
+  const { t } = useT();
+  const { fireAt, now, section } = props;
+  return (
+    <>
+      <OpenFollowUp fireAt={fireAt} reason={props.reason} now={now} onDone={section.done} />
+      <div className="flex flex-wrap items-start gap-2">
+        <SnoozeMenu now={now} fireAt={fireAt} onSnooze={section.snooze} />
+        <button type="button" onClick={section.remove} className={`${PICK_BUTTON} px-4`}>
+          {t('followUps.remove')}
+        </button>
+      </div>
+      <p className="font-bold">{t('followUps.section.change')}</p>
+    </>
+  );
+}
+
 export function RepoFollowUpSection({ repo, now }: RepoFollowUpSectionProps): ReactElement {
   const { t } = useT();
   const headingId = useId();
-  const section = useSectionActions(repo.id, now);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const section = useSectionActions(repo.id, now, heading);
   const { followUp, followUpAt } = repo;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
-      <h3 id={headingId} className="font-display text-[19px] font-normal">
+      <h3
+        ref={heading}
+        id={headingId}
+        tabIndex={-1}
+        className="font-display text-[19px] font-normal"
+      >
         {t('followUps.section.title')}
       </h3>
       {followUp === null || followUpAt === null ? (
         <p className="text-sm text-ink2">{t('followUps.section.none')}</p>
       ) : (
-        <>
-          <OpenFollowUp
-            fireAt={followUpAt}
-            reason={followUp.reason}
-            now={now}
-            onDone={section.done}
-          />
-          <div className="flex flex-wrap items-start gap-2">
-            <SnoozeMenu now={now} onSnooze={section.snooze} />
-            <button type="button" onClick={section.remove} className={`${PICK_BUTTON} px-4`}>
-              {t('followUps.remove')}
-            </button>
-          </div>
-          <p className="font-bold">{t('followUps.section.change')}</p>
-        </>
+        <OpenActions fireAt={followUpAt} reason={followUp.reason} now={now} section={section} />
       )}
       <FollowUpPicker
         repoId={repo.id}
@@ -141,7 +169,7 @@ export function RepoFollowUpSection({ repo, now }: RepoFollowUpSectionProps): Re
         reason={followUp?.reason ?? null}
         onSet={section.announceSet}
       />
-      <ReminderNotice />
+      <ReminderNotice focusAfterGrant={heading} />
       {section.error === null ? null : (
         <p role="alert" className="text-[13.5px] font-bold text-danger">
           {section.error}

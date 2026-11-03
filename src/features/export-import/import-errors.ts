@@ -89,13 +89,6 @@ export type ImportFileError =
       readonly max: number;
       readonly messageKey: MessageKey;
     }
-  // Review M2: the link that takes its owner past `max` live links.
-  | {
-      readonly code: 'too-many-links';
-      readonly record: ImportRecordRef;
-      readonly max: number;
-      readonly messageKey: MessageKey;
-    }
   // T4.14: a folder tree with a missing parent, a cycle, a level past 4 or a name twice among
   // siblings.
   | {
@@ -152,10 +145,6 @@ export function tooMany(collection: ExportCollection, max: number): ImportFileEr
   return { code: 'too-many', collection, max, messageKey: 'errors.import.tooMany' };
 }
 
-export function tooManyLinks(record: ImportRecordRef, max: number): ImportFileError {
-  return { code: 'too-many-links', record, max, messageKey: 'errors.import.tooManyLinks' };
-}
-
 export function invalidTree(record: ImportRecordRef, issue: TreeIssueKind): ImportFileError {
   return { code: 'invalid-tree', record, issue, messageKey: 'errors.import.invalidTree' };
 }
@@ -202,8 +191,6 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
       return error.record === null ? {} : recordParams(error.record, t);
     case 'too-many':
       return { collection: t(COLLECTION_LABELS[error.collection]), max: error.max };
-    case 'too-many-links':
-      return { ...recordParams(error.record, t), max: error.max };
     default:
       return {};
   }

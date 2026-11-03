@@ -288,8 +288,8 @@ describe('export-file-schema: more forbidden link forms (review L9)', () => {
   });
 });
 
-// Review M2: a file must keep the store's rules per owner: no URL twice among the live links of
-// one owner, and at most 50 live links each. A merge may still pass 50 (PRD 3.7).
+// Review M2: a file must keep the store's rule per owner: no URL twice among the live links of
+// one owner. Phase 4 review M5: more than 50 live links per owner pass (a merge may make them).
 describe('export-file-schema: link rules per owner (review M2)', () => {
   const url = 'https://example.com/same';
   const owned = (count: number, repoId = 101) =>
@@ -321,24 +321,11 @@ describe('export-file-schema: link rules per owner (review M2)', () => {
     expect(validateExportFile({ ...exportFileFixture(), links }).success).toBe(true);
   });
 
-  it('refuses more than 50 live links on one owner, naming the 51st', () => {
-    const t = createTranslator('en');
+  // Phase 4 review M5: a merge may pass 50 (PRD 3.7), so the user's own export may hold more; a
+  // file is accepted with them (the preview says so), and only the duplicate URL is refused.
+  it('accepts more than 50 live links on one owner', () => {
     const links = [...owned(50), ...owned(3, 102), ...owned(51).slice(50)];
 
-    const error = failure(validateExportFile({ ...exportFileFixture(), links }));
-
-    expect(error).toEqual({
-      code: 'too-many-links',
-      record: { collection: 'links', index: 53, id: 'link-101-50' },
-      max: 50,
-      messageKey: 'errors.import.tooManyLinks',
-    });
-    expect(importErrorParams(error, t)).toEqual({
-      collection: 'links',
-      number: 54,
-      id: 'link-101-50',
-      max: 50,
-    });
-    expect(validateExportFile({ ...exportFileFixture(), links: owned(50) }).success).toBe(true);
+    expect(validateExportFile({ ...exportFileFixture(), links }).success).toBe(true);
   });
 });

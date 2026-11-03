@@ -7,13 +7,14 @@ import {
   fakeReminders,
   renderFollowUps,
 } from '../../../tests/support/follow-up-ui';
-import { plain } from '../../../tests/support/ui';
+import { plain, renderIn } from '../../../tests/support/ui';
 import { RepoDetails } from '@/features/dashboard-ui/RepoDetails';
 import { createUserStores } from '@/features/dashboard-ui/user-stores';
 import { indexUserData, toRepoView, type RepoView } from '@/features/search/repo-view';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { quickPickAt } from './due-calc';
+import { FollowUpServicesProvider } from './follow-up-services';
 import { RepoFollowUpSection } from './RepoFollowUpSection';
 
 // T5.07 (Main.dc.html, "Follow-up" in the details pane), after the folders section: the open
@@ -93,6 +94,36 @@ describe('RepoFollowUpSection', () => {
     });
     expect((await getDb().followUps.get(7))?.deletedAt).not.toBeNull();
   });
+
+  it.each([
+    ['followUps.done', 'followUps.announce.done'],
+    ['followUps.remove', 'followUps.announce.removed'],
+  ] as const)(
+    'moves the focus to its heading after %s, before the follow-up leaves (review M2)',
+    async (action, announced) => {
+      const reminders = fakeReminders();
+      const tree = (repo: RepoView) => (
+        <FollowUpServicesProvider value={{ reminders, timeZone: UI_ZONE }}>
+          <RepoFollowUpSection repo={repo} now={UI_NOW} />
+        </FollowUpServicesProvider>
+      );
+      const { rerender } = renderIn('en', tree(await viewWithFollowUp()));
+      const button = screen.getByRole('button', { name: en[action] });
+      button.focus();
+
+      fireEvent.click(button);
+      await waitFor(() => {
+        expect(status()).toContain(en[announced]);
+      });
+      // The live query reads the change back: the open follow-up and its buttons leave.
+      rerender(tree(toRepoView(sampleRepo({ id: 7 }))));
+
+      expect(screen.queryByRole('button', { name: en[action] })).toBeNull();
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: en['followUps.section.title'] }),
+      );
+    },
+  );
 
   it('asks when to come back without a follow-up, and sets one', async () => {
     renderFollowUps(

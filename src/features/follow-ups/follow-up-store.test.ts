@@ -21,6 +21,9 @@ function setup() {
 
 const at = (offsetMs: number) => new Date(USER_NOW + offsetMs).toISOString();
 
+/** A notification shown for `repoId` at its fire time `offsetMs` after USER_NOW. */
+const shown = (repoId: number, offsetMs: number) => ({ repoId, nextFireAt: at(offsetMs) });
+
 describe('follow-up-store: set', () => {
   it('opens a follow-up that fires at its due time, with SyncMeta and a trimmed reason', async () => {
     const { store } = setup();
@@ -83,7 +86,7 @@ describe('follow-up-store: set', () => {
   it('replaces a snoozed and notified follow-up with a new open one, stamped later', async () => {
     const { store, clock } = setup();
     await store.set(1, { dueAt: USER_NOW - DAY });
-    await store.markNotified([1], USER_NOW);
+    await store.markNotified([shown(1, -DAY)], USER_NOW);
     await store.snooze(1, USER_NOW + HOUR);
     clock.advance(5000);
 
@@ -178,7 +181,7 @@ describe('follow-up-store: what the reminders read', () => {
     await store.set(2, { dueAt: USER_NOW - HOUR });
     await store.set(3, { dueAt: USER_NOW });
     await store.set(4, { dueAt: USER_NOW + 1 });
-    await store.markNotified([2], USER_NOW - HOUR);
+    await store.markNotified([shown(2, -HOUR)], USER_NOW - HOUR);
 
     expect((await store.dueForNotification(USER_NOW)).map((item) => item.repoId)).toEqual([1, 3]);
     expect(await store.countDue(USER_NOW)).toBe(3);
@@ -188,7 +191,7 @@ describe('follow-up-store: what the reminders read', () => {
   it('notifies a snoozed item again once its snooze time passes', async () => {
     const { store, clock } = setup();
     await store.set(1, { dueAt: USER_NOW - HOUR });
-    await store.markNotified([1], USER_NOW);
+    await store.markNotified([shown(1, -HOUR)], USER_NOW);
     await store.snooze(1, USER_NOW + HOUR);
 
     expect(await store.dueForNotification(USER_NOW + HOUR - 1)).toEqual([]);
@@ -198,6 +201,29 @@ describe('follow-up-store: what the reminders read', () => {
     ]);
   });
 
+  it('does not trust a notification mark ahead of the clock, so the item still notifies (review M1)', async () => {
+    const { store, clock } = setup();
+    const ids = async (now: number) =>
+      (await store.dueForNotification(now)).map((item) => item.repoId);
+    await store.set(1, { dueAt: USER_NOW - HOUR });
+    await store.set(2, { dueAt: USER_NOW - HOUR });
+    // A check ran while the clock was a year ahead, then the clock was put right.
+    await store.markNotified([shown(1, -HOUR)], USER_NOW + 365 * DAY);
+    await store.markNotified([shown(2, -HOUR)], USER_NOW);
+
+    expect(await ids(USER_NOW)).toEqual([1]);
+    expect(await store.set(1, { dueAt: USER_NOW - HOUR })).toMatchObject({
+      data: { lastNotifiedAt: at(365 * DAY) },
+    });
+    expect(await ids(USER_NOW)).toEqual([1]);
+
+    await store.snooze(1, USER_NOW + HOUR);
+    clock.advance(HOUR);
+    expect(await ids(USER_NOW + HOUR)).toEqual([1]);
+    await store.markNotified([shown(1, HOUR)], USER_NOW + HOUR);
+    expect(await ids(USER_NOW + HOUR)).toEqual([]);
+  });
+
   it('marks notifications without restamping the record, and skips others', async () => {
     const { store } = setup();
     await store.set(1, { dueAt: USER_NOW - HOUR });
@@ -205,12 +231,31 @@ describe('follow-up-store: what the reminders read', () => {
     await store.complete(2);
     const before = await store.get(1);
 
-    expect(await store.markNotified([1, 2, 3], USER_NOW + 5)).toEqual({
+    expect(
+      await store.markNotified(
+        [1, 2, 3].map((id) => shown(id, -HOUR)),
+        USER_NOW + 5,
+      ),
+    ).toEqual({
       success: true,
       data: undefined,
     });
     expect(await store.get(1)).toEqual({ ...before, lastNotifiedAt: at(5) });
     expect(await store.get(2)).toMatchObject({ lastNotifiedAt: null });
     expect(await store.nextFireAfter(USER_NOW + 5)).toBeNull();
+  });
+
+  it('marks only the items whose fire time is still the one shown (review L2)', async () => {
+    const { store } = setup();
+    await store.set(1, { dueAt: USER_NOW - HOUR });
+    await store.set(2, { dueAt: USER_NOW - HOUR });
+    // While the notification shows, a tab gives item 1 another date in the past.
+    await store.set(1, { dueAt: USER_NOW - 2 * HOUR });
+
+    await store.markNotified([shown(1, -HOUR), shown(2, -HOUR)], USER_NOW);
+
+    expect(await store.get(1)).toMatchObject({ nextFireAt: at(-2 * HOUR), lastNotifiedAt: null });
+    expect(await store.get(2)).toMatchObject({ lastNotifiedAt: at(0) });
+    expect((await store.dueForNotification(USER_NOW)).map((item) => item.repoId)).toEqual([1]);
   });
 });

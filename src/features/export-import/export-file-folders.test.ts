@@ -144,4 +144,16 @@ describe('export file: folders (T4.09, T4.14)', () => {
 
     expect(importErrorParams(error, t)).toEqual({ collection: 'folders', number: 2, id: 'b' });
   });
+
+  // Phase 4 review M7: a file at the folder cap whose folders form one chain is refused in a
+  // moment, not after about n^3 / 3 steps of walking up from every folder.
+  it('refuses a file whose 5,000 folders form one chain, quickly', () => {
+    const start = performance.now();
+    const error = failure(
+      validateExportFile({ ...exportFileFixture(), folders: folderChain(5000) }),
+    );
+
+    expect(error).toMatchObject({ code: 'invalid-tree', record: { id: 'chain-5' } });
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
 });

@@ -2,7 +2,9 @@
 // with its own tombstone, so an add on one device and a remove on another merge correctly (PRD
 // 3.7). A repository can be in any number of folders. Adding is idempotent, and a membership
 // counts for a folder and, in the views, for all of that folder's ancestors (D43). Only a live
-// folder takes new repositories; deleting a folder ends its memberships (folder-store.ts).
+// folder takes new repositories; deleting a folder ends its memberships (folder-store.ts). Phase 4
+// review L8: there is no 'set these folders' write; a stale set from one page would end a
+// membership another page added meanwhile, so callers add and remove one membership at a time.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { FolderItem } from '@/shared/db/types';
 import {
@@ -38,11 +40,6 @@ export interface FolderItemStore {
   ) => Promise<Result<readonly FolderItem[], FolderItemError>>;
   /** Takes a repository out of a folder (a tombstone); nothing happens when it is not in it. */
   readonly remove: (folderId: string, repoId: number) => Promise<Result<void, FolderItemError>>;
-  /** Makes `folderIds` the repository's folders (the picker); returns its live memberships. */
-  readonly setFolders: (
-    repoId: number,
-    folderIds: readonly string[],
-  ) => Promise<Result<readonly FolderItem[], FolderItemError>>;
 }
 
 const FOLDER_NOT_FOUND: FolderItemError = {
@@ -155,45 +152,6 @@ function removeItem(
   );
 }
 
-/** The writes that turn the repository's records `current` into exactly the folders `wanted`. */
-function planSetFolders(
-  meta: WriteMeta,
-  repoId: number,
-  current: readonly FolderItem[],
-  wanted: ReadonlySet<string>,
-): readonly FolderItem[] {
-  const byFolder = new Map(current.map((record) => [record.folderId, record]));
-  const added = [...wanted].flatMap((folderId) => {
-    const existing = byFolder.get(folderId);
-    return existing !== undefined && isLive(existing)
-      ? []
-      : [liveRecord(meta, existing, folderId, repoId)];
-  });
-  const removed = current
-    .filter((record) => isLive(record) && !wanted.has(record.folderId))
-    .map((record) => tombstone(meta, record));
-  return [...added, ...removed];
-}
-
-function setFolders(
-  ctx: UserStoreContext,
-  repoId: number,
-  folderIds: readonly string[],
-): Promise<Result<readonly FolderItem[], FolderItemError>> {
-  const { db } = ctx;
-  const wanted: ReadonlySet<string> = new Set(folderIds);
-  return guardedWrite(ctx, 'folderItems.setFolders', (meta) =>
-    db.transaction('rw', db.folders, db.folderItems, async () => {
-      if (!(await hasLiveFolders(db, [...wanted]))) {
-        return err(FOLDER_NOT_FOUND);
-      }
-      const current = await db.folderItems.where('repoId').equals(repoId).toArray();
-      await db.folderItems.bulkPut([...planSetFolders(meta, repoId, current, wanted)]);
-      return ok(await listByRepo(db, repoId));
-    }),
-  );
-}
-
 export function createFolderItemStore(
   db: RepoOrganizerDb,
   deps: UserStoreDeps = {},
@@ -208,6 +166,5 @@ export function createFolderItemStore(
     add: (folderId, repoId) => addOne(ctx, folderId, repoId),
     addMany: (folderId, repoIds) => addMany(ctx, folderId, repoIds),
     remove: (folderId, repoId) => removeItem(ctx, folderId, repoId),
-    setFolders: (repoId, folderIds) => setFolders(ctx, repoId, folderIds),
   };
 }

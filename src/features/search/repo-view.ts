@@ -77,6 +77,8 @@ export interface RepoUserData {
   /** The lists of each repository, by REST id and by node id (an item may lack either). */
   readonly listsByRepo: ReadonlyMap<number, readonly string[]>;
   readonly listsByNode: ReadonlyMap<string, readonly string[]>;
+  /** Whether a Lists snapshot exists: the 'not in any list' filter is offered then (review M6). */
+  readonly listsKnown: boolean;
   /** The live folder tree the memberships were counted against (the sidebar shows it). */
   readonly folderTree: FolderTree;
   /** The open follow-up of each repository (done and deleted ones are left out). */
@@ -112,6 +114,7 @@ export const EMPTY_USER_DATA: RepoUserData = {
   foldersByRepo: new Map(),
   listsByRepo: new Map(),
   listsByNode: new Map(),
+  listsKnown: false,
   folderTree: buildFolderTree([]),
   followUpsByRepo: new Map(),
 };
@@ -202,7 +205,7 @@ function firesLater(followUp: FollowUp): boolean {
 /** The lists of each repository, by REST id and by node id, from the Lists snapshot. */
 function indexLists(
   snapshot: readonly ListSnapshot[],
-): Pick<RepoUserData, 'listsByRepo' | 'listsByNode'> {
+): Pick<RepoUserData, 'listsByRepo' | 'listsByNode' | 'listsKnown'> {
   const index = buildMembershipIndex(snapshot);
   const byRepo = Map.groupBy(
     snapshot.flatMap((list) =>
@@ -215,6 +218,7 @@ function indexLists(
   return {
     listsByRepo: new Map([...byRepo].map(([repoId, pairs]) => [repoId, pairs.map(([, id]) => id)])),
     listsByNode: new Map([...index.keys()].map((nodeId) => [nodeId, listIdsOf(index, nodeId)])),
+    listsKnown: snapshot.length > 0,
   };
 }
 

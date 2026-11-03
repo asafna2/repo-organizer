@@ -27,6 +27,11 @@ export interface FilterContext {
 
 export type DueCounts = Readonly<Record<'scheduled' | DueGroup, number>>;
 
+/** Whether a due filter reads the clock: only the time groups do (review L7). */
+export function isTimedDueFilter(filter: DueFilter): boolean {
+  return filter !== 'any' && filter !== 'scheduled' && filter !== 'none';
+}
+
 /** The group limits for the context's moment and zone. */
 export function windowOf(context: FilterContext = {}): DueWindow {
   return dueWindow(context.now ?? systemClock.now(), context.timeZone ?? systemTimeZone());

@@ -12,7 +12,13 @@ const NOW = Date.parse('2026-11-03T12:00:00Z');
 const views = buildRepoViews([storedRepo(1), storedRepo(2), storedRepo(3)]);
 
 /** The library column wired to the URL hash, as DashboardScreen wires it. */
-function Pane({ shown = views }: { readonly shown?: typeof views }) {
+function Pane({
+  shown = views,
+  viewKey,
+}: {
+  readonly shown?: typeof views;
+  readonly viewKey?: string;
+}) {
   const { query, setQuery } = useHashState();
   return (
     <LibraryPane
@@ -25,6 +31,7 @@ function Pane({ shown = views }: { readonly shown?: typeof views }) {
       onOpen={vi.fn()}
       now={NOW}
       banner={null}
+      {...(viewKey === undefined ? {} : { viewKey })}
     />
   );
 }
@@ -99,5 +106,18 @@ describe('LibraryPane result count', () => {
     rerender(<Pane shown={views} />);
 
     expect(plain(resultStatus().textContent)).toBe('2 repositories shown');
+  });
+});
+
+// Phase 4 review L7: a folder lives in the route, not in the hash query, so a switch to another
+// folder with the same query announces its number of results too.
+describe('LibraryPane: another folder under the same query', () => {
+  it('announces the number of results when the view changes', () => {
+    const { rerender } = renderIn('en', <Pane shown={views.slice(0, 2)} viewKey="folder-a" />);
+    expect(plain(screen.getByRole('status').textContent)).toBe('');
+
+    rerender(<Pane shown={views.slice(0, 1)} viewKey="folder-b" />);
+
+    expect(plain(screen.getByRole('status').textContent)).toBe('1 repository shown');
   });
 });

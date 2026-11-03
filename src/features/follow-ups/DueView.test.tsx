@@ -61,6 +61,15 @@ function group(name: string): HTMLElement {
   return screen.getByRole('region', { name: new RegExp(`^${name}`, 'u') });
 }
 
+/** What the status regions say: the view's and the reminder notice's (empty until a request). */
+function announced(): string {
+  return screen
+    .getAllByRole('status')
+    .map((region) => plain(region.textContent))
+    .filter((text) => text !== '')
+    .join(' ');
+}
+
 function names(region: HTMLElement): readonly string[] {
   return within(region)
     .getAllByRole('listitem')
@@ -126,9 +135,7 @@ describe('DueView', () => {
     fireEvent.click(within(first).getByRole('button', { name: en['followUps.snooze'] }));
     fireEvent.click(within(first).getByRole('button', { name: en['followUps.pick.tomorrow'] }));
     await waitFor(() => {
-      expect(plain(screen.getByRole('status').textContent)).toBe(
-        'example-user/repo-1 snoozed: Tomorrow, 09:00.',
-      );
+      expect(announced()).toBe('example-user/repo-1 snoozed: Tomorrow, 09:00.');
     });
     expect((await getDb().followUps.get(1))?.snoozedUntil).toBe(
       new Date(quickPickAt('tomorrow', UI_NOW, UI_ZONE)).toISOString(),
@@ -136,12 +143,41 @@ describe('DueView', () => {
 
     fireEvent.click(within(second).getByRole('button', { name: en['followUps.done'] }));
     await waitFor(() => {
-      expect(plain(screen.getByRole('status').textContent)).toBe(
-        'example-user/repo-2: follow-up done.',
-      );
+      expect(announced()).toBe('example-user/repo-2: follow-up done.');
     });
     expect((await getDb().followUps.get(2))?.status).toBe('done');
     expect(reminders.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('names the repository in the description of each row action (review L5)', () => {
+    renderView();
+    const overdue = group(en['due.group.overdue']);
+
+    for (const name of ['example-user/repo-1', 'Repository 99']) {
+      const description = (text: string) => plain(text) === name;
+      expect(
+        within(overdue).getByRole('button', { name: en['followUps.snooze'], description }),
+      ).toBeDefined();
+      expect(
+        within(overdue).getByRole('button', { name: en['followUps.done'], description }),
+      ).toBeDefined();
+    }
+  });
+
+  it('moves the focus to the heading once an edit is written (review L5)', async () => {
+    const stores = createUserStores(getDb());
+    await stores.followUps.set(1, { dueAt: Date.parse('2026-11-01T07:00:00Z') });
+    renderView(await stores.followUps.listOpen());
+    const done = screen.getByRole('button', { name: en['followUps.done'] });
+    done.focus();
+
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: en['due.title'] }),
+      );
+    });
   });
 
   it('says when there is nothing to come back to, and how reminders arrive', async () => {

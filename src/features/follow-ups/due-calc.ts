@@ -50,6 +50,8 @@ export interface DueInputError {
 }
 
 const DAY_MS = 24 * 60 * 60_000;
+/** The first year a typed date may have (review L6). */
+const MIN_YEAR = 1000;
 const PICK_DAYS = { tomorrow: 1, in3Days: 3, inWeek: WEEK_DAYS } as const;
 const INVALID_DATE: DueInputError = {
   code: 'invalid-date',
@@ -132,7 +134,17 @@ export function quickPickAt(pick: QuickPick, now: number, timeZone: string): num
   return atLocalTime(day, DEFAULT_DUE_TIME, timeZone);
 }
 
-/** The instant of a local date and time the user typed; an impossible date is refused. */
+/** `YYYY-MM-DD` of the local day of an instant, as a date field reads and writes it. */
+export function localDateValue(epochMs: number, timeZone: string): string {
+  const { year, month, day } = localDate(epochMs, timeZone);
+  const pad = (value: number, width: number) => String(value).padStart(width, '0');
+  return `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
+}
+
+/**
+ * The instant of a local date and time the user typed; an impossible date is refused, and so is a
+ * year below 1000 (review L6): a half-typed year such as 0075 would read as 1975.
+ */
 export function customDueAt(
   input: CustomDueInput,
   timeZone: string,
@@ -144,7 +156,7 @@ export function customDueAt(
   const [year = 0, month = 0, day = 0] = parsed.data.date.split('-').map(Number);
   const date = { year, month, day };
   const normalized = addDays(date, 0);
-  if (normalized.month !== month || normalized.day !== day) {
+  if (year < MIN_YEAR || normalized.month !== month || normalized.day !== day) {
     return err(INVALID_DATE);
   }
   return ok(atLocalTime(date, parsed.data.time ?? DEFAULT_DUE_TIME, timeZone));

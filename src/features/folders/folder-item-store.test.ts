@@ -94,7 +94,7 @@ describe('folder-item-store: add (T4.04)', () => {
   });
 });
 
-describe('folder-item-store: remove and setFolders', () => {
+describe('folder-item-store: remove', () => {
   it('takes a repository out of a folder as a tombstone, and puts it back later', async () => {
     const { items, clock } = await setup();
     await items.add('research', 1001);
@@ -110,28 +110,6 @@ describe('folder-item-store: remove and setFolders', () => {
       success: true,
       data: { deletedAt: null, updatedAt: stampAt(2000) },
     });
-  });
-
-  it('makes exactly the given folders the folders of a repository', async () => {
-    const { items } = await setup();
-    await items.add('research', 1001);
-
-    const result = await items.setFolders(1001, ['tools']);
-
-    expect(result.success && pairs(result.data)).toEqual([['tools', 1001]]);
-    expect(pairs(await items.listLive())).toEqual([['tools', 1001]]);
-    expect(await items.findAll()).toHaveLength(2);
-  });
-
-  it('refuses setFolders with a missing folder and changes nothing', async () => {
-    const { items } = await setup();
-    await items.add('research', 1001);
-
-    expect(await items.setFolders(1001, ['tools', 'deleted'])).toMatchObject({
-      success: false,
-      error: { code: 'folder-not-found' },
-    });
-    expect(pairs(await items.listLive())).toEqual([['research', 1001]]);
   });
 
   it('reports a database failure as a storage error', async () => {

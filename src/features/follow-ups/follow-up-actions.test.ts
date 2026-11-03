@@ -48,6 +48,43 @@ describe('createFollowUpActions', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('clears the reminder of the repository from the notification centre after each written change (review L4)', async () => {
+    const store = createFollowUpStore(getDb(), testStoreDeps(getDb()));
+    const notifications = { create: vi.fn(), clear: vi.fn(() => Promise.resolve(true)) };
+    const actions = createFollowUpActions(
+      store,
+      { refresh: () => Promise.resolve() },
+      { notifications: () => notifications },
+    );
+
+    await actions.set(7, { dueAt: USER_NOW - DAY });
+    await actions.snooze(7, USER_NOW + DAY);
+    await actions.snooze(7, USER_NOW - 1);
+    await actions.complete(7);
+    await actions.remove(7);
+
+    expect(notifications.clear.mock.calls).toEqual([
+      ['follow-up:7'],
+      ['follow-up:7'],
+      ['follow-up:7'],
+      ['follow-up:7'],
+    ]);
+  });
+
+  it('keeps a written change when its notification cannot be cleared, or the API is missing', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const store = createFollowUpStore(getDb(), testStoreDeps(getDb()));
+    const refused = { create: vi.fn(), clear: vi.fn(() => Promise.reject(new Error('gone'))) };
+    const reminders = { refresh: () => Promise.resolve() };
+
+    const cleared = createFollowUpActions(store, reminders, { notifications: () => refused });
+    const missing = createFollowUpActions(store, reminders, { notifications: () => undefined });
+
+    expect((await cleared.set(7, { dueAt: USER_NOW + DAY })).success).toBe(true);
+    expect((await missing.complete(7)).success).toBe(true);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   it('keeps a written change when the refresh fails, and logs it', async () => {
     const warn = vi.spyOn(logger, 'warn');
     const { actions } = setUp(vi.fn(() => Promise.reject(new Error('no badge here'))));
