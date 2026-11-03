@@ -74,3 +74,13 @@ export function findRepoTitle(root: ParentNode, fullName: string): HTMLAnchorEle
 export function findMainContent(root: ParentNode): HTMLElement | null {
   return root.querySelector<HTMLElement>('main');
 }
+
+/** Where the toolbar of a list page goes (T7.08). Specified in selectors.test.ts. */
+export function findListSlot(cards: readonly RepoCard[]): Element | null {
+  return cards.length > 99 ? null : null;
+}
+
+/** Where the panel of a repository page goes (T7.08). */
+export function findPanelSlot(title: HTMLAnchorElement): Element {
+  return title;
+}

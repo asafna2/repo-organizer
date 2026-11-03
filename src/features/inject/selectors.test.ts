@@ -4,7 +4,14 @@
 // captures (tests/fixtures/github-dom), pending the logged-in captures of T7.02.
 import { describe, expect, it } from 'vitest';
 import { githubDomDocument } from '../../../tests/fixtures/github-dom';
-import { findMainContent, findRepoCards, findRepoTitle, repoOfHref } from './selectors';
+import {
+  findListSlot,
+  findMainContent,
+  findPanelSlot,
+  findRepoCards,
+  findRepoTitle,
+  repoOfHref,
+} from './selectors';
 
 function names(root: ParentNode): readonly string[] {
   return findRepoCards(root).map((card) => card.fullName);
@@ -126,5 +133,40 @@ describe('findMainContent and repoOfHref', () => {
     expect(repoOfHref('/example-org/toolkit#readme')).toBeNull();
     expect(repoOfHref(null)).toBeNull();
     expect(repoOfHref('http://[')).toBeNull();
+  });
+});
+
+describe('findListSlot and findPanelSlot (T7.08)', () => {
+  it('puts the toolbar of a list page before the list that holds every card', () => {
+    for (const fixture of ['stars-tab', 'repos-tab'] as const) {
+      const cards = findRepoCards(githubDomDocument(fixture));
+      const slot = findListSlot(cards);
+
+      expect(cards.every((card) => slot?.contains(card.heading) === true)).toBe(true);
+      expect(slot?.matches('h1, h2, h3, h4')).toBe(false);
+    }
+  });
+
+  it('uses the heading of the only card, and gives null without cards', () => {
+    const [card] = findRepoCards(githubDomDocument('stars-tab'));
+
+    expect(card === undefined ? null : findListSlot([card])).toBe(card?.heading);
+    expect(findListSlot([])).toBeNull();
+  });
+
+  it('puts the panel of a repository page after the header that holds its title', () => {
+    const title = findRepoTitle(githubDomDocument('repo-page'), 'example-user/Hello-World');
+    const slot = title === null ? null : findPanelSlot(title);
+
+    expect(slot?.tagName).toBe('HEADER');
+    expect(title !== null && slot?.contains(title) === true).toBe(true);
+  });
+
+  it('falls back to the title itself on a page without a header or heading', () => {
+    const anchor = document.createElement('a');
+    anchor.setAttribute('href', '/example-org/toolkit');
+    document.createElement('div').append(anchor);
+
+    expect(findPanelSlot(anchor)).toBe(anchor);
   });
 });
