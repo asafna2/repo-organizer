@@ -7,6 +7,7 @@
 // scheduled syncs wait until the user starts one (a new token, or "Sync now").
 import { browser } from 'wxt/browser';
 import { createTokenStore } from '@/features/auth/token-store';
+import type { GraphQLClient } from '@/features/github-api/graphql-client';
 import { createGitHubClient, type GitHubClient } from '@/features/github-api/http-client';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { SyncState } from '@/shared/db/types';
@@ -111,6 +112,10 @@ export async function storedTokenClient(): Promise<GitHubClient | null> {
   const token = await createTokenStore().loadToken();
   return token.success && token.data !== null ? createGitHubClient({ token: token.data }) : null;
 }
+
+/** T3.24 (not built yet): a GraphQL client with the stored token on the REST client's base. */
+export const storedTokenGraphQLClient: (rest: GitHubClient) => Promise<GraphQLClient | null> = () =>
+  Promise.resolve(null);
 
 interface Context {
   readonly db: RepoOrganizerDb;

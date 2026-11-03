@@ -9,6 +9,7 @@ import {
   GitHubSecondaryRateLimitError,
   type GitHubApiError,
 } from '@/features/github-api/errors';
+import type { GraphQLClient } from '@/features/github-api/graphql-client';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { SECONDARY_BACKOFF_MS } from '@/features/github-api/rate-limit';
 import type { PageRequestOptions, RepoPage } from '@/features/github-api/repo-page';
@@ -75,6 +76,8 @@ export interface CorpusSyncDeps {
   readonly userTables?: readonly Table[];
   /** The most pages one call walks per source (MAX_PAGES_PER_CALL by default, review L4). */
   readonly maxPages?: number;
+  /** The saved repository refresh after a complete clean full sync (T3.24); none: skipped. */
+  readonly graphql?: GraphQLClient;
 }
 
 /** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
