@@ -89,6 +89,18 @@ describe('FilterBar', () => {
     ).toBe('exclude');
   });
 
+  // Review L10: a language from the hash that no repo has is shown, not "All languages".
+  it('shows a language from the hash that no repository has, with its zero count', () => {
+    window.history.replaceState(null, '', '#/?lang=Cobol');
+    renderIn('en', <Harness />);
+
+    const select = screen.getByRole<HTMLSelectElement>('combobox', {
+      name: en['filters.language'],
+    });
+    expect(select.value).toBe('Cobol');
+    expect(plain(select.selectedOptions[0]?.textContent)).toBe('Cobol (0)');
+  });
+
   it('clears every filter, and offers to clear only when something is set', () => {
     window.history.replaceState(null, '', '#/?fork=exclude');
     renderIn('en', <Harness />);
