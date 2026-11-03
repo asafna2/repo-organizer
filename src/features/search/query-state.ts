@@ -112,6 +112,10 @@ const paramsSchema = z.object({
     .transform(() => true)
     .catch(DEFAULT_FILTERS.unsorted),
   owner: z.string().regex(OWNER_LOGIN).nullable().catch(DEFAULT_FILTERS.owner),
+  nolist: z
+    .literal('1')
+    .transform(() => true)
+    .catch(DEFAULT_FILTERS.notInList),
 });
 
 type ParamName = keyof z.input<typeof paramsSchema>;
@@ -135,6 +139,7 @@ const PARAM_NAMES: readonly ParamName[] = [
   'folder',
   'unsorted',
   'owner',
+  'nolist',
 ];
 
 const routeSchema = z.string().regex(ROUTE).catch(DEFAULT_ROUTE);
@@ -146,13 +151,12 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
   // Cannot throw: every field has a fallback (`catch`), and `raw` is always an object.
   const parsed = paramsSchema.parse(raw);
   const { q, sort, dir, source, lang, fork, archived, private: isPrivate, gone } = parsed;
-  const { tags, tagmode: tagMode, untagged, folder, unsorted, owner } = parsed;
+  const { tags, tagmode: tagMode, untagged, folder, unsorted, owner, nolist } = parsed;
   return {
     text: q,
     filters: {
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
-      ...{ tags, tagMode, untagged, folder, unsorted, owner },
-      notInList: DEFAULT_FILTERS.notInList,
+      ...{ tags, tagMode, untagged, folder, unsorted, owner, notInList: nolist },
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };
@@ -183,6 +187,7 @@ function changedValues(query: RepoQuery): Readonly<Partial<Record<ParamName, str
     ...(filters.folder === null ? {} : { folder: filters.folder }),
     ...(filters.unsorted ? { unsorted: '1' } : {}),
     ...(filters.owner === null ? {} : { owner: filters.owner }),
+    ...(filters.notInList ? { nolist: '1' } : {}),
   };
 }
 

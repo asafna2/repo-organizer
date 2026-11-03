@@ -21,6 +21,7 @@ import type {
 } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import { buildFolderTree } from '@/features/folders/folder-tree';
+import { buildMembershipIndex, listIdsOf } from '@/features/github-lists/membership-index';
 import { linkHost } from '@/features/links/link-schema';
 import { normalizeSearchText } from './search';
 
@@ -171,9 +172,37 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     linksByRepo: indexLinks(links),
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
     foldersByRepo: indexFolders(records.folders ?? [], records.folderItems ?? []),
-    listsByRepo: new Map(),
-    listsByNode: new Map(),
+    ...indexLists(records.listsSnapshot ?? []),
   };
+}
+
+/** The lists of each repository, by REST id and by node id, from the Lists snapshot. */
+function indexLists(
+  snapshot: readonly ListSnapshot[],
+): Pick<RepoUserData, 'listsByRepo' | 'listsByNode'> {
+  const index = buildMembershipIndex(snapshot);
+  const byRepo = Map.groupBy(
+    snapshot.flatMap((list) =>
+      list.items.flatMap((item) =>
+        item.repoId === null ? [] : [[item.repoId, list.listId] as const],
+      ),
+    ),
+    ([repoId]) => repoId,
+  );
+  return {
+    listsByRepo: new Map([...byRepo].map(([repoId, pairs]) => [repoId, pairs.map(([, id]) => id)])),
+    listsByNode: new Map([...index.keys()].map((nodeId) => [nodeId, listIdsOf(index, nodeId)])),
+  };
+}
+
+/** The lists that hold `repo`, matched by REST id or by node id, each once, sorted. */
+function listIdsFor(repo: Repo, data: RepoUserData): readonly string[] {
+  const byRepo = data.listsByRepo.get(repo.id);
+  const byNode = repo.nodeId === null ? undefined : data.listsByNode.get(repo.nodeId);
+  if (byRepo === undefined && byNode === undefined) {
+    return [];
+  }
+  return [...new Set([...(byRepo ?? []), ...(byNode ?? [])])].toSorted(compareText);
 }
 
 // Query tokens never contain whitespace, so a line break keeps a token from matching across
@@ -221,7 +250,7 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     linkCount: links.length,
     folderIds: folders?.direct ?? [],
     folderScopeIds: folders?.scope ?? [],
-    listIds: [],
+    listIds: listIdsFor(repo, data),
   };
 }
 

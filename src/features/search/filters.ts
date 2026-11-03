@@ -99,10 +99,12 @@ function tagPredicate(filters: RepoFilters): RepoPredicate {
 function organizationPredicate(filters: RepoFilters): RepoPredicate {
   const { folder, unsorted } = filters;
   const owner = filters.owner?.toLowerCase() ?? null;
+  const { notInList } = filters;
   return (view) =>
     (folder === null || view.folderScopeIds.includes(folder)) &&
     (!unsorted || isUnsorted(view)) &&
-    (owner === null || view.ownerLogin.toLowerCase() === owner);
+    (owner === null || view.ownerLogin.toLowerCase() === owner) &&
+    (!notInList || view.listIds.length === 0);
 }
 
 /** Compiles the filters once, so a query over 10,000 views does no setup per view. */
