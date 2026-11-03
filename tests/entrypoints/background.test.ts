@@ -73,4 +73,31 @@ describe('the background service worker', () => {
       expect(sendResponse).toHaveBeenCalledWith({ success: true, data: { tags: [] } });
     });
   });
+
+  it('answers the owner import messages of an owner page (T7.23)', async () => {
+    background.main();
+    const sendResponse = vi.fn();
+
+    const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
+      { type: 'owner/importStatus', payload: { login: 'example-org' } },
+      githubSender('/orgs/example-org/repositories'),
+      sendResponse,
+    );
+
+    expect(returned).toEqual([true]);
+    await vi.waitFor(() => {
+      expect(sendResponse).toHaveBeenCalledWith({ success: true, data: { status: null } });
+    });
+  });
+
+  it('lets the import:resume alarm go at startup when no import waits (T7.23)', async () => {
+    await fakeBrowser.alarms.create('import:resume', { periodInMinutes: 1 });
+    background.main();
+
+    await fakeBrowser.runtime.onStartup.trigger();
+
+    await vi.waitFor(async () => {
+      expect(await fakeBrowser.alarms.get('import:resume')).toBeUndefined();
+    });
+  });
 });
