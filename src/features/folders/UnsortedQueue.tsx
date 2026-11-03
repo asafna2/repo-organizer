@@ -75,8 +75,8 @@ function useTriageKeys(
         event.target.blur();
         return;
       }
-      const { ctrlKey, metaKey, altKey, key } = event;
-      const action = triageAction({ key, ctrlKey, metaKey, altKey, editable });
+      const { ctrlKey, metaKey, altKey, key, code } = event;
+      const action = triageAction({ key, code, ctrlKey, metaKey, altKey, editable });
       if (action !== null && queue.current !== null) {
         event.preventDefault();
         runAction(action, queue, areas, skip);
