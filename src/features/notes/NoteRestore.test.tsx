@@ -43,7 +43,9 @@ describe('NoteRestore', () => {
     expect(screen.getByText(en['noteRestore.title'])).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: en['noteRestore.restore'] }));
 
-    expect((await screen.findByRole('status')).textContent).toBe(en['noteRestore.restored']);
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(en['noteRestore.restored']);
+    });
     expect((await db.notes.get(7))?.body).toBe('Written in the dashboard');
     // The replaced body is the version now: restoring again undoes the restore.
     expect(await screen.findByText('Changed on github.com')).toBeTruthy();

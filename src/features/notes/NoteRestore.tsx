@@ -1,13 +1,97 @@
-// The note from before edits on github.com, in the details pane (security review M3). Specified in
-// NoteRestore.test.tsx.
-import type { ReactElement } from 'react';
+// The note from before edits on github.com, under the note of the details pane (security review
+// M3, PRD 3.10). The version store keeps, per repository, the body from before a run of edits made
+// on a github.com page; it is read live, so it shows as soon as one is kept. "Restore this version"
+// brings it back, and the body it replaces becomes the version (note-versions.ts restore), so the
+// same button undoes a restore. The body keeps its own direction.
+import { liveQuery } from 'dexie';
+import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
 import type { RepoOrganizerDb } from '@/shared/db/db';
+import type { NoteVersion } from '@/shared/db/types';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useT } from '@/shared/i18n/use-t';
+import { formatRelativeTime } from '@/shared/time/relative-time';
+import { useNow } from '@/shared/time/use-now';
+import { createNoteVersionStore } from './note-versions';
 
 export interface NoteRestoreProps {
   readonly repoId: number;
   readonly db: RepoOrganizerDb;
 }
 
-export function NoteRestore(props: NoteRestoreProps): ReactElement | null {
-  return props.repoId < 0 ? <p /> : null;
+type Outcome =
+  { readonly kind: 'idle' | 'restored' } | { readonly kind: 'failed'; readonly key: MessageKey };
+
+function useLiveVersion(repoId: number, db: RepoOrganizerDb) {
+  const store = useMemo(() => createNoteVersionStore(db), [db]);
+  const [version, setVersion] = useState<NoteVersion | null>(null);
+  useEffect(() => {
+    const subscription = liveQuery(() => store.get(repoId)).subscribe({
+      next: setVersion,
+      error: () => {
+        setVersion(null);
+      },
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [store, repoId]);
+  return { store, version };
+}
+
+function OutcomeLine({ outcome }: { readonly outcome: Outcome }): ReactElement {
+  const { t } = useT();
+  if (outcome.kind === 'failed') {
+    return (
+      <p role="alert" className="text-sm font-bold text-danger">
+        {t(outcome.key)}
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="text-[12.5px] text-ink2">
+      {outcome.kind === 'restored' ? t('noteRestore.restored') : ''}
+    </p>
+  );
+}
+
+export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | null {
+  const { t, locale } = useT();
+  const heading = useId();
+  const now = useNow();
+  const { store, version } = useLiveVersion(repoId, db);
+  const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
+  if (version === null) {
+    return outcome.kind === 'idle' ? null : <OutcomeLine outcome={outcome} />;
+  }
+  const restore = (): void => {
+    void store.restore(repoId).then((result) => {
+      setOutcome(
+        result.success ? { kind: 'restored' } : { kind: 'failed', key: result.error.messageKey },
+      );
+    });
+  };
+  return (
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col gap-2 border-[1.5px] border-line p-3"
+    >
+      <h4 id={heading} className="text-[12.5px] font-extrabold tracking-[0.08em]">
+        {t('noteRestore.title')}
+      </h4>
+      <span className="text-[12.5px] text-ink2">
+        {t('noteRestore.kept', { time: formatRelativeTime(version.savedAt, now, locale) ?? '' })}
+      </span>
+      <p dir="auto" className="max-h-40 overflow-y-auto text-sm whitespace-pre-wrap text-ink">
+        {version.body}
+      </p>
+      <button
+        type="button"
+        onClick={restore}
+        className="inline-flex min-h-11 cursor-pointer items-center self-start border-2 border-frame bg-bg px-4 font-bold text-ink"
+      >
+        {t('noteRestore.restore')}
+      </button>
+      <OutcomeLine outcome={outcome} />
+    </section>
+  );
 }
