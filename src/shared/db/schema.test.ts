@@ -23,6 +23,21 @@ describe('DB_VERSIONS', () => {
     });
   });
 
+  it('adds every Phase 3 table of PRD 3.4 in version 2, without changing version 1', () => {
+    expect(DB_VERSIONS[1]).toEqual({
+      version: 2,
+      stores: {
+        tags: 'id, &normalized',
+        repoTags: '[repoId+tagId], repoId, tagId',
+        notes: 'repoId, updatedAt',
+        backups: 'id, createdAt',
+        links: 'id, repoId, folderId, updatedAt',
+        savedRepos: 'repoId, updatedAt',
+        importBatches: 'id, createdAt',
+      },
+    });
+  });
+
   it('lists versions in strictly increasing order, so later phases only append', () => {
     const versions = DB_VERSIONS.map((entry) => entry.version);
 
