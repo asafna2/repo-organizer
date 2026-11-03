@@ -517,6 +517,12 @@ export const en = {
     'Unstarring may also take these repositories out of your GitHub Lists.',
   'bulk.warning.unstarResetsStarDate':
     'Undo stars them again, but GitHub then shows the day of the undo as their star date.',
+  // Phase 7, logic half: the owner-page import's star writes and undo (T7.23), next to the
+  // errors.ownerImport.* keys above.
+  'errors.ownerImport.noStarPermission':
+    'This token cannot star repositories, so the ones not starred yet were left out. Starring needs the Starring permission with read and write access.',
+  'errors.ownerImport.undoIncomplete':
+    'Some stars of this import could not be removed. Undo again to try the rest.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

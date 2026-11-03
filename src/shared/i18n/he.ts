@@ -494,4 +494,10 @@ export const he: Messages = {
     'הסרת הכוכב עלולה להוציא את הריפוזיטוריז האלה גם מהרשימות שלך ב-GitHub.',
   'bulk.warning.unstarResetsStarDate':
     'ביטול הפעולה יסמן אותם שוב בכוכב, אבל GitHub יציג אז את יום הביטול כתאריך הכוכב שלהם.',
+  // Phase 7, logic half: the owner-page import's star writes and undo (T7.23), next to the
+  // errors.ownerImport.* keys above.
+  'errors.ownerImport.noStarPermission':
+    'הטוקן הזה לא יכול לסמן ריפוזיטוריז בכוכב, ולכן אלה שעוד לא סומנו נשארו בחוץ. סימון בכוכב דורש את ההרשאה Starring עם קריאה וכתיבה.',
+  'errors.ownerImport.undoIncomplete':
+    'חלק מהכוכבים של הייבוא הזה לא הוסרו. אפשר לבטל שוב כדי לנסות את השאר.',
 };
