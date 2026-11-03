@@ -141,7 +141,13 @@ describe('the other bulk actions', () => {
 
     fireEvent.click(barButton(en['bulk.action.folder']));
     const picker = dialogNamed('Folder of 3 repositories');
-    fireEvent.click(within(picker).getByRole('treeitem', { name: /Reading/u }));
+    // One folder at a time: a single-select tree, its chosen folder selected, not checked.
+    const tree = within(picker).getByRole('tree', { name: en['bulk.folder.tree'] });
+    expect(tree.hasAttribute('aria-multiselectable')).toBe(false);
+    const reading = within(picker).getByRole('treeitem', { name: /Reading/u });
+    fireEvent.click(reading);
+    expect(reading.getAttribute('aria-selected')).toBe('true');
+    expect(reading.hasAttribute('aria-checked')).toBe(false);
     fireEvent.click(within(picker).getByRole('button', { name: en['bulk.folder.add'] }));
     fireEvent.click(
       within(dialogNamed(en['bulk.preview.title'])).getByRole('button', {
