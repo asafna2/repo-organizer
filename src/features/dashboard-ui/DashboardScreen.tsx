@@ -112,11 +112,18 @@ function Banners(props: DashboardScreenProps): ReactElement {
   );
 }
 
-/** The page's folder tree; not ready while the live user data has not been read yet. */
-function usePageFolders(userData: RepoUserData | undefined): FolderInfo {
+/**
+ * The page's folder tree; not ready while the live user data has not been read yet. A failed read
+ * keeps the empty placeholder, so it is passed on: the folder routes then say so instead of
+ * waiting for a read that does not come (Phase 3 UI review M4).
+ */
+function usePageFolders(userData: RepoUserData | undefined, failed: boolean): FolderInfo {
   const data = userData ?? EMPTY_USER_DATA;
   const ready = userData === undefined || data !== EMPTY_USER_DATA;
-  return useMemo(() => folderInfoOf(data.folderTree, ready), [data.folderTree, ready]);
+  return useMemo(
+    () => folderInfoOf(data.folderTree, ready, failed),
+    [data.folderTree, ready, failed],
+  );
 }
 
 /** The head of the library's main column for the view in the hash; undefined: the library's. */
@@ -168,6 +175,28 @@ function Sidebar(props: {
   );
 }
 
+/** The triage queue (`#/unsorted`, T4.08) with the page's folder tree. */
+function TriageRoute(props: {
+  readonly folderInfo: FolderInfo;
+  readonly views: readonly RepoView[] | null;
+  readonly now: number;
+  readonly onBack: () => void;
+}): ReactElement {
+  const { folderInfo } = props;
+  return (
+    <FolderInfoProvider value={folderInfo}>
+      {/* The queue waits for the user data: before it, every repository looks unsorted. A failed
+          read never comes, so the queue says so instead. */}
+      <UnsortedQueue
+        views={folderInfo.ready && !folderInfo.failed ? props.views : null}
+        userDataFailed={folderInfo.failed}
+        now={props.now}
+        onBack={props.onBack}
+      />
+    </FolderInfoProvider>
+  );
+}
+
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
   const { start } = sync;
@@ -185,7 +214,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   );
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
   const { open, setOpenId, close, listArea } = useOpenRepo(views);
-  const folderInfo = usePageFolders(props.userData);
+  const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
 
   useEffect(() => {
     start('incremental');
@@ -195,12 +224,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     const back = (): void => {
       route.navigate('/');
     };
-    return (
-      <FolderInfoProvider value={folderInfo}>
-        {/* The queue waits for the user data: before it, every repository looks unsorted. */}
-        <UnsortedQueue views={folderInfo.ready ? views : null} now={now} onBack={back} />
-      </FolderInfoProvider>
-    );
+    return <TriageRoute folderInfo={folderInfo} views={views} now={now} onBack={back} />;
   }
   const pane = {
     ...{ views, shown, facets, query, setQuery, now },

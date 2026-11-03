@@ -12,13 +12,23 @@ export interface FolderInfo {
   readonly numbers: ReadonlyMap<string, string>;
   /** False until the user data was read once (a folder route then waits instead of "missing"). */
   readonly ready: boolean;
+  /**
+   * The last read of the user data failed (Phase 3 UI review M4): a folder that is not in the tree
+   * may still exist, so a folder route and the triage queue say so instead of waiting.
+   */
+  readonly failed: boolean;
 }
 
-const EMPTY_INFO: FolderInfo = { tree: buildFolderTree([]), numbers: new Map(), ready: true };
+const EMPTY_INFO: FolderInfo = {
+  tree: buildFolderTree([]),
+  numbers: new Map(),
+  ready: true,
+  failed: false,
+};
 
 /** The context value for `tree`; memoize it per tree. */
-export function folderInfoOf(tree: FolderTree, ready = true): FolderInfo {
-  return { tree, numbers: outlineNumbers(tree), ready };
+export function folderInfoOf(tree: FolderTree, ready = true, failed = false): FolderInfo {
+  return { tree, numbers: outlineNumbers(tree), ready, failed };
 }
 
 const FolderInfoContext = createContext<FolderInfo>(EMPTY_INFO);

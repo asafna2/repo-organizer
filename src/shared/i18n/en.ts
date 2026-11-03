@@ -455,7 +455,7 @@ export const en = {
     'The file was exported, but this browser could not save the time of the export, so the reminder may show again.',
   'export.banner.dismiss': 'Close',
   'errors.userData.read':
-    'Your tags, notes and links could not be read in this browser, so the library does not show them. Reload the page to try again.',
+    'Your tags, notes, links and folders could not be read in this browser, so the library does not show them. Reload the page to try again.',
   'errors.tags.read': 'The tags could not be read in this browser. Reload the page to try again.',
   'errors.links.read': 'The links could not be read in this browser. Reload the page to try again.',
   'card.moreTags.short': '+{count}',

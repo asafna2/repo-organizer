@@ -2,7 +2,8 @@
 // at a time, from every source, with the session's progress; the keys of triage-keys.ts work
 // anywhere on the page except in a field, where Escape leaves the field so they work again. The
 // buttons do the same as the keys. An empty queue says so, and brings skipped repositories back
-// on request. Skips are never stored (D19).
+// on request. Skips are never stored (D19). A failed read of the user data is said instead of
+// loading forever (Phase 3 UI review M4).
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import type { RepoView } from '@/features/search/repo-view';
@@ -18,8 +19,22 @@ import { useTriageQueue, type TriageQueue } from './use-triage-queue';
 export interface UnsortedQueueProps {
   /** Every repository as a view, or null while loading. */
   readonly views: readonly RepoView[] | null;
+  /** The user data could not be read, so the queue cannot be built (instead of loading). */
+  readonly userDataFailed?: boolean;
   readonly now: number;
   readonly onBack: () => void;
+}
+
+/** What the page shows before the queue: loading, or why it cannot be built. */
+function QueueWaiting({ failed }: { readonly failed: boolean }): ReactElement {
+  const { t } = useT();
+  return failed ? (
+    <p role="alert" className="border-2 border-frame p-4 font-bold text-danger">
+      {t('errors.userData.read')}
+    </p>
+  ) : (
+    <p className="text-ink2">{t('empty.loading')}</p>
+  );
 }
 
 interface Areas {
@@ -161,7 +176,8 @@ function useQueueActions(queue: TriageQueue) {
   return { announcement, skip, file };
 }
 
-export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): ReactElement {
+export function UnsortedQueue(props: UnsortedQueueProps): ReactElement {
+  const { views, now, onBack } = props;
   const { t } = useT();
   const queue = useTriageQueue(views);
   const tagArea = useRef<HTMLDivElement>(null);
@@ -176,7 +192,7 @@ export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): React
         {t('triage.title')}
       </h1>
       {views === null ? (
-        <p className="text-ink2">{t('empty.loading')}</p>
+        <QueueWaiting failed={props.userDataFailed === true} />
       ) : current === null ? (
         <QueueDone queue={queue} onBack={onBack} />
       ) : (

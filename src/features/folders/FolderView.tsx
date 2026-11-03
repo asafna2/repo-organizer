@@ -3,7 +3,8 @@
 // the views of the folder filter), with search, filters and sort inside the folder. The head
 // gives the kicker with the path from the top level (T4.16), the folder's name, the number of
 // repositories shown, what the folder is and its actions (T4.16, T4.17). A folder that does not
-// exist (deleted here or on another page) says so, with a way back.
+// exist (deleted here or on another page) says so, with a way back; so does a folder that could
+// not be read (Phase 3 UI review M4), instead of loading forever.
 import type { ReactElement } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { LibraryPane, type LibraryPaneProps } from '@/features/dashboard-ui/LibraryPane';
@@ -25,9 +26,12 @@ export interface FolderViewProps extends Omit<LibraryPaneProps, 'head'> {
 const COLUMN =
   'flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12';
 
-function MissingFolder(props: { readonly loading: boolean; readonly onBack: () => void }) {
+/** Why the folder of the route is not in the tree: not read yet, not readable, or gone. */
+type Absence = 'loading' | 'failed' | 'missing';
+
+function MissingFolder(props: { readonly absence: Absence; readonly onBack: () => void }) {
   const { t } = useT();
-  if (props.loading) {
+  if (props.absence === 'loading') {
     return (
       <section className={COLUMN}>
         <p role="status" className="text-ink2">
@@ -36,14 +40,29 @@ function MissingFolder(props: { readonly loading: boolean; readonly onBack: () =
       </section>
     );
   }
+  const back = (
+    <button type="button" onClick={props.onBack} className={SECONDARY}>
+      {t('folders.missing.back')}
+    </button>
+  );
+  if (props.absence === 'failed') {
+    return (
+      <section className={COLUMN}>
+        <div className="flex flex-col items-start gap-3 border-2 border-frame p-4">
+          <p role="alert" className="font-bold text-danger">
+            {t('errors.userData.read')}
+          </p>
+          {back}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={COLUMN}>
       <div className="flex flex-col items-start gap-3 border-2 border-dashed border-frame px-5 py-14">
         <h1 className="font-display text-[26px]">{t('folders.missing.title')}</h1>
         <p className="text-ink2">{t('folders.missing.body')}</p>
-        <button type="button" onClick={props.onBack} className={SECONDARY}>
-          {t('folders.missing.back')}
-        </button>
+        {back}
       </div>
     </section>
   );
@@ -114,12 +133,12 @@ function FolderAbout({ node }: { readonly node: FolderNode }): ReactElement {
 }
 
 export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): ReactElement {
-  const { tree, ready } = useFolderInfo();
+  const { tree, ready, failed } = useFolderInfo();
   const node = tree.byId.get(folderId);
   if (node === undefined) {
     return (
       <MissingFolder
-        loading={!ready}
+        absence={failed ? 'failed' : ready ? 'missing' : 'loading'}
         onBack={() => {
           onNavigate('/');
         }}
