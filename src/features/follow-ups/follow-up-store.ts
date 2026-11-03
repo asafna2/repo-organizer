@@ -224,12 +224,21 @@ function markNotified(
   );
 }
 
-function notNotifiedSince(record: FollowUp): boolean {
-  return (
-    record.nextFireAt !== null &&
-    (record.lastNotifiedAt === null ||
-      Date.parse(record.lastNotifiedAt) < Date.parse(record.nextFireAt))
-  );
+/**
+ * Whether the item was not notified for its current fire time. A mark ahead of the clock is not
+ * trusted (review M1): a check run while the clock was ahead, or an imported mark, would otherwise
+ * mute the item for good. After a small step back of the clock, an item may notify once more, and
+ * the new mark heals the old one; a tolerance would only bring the hole back inside it.
+ */
+function notNotifiedSince(record: FollowUp, now: number): boolean {
+  if (record.nextFireAt === null) {
+    return false;
+  }
+  if (record.lastNotifiedAt === null) {
+    return true;
+  }
+  const last = Date.parse(record.lastNotifiedAt);
+  return last < Date.parse(record.nextFireAt) || last > now;
 }
 
 /** Open follow-ups with `nextFireAt <= now`, in index order (time, then repository). */
@@ -267,7 +276,8 @@ export function createFollowUpStore(
     snooze: (repoId, until) => snoozeFollowUp(ctx, clock, repoId, until),
     complete: (repoId) => completeFollowUp(ctx, repoId),
     remove: (repoId) => removeFollowUp(ctx, repoId),
-    dueForNotification: async (now) => (await dueBy(db, now)).filter(notNotifiedSince),
+    dueForNotification: async (now) =>
+      (await dueBy(db, now)).filter((record) => notNotifiedSince(record, now)),
     countDue: async (now) => (await dueBy(db, now)).length,
     nextFireAfter: (now) => nextFireAfter(db, now),
     markNotified: (repoIds, at) => markNotified(ctx, repoIds, at),
