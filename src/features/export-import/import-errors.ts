@@ -2,6 +2,7 @@
 // shows and, for a record, where the record is: its collection, its position and its id. Never
 // its content: a URL, a note or a repository name may be private, and an import that fails is
 // often reported or logged.
+import type { TreeIssueKind } from '@/features/folders/folder-tree';
 import type { LinkUrlIssue } from '@/features/links/link-schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate, TranslateParams } from '@/shared/i18n/translate';
@@ -94,6 +95,14 @@ export type ImportFileError =
       readonly record: ImportRecordRef;
       readonly max: number;
       readonly messageKey: MessageKey;
+    }
+  // T4.14: a folder tree with a missing parent, a cycle, a level past 4 or a name twice among
+  // siblings.
+  | {
+      readonly code: 'invalid-tree';
+      readonly record: ImportRecordRef;
+      readonly issue: TreeIssueKind;
+      readonly messageKey: MessageKey;
     };
 
 export const NOT_JSON: ImportFileError = { code: 'not-json', messageKey: 'errors.import.notJson' };
@@ -147,6 +156,10 @@ export function tooManyLinks(record: ImportRecordRef, max: number): ImportFileEr
   return { code: 'too-many-links', record, max, messageKey: 'errors.import.tooManyLinks' };
 }
 
+export function invalidTree(record: ImportRecordRef, issue: TreeIssueKind): ImportFileError {
+  return { code: 'invalid-tree', record, issue, messageKey: 'errors.import.invalidTree' };
+}
+
 /** An import or an undo that could not finish. Either way nothing was changed. */
 export type ImportError =
   | ImportFileError
@@ -183,6 +196,7 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
     case 'invalid-record':
     case 'forbidden-link':
     case 'duplicate-record':
+    case 'invalid-tree':
       return recordParams(error.record, t);
     case 'future-stamp':
       return error.record === null ? {} : recordParams(error.record, t);

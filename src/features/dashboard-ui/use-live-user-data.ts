@@ -35,7 +35,9 @@ export interface LiveUserData {
   readonly failed: boolean;
 }
 
-type Records = Required<UserDataRecords>;
+type Records = Required<
+  Pick<UserDataRecords, 'tags' | 'repoTags' | 'notes' | 'links' | 'savedRepos'>
+>;
 
 const EMPTY: LiveUserData = { data: EMPTY_USER_DATA, tags: [], hasData: false, failed: false };
 

@@ -440,6 +440,20 @@ export const en = {
     'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
   'export.tooLargeForImport':
     'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
+  // Phase 4, part A: folders, the folder tree and the read import of GitHub Lists (T4.03-T4.18).
+  // A folder error fills `{name}` with the sibling that has the name, and `{max}` with a limit.
+  'errors.folders.empty': 'Type a name for the folder.',
+  'errors.folders.tooLong': 'A folder name can have up to {max} characters.',
+  'errors.folders.descriptionTooLong': 'A folder description can have up to {max} characters.',
+  'errors.folders.duplicateName': 'A folder named {name} is already in this place.',
+  'errors.folders.tooDeep': 'Folders can be nested up to {max} levels deep.',
+  'errors.folders.intoItself': 'A folder cannot move into itself or into one of its subfolders.',
+  'errors.folders.parentNotFound': 'The folder to put it in no longer exists.',
+  'errors.folders.notFound': 'This folder no longer exists.',
+  'errors.import.invalidTree':
+    'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
+  'errors.lists.noAccess':
+    'This token cannot read your GitHub Lists, so none were imported. Importing Lists needs a classic token with the user scope.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

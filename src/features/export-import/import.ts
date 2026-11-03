@@ -1,18 +1,21 @@
-// The import and its undo (FR-05, T3.12, T3.21). An import runs in one Dexie transaction over the
-// six user tables, the backups and the corpus: it backs up the user data as it is (a whole export
-// file; the newest three are kept), then writes the plan of import-preview.ts, merge or replace.
+// The import and its undo (FR-05, T3.12, T3.21, T4.09). An import runs in one Dexie transaction
+// over the user tables, the backups and the corpus: it backs up the user data as it is (a whole
+// export file; the newest three are kept), then writes the plan of import-preview.ts, merge or
+// replace, and last the folders a merge's tree repair changed, stamped as changes of this device.
 // A failure anywhere rolls back everything, the backup included, so a failed import changes
 // nothing. Undo restores a backup the same way, as a replace, after checking the stored file
 // again. Callers parse the file first (export-file-schema.ts): a refused file never gets here.
 // Both end saved states without the saved store, so both retire, in their transaction, the rows
 // left with no source and no live save (review H1, corpus/unsourced-repos.ts). A merge first
 // removes the tags its plan merged away, and the tag ids it rewrites, so the `&normalized` index
-// never sees one name twice in between; it writes the records a merge rule changed last, stamped
-// as changes of this device, in the stamped transaction of sync-meta.ts (reviews M1, M2, M4).
+// never sees one name twice in between; it writes the records a merge rule changed and then the
+// repaired folders last, stamped as changes of this device, in the stamped transaction of
+// sync-meta.ts (reviews M1, M2, M4).
 import { retireUnsourcedRepos } from '@/features/corpus/unsourced-repos';
+import { folderRecordSchema } from '@/features/folders/folder-schema';
 import { linkRecordSchema } from '@/features/links/link-schema';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import type { SyncMeta } from '@/shared/db/types';
+import type { Folder, SyncMeta } from '@/shared/db/types';
 import { repoTagRecordSchema, tagRecordSchema } from '@/shared/db/user-schema';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
@@ -48,8 +51,8 @@ export interface ImportOptions {
   readonly newId?: () => string;
   readonly logger?: Logger;
   /**
-   * Stamps for the records a merge rule changes: the context's source (`getSyncMeta`) for the
-   * shared database by default, else one on `clock`.
+   * Stamps for the records a merge rule changes and the folders a merge repairs: the context's
+   * source (`getSyncMeta`) for the shared database by default, else one on `clock`.
    */
   readonly meta?: SyncMetaSource;
 }
@@ -65,6 +68,8 @@ async function writeRecords(db: RepoOrganizerDb, records: UserDataSnapshot): Pro
   await db.tags.bulkPut([...records.tags]);
   await db.repoTags.bulkPut([...records.repoTags]);
   await db.notes.bulkPut([...records.notes]);
+  await db.folders.bulkPut([...records.folders]);
+  await db.folderItems.bulkPut([...records.folderItems]);
   await db.links.bulkPut([...records.links]);
   await db.savedRepos.bulkPut([...records.savedRepos]);
   await db.importBatches.bulkPut([...records.importBatches]);
@@ -91,6 +96,17 @@ async function writeRestamped(
   await db.links.bulkPut(restamp.endedLinks.map((link) => linkRecordSchema.parse(ended(link))));
 }
 
+/** The folders a merge's tree repair changed, as ordinary stamped updates of this device. */
+async function writeRepaired(
+  db: RepoOrganizerDb,
+  repaired: readonly Folder[],
+  meta: WriteMeta,
+): Promise<void> {
+  await db.folders.bulkPut(
+    repaired.map((folder) => folderRecordSchema.parse({ ...folder, ...liveMeta(meta, folder) })),
+  );
+}
+
 async function writePlan(db: RepoOrganizerDb, plan: ImportPlan, meta: WriteMeta): Promise<void> {
   if (plan.clearFirst) {
     await clearUserData(db);
@@ -100,6 +116,7 @@ async function writePlan(db: RepoOrganizerDb, plan: ImportPlan, meta: WriteMeta)
   await db.repoTags.bulkDelete(plan.removals.repoTags.map(([repoId, tagId]) => [repoId, tagId]));
   await writeRecords(db, plan.writes);
   await writeRestamped(db, plan.restamp, meta);
+  await writeRepaired(db, plan.repaired, meta);
 }
 
 function syncMetaOf(db: RepoOrganizerDb, options: ImportOptions): SyncMetaSource {

@@ -2,13 +2,18 @@
 // function, so the counts the user confirms are what the import does. Merge: last write wins per
 // record (import-merge.ts); tags by id first, then by name for ids this device lacks, and two
 // tags with one name keep the smaller id (import-tags.ts, review M1); an owner keeps no URL twice
-// (import-links.ts, review M2). Replace: the file becomes the user data, and the local records it
-// lacks are removed. The records keep the stamps of the file, except those a merge rule changes:
-// the plan lists them unstamped, and the import stamps them as changes of this device. The
-// preview also counts the repositories the file's live records refer to that the corpus does not
-// hold yet: they show after the next sync or refresh.
+// (import-links.ts, review M2). Folders (T4.09) merge like tags, matched by name and place first
+// (import-folders.ts), so folder links reach the link rules under the folder they end up in; the
+// folders the tree repair changes afterwards are part of the plan, counted in the preview.
+// Replace: the file becomes the user data, and the local records it lacks are removed. The
+// records keep the stamps of the file, except those a merge rule or the tree repair changes: the
+// plan lists them unstamped, and the import stamps them as changes of this device. The preview
+// also counts the repositories the file's live records refer to that the corpus does not hold
+// yet: they show after the next sync or refresh.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type {
+  Folder,
+  FolderItem,
   ImportBatch,
   IsoDateTime,
   Link,
@@ -21,7 +26,9 @@ import type {
 import { err, ok, type Result } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import type { ParsedExportFile } from './export-file-schema';
+import { itemKey } from './export-file-integrity';
 import { IMPORT_STORAGE_ERROR, type ImportError } from './import-errors';
+import { planFolderMerge } from './import-folders';
 import { planLinkMerge } from './import-links';
 import { compareMeta, mergeByKey, type KeyedMerge } from './import-merge';
 import { planTagMerge } from './import-tags';
@@ -58,6 +65,8 @@ export interface ImportPreview {
   readonly mergedTags: number;
   /** Merge: links ended because their owner has their URL under a smaller id (review M2). */
   readonly duplicateLinks: number;
+  /** Merge: folders whose place or name the tree repair changes after the merge (FR-18). */
+  readonly treeRepairs: number;
 }
 
 /** Records a merge rule changes: the import stamps them as changes of this device. */
@@ -84,6 +93,8 @@ export interface ImportPlan {
   readonly removals: ImportRemovals;
   /** Merge: put after the writes, with stamps of this device. */
   readonly restamp: ImportRestamp;
+  /** Merge: folders the tree repair changes, unstamped; the import stamps and writes them last. */
+  readonly repaired: readonly Folder[];
 }
 
 type Counts = Readonly<Record<UserDataCollection, CollectionPreview>>;
@@ -94,6 +105,7 @@ interface PlannedWrites {
   readonly removals: ImportRemovals;
   readonly restamp: ImportRestamp;
   readonly mergedTags: number;
+  readonly repaired: readonly Folder[];
 }
 
 const NO_REMOVALS: ImportRemovals = { tags: [], repoTags: [] };
@@ -107,6 +119,8 @@ const NO_RESTAMP: ImportRestamp = {
 const tagKey = (tag: Tag) => tag.id;
 const repoTagKey = (record: RepoTag) => `${String(record.repoId)}:${record.tagId}`;
 const noteKey = (note: Note) => String(note.repoId);
+const folderKey = (folder: Folder) => folder.id;
+const folderItemKey = (item: FolderItem) => itemKey(item);
 const linkKey = (link: Link) => link.id;
 const savedKey = (saved: SavedRepo) => String(saved.repoId);
 const batchKey = (batch: ImportBatch) => batch.id;
@@ -118,18 +132,22 @@ function mergeCounts<T>(merged: KeyedMerge<T>): CollectionPreview {
 function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): PlannedWrites {
   const tags = planTagMerge(current, incoming);
   const notes = mergeByKey(current.notes, incoming.notes, noteKey);
-  const links = planLinkMerge(current.links, incoming.links);
+  // The file's folder links come back moved onto the local folders their folders merged into.
+  const tree = planFolderMerge(current, incoming);
+  const links = planLinkMerge(current.links, tree.links);
   const savedRepos = mergeByKey(current.savedRepos, incoming.savedRepos, savedKey);
   const importBatches = mergeByKey(current.importBatches, incoming.importBatches, batchKey);
   return {
     writes: {
       ...{ tags: tags.tags, repoTags: tags.repoTags, notes: notes.writes },
+      ...{ folders: tree.folders.writes, folderItems: tree.folderItems.writes },
       links: links.links,
       savedRepos: savedRepos.writes,
       importBatches: importBatches.writes,
     },
     counts: {
       ...{ tags: tags.counts.tags, repoTags: tags.counts.repoTags, notes: mergeCounts(notes) },
+      ...{ folders: mergeCounts(tree.folders), folderItems: mergeCounts(tree.folderItems) },
       links: links.counts,
       savedRepos: mergeCounts(savedRepos),
       importBatches: mergeCounts(importBatches),
@@ -140,6 +158,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
       ...{ endedRepoTags: tags.endedRepoTags, endedLinks: links.endedLinks },
     },
     mergedTags: tags.removedTags.length,
+    repaired: tree.repaired,
   };
 }
 
@@ -173,10 +192,14 @@ function planReplace(current: UserDataSnapshot, incoming: UserDataSnapshot): Pla
       tags: replaceCounts(current.tags, incoming.tags, tagKey),
       repoTags: replaceCounts(current.repoTags, incoming.repoTags, repoTagKey),
       notes: replaceCounts(current.notes, incoming.notes, noteKey),
+      folders: replaceCounts(current.folders, incoming.folders, folderKey),
+      folderItems: replaceCounts(current.folderItems, incoming.folderItems, folderItemKey),
       links: replaceCounts(current.links, incoming.links, linkKey),
       savedRepos: replaceCounts(current.savedRepos, incoming.savedRepos, savedKey),
       importBatches: replaceCounts(current.importBatches, incoming.importBatches, batchKey),
     },
+    // The file's own tree passed its checks, and replace writes nothing else.
+    repaired: [],
   };
 }
 
@@ -185,6 +208,8 @@ function liveRecords(snapshot: UserDataSnapshot): UserDataSnapshot {
     tags: snapshot.tags.filter(isLive),
     repoTags: snapshot.repoTags.filter(isLive),
     notes: snapshot.notes.filter(isLive),
+    folders: snapshot.folders.filter(isLive),
+    folderItems: snapshot.folderItems.filter(isLive),
     links: snapshot.links.filter(isLive),
     savedRepos: snapshot.savedRepos.filter(isLive),
     importBatches: snapshot.importBatches.filter(isLive),
@@ -208,11 +233,13 @@ export function planImport(
       unknownRepos: referenced.filter((id) => !knownRepoIds.has(id)).length,
       mergedTags: planned.mergedTags,
       duplicateLinks: planned.restamp.endedLinks.length,
+      treeRepairs: planned.repaired.length,
     },
     writes: planned.writes,
     clearFirst: mode === 'replace',
     removals: planned.removals,
     restamp: planned.restamp,
+    repaired: planned.repaired,
   };
 }
 

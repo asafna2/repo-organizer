@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { manualClock } from '@/shared/time/clock';
-import { createSyncMetaSource, isLive, liveMeta, tombstoneMeta } from './sync-meta';
+import {
+  compareSyncMeta,
+  createSyncMetaSource,
+  isLive,
+  liveMeta,
+  tombstoneMeta,
+} from './sync-meta';
 
 const testDb = setupTestDb();
 const NOW = Date.parse('2026-11-03T10:00:00.000Z');
@@ -70,5 +76,21 @@ describe('liveMeta and tombstoneMeta', () => {
   it('tells live records from tombstones', () => {
     expect(isLive({ deletedAt: null })).toBe(true);
     expect(isLive({ deletedAt: '2026-11-03T10:00:00.000Z' })).toBe(false);
+  });
+});
+
+describe('compareSyncMeta (PRD 3.7, last write wins)', () => {
+  const at = (updatedAt: string, deviceId = 'device-a') => ({ updatedAt, deviceId });
+
+  it('orders by the update instant, then by device id', () => {
+    expect(compareSyncMeta(at('2026-11-03T10:00:00.001Z'), at('2026-11-03T10:00:00Z'))).toBe(1);
+    expect(compareSyncMeta(at('2026-11-03T10:00:00Z'), at('2026-11-03T10:00:00.500Z'))).toBe(-1);
+    expect(
+      compareSyncMeta(at('2026-11-03T10:00:00Z', 'device-b'), at('2026-11-03T10:00:00.000Z')),
+    ).toBe(1);
+    expect(
+      compareSyncMeta(at('2026-11-03T10:00:00Z'), at('2026-11-03T10:00:00Z', 'device-b')),
+    ).toBe(-1);
+    expect(compareSyncMeta(at('2026-11-03T10:00:00Z'), at('2026-11-03T10:00:00.000Z'))).toBe(0);
   });
 });

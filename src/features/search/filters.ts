@@ -1,7 +1,9 @@
 // The filters of FR-09: fork, archived, private, gone, language, source (starred, owned or, from
-// Phase 3, saved in the extension) and tags (any or all of the chosen tags, or untagged). Filters
-// that need later data (overdue, folder, owners) arrive in later phases. Booleans are not indexed
-// (A29), so every filter runs in memory on RepoView, as one predicate compiled per query.
+// Phase 3, saved in the extension), tags (any or all of the chosen tags, or untagged) and, from
+// Phase 4, a folder with its subfolders (D43), the unsorted queue (FR-07) and an owner (FR-20).
+// Overdue arrives with follow-ups in P5. Booleans are not indexed (A29), so every filter runs in
+// memory on RepoView, as one predicate compiled per query.
+import { isUnsorted } from '@/features/folders/unsorted';
 import type { Tag } from '@/shared/db/types';
 import type { RepoView } from './repo-view';
 
@@ -37,6 +39,14 @@ export interface RepoFilters {
   readonly tagMode: TagMode;
   /** Only repositories without any tag (the "untagged" filter of FR-09). */
   readonly untagged: boolean;
+  /** Phase 4: a folder id; its subfolders' repositories count too (D43). Null: any folder. */
+  readonly folder: string | null;
+  /** Phase 4: only the "unsorted" queue, no tags and no folder at any level (FR-07). */
+  readonly unsorted: boolean;
+  /** Phase 4: one owner login, compared without case (FR-20). Null: any owner. */
+  readonly owner: string | null;
+  /** Phase 4: only repositories in no GitHub List at the last read import (T4.10). */
+  readonly notInList: boolean;
 }
 
 export const DEFAULT_FILTERS: RepoFilters = {
@@ -49,6 +59,10 @@ export const DEFAULT_FILTERS: RepoFilters = {
   tags: [],
   tagMode: 'any',
   untagged: false,
+  folder: null,
+  unsorted: false,
+  owner: null,
+  notInList: false,
 };
 
 export type RepoPredicate = (view: RepoView) => boolean;
@@ -81,10 +95,23 @@ function tagPredicate(filters: RepoFilters): RepoPredicate {
   return untagged ? (view) => view.tagIds.length === 0 && tagsMatch(view) : tagsMatch;
 }
 
+/** Phase 4: the folder (with its subfolders), the unsorted queue and the owner. */
+function organizationPredicate(filters: RepoFilters): RepoPredicate {
+  const { folder, unsorted } = filters;
+  const owner = filters.owner?.toLowerCase() ?? null;
+  const { notInList } = filters;
+  return (view) =>
+    (folder === null || view.folderScopeIds.includes(folder)) &&
+    (!unsorted || isUnsorted(view)) &&
+    (owner === null || view.ownerLogin.toLowerCase() === owner) &&
+    (!notInList || view.listIds.length === 0);
+}
+
 /** Compiles the filters once, so a query over 10,000 views does no setup per view. */
 export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
   const languageMatches = languagePredicate(filters.languages);
   const tagsMatch = tagPredicate(filters);
+  const organized = organizationPredicate(filters);
   const { sources } = filters;
   return (view) =>
     matchesTriState(view.isFork, filters.fork) &&
@@ -93,7 +120,8 @@ export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
     matchesTriState(view.status === 'gone', filters.gone) &&
     languageMatches(view.language) &&
     (sources.length === 0 || sources.some((source) => view.sources[source])) &&
-    tagsMatch(view);
+    tagsMatch(view) &&
+    organized(view);
 }
 
 /** Whether one view passes every filter. */
@@ -120,6 +148,18 @@ export function languageFacets(views: readonly RepoView[]): readonly LanguageFac
   return [...groups]
     .map(([language, uses]) => ({ language, count: uses.length }))
     .toSorted((a, b) => b.count - a.count || (a.language < b.language ? -1 : 1));
+}
+
+/**
+ * How many of the views each folder holds, its subfolders included (D43): a repository in two
+ * subfolders of one folder counts once for it. Folders that hold none of the views are absent.
+ */
+export function folderCounts(views: readonly RepoView[]): ReadonlyMap<string, number> {
+  const groups = Map.groupBy(
+    views.flatMap((view) => view.folderScopeIds),
+    (id) => id,
+  );
+  return new Map([...groups].map(([id, uses]) => [id, uses.length]));
 }
 
 /**
