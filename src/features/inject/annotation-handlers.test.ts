@@ -268,6 +268,20 @@ describe('annotations/get and annotations/update', () => {
     expect((await db.notes.get(2))?.body).toBe('Now with a note');
   });
 
+  // Security review M3: an edit on a github.com page keeps the note from before it for the dashboard.
+  it('keeps the note from before an edit on the page, in IndexedDB', async () => {
+    const db = getDb();
+    await seedLibrary(db);
+    const page = githubSender('/example-user/repo-1');
+
+    await ask(router(db), page, 'annotations/update', {
+      fullName: 'example-user/repo-1',
+      note: 'x',
+    });
+
+    expect(await db.noteVersions.get(1)).toMatchObject({ body: `${'n'.repeat(150)} end` });
+  });
+
   it('refuses an unknown tag and a repository outside the library, and writes nothing', async () => {
     const db = getDb();
     await seedLibrary(db);

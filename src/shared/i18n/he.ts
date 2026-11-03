@@ -505,4 +505,5 @@ export const he: Messages = {
   'errors.inject.useDashboard': 'כדי למחוק את זה, צריך לפתוח את הריפו בלוח.',
   'errors.inject.busy':
     'יותר מדי שינויים מ-github.com בדקה אחת. אפשר לחכות רגע, או לעשות אותם בלוח.',
+  'errors.notes.noPreviousVersion': 'אין גרסה קודמת של ההערה הזו להחזיר.',
 };

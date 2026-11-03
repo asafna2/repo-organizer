@@ -13,6 +13,7 @@ import type {
   ListSnapshot,
   MetaEntry,
   Note,
+  NoteVersion,
   Repo,
   RepoTag,
   SavedRepo,
@@ -42,6 +43,8 @@ export class RepoOrganizerDb extends Dexie {
   declare readonly followUps: EntityTable<FollowUp, 'repoId'>;
   // Version 5 (Phase 6): the undo log of bulk actions (device state, not user data).
   declare readonly undoLog: EntityTable<UndoEntry, 'id'>;
+  // Version 6 (Phase 7, security review M3): notes from before edits on github.com (device state).
+  declare readonly noteVersions: EntityTable<NoteVersion, 'repoId'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);

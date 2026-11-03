@@ -528,6 +528,7 @@ export const en = {
   'errors.inject.useDashboard': 'To delete this, open the repository in the dashboard.',
   'errors.inject.busy':
     'Too many changes from github.com in one minute. Wait a moment, or make them in the dashboard.',
+  'errors.notes.noPreviousVersion': 'There is no earlier version of this note to bring back.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

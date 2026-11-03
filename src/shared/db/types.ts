@@ -172,6 +172,20 @@ export interface Note extends SyncMeta {
 }
 
 /**
+ * A row of `noteVersions` (key `repoId`; index `savedAt`; security review M3): the note body from
+ * before a run of edits made on a github.com page. Device state, never exported or synced.
+ */
+export interface NoteVersion {
+  readonly repoId: number;
+  /** The note as it was before the run. */
+  readonly body: string;
+  /** When the run began; the version is kept 14 days from then. */
+  readonly savedAt: IsoDateTime;
+  /** The note's stamp after the latest edit of the run: an edit elsewhere ends the run. */
+  readonly noteUpdatedAt: IsoDateTime;
+}
+
+/**
  * A row of `links` (key `id`; sparse indexes `repoId`, `folderId`; FR-17, D39). Exactly one owner
  * is set. The kind (Drive, AI chat, ...) is never stored: it comes from the hostname (D38).
  */
