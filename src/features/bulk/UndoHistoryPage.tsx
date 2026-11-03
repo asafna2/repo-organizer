@@ -88,6 +88,8 @@ function ReportLines({ report }: { readonly report: UndoReport }): ReactElement 
 function HistoryRow(props: {
   readonly row: Row;
   readonly now: number;
+  /** An undo is running: every Undo waits for it (review L2). */
+  readonly busy: boolean;
   readonly onUndo: (entry: UndoEntry) => void;
 }): ReactElement {
   const { t, locale } = useT();
@@ -106,7 +108,7 @@ function HistoryRow(props: {
       </span>
       <button
         type="button"
-        disabled={report === null || report.undoable === 0}
+        disabled={props.busy || report === null || report.undoable === 0}
         onClick={() => {
           props.onUndo(entry);
         }}
@@ -123,6 +125,7 @@ function UndoHistoryPage({ now }: { readonly now: number }): ReactElement {
   // The page's runs and status (review H1): a run started here outlives a route change.
   const runs = useBulkRuns();
   const rows = useHistoryRows(runs.status);
+  const [busy, setBusy] = useState(false);
   return (
     <main className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-7 py-10">
       <h1 className="font-display text-[44px] leading-[1.05]">{t('history.title')}</h1>
@@ -134,9 +137,12 @@ function UndoHistoryPage({ now }: { readonly now: number }): ReactElement {
           {rows.map((row) => (
             <HistoryRow
               key={row.entry.id}
-              {...{ row, now }}
+              {...{ row, now, busy }}
               onUndo={(entry) => {
-                void runs.undo(entry.id, entry.label);
+                setBusy(true);
+                void runs.undo(entry.id, entry.label).finally(() => {
+                  setBusy(false);
+                });
               }}
             />
           ))}

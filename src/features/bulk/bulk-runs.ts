@@ -51,13 +51,20 @@ export function namesOf(plan: BulkPlan): ReadonlyMap<number, string> {
   );
 }
 
-/** The names of the repositories an unstar entry would star again, by id (review M2). */
+/**
+ * The names of the repositories an unstar entry would star again, by id (review M2); none when
+ * the entry cannot be read (the report then counts without names).
+ */
 export async function restarNames(
   db: RepoOrganizerDb,
   entryId: string,
 ): Promise<ReadonlyMap<number, string>> {
-  const items = await entryItems(db, entryId);
-  return new Map(
-    items.flatMap(({ restar }) => (restar === null ? [] : [[restar.repoId, restar.fullName]])),
-  );
+  try {
+    const items = await entryItems(db, entryId);
+    return new Map(
+      items.flatMap(({ restar }) => (restar === null ? [] : [[restar.repoId, restar.fullName]])),
+    );
+  } catch {
+    return new Map();
+  }
 }
