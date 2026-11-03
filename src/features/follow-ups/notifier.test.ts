@@ -18,6 +18,11 @@ import {
 
 const testDb = setupTestDb();
 
+// U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE: the translator wraps every
+// string parameter in them, so a repository name keeps its direction in a Hebrew sentence. The
+// fallback name is itself a message with the id as a string parameter, so it is isolated twice.
+const isolated = (text: string) => `⁨${text}⁩`;
+
 function notifier(overrides: Partial<NotifierDeps> = {}) {
   return createNotifier({
     db: testDb(),
@@ -58,17 +63,17 @@ describe('notifier: one notification per item (PRD 3.6)', () => {
     expect(fakeBrowser.notifications.getAllCreateOptions()).toEqual({
       'follow-up:1': {
         ...basic,
-        title: 'Follow-up: example-user/repo-1',
+        title: `Follow-up: ${isolated('example-user/repo-1')}`,
         message: 'Check the release notes',
       },
       'follow-up:5': {
         ...basic,
-        title: 'Follow-up: example-org/saved-5',
+        title: `Follow-up: ${isolated('example-org/saved-5')}`,
         message: 'Time to come back to this repository.',
       },
       'follow-up:9': {
         ...basic,
-        title: 'Follow-up: Repository 9',
+        title: `Follow-up: ${isolated(`Repository ${isolated('9')}`)}`,
         message: 'Check the release notes',
       },
     });
@@ -82,7 +87,7 @@ describe('notifier: one notification per item (PRD 3.6)', () => {
     ]);
 
     expect(fakeBrowser.notifications.getAllCreateOptions()['follow-up:2']).toMatchObject({
-      title: 'מעקב: example-user/repo-2',
+      title: `מעקב: ${isolated('example-user/repo-2')}`,
       message: 'הגיע הזמן לחזור לריפו הזה.',
     });
   });
@@ -107,8 +112,7 @@ describe('notifier: a summary above three items', () => {
         type: 'basic',
         iconUrl: FOLLOW_UP_ICON_URL,
         title: '4 follow-ups are due',
-        message:
-          'example-user/repo-1, example-user/repo-2, example-user/repo-3 and more are waiting in the follow-up view.',
+        message: `${isolated('example-user/repo-1, example-user/repo-2, example-user/repo-3')} and more are waiting in the follow-up view.`,
       },
     });
   });
@@ -166,7 +170,7 @@ describe('notifier: defaults', () => {
 
     expect(await plain.notify([followUpFixture(3)])).toEqual({ kind: 'items', notified: [3] });
     expect(fakeBrowser.notifications.getAllCreateOptions()['follow-up:3']).toMatchObject({
-      title: 'מעקב: ריפו 3',
+      title: `מעקב: ${isolated(`ריפו ${isolated('3')}`)}`,
     });
   });
 });
