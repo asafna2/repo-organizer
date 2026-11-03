@@ -33,7 +33,13 @@ async function findDashboardTab(dashboardUrl: string): Promise<DashboardTab | un
 }
 
 /** D11, D12: brings an open dashboard tab to the front, or opens a new one. */
-export async function openDashboard(): Promise<void> {
+/** A route of the dashboard, such as `#/due` (P5). */
+export type DashboardRoute = `#/${string}`;
+
+export async function openDashboard(route?: DashboardRoute): Promise<void> {
+  if (route !== undefined) {
+    throw new Error('not implemented');
+  }
   const url = browser.runtime.getURL(DASHBOARD_PATH);
   try {
     const existing = await findDashboardTab(url);
