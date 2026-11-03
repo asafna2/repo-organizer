@@ -464,4 +464,27 @@ export const he: Messages = {
   'head.unsorted.title': 'לא מסווג',
   'head.unsorted.body':
     'ריפוזיטוריז בלי תגים ובלי תיקיות, משלושת המקורות. תג אחד או תיקייה אחת מוציאים ריפו מכאן.',
+  'folders.crumbs': 'הנתיב של התיקייה',
+  'folders.actions': 'פעולות על התיקייה',
+  'folders.newSub': 'תת-תיקייה חדשה',
+  'folders.newSub.blocked': 'התיקייה הזו ברמה {max}, הרמה העמוקה ביותר, ולכן אין לה תת-תיקיות.',
+  'folders.rename': 'שינוי שם',
+  'folders.rename.name': 'שם חדש',
+  'folders.rename.save': 'שמירה',
+  'folders.renamed': 'השם של התיקייה עכשיו {name}.',
+  'folders.move': 'העברה אל…',
+  'folders.move.title': 'העברה של {name}',
+  'folders.move.body':
+    'תת-התיקיות והריפוזיטוריז שלה עוברים איתה. מוצעים רק מקומות שבהם העץ נשאר עד {max} רמות.',
+  'folders.move.places': 'מקומות',
+  'folders.move.top': 'הרמה העליונה',
+  'folders.move.none': 'אין מקום אחר שהתיקייה הזו יכולה לעבור אליו.',
+  'folders.move.submit': 'העברה',
+  'folders.moved': 'התיקייה {name} הועברה.',
+  'folders.delete': 'מחיקה',
+  'folders.delete.title': 'למחוק את {name}?',
+  'folders.delete.body':
+    'תת-התיקיות שלה עולות רמה אחת, והקישורים שלה נמחקים. הריפוזיטוריז שבה נשארים בספרייה; הם רק יוצאים מהתיקייה הזו.',
+  'folders.delete.confirm': 'מחיקת התיקייה',
+  'folders.deleted': 'התיקייה {name} נמחקה. הריפוזיטוריז שהיו בה עדיין בספרייה.',
 };

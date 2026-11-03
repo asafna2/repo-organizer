@@ -485,6 +485,30 @@ export const en = {
   'head.unsorted.title': 'Unsorted',
   'head.unsorted.body':
     'Repositories with no tags and no folders, from all three sources. One tag or one folder takes a repository out.',
+  'folders.crumbs': 'Folder path',
+  'folders.actions': 'Folder actions',
+  'folders.newSub': 'New subfolder',
+  'folders.newSub.blocked':
+    'This folder is on level {max}, the deepest level, so it cannot have subfolders.',
+  'folders.rename': 'Rename',
+  'folders.rename.name': 'New name',
+  'folders.rename.save': 'Save',
+  'folders.renamed': 'The folder is now called {name}.',
+  'folders.move': 'Move to…',
+  'folders.move.title': 'Move {name}',
+  'folders.move.body':
+    'Its subfolders and repositories move with it. Only places that keep the tree within {max} levels are offered.',
+  'folders.move.places': 'Places',
+  'folders.move.top': 'Top level',
+  'folders.move.none': 'There is no other place this folder can go.',
+  'folders.move.submit': 'Move',
+  'folders.moved': 'Moved {name}.',
+  'folders.delete': 'Delete',
+  'folders.delete.title': 'Delete {name}?',
+  'folders.delete.body':
+    'Its subfolders move up one level, and its links are removed. Its repositories stay in your library; they only leave this folder.',
+  'folders.delete.confirm': 'Delete the folder',
+  'folders.deleted': 'Deleted {name}. Its repositories are still in your library.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
