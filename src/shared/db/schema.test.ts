@@ -90,6 +90,18 @@ describe('syncStateSchema', () => {
     expect(syncStateSchema.safeParse(running).success).toBe(true);
   });
 
+  it('keeps the checkpoint time, and reads a row saved without one as no checkpoint', () => {
+    const withoutCheckpoint = Object.fromEntries(
+      Object.entries(initialSyncState('starred')).filter(([key]) => key !== 'checkpointAt'),
+    );
+    const saved = { ...initialSyncState('starred'), checkpointAt: '2026-11-03T09:30:00Z' };
+
+    expect(initialSyncState('starred').checkpointAt).toBeNull();
+    expect(syncStateSchema.parse(saved).checkpointAt).toBe('2026-11-03T09:30:00Z');
+    expect(syncStateSchema.parse(withoutCheckpoint).checkpointAt).toBeNull();
+    expect(syncStateSchema.safeParse({ ...saved, checkpointAt: 'yesterday' }).success).toBe(false);
+  });
+
   it('rejects an unknown key or phase', () => {
     expect(syncStateSchema.safeParse({ ...initialSyncState('owned'), key: 'saved' }).success).toBe(
       false,

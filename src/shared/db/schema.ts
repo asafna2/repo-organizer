@@ -60,6 +60,8 @@ export const syncStateSchema: z.ZodType<SyncState> = z
     mode: z.enum(['full', 'incremental']).nullable(),
     runId: z.string().nullable(),
     nextUrl: z.string().nullable(),
+    // Added in P2 part B, before v1 was released: rows written without it read as no checkpoint.
+    checkpointAt: isoDateTime.nullable().default(null),
     highWaterMark: isoDateTime.nullable(),
     etag: z.string().nullable(),
     lastFullAt: isoDateTime.nullable(),
@@ -91,6 +93,7 @@ export function initialSyncState(key: SyncKey): SyncState {
     mode: null,
     runId: null,
     nextUrl: null,
+    checkpointAt: null,
     highWaterMark: null,
     etag: null,
     lastFullAt: null,

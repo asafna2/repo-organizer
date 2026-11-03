@@ -57,6 +57,7 @@ export type SyncMode = 'full' | 'incremental';
 
 export interface SyncError {
   readonly code: string;
+  /** The i18n key the dashboard shows, never raw text from GitHub. */
   readonly message: string;
   readonly at: IsoDateTime;
 }
@@ -69,6 +70,8 @@ export interface SyncState {
   readonly runId: string | null;
   /** Checkpoint: the Link `rel="next"` URL of the next page to fetch. */
   readonly nextUrl: string | null;
+  /** When the checkpoint was last saved; a checkpoint older than 60 minutes is abandoned. */
+  readonly checkpointAt: IsoDateTime | null;
   /** The newest `starred_at` seen; the incremental sync stops when it reaches it. */
   readonly highWaterMark: IsoDateTime | null;
   // Gate G6 interim default (spike not run yet): no conditional requests, so it stays null.
