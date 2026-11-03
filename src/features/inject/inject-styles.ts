@@ -4,8 +4,10 @@
 // (D51). No font is set anywhere: the text inherits GitHub's own font through the host (no
 // extension fonts in the page, so no web_accessible_resources). The sheet reaches each closed
 // shadow root through adoptedStyleSheets only (security review L8: no <style>, no <link>).
-// Layout uses logical properties only (FR-16), so the same rules serve Hebrew and English.
-import { STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
+// Layout uses logical properties only (FR-16), so the same rules serve Hebrew and English. The
+// highlight (D50) paints one state here, due today, through the same state selector as states.css;
+// highlight-scope.test.ts holds this file to it.
+import { HIGHLIGHT, STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
 
 /** The attribute on a piece's frame that picks the palette. */
 export const MODE_ATTRIBUTE = 'data-mode';
@@ -24,6 +26,7 @@ const PALETTES = `
 
 const BASE = `
 :host { display: block; }
+.ro-frame { --ro-hl: ${HIGHLIGHT.fill}; --ro-hl-ink: ${HIGHLIGHT.ink}; }
 .ro-frame {
   box-sizing: border-box; color: var(--ro-ink); font-size: 12.5px; line-height: 1.45;
   text-align: start; letter-spacing: normal;
@@ -84,7 +87,9 @@ const PIECES = `
   white-space: nowrap;
 }
 .ro-due[data-state='overdue'] { border-color: transparent; background: #d42a18; color: #ffffff; }
-.ro-due[data-state='today'] { border-color: ${STICKER_INK}; background: #d4ff3f; color: ${STICKER_INK}; }
+.ro-due[data-due='today'] {
+  border-color: var(--ro-hl-ink); background: var(--ro-hl); color: var(--ro-hl-ink);
+}
 .ro-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--ro-muted); white-space: nowrap; }
 `;
 

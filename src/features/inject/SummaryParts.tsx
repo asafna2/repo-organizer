@@ -56,7 +56,11 @@ export function DueMark({ dueAt }: { readonly dueAt: string }): ReactElement {
   const { now, timeZone } = useInjectServices();
   const due = describeDue(Date.parse(dueAt), { now: now(), timeZone, t, locale });
   return (
-    <span className="ro-due" data-state={due.state}>
+    <span
+      className="ro-due"
+      data-state={due.state}
+      data-due={due.state === 'today' ? 'today' : undefined}
+    >
       <ClockIcon className="ro-icon" />
       <span aria-hidden="true">{due.text}</span>
       <span className="ro-sr">{t('followUps.chip', { when: due.text })}</span>
