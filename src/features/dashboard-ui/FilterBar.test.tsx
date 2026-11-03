@@ -16,10 +16,11 @@ const views = buildRepoViews([
   storedRepo(3, { language: 'Rust' }),
 ]);
 
-function Harness() {
+function Harness({ listsKnown = false }: { readonly listsKnown?: boolean }) {
   const { query, setQuery } = useHashState();
   return (
     <FilterBar
+      listsKnown={listsKnown}
       filters={query.filters}
       languages={languageFacets(views)}
       canClear={!isDefaultQuery(query)}
@@ -109,5 +110,30 @@ describe('FilterBar', () => {
 
     expect(window.location.hash).toBe('#/');
     expect(screen.queryByRole('button', { name: en['filters.clear'] })).toBeNull();
+  });
+});
+
+// Phase 4 review M6: the 'not in any GitHub list' filter has a control once a Lists snapshot
+// exists, and also while the hash has it on (so a shared link never hides repositories unseen).
+describe('FilterBar: not in any GitHub list', () => {
+  it('offers the filter only once a Lists snapshot exists, and writes it into the hash', () => {
+    const { unmount } = renderIn('en', <Harness />);
+    expect(screen.queryByRole('checkbox', { name: en['filters.notInList'] })).toBeNull();
+    unmount();
+
+    renderIn('en', <Harness listsKnown />);
+    fireEvent.click(screen.getByRole('checkbox', { name: en['filters.notInList'] }));
+
+    expect(window.location.hash).toBe('#/?nolist=1');
+  });
+
+  it('shows the filter while the hash has it on, so it can be turned off', () => {
+    window.history.replaceState(null, '', '#/?nolist=1');
+    renderIn('en', <Harness />);
+    const box = screen.getByRole('checkbox', { name: en['filters.notInList'] });
+
+    expect(box).toHaveProperty('checked', true);
+    fireEvent.click(box);
+    expect(window.location.hash).toBe('#/');
   });
 });

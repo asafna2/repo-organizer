@@ -47,6 +47,12 @@ describe('repo-view: GitHub Lists (T4.10)', () => {
     expect(toRepoView(storedRepo(1)).listIds).toEqual([]);
   });
 
+  // Phase 4 review M6: the 'not in any list' filter is offered once a Lists snapshot exists.
+  it('says whether a Lists snapshot exists', () => {
+    expect(indexUserData({ listsSnapshot: snapshot }).listsKnown).toBe(true);
+    expect(indexUserData({}).listsKnown).toBe(false);
+  });
+
   it('filters the repositories that are in no list', () => {
     const notInList = applyFilters(views, { ...DEFAULT_FILTERS, notInList: true });
 
