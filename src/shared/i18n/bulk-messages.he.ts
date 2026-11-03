@@ -262,4 +262,18 @@ export const bulkMessagesHe: CatalogShape<typeof bulkMessages> = {
   },
   'bulk.report.cancelled': 'בוטל. מה שבוצע לפני כן נשאר.',
   'bulk.report.stopped': 'נעצר: {reason}',
+  'history.title': 'היסטוריית הפעולות',
+  'history.body':
+    'עד 20 הפעולות האחרונות מ-7 הימים האחרונים. ביטול מחזיר את מה שהפעולה שינתה, חוץ ממה שנערך מאז.',
+  'history.list': 'פעולות שאפשר לבטל',
+  'history.empty': 'אין פעולות לביטול.',
+  'history.undoable': {
+    one: 'אפשר לבטל שינוי אחד.',
+    two: 'אפשר לבטל שני שינויים.',
+    other: 'אפשר לבטל {count} שינויים.',
+  },
+  'history.github': 'הביטול מסמן אותם שוב בכוכב ב-GitHub, אחד בשנייה.',
+  'history.none': 'כל מה שהפעולה שינתה נערך מאז, ולכן לא נשאר מה לבטל.',
+  'history.back': 'חזרה לספרייה',
+  'history.tags': 'אפשר לבטל מחיקה או מיזוג של תג בהיסטוריית הפעולות.',
 };

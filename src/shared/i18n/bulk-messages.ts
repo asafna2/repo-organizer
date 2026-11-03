@@ -211,4 +211,18 @@ export const bulkMessages = {
   },
   'bulk.report.cancelled': 'Cancelled. What was done before that stays done.',
   'bulk.report.stopped': 'Stopped: {reason}',
+  // The undo history (`#/history`, D21): the entries of the undo log.
+  'history.title': 'Undo history',
+  'history.body':
+    'The last 20 actions of the past 7 days. Undo puts back what an action changed, except what was edited since.',
+  'history.list': 'Actions that can be undone',
+  'history.empty': 'Nothing to undo.',
+  'history.undoable': {
+    one: '1 change can be undone.',
+    other: '{count} changes can be undone.',
+  },
+  'history.github': 'Undo stars them again on GitHub, one a second.',
+  'history.none': 'Everything it changed was edited since, so nothing is left to undo.',
+  'history.back': 'Back to the library',
+  'history.tags': 'Deleting or merging a tag can be undone in the undo history.',
 } as const satisfies MessageCatalog;
