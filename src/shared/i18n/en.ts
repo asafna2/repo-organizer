@@ -63,6 +63,9 @@ export const en = {
   'errors.sync.storage':
     'The repositories could not be saved in this browser. Sync tries again later; nothing was lost.',
   'errors.sync.noToken': 'Connect a GitHub token first, then sync.',
+  // Phase 2, part C: settings, the dashboard and onboarding (T2.15, T2.16, T2.19).
+  'errors.settings.invalid': 'That setting is not available.',
+  'errors.settings.storage': 'The setting could not be saved in this browser. Try again.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

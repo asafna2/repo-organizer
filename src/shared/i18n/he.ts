@@ -59,4 +59,7 @@ export const he: Messages = {
   'errors.sync.storage':
     'לא הצלחנו לשמור את הריפוזיטוריז בדפדפן הזה. הסנכרון ינסה שוב מאוחר יותר, ושום דבר לא אבד.',
   'errors.sync.noToken': 'קודם צריך לחבר טוקן של GitHub, ואז לסנכרן.',
+  // Phase 2, part C: settings, the dashboard and onboarding (see en.ts).
+  'errors.settings.invalid': 'ההגדרה הזו לא זמינה.',
+  'errors.settings.storage': 'לא הצלחנו לשמור את ההגדרה בדפדפן הזה. כדאי לנסות שוב.',
 };

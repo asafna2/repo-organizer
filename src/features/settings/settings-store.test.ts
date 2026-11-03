@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { createLogger } from '@/shared/logger';
+import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
+import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
+import { createSettingsStore } from './settings-store';
+
+function testLogger() {
+  return createLogger({ dev: false });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe('createSettingsStore', () => {
+  it('loads the defaults when nothing is stored', async () => {
+    expect(await createSettingsStore().load()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('saves a change, keeps the other fields and reads it back', async () => {
+    const store = createSettingsStore();
+
+    const saved = await store.save({ listMode: 'compact' });
+
+    expect(saved).toEqual({ success: true, data: { ...DEFAULT_SETTINGS, listMode: 'compact' } });
+    expect(await store.load()).toEqual({ ...DEFAULT_SETTINGS, listMode: 'compact' });
+    expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toEqual({
+      ...DEFAULT_SETTINGS,
+      listMode: 'compact',
+    });
+  });
+
+  it('falls back to the default for an invalid stored value and records it for diagnostics', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'neon', listMode: 'compact' } });
+    const log = testLogger();
+
+    const settings = await createSettingsStore({ logger: log }).load();
+
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, listMode: 'compact' });
+    expect(log.entries()).toEqual([
+      expect.objectContaining({
+        level: 'warn',
+        context: { key: SETTINGS_KEY, field: 'theme' },
+      }),
+    ]);
+    // The diagnostic names the field, never the stored value.
+    expect(JSON.stringify(log.entries())).not.toContain('neon');
+  });
+
+  it('mirrors an explicit theme to localStorage synchronously, before the write settles', async () => {
+    const store = createSettingsStore();
+
+    const pending = store.save({ theme: 'dark' });
+
+    expect(localStorage.getItem(THEME_MIRROR_KEY)).toBe('dark');
+    await pending;
+  });
+
+  it('refuses an invalid change without writing anything', async () => {
+    const store = createSettingsStore();
+
+    // @ts-expect-error -- a value the type does not allow, as untrusted input could carry.
+    expect(await store.save({ theme: 'neon' })).toEqual({
+      success: false,
+      error: 'errors.settings.invalid',
+    });
+    expect(await fakeBrowser.storage.local.get(SETTINGS_KEY)).toEqual({});
+    expect(localStorage.getItem(THEME_MIRROR_KEY)).toBeNull();
+  });
+
+  it('reports a failed write with an i18n key', async () => {
+    const storage = {
+      get: () => Promise.resolve({}),
+      set: () => Promise.reject(new Error('quota')),
+    };
+
+    expect(await createSettingsStore({ storage }).save({ listMode: 'compact' })).toEqual({
+      success: false,
+      error: 'errors.settings.storage',
+    });
+  });
+
+  it('loads the defaults when storage cannot be read', async () => {
+    const storage = {
+      get: () => Promise.reject(new Error('gone')),
+      set: () => Promise.resolve(),
+    };
+
+    expect(await createSettingsStore({ storage, logger: testLogger() }).load()).toEqual(
+      DEFAULT_SETTINGS,
+    );
+  });
+
+  it('tells watchers about changes from any page, and stops when asked', async () => {
+    const store = createSettingsStore();
+    const seen = vi.fn();
+    const stop = store.watch(seen);
+
+    await createSettingsStore().save({ theme: 'light' });
+    await vi.waitFor(() => {
+      expect(seen).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, theme: 'light' });
+    });
+    expect(localStorage.getItem(THEME_MIRROR_KEY)).toBe('light');
+
+    stop();
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores changes to other keys and other areas', async () => {
+    const seen = vi.fn();
+    createSettingsStore().watch(seen);
+
+    await fakeBrowser.storage.local.set({ 'sync.progress': { phase: 'idle' } });
+    await fakeBrowser.storage.sync.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+
+    expect(seen).not.toHaveBeenCalled();
+  });
+});
