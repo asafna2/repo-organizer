@@ -27,6 +27,26 @@ export interface MessageDefinition {
 
 export type Protocol = Readonly<Record<string, MessageDefinition>>;
 
+const countSchema = z.number().int().nonnegative();
+
+/** The answer of `lists/import`: what the import did, or the documented skip of Gate G1. */
+const listsImportResultSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('imported'),
+    lists: countSchema,
+    foldersCreated: countSchema,
+    foldersReused: countSchema,
+    itemsAdded: countSchema,
+    itemsSkipped: countSchema,
+    requests: countSchema,
+  }),
+  z.strictObject({
+    status: z.literal('skipped'),
+    reason: z.literal('no-access'),
+    messageKey: z.literal('errors.lists.noAccess' satisfies MessageKey),
+  }),
+]);
+
 export const messageDefinitions = {
   /** Dashboard: run a corpus sync now ("Sync now", PRD 3.5). */
   'sync/start': {
@@ -65,6 +85,15 @@ export const messageDefinitions = {
       total: z.number().int().nonnegative(),
       items: z.array(repoRecordSchema).max(REPOS_PAGE_LIMIT).readonly(),
     }),
+    senders: ['extension-page'],
+  },
+  /**
+   * Dashboard: import the viewer's GitHub Lists once as top-level folders, reading only (T4.10).
+   * A token that cannot read Lists (Gate G1) answers `skipped`, never an error.
+   */
+  'lists/import': {
+    request: z.strictObject({}),
+    response: listsImportResultSchema,
     senders: ['extension-page'],
   },
 } as const satisfies Protocol;
