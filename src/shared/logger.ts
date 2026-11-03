@@ -80,4 +80,8 @@ export function createLogger(options: LoggerOptions): Logger {
   };
 }
 
-export const logger: Logger = createLogger({ dev: import.meta.env.DEV, sink: console });
+export const logger: Logger = createLogger({
+  dev: import.meta.env.DEV,
+  // eslint-disable-next-line no-restricted-globals -- D35: the one place that names the console.
+  sink: console,
+});

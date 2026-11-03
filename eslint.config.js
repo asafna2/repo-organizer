@@ -21,6 +21,28 @@ const local = { rules: { 'max-lines': maxLinesRule } };
 // Visible or accessible text in these attributes must come from i18n too (FR-16).
 const TEXT_ATTRIBUTES =
   'alt|aria-description|aria-label|aria-placeholder|aria-roledescription|aria-valuetext|label|placeholder|title';
+const TEXT_ATTRIBUTE = `JSXAttribute[name.name=/^(${TEXT_ATTRIBUTES})$/]`;
+const I18N_ATTRIBUTE_MESSAGE =
+  'Text in this attribute is visible or read aloud: take it from i18n (FR-16).';
+
+/** Text inside a t(...) call is a message key or a parameter, not visible text. */
+function outsideTCall(node) {
+  return `:not(CallExpression[callee.name='t'] ${node}, CallExpression[callee.property.name='t'] ${node})`;
+}
+
+// The value of a text attribute holds no literal text: not title="Delete", not
+// aria-label={'Close'}, {open ? 'Hide' : 'Show'}, {name || 'Search'} or {`Delete ${name}`}.
+// alt="" stays allowed: it marks a decorative image. tests/static/eslint-guards.test.ts runs
+// these selectors on samples.
+const I18N_ATTRIBUTE_SELECTORS = [
+  `${TEXT_ATTRIBUTE}[value.type='Literal'][value.value=/\\S/]`,
+  `${TEXT_ATTRIBUTE} > JSXExpressionContainer Literal[value=/\\S/]${outsideTCall('Literal')}`,
+  `${TEXT_ATTRIBUTE} > JSXExpressionContainer TemplateElement[value.raw=/\\S/]${outsideTCall('TemplateElement')}`,
+];
+
+// D35: only src/shared/logger.ts writes to the console. no-console misses globalThis.console
+// and an alias such as `const out = console`, so product code may not name console at all.
+const CONSOLE_MESSAGE = 'Log through src/shared/logger.ts (D35), not the console.';
 
 export default defineConfig(
   globalIgnores([
@@ -93,16 +115,33 @@ export default defineConfig(
       'react/jsx-no-literals': ['error', { noStrings: true, ignoreProps: true }],
       'no-restricted-syntax': [
         'error',
-        {
-          selector: `JSXAttribute[name.name=/^(${TEXT_ATTRIBUTES})$/][value.type='Literal']`,
-          message: 'Text in this attribute is visible or read aloud: take it from i18n (FR-16).',
-        },
+        ...I18N_ATTRIBUTE_SELECTORS.map((selector) => ({
+          selector,
+          message: I18N_ATTRIBUTE_MESSAGE,
+        })),
       ],
     },
   },
   {
-    // PRD 3.10: the content script runs on github.com and never touches the token.
-    files: ['src/entrypoints/github.content/**'],
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': ['error', { name: 'console', message: CONSOLE_MESSAGE }],
+      'no-restricted-properties': [
+        'error',
+        ...['globalThis', 'window', 'self'].map((object) => ({
+          object,
+          property: 'console',
+          message: CONSOLE_MESSAGE,
+        })),
+      ],
+    },
+  },
+  {
+    // PRD 3.10: the content script runs on github.com and never touches the token. WXT accepts
+    // both entrypoint shapes, a file and a folder. An import of auth code through a shared module
+    // is not caught here: P7 adds a build check on the content script bundle for that.
+    files: ['src/entrypoints/*.content.{ts,tsx}', 'src/entrypoints/*.content/**'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -124,11 +163,6 @@ export default defineConfig(
         },
       ],
     },
-  },
-  {
-    // D35: the logger is the only module that may write to the console.
-    files: ['src/shared/logger.ts'],
-    rules: { 'no-console': 'off' },
   },
   {
     files: ['**/*.test.{ts,tsx}', 'tests/**'],
