@@ -50,6 +50,18 @@ describe('the background service worker', () => {
     });
   });
 
+  it('limits storage.local to trusted contexts at every start (security review L1)', async () => {
+    const setAccessLevel = vi
+      .spyOn(fakeBrowser.storage.local, 'setAccessLevel')
+      .mockResolvedValue(undefined);
+
+    background.main();
+
+    await vi.waitFor(() => {
+      expect(setAccessLevel).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' });
+    });
+  });
+
   it('listens for the save-as-link menu once and creates it on install (P7)', async () => {
     background.main();
 

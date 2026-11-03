@@ -213,6 +213,16 @@ describe('build checks', () => {
       expect(checkContent()).toEqual([]);
     });
 
+    it('leave a lower-case authorization, as in a list of keys the logger redacts, alone', () => {
+      writeContentScript(
+        'chrome-mv3',
+        'content-scripts/github.js',
+        'const r=["authorization","auth.tokenFormat"],u="https://github.com/x";',
+      );
+
+      expect(checkContent()).toEqual([]);
+    });
+
     it.each([
       ['the token storage key', 'const k=`auth.token`;'],
       ['the profile storage key', 'chrome.storage.local.get("auth.profile")'],
@@ -222,6 +232,11 @@ describe('build checks', () => {
       ['the old obfuscation key', 'remove(["crypto.obfuscationKey"])'],
       ['an Authorization template', 'h={Authorization:`Bearer ${e}`}'],
       ['an Authorization concatenation', 'h={Authorization:"Bearer "+e}'],
+      // Security review L2: a renamed key, another header scheme, and the API host.
+      ['a later version of the token key', 'get("auth.token:v2")'],
+      ['a token key with a template version', 'k=`auth.token:${v}`'],
+      ['an Authorization header of the token scheme', 'h={Authorization:["token",t].join(" ")}'],
+      ['the API host', 'fetch("https://api.github.com/user")'],
     ])('report %s in a content script bundle', (_label, code) => {
       writeContentScript('edge-mv3', 'content-scripts/github.js', code);
 
