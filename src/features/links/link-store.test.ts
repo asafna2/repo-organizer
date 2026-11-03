@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../../../tests/fixtures/corpus';
+import { folderFixture } from '../../../tests/fixtures/folders';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import {
   TEST_DEVICE,
@@ -93,14 +94,33 @@ describe('link-store: add', () => {
     expect(await links.listByOwner(REPO)).toHaveLength(50);
   });
 
-  it('adds links to a folder owner as well (P4 uses it)', async () => {
+  it('adds links to a folder owner with the same rules (T4.13)', async () => {
     const { links } = setup();
+    await testDb().folders.put(folderFixture('folder-1'));
     await links.add({ folderId: 'folder-1' }, { url: 'example.com/a' });
 
     expect(urlsOf(await links.listByOwner({ folderId: 'folder-1' }))).toEqual([
       'https://example.com/a',
     ]);
     expect(await links.listByOwner(REPO)).toEqual([]);
+    expect(await links.add({ folderId: 'folder-1' }, { url: 'EXAMPLE.com/a' })).toMatchObject({
+      error: { code: 'duplicate' },
+    });
+  });
+
+  it('refuses a link on a folder that does not exist or was deleted, and writes nothing', async () => {
+    const { links } = setup();
+    await testDb().folders.put(
+      folderFixture('folder-gone', { deletedAt: '2026-11-02T10:00:00.000Z' }),
+    );
+    const refused = {
+      success: false,
+      error: { code: 'owner-not-found', messageKey: 'errors.folders.notFound' },
+    };
+
+    expect(await links.add({ folderId: 'folder-gone' }, { url: 'example.com/a' })).toEqual(refused);
+    expect(await links.add({ folderId: 'missing' }, { url: 'example.com/a' })).toEqual(refused);
+    expect(await links.findAll()).toEqual([]);
   });
 });
 

@@ -6,6 +6,7 @@ import { createTagStore } from '../../src/features/tags/tag-store';
 import type { RepoOrganizerDb } from '../../src/shared/db/db';
 import { createSyncMetaSource, type SyncMetaSource } from '../../src/shared/sync-meta/sync-meta';
 import { manualClock, type ManualClock } from '../../src/shared/time/clock';
+import { folderFixture } from '../fixtures/folders';
 
 // Shared helpers for the tests of the Phase 3 user data stores (tags, notes, links, saved).
 
@@ -69,5 +70,6 @@ export async function seedUserData(db: RepoOrganizerDb): Promise<void> {
   await links.remove(link.success ? link.data.id : '');
   await saved.save({ repoId: 5, nodeId: null, fullName: 'example-org/repo-5' });
   await saved.remove(5);
+  await db.folders.put(folderFixture('folder-6'));
   await links.add({ folderId: 'folder-6' }, { url: 'example.com/folder' });
 }

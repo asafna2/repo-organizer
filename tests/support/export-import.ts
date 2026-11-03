@@ -7,6 +7,7 @@ import type { RepoOrganizerDb } from '../../src/shared/db/db';
 import { importBatchRecordSchema } from '../../src/shared/db/user-schema';
 import type { Result } from '../../src/shared/result';
 import { storedRepo } from '../fixtures/corpus';
+import { folderFixture } from '../fixtures/folders';
 import { testStoreDeps } from './user-data';
 
 // Shared helpers for the export, backup and import tests.
@@ -59,6 +60,7 @@ export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): 
   await notes.save(104, '');
   await links.add({ repoId: 101 }, { url: 'drive.google.com/file/d/abc', title: 'Spec' });
   await links.add({ repoId: 101 }, { url: 'chatgpt.com/c/123' });
+  await db.folders.put(folderFixture('folder-1'));
   await links.add({ folderId: 'folder-1' }, { url: 'example.com/folder' });
   await createSavedStore(db, deps).save({
     repoId: 105,
