@@ -21,10 +21,6 @@ export interface OwnerGroups {
   readonly more: readonly OwnerGroup[];
 }
 
-function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
 /** Counted: active and held by at least one source (starred, owned or saved). */
 function counts(view: RepoView): boolean {
   const { starred, owned, saved } = view.sources;
@@ -46,9 +42,8 @@ export function ownerGroups(
       login: logins.reduce((smallest, login) => (login < smallest ? login : smallest)),
       count: logins.length,
     }))
-    .toSorted(
-      (a, b) => b.count - a.count || compareText(a.key, b.key) || compareText(a.login, b.login),
-    )
+    // Each group has its own key, so two groups never tie on it.
+    .toSorted((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1))
     .map(({ login, count }) => ({ login, count }));
   return { shown: groups.slice(0, shown), more: groups.slice(shown) };
 }
