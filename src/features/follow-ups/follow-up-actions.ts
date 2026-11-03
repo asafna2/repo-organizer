@@ -51,18 +51,32 @@ async function clearReminder(
   }
 }
 
+/**
+ * After follow-ups of `repoIds` were written (one edit, or a bulk change and its undo, Phase 6 UI
+ * review M3): refreshes the reminders once and clears each repository's reminder.
+ */
+export async function afterFollowUpWrite(
+  repoIds: readonly number[],
+  reminders: ReminderRefresh,
+  options: FollowUpActionOptions = {},
+): Promise<void> {
+  const log = options.logger ?? sharedLogger;
+  const notifications = options.notifications ?? browserNotifications;
+  await refreshReminders(reminders, log);
+  for (const repoId of repoIds) {
+    await clearReminder(notifications, repoId, log);
+  }
+}
+
 export function createFollowUpActions(
   store: FollowUpStore,
   reminders: ReminderRefresh,
   options: FollowUpActionOptions = {},
 ): FollowUpActions {
-  const log = options.logger ?? sharedLogger;
-  const notifications = options.notifications ?? browserNotifications;
   const refreshed = async <T>(repoId: number, edit: Promise<Result<T, FollowUpError>>) => {
     const result = await edit;
     if (result.success) {
-      await refreshReminders(reminders, log);
-      await clearReminder(notifications, repoId, log);
+      await afterFollowUpWrite([repoId], reminders, options);
     }
     return result;
   };

@@ -22,6 +22,7 @@ import {
   type GitHubAccess,
 } from '@/features/dashboard-ui/library-services';
 import { uiSyncMeta } from '@/features/dashboard-ui/user-stores';
+import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UndoEntry, UndoLabel } from '@/shared/db/undo-types';
 import { useT } from '@/shared/i18n/use-t';
@@ -184,6 +185,7 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
 export function BulkRunProvider(props: BulkRunProviderProps): ReactElement {
   const { t } = useT();
   const services = useServices(props);
+  const { reminders } = useFollowUpServices();
   const [status, setStatus] = useState<BulkOutcome | null>(null);
   const { runner, unstar, restar, finish, record, keepSaved } = useRuns(services, setStatus);
   const undo = useCallback(
@@ -192,9 +194,9 @@ export function BulkRunProvider(props: BulkRunProviderProps): ReactElement {
         await restar(entryId);
         return;
       }
-      setStatus(await undoLocal(services.db, { meta: services.meta }, entryId, t));
+      setStatus(await undoLocal(services.db, { meta: services.meta }, entryId, t, reminders));
     },
-    [restar, services, t],
+    [restar, services, t, reminders],
   );
   const value = useMemo(() => ({ status, setStatus, unstar, undo }), [status, unstar, undo]);
   return (

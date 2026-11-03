@@ -3,23 +3,45 @@
 // `auth.profile.canWriteStars`, the page's stamp source, an abort signal and progress; the page
 // hosts them once (BulkRunProvider). The undo of a local entry goes straight to the undo log. The
 // outcome goes to the status.
+import { afterFollowUpWrite } from '@/features/follow-ups/follow-up-actions';
+import type { ReminderRefresh } from '@/features/follow-ups/follow-up-services';
 import type { Translate } from '@/shared/i18n/translate';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { BulkPlan } from './bulk-types';
+import { repoIdsOfPatches } from './patches';
 import { createUndoLog, entryItems, type UndoLogDeps } from './undo-log';
 import type { BulkOutcome } from './UndoStatus';
 
-/** Undoes a local entry and says what came back (the status, the tag manager). */
+/** The repositories whose follow-ups an entry changed (review M3). */
+async function followUpIdsOf(db: RepoOrganizerDb, entryId: string): Promise<readonly number[]> {
+  try {
+    const patches = (await entryItems(db, entryId)).flatMap((item) => item.patches);
+    return repoIdsOfPatches(patches.filter((patch) => patch.table === 'followUps'));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Undoes a local entry and says what came back (the status, the tag manager). An undo that
+ * changed follow-ups refreshes the reminders, as a follow-up edit does (review M3).
+ */
 export async function undoLocal(
   db: RepoOrganizerDb,
   deps: UndoLogDeps,
   entryId: string,
   t: Translate,
+  reminders?: ReminderRefresh,
 ): Promise<BulkOutcome> {
+  const followUps = reminders === undefined ? [] : await followUpIdsOf(db, entryId);
   const result = await createUndoLog(db, deps).undo(entryId);
-  return result.success
-    ? { kind: 'undone', restored: result.data.restored, stale: result.data.stale.length }
-    : { kind: 'error', message: t(result.error.messageKey) };
+  if (!result.success) {
+    return { kind: 'error', message: t(result.error.messageKey) };
+  }
+  if (reminders !== undefined && followUps.length > 0) {
+    await afterFollowUpWrite(followUps, reminders);
+  }
+  return { kind: 'undone', restored: result.data.restored, stale: result.data.stale.length };
 }
 
 /** The names of the repositories an unstar plan changes, by id. */

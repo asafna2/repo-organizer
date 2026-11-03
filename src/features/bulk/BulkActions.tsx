@@ -7,6 +7,8 @@
 // the bulk area, which runs it on GitHub.
 import { useId, useState, type ReactElement, type ReactNode } from 'react';
 import { AutoTagReview } from '@/features/auto-tag/AutoTagReview';
+import { afterFollowUpWrite } from '@/features/follow-ups/follow-up-actions';
+import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { applyBulkPlan } from './bulk-apply';
@@ -53,21 +55,38 @@ export function ActionButton(props: {
   );
 }
 
-/** Applies a previewed plan and reports the outcome; keeps the failure for the preview. */
+/** The repositories whose follow-ups a plan changes (review M3). */
+function followUpIdsOf(plan: BulkPlan): readonly number[] {
+  return plan.steps.flatMap(({ action, changes }) =>
+    action.kind === 'setFollowUp' || action.kind === 'clearFollowUp'
+      ? changes.map((change) => change.repoId)
+      : [],
+  );
+}
+
+/**
+ * Applies a previewed plan and reports the outcome; keeps the failure for the preview. A change
+ * of follow-ups refreshes the reminders and clears their notifications, as one edit does (M3).
+ */
 function useApply(onDone: (outcome: BulkOutcome) => void) {
   const { t } = useT();
   const { db, deps } = useBulkServices();
+  const { reminders } = useFollowUpServices();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const apply = (plan: BulkPlan): void => {
     setBusy(true);
-    void applyBulkPlan(db, plan, deps).then((result) => {
+    void applyBulkPlan(db, plan, deps).then(async (result) => {
       setBusy(false);
       if (!result.success) {
         setError(t(result.error.messageKey));
         return;
       }
       const { entryId, changed } = result.data;
+      const followUps = followUpIdsOf(plan);
+      if (entryId !== null && followUps.length > 0) {
+        await afterFollowUpWrite(followUps, reminders);
+      }
       const label = { action: plan.action, count: changed, name: plan.name, target: null };
       onDone(entryId === null ? { kind: 'nothing' } : { kind: 'applied', entryId, label });
     });
