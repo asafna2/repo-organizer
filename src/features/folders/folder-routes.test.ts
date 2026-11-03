@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { formatHash, parseHash } from '@/features/search/query-state';
 import { DEFAULT_QUERY } from '@/features/search/query-state';
+import { DUE_PAGE_ROUTE } from '@/features/follow-ups/due-route';
+import { DUE_ROUTE } from '@/features/follow-ups/reminder-scheduler';
 import { UNSORTED_ROUTE, folderRoute, libraryPageOf } from './folder-routes';
 
 // T4.07, T4.08: the library's routes in the hash: `#/folders/:id` opens a folder, `#/unsorted` the
@@ -24,5 +26,13 @@ describe('library routes', () => {
     expect(libraryPageOf('/folders/')).toEqual({ kind: 'library' });
     expect(libraryPageOf('/folders/a/b')).toEqual({ kind: 'library' });
     expect(libraryPageOf('/elsewhere')).toEqual({ kind: 'library' });
+  });
+});
+
+describe('the follow-up route (T5.07)', () => {
+  it('reads #/due as the follow-up view, where a click on a reminder leads', () => {
+    expect(libraryPageOf(DUE_PAGE_ROUTE)).toEqual({ kind: 'due' });
+    expect(`#${DUE_PAGE_ROUTE}`).toBe(DUE_ROUTE);
+    expect(libraryPageOf(parseHash(DUE_ROUTE).route)).toEqual({ kind: 'due' });
   });
 });

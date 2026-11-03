@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import {
   UI_NOW,
@@ -35,7 +35,13 @@ function status(): string {
 }
 
 beforeEach(async () => {
+  // A snooze must be in the future of the store's clock: pin "now" to the test's day.
+  vi.useFakeTimers({ now: UI_NOW, toFake: ['Date'] });
   await getDb().followUps.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('RepoFollowUpSection', () => {
