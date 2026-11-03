@@ -6,6 +6,7 @@ import { uiSyncMeta } from '@/features/dashboard-ui/user-stores';
 import { getDb } from '@/shared/db/db';
 import { ok } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { restarNames } from './bulk-runs';
 import { recordUnrecorded } from './unstar-retry';
 import { runUnstar, type RestarReport, type UnstarReport } from './unstar-runner';
 
@@ -35,6 +36,25 @@ const UNSTAR: UnstarReport = {
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((table) => table.clear()));
+});
+
+describe('restarNames', () => {
+  it('names the repositories an unstar entry stars again, for the undo report', async () => {
+    const label = { action: 'unstar' as const, count: 2, name: null, target: null };
+    await db.undoLog.put({ id: 'entry-1', createdAt: new Date().toISOString(), label });
+    await db.undoItems.bulkPut(
+      [1, 2].map((repoId, seq) => ({
+        entryId: 'entry-1',
+        seq,
+        repoId,
+        patches: [],
+        restar: { repoId, fullName: NAMES.get(repoId) ?? '' },
+      })),
+    );
+
+    expect(await restarNames(db, 'entry-1')).toEqual(NAMES);
+    expect(await restarNames(db, 'entry-gone')).toEqual(new Map());
+  });
 });
 
 describe('recordUnrecorded', () => {
