@@ -198,6 +198,29 @@ describe('follow-up-store: what the reminders read', () => {
     ]);
   });
 
+  it('does not trust a notification mark ahead of the clock, so the item still notifies (review M1)', async () => {
+    const { store, clock } = setup();
+    const ids = async (now: number) =>
+      (await store.dueForNotification(now)).map((item) => item.repoId);
+    await store.set(1, { dueAt: USER_NOW - HOUR });
+    await store.set(2, { dueAt: USER_NOW - HOUR });
+    // A check ran while the clock was a year ahead, then the clock was put right.
+    await store.markNotified([1], USER_NOW + 365 * DAY);
+    await store.markNotified([2], USER_NOW);
+
+    expect(await ids(USER_NOW)).toEqual([1]);
+    expect(await store.set(1, { dueAt: USER_NOW - HOUR })).toMatchObject({
+      data: { lastNotifiedAt: at(365 * DAY) },
+    });
+    expect(await ids(USER_NOW)).toEqual([1]);
+
+    await store.snooze(1, USER_NOW + HOUR);
+    clock.advance(HOUR);
+    expect(await ids(USER_NOW + HOUR)).toEqual([1]);
+    await store.markNotified([1], USER_NOW + HOUR);
+    expect(await ids(USER_NOW + HOUR)).toEqual([]);
+  });
+
   it('marks notifications without restamping the record, and skips others', async () => {
     const { store } = setup();
     await store.set(1, { dueAt: USER_NOW - HOUR });
