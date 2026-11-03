@@ -1,6 +1,8 @@
 // T2.15, FR-09: the Phase 2 filters that need no user data: language, forks, archived, private
 // and removed from GitHub (hidden by default, PRD 3.5). Native selects keep them keyboard and
 // screen reader friendly; the source (starred or mine) lives in the sidebar's library views.
+// Phase 4 review M6: 'not in any GitHub list' (T4.10) is a checkbox once a Lists snapshot exists,
+// and while the hash has it on, so a shared link never hides repositories without a control.
 import { useId, type ReactElement, type ReactNode } from 'react';
 import {
   TRI_STATES,
@@ -18,6 +20,8 @@ export interface FilterBarProps {
   readonly canClear: boolean;
   readonly onChange: (filters: RepoFilters) => void;
   readonly onClear: () => void;
+  /** Whether a Lists snapshot exists, so 'not in any GitHub list' means something. */
+  readonly listsKnown?: boolean;
 }
 
 type TriFilter = 'fork' | 'archived' | 'private' | 'gone';
@@ -109,6 +113,27 @@ function LanguageField({ filters, languages, onChange }: FilterBarProps): ReactE
   );
 }
 
+function NotInListField({ filters, onChange }: FilterBarProps): ReactElement {
+  const { t } = useT();
+  const id = useId();
+  return (
+    <div className="flex min-h-11 items-center gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={filters.notInList}
+        onChange={(event) => {
+          onChange({ ...filters, notInList: event.target.checked });
+        }}
+        className="size-[18px] cursor-pointer"
+      />
+      <label htmlFor={id} className="cursor-pointer text-sm font-bold">
+        {t('filters.notInList')}
+      </label>
+    </div>
+  );
+}
+
 export function FilterBar(props: FilterBarProps): ReactElement {
   const { filters, onChange } = props;
   const { t } = useT();
@@ -135,6 +160,7 @@ export function FilterBar(props: FilterBarProps): ReactElement {
           ))}
         </SelectField>
       ))}
+      {props.listsKnown === true || filters.notInList ? <NotInListField {...props} /> : null}
       {props.canClear ? (
         <button
           type="button"

@@ -35,6 +35,8 @@ export interface LibraryPaneProps {
   readonly readFailed?: boolean;
   /** Phase 4: the head of a folder, an owner or the unsorted view, instead of the library's. */
   readonly head?: ReactNode;
+  /** Whether a Lists snapshot exists, for the 'not in any list' filter (Phase 4 review M6). */
+  readonly listsKnown?: boolean;
 }
 
 /**
@@ -94,6 +96,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         {announcement}
       </p>
       <FilterBar
+        listsKnown={props.listsKnown === true}
         filters={query.filters}
         languages={props.facets}
         canClear={!isDefaultQuery(query)}

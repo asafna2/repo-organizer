@@ -2,11 +2,13 @@
 // views. A folder is a route (`#/folders/:id`), so its views are the hash's query with that
 // folder's filter added (the hash itself never carries it, so "Clear" keeps the folder); the
 // unsorted view (FR-07) and an owner (FR-20) are filters of the library route. Choosing one view
-// of the sidebar leaves the others, as in Main.dc.html, and keeps the search text and the sort.
+// of the sidebar leaves the others, as in Main.dc.html (the 'not in any list' filter too, Phase 4
+// review M6), and keeps the search text and the sort. The unsorted view starts from no other
+// filter and no text (review L6), so its count is the sidebar's and the queue's; the sort stays.
 import { useMemo } from 'react';
 import { folderRoute, libraryPageOf, type LibraryPage } from '@/features/folders/folder-routes';
 import type { RepoFilters } from '@/features/search/filters';
-import { DEFAULT_ROUTE, type RepoQuery } from '@/features/search/query-state';
+import { DEFAULT_QUERY, DEFAULT_ROUTE, type RepoQuery } from '@/features/search/query-state';
 import { scopeOf, withScope, type LibraryScope } from './library-scopes';
 import { useHashState, type HashStateApi } from './use-hash-state';
 
@@ -23,7 +25,7 @@ export interface LibraryRouteState extends Pick<HashStateApi, 'query' | 'setQuer
 }
 
 function withoutViews(filters: RepoFilters): RepoFilters {
-  return { ...filters, folder: null, unsorted: false, owner: null };
+  return { ...filters, folder: null, unsorted: false, owner: null, notInList: false };
 }
 
 function organized(page: LibraryPage, filters: RepoFilters): boolean {
@@ -45,6 +47,7 @@ export function useLibraryRoute(): LibraryRouteState {
     go(DEFAULT_ROUTE, { ...query, filters });
   };
   const fresh = withScope(withoutViews(query.filters), 'all');
+  const unsortedOnly = { ...DEFAULT_QUERY.filters, unsorted: true };
   return {
     ...{ page, query, effective, setQuery, navigate },
     scope: organized(page, query.filters) ? null : scopeOf(query.filters),
@@ -55,7 +58,7 @@ export function useLibraryRoute(): LibraryRouteState {
       navigate(folderRoute(id));
     },
     showUnsorted: () => {
-      library({ ...fresh, unsorted: true });
+      go(DEFAULT_ROUTE, { ...DEFAULT_QUERY, sort: query.sort, filters: unsortedOnly });
     },
     selectOwner: (login) => {
       library({ ...fresh, owner: login });

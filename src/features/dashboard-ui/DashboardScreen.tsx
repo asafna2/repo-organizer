@@ -230,6 +230,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     ...{ views, shown, facets, query, setQuery, now },
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
     ...{ openId: open?.id ?? null, onOpen: setOpenId, readFailed: failed },
+    listsKnown: userData.listsKnown,
     banner: <Banners {...props} />,
   };
   return (
