@@ -154,11 +154,15 @@ describe('capture.pending', () => {
 
     await fakeBrowser.storage.local.set({ [CAPTURE_PENDING_KEY]: stale });
     await fakeBrowser.runtime.onStartup.trigger();
-    expect(await pendingIn('local')).toBeUndefined();
+    await vi.waitFor(async () => {
+      expect(await pendingIn('local')).toBeUndefined();
+    });
 
     await fakeBrowser.storage.local.set({ [CAPTURE_PENDING_KEY]: stale });
-    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'update', temporary: false });
-    expect(await pendingIn('local')).toBeUndefined();
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'update', previousVersion: '0.1.0' });
+    await vi.waitFor(async () => {
+      expect(await pendingIn('local')).toBeUndefined();
+    });
   });
 });
 

@@ -29,8 +29,9 @@ function fakeMenus() {
   return { menus, calls: () => seen };
 }
 
+/** Security review M2: the pending capture lives in storage.session. */
 async function pending(): Promise<unknown> {
-  return (await fakeBrowser.storage.local.get(CAPTURE_PENDING_KEY))[CAPTURE_PENDING_KEY];
+  return (await fakeBrowser.storage.session.get(CAPTURE_PENDING_KEY))[CAPTURE_PENDING_KEY];
 }
 
 describe('registerSaveLinkMenu', () => {

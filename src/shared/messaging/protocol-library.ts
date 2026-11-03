@@ -22,6 +22,8 @@ export const capturedTabSchema = z.strictObject({
   title: z.string().max(USER_DATA_LIMITS.linkTitle),
   /** `pending`: from the context menu (capture.pending); `tab`: the active tab. */
   source: z.enum(['pending', 'tab']),
+  /** Token-like parts left the URL (security review M2, L10); the form says so. */
+  stripped: z.boolean(),
 });
 export type CapturedTab = z.output<typeof capturedTabSchema>;
 

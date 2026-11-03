@@ -7,7 +7,7 @@ import { registerFollowUpReminders } from '@/features/follow-ups/reminder-schedu
 import { createListsHandlers } from '@/features/github-lists/lists-handlers';
 import { createAnnotationHandlers } from '@/features/inject/annotation-handlers';
 import { createInjectHandlers } from '@/features/inject/inject-handlers';
-import { createCaptureHandlers } from '@/features/links/capture';
+import { createCaptureHandlers, listenForCaptureCleanup } from '@/features/links/capture';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
 import { createImportHandlers } from '@/features/owners/import-handlers';
@@ -37,7 +37,9 @@ export default defineBackground(() => {
   // item, the catch-up on onStartup and onInstalled, the due badge and a click on a reminder.
   registerFollowUpReminders();
   // T7.18 (FR-17, D40): the save-as-link context menu, created on install and on every start.
+  // Security review M2: a pending capture never survives a browser start or an update.
   listenForSaveLinkMenu();
+  listenForCaptureCleanup();
   // T7.23 (FR-19, PRD 3.8): the owner-page import's stars and undo go on after a stopped worker:
   // the import:resume alarm, and onStartup and onInstalled making sure of it.
   const imports = createImportScheduler();
