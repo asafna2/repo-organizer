@@ -7,11 +7,25 @@ import type { UndoLabel } from '@/shared/db/undo-types';
 import { useT } from '@/shared/i18n/use-t';
 import { undoLabelText } from './plan-text';
 
+/** An entry the status can undo. */
+export interface UndoRef {
+  readonly entryId: string;
+  readonly label: UndoLabel;
+}
+
+/** One line of the status after a run on GitHub; `danger` for a refusal or a stop. */
+export interface OutcomeLine {
+  readonly text: string;
+  readonly danger: boolean;
+}
+
 export type BulkOutcome =
   | { readonly kind: 'applied'; readonly entryId: string; readonly label: UndoLabel }
   | { readonly kind: 'nothing' }
   | { readonly kind: 'undone'; readonly restored: number; readonly stale: number }
-  | { readonly kind: 'error'; readonly message: string };
+  | { readonly kind: 'error'; readonly message: string }
+  /** A run on GitHub that did not go through as asked (review M1), with Undo while it can. */
+  | { readonly kind: 'ran'; readonly lines: readonly OutcomeLine[]; readonly undo: UndoRef | null };
 
 /** The route of the undo history. */
 export const HISTORY_ROUTE = '/history';
@@ -53,6 +67,8 @@ function Content(props: { readonly outcome: BulkOutcome; readonly onUndo: UndoHa
       );
     case 'error':
       return <span className="font-bold text-danger">{outcome.message}</span>;
+    case 'ran':
+      return null;
   }
 }
 

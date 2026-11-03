@@ -212,6 +212,29 @@ export const bulkUiEn = {
   },
   'bulk.report.cancelled': 'Cancelled. What was done before that stays done.',
   'bulk.report.stopped': 'Stopped: {reason}',
+  // The status after a run that did not go through as asked (Phase 6 UI review M1).
+  'bulk.ran.unstarred': {
+    one: 'Unstarred 1 of {total} repositories on GitHub.',
+    other: 'Unstarred {count} of {total} repositories on GitHub.',
+  },
+  'bulk.ran.noneUnstarred': 'No repository was unstarred on GitHub.',
+  'bulk.ran.unrecorded': {
+    one: '1 of them is not recorded in this browser and is outside Undo.',
+    other: '{count} of them are not recorded in this browser and are outside Undo.',
+  },
+  'bulk.ran.restarred': {
+    one: 'Starred 1 of {total} repositories again.',
+    other: 'Starred {count} of {total} repositories again.',
+  },
+  'bulk.ran.noneRestarred': 'No repository was starred again.',
+  'bulk.ran.restarUnrecorded': {
+    one: '1 of them is starred on GitHub but not yet recorded here: Undo records it.',
+    other: '{count} of them are starred on GitHub but not yet recorded here: Undo records them.',
+  },
+  'bulk.ran.failed': {
+    one: '1 could not be changed.',
+    other: '{count} could not be changed.',
+  },
   // The undo history (`#/history`, D21): the entries of the undo log.
   'history.title': 'Undo history',
   'history.body':
