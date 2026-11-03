@@ -11,6 +11,9 @@ import { ReminderNotice } from './ReminderNotice';
 // browser grants an optional permission only during the click, so the request is the first thing
 // the click does.
 
+/** The visible notice only: the status region repeats the outcome for screen readers. */
+const VISIBLE = { ignore: 'script, style, [role="status"]' };
+
 describe('ReminderNotice', () => {
   it('says only the icon tells without the permission, and asks for it within the click', async () => {
     const permissions = fakePermissions(false);
@@ -20,7 +23,7 @@ describe('ReminderNotice', () => {
     fireEvent.click(screen.getByRole('button', { name: en['followUps.reminders.enable'] }));
 
     expect(permissions.request).toHaveBeenCalledOnce();
-    expect(await screen.findByText(en['followUps.reminders.on'])).toBeDefined();
+    expect(await screen.findByText(en['followUps.reminders.on'], VISIBLE)).toBeDefined();
     expect(screen.queryByRole('button', { name: en['followUps.reminders.enable'] })).toBeNull();
   });
 
@@ -37,7 +40,7 @@ describe('ReminderNotice', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: en['followUps.reminders.enable'] }));
 
-    expect(await screen.findByText(en['followUps.reminders.declined'])).toBeDefined();
+    expect(await screen.findByText(en['followUps.reminders.declined'], VISIBLE)).toBeDefined();
   });
 
   it('says the outcome of the request in a status region that is there before it (review M2)', async () => {

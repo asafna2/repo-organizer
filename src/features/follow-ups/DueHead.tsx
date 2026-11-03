@@ -31,7 +31,7 @@ export function DueHead({ heading, count }: DueHeadProps): ReactElement {
         </span>
       </div>
       <p className="max-w-[64ch] text-base text-ink2">{t('due.body')}</p>
-      <ReminderNotice />
+      <ReminderNotice focusAfterGrant={heading} />
     </div>
   );
 }

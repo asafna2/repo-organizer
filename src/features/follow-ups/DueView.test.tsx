@@ -61,6 +61,15 @@ function group(name: string): HTMLElement {
   return screen.getByRole('region', { name: new RegExp(`^${name}`, 'u') });
 }
 
+/** What the status regions say: the view's and the reminder notice's (empty until a request). */
+function announced(): string {
+  return screen
+    .getAllByRole('status')
+    .map((region) => plain(region.textContent))
+    .filter((text) => text !== '')
+    .join(' ');
+}
+
 function names(region: HTMLElement): readonly string[] {
   return within(region)
     .getAllByRole('listitem')
@@ -126,9 +135,7 @@ describe('DueView', () => {
     fireEvent.click(within(first).getByRole('button', { name: en['followUps.snooze'] }));
     fireEvent.click(within(first).getByRole('button', { name: en['followUps.pick.tomorrow'] }));
     await waitFor(() => {
-      expect(plain(screen.getByRole('status').textContent)).toBe(
-        'example-user/repo-1 snoozed: Tomorrow, 09:00.',
-      );
+      expect(announced()).toBe('example-user/repo-1 snoozed: Tomorrow, 09:00.');
     });
     expect((await getDb().followUps.get(1))?.snoozedUntil).toBe(
       new Date(quickPickAt('tomorrow', UI_NOW, UI_ZONE)).toISOString(),
@@ -136,9 +143,7 @@ describe('DueView', () => {
 
     fireEvent.click(within(second).getByRole('button', { name: en['followUps.done'] }));
     await waitFor(() => {
-      expect(plain(screen.getByRole('status').textContent)).toBe(
-        'example-user/repo-2: follow-up done.',
-      );
+      expect(announced()).toBe('example-user/repo-2: follow-up done.');
     });
     expect((await getDb().followUps.get(2))?.status).toBe('done');
     expect(reminders.refresh).toHaveBeenCalledTimes(2);
