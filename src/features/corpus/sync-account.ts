@@ -24,6 +24,12 @@ export async function storedProfileLogin(): Promise<string | null> {
   return profile.success ? (profile.data?.login ?? null) : null;
 }
 
+/** Whether the stored `auth.profile` may star (Starring write, FR-19); false without one. */
+export async function storedCanWriteStars(): Promise<boolean> {
+  const profile = await createTokenStore().loadProfile();
+  return profile.success && profile.data?.canWriteStars === true;
+}
+
 async function accountOfState(db: RepoOrganizerDb): Promise<string | null> {
   const entry = metaEntrySchema.safeParse(await db.meta.get('syncAccount'));
   return entry.success && entry.data.key === 'syncAccount' ? entry.data.value : null;
