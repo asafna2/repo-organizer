@@ -133,6 +133,41 @@ describe('TagPicker', () => {
     expect(plain(screen.getByRole('status').textContent)).toBe('Tag rust removed.');
   });
 
+  // Review M3: the remove button goes away once the tag is gone, so the focus goes to the field.
+  it('gives the focus to the field when a tag is removed', async () => {
+    const rust = await made('rust');
+    await stores.repoTags.add(1, rust.id);
+    renderPicker({ current: [rust], vocabulary: [rust] });
+    const remove = screen.getByRole('button', { name: /Remove tag .?rust/u });
+    remove.focus();
+    fireEvent.click(remove);
+
+    expect(document.activeElement).toBe(input());
+    await waitFor(async () => {
+      expect(await tagNamesOf(1)).toEqual([]);
+    });
+  });
+
+  // Review M7: a pointer can pick an option too; pressing it keeps the focus in the field.
+  it('adds an option picked with the pointer', async () => {
+    const rust = await made('rust');
+    renderPicker({ vocabulary: [rust] });
+    input().focus();
+    type('r');
+    const option = within(screen.getByRole('listbox')).getAllByRole('option')[0];
+    if (option === undefined) {
+      throw new Error('no option');
+    }
+
+    expect(fireEvent.mouseDown(option)).toBe(false);
+    fireEvent.click(option);
+
+    await waitFor(async () => {
+      expect(await tagNamesOf(1)).toEqual(['rust']);
+    });
+    expect(document.activeElement).toBe(input());
+  });
+
   it('closes the open list on Escape without passing the key on, then passes it on', () => {
     const onKeyDown = vi.fn();
     renderIn(
