@@ -3,13 +3,18 @@
 // repository on github.com is refused and nothing is asked. Then one alias query looks it up
 // (save-by-name.ts): an existing repository is saved with its metadata, a missing one is an error
 // and nothing is saved, and one already in the library is pointed out, not added again. Either
-// way "show it" opens its details.
+// way "show it" opens its details. Review M4: the outcome goes into a status region that is on
+// the page from the start. Review M5: a thrown error ends the busy state with a message. Review
+// L8: "show it" explains a repository that has no row in the library yet instead of doing nothing
+// (one that has a row opens as soon as the list has it).
 import { useId, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
+import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
+import { err } from '@/shared/result';
 import { repoNameInputSchema } from './repo-name-input';
 import { saveRepoByName, type SaveByNameOutcome } from './save-by-name';
-import type { ActionFailure } from './star-repo';
+import { STORAGE_FAILURE, type ActionFailure } from './star-repo';
 
 export interface AddRepoByNameProps {
   /** Opens the details of a repository that was saved or is already in the library. */
@@ -26,7 +31,21 @@ type Outcome =
   | { readonly kind: 'busy' }
   | { readonly kind: 'invalid' }
   | { readonly kind: 'failed'; readonly failure: ActionFailure }
-  | SaveByNameOutcome;
+  | (SaveByNameOutcome & { readonly unlisted?: boolean });
+
+function statusText(outcome: Outcome, t: Translate): string {
+  switch (outcome.kind) {
+    case 'busy':
+      return t('saved.savingNow');
+    case 'saved':
+    case 'exists':
+      return t(outcome.kind === 'saved' ? 'saved.add.done' : 'saved.add.exists', {
+        name: outcome.fullName,
+      });
+    default:
+      return '';
+  }
+}
 
 function OutcomeLine(props: {
   readonly outcome: Outcome;
@@ -36,8 +55,6 @@ function OutcomeLine(props: {
   const { t } = useT();
   const { outcome, errorId } = props;
   switch (outcome.kind) {
-    case 'busy':
-      return <p className="text-sm text-ink2">{t('saved.savingNow')}</p>;
     case 'invalid':
     case 'failed':
       return (
@@ -51,11 +68,6 @@ function OutcomeLine(props: {
     case 'exists':
       return (
         <div className="flex flex-col items-start gap-1">
-          <p role="status" className="text-sm [overflow-wrap:anywhere]">
-            {t(outcome.kind === 'saved' ? 'saved.add.done' : 'saved.add.exists', {
-              name: outcome.fullName,
-            })}
-          </p>
           <button
             type="button"
             onClick={() => {
@@ -65,6 +77,7 @@ function OutcomeLine(props: {
           >
             {t('saved.add.show')}
           </button>
+          {outcome.unlisted === true ? <p className="text-sm">{t('saved.add.notListed')}</p> : null}
         </div>
       );
     default:
@@ -72,7 +85,7 @@ function OutcomeLine(props: {
   }
 }
 
-function useAddRepo() {
+function useAddRepo(onShow: (repoId: number) => void) {
   const { stores, github } = useLibraryServices();
   const [value, setValue] = useState('');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
@@ -84,23 +97,41 @@ function useAddRepo() {
       return;
     }
     setOutcome({ kind: 'busy' });
-    void saveRepoByName({ stores, graphql: github.graphql }, parsed.data.fullName).then(
-      (result) => {
+    void saveRepoByName({ stores, graphql: github.graphql }, parsed.data.fullName)
+      .catch(() => err(STORAGE_FAILURE))
+      .then((result) => {
         setOutcome(result.success ? result.data : { kind: 'failed', failure: result.error });
         if (result.success && result.data.kind === 'saved') {
           setValue('');
         }
-      },
-    );
+      });
   };
-  return { value, setValue, outcome, submit };
+  // The details open from the list, which has only repositories with a row.
+  const show = (repoId: number): void => {
+    void stores.db.repos
+      .get(repoId)
+      .catch(() => undefined)
+      .then((row) => {
+        if (row === undefined) {
+          setOutcome((current) =>
+            current.kind === 'saved' || current.kind === 'exists'
+              ? { ...current, unlisted: true }
+              : current,
+          );
+        } else {
+          onShow(repoId);
+        }
+      });
+  };
+  return { value, setValue, outcome, submit, show };
 }
 
 export function AddRepoByName({ onShow }: AddRepoByNameProps): ReactElement {
   const { t } = useT();
   const id = useId();
-  const add = useAddRepo();
+  const add = useAddRepo(onShow);
   const invalid = add.outcome.kind === 'invalid' || add.outcome.kind === 'failed';
+  const status = statusText(add.outcome, t);
   return (
     <form
       noValidate
@@ -135,7 +166,10 @@ export function AddRepoByName({ onShow }: AddRepoByNameProps): ReactElement {
           {t('saved.add.submit')}
         </button>
       </div>
-      <OutcomeLine outcome={add.outcome} errorId={`${id}-error`} onShow={onShow} />
+      <p role="status" className={status === '' ? 'sr-only' : 'text-sm [overflow-wrap:anywhere]'}>
+        {status}
+      </p>
+      <OutcomeLine outcome={add.outcome} errorId={`${id}-error`} onShow={add.show} />
     </form>
   );
 }

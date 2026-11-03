@@ -4,7 +4,10 @@
 // computes with the same plan the import writes. On confirmation the import takes its backup and
 // writes in one transaction, and the result can be undone. Error codes are not listed here: every
 // refusal shows `t(messageKey, importErrorParams(...))`, so new codes still get their message.
-import { useState } from 'react';
+// Review M1: the preview step carries its mode and Confirm imports in that mode; a preview whose
+// mode is no longer the chosen one is made again (Confirm waits for it), and every step is the
+// answer to the latest request only, so a slower earlier file or preview never replaces it.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { parseExportFile, type ParsedExportFile } from './export-file-schema';
 import { importUserData, undoImport } from './import';
@@ -17,7 +20,12 @@ export type ImportStep =
   | { readonly kind: 'idle' }
   | { readonly kind: 'busy' }
   | { readonly kind: 'refused'; readonly error: ImportError }
-  | { readonly kind: 'preview'; readonly parsed: ParsedExportFile; readonly preview: ImportPreview }
+  | {
+      readonly kind: 'preview';
+      readonly parsed: ParsedExportFile;
+      readonly preview: ImportPreview;
+      readonly mode: ImportMode;
+    }
   | { readonly kind: 'done'; readonly backupId: string }
   | { readonly kind: 'undone' };
 
@@ -41,12 +49,16 @@ async function previewStep(
 ): Promise<ImportStep> {
   const preview = await previewImport(db, parsed, mode);
   return preview.success
-    ? { kind: 'preview', parsed, preview: preview.data }
+    ? { kind: 'preview', parsed, preview: preview.data, mode }
     : { kind: 'refused', error: preview.error };
 }
 
-/** The step after choosing `file`: the size first, then the whole file, then the preview. */
-async function chosenStep(db: RepoOrganizerDb, file: File, mode: ImportMode): Promise<ImportStep> {
+/** The step after choosing `file`: the size, the whole file, then the preview in `mode()`. */
+async function chosenStep(
+  db: RepoOrganizerDb,
+  file: File,
+  mode: () => ImportMode,
+): Promise<ImportStep> {
   const tooLarge = importSizeError(file.size);
   if (tooLarge !== null) {
     return { kind: 'refused', error: tooLarge };
@@ -56,52 +68,71 @@ async function chosenStep(db: RepoOrganizerDb, file: File, mode: ImportMode): Pr
   if (parsed === null || !parsed.success) {
     return { kind: 'refused', error: parsed?.error ?? NOT_JSON };
   }
-  return previewStep(db, parsed.data, mode);
+  return previewStep(db, parsed.data, mode());
+}
+
+/** Runs each request as the latest one: the answer of an older request is dropped. */
+function useLatestStep() {
+  const [step, setStep] = useState<ImportStep>({ kind: 'idle' });
+  const request = useRef(0);
+  const run = useCallback(async (first: ImportStep, work?: () => Promise<ImportStep>) => {
+    request.current += 1;
+    const mine = request.current;
+    setStep(first);
+    if (work !== undefined) {
+      const next = await work();
+      if (mine === request.current) {
+        setStep(next);
+      }
+    }
+  }, []);
+  return { step, run };
 }
 
 export function useImport({ db = getDb(), appVersion }: ImportDeps) {
   const [mode, setModeState] = useState<ImportMode>('merge');
-  const [step, setStep] = useState<ImportStep>({ kind: 'idle' });
+  const chosenMode = useRef<ImportMode>('merge');
+  const { step, run } = useLatestStep();
 
-  const showPreview = async (parsed: ParsedExportFile, nextMode: ImportMode): Promise<void> => {
-    setStep(await previewStep(db, parsed, nextMode));
-  };
+  // A preview of another mode than the chosen one is made again; Confirm waits for it.
+  useEffect(() => {
+    if (step.kind === 'preview' && step.mode !== mode) {
+      void run(step, () => previewStep(db, step.parsed, mode));
+    }
+  }, [step, mode, db, run]);
 
-  const choose = async (file: File): Promise<void> => {
-    setStep({ kind: 'busy' });
-    setStep(await chosenStep(db, file, mode));
-  };
+  const choose = (file: File): Promise<void> =>
+    run({ kind: 'busy' }, () => chosenStep(db, file, () => chosenMode.current));
 
   const setMode = (next: ImportMode): void => {
+    chosenMode.current = next;
     setModeState(next);
-    if (step.kind === 'preview') {
-      void showPreview(step.parsed, next);
-    }
   };
 
   const confirm = async (): Promise<void> => {
-    if (step.kind !== 'preview') {
+    if (step.kind !== 'preview' || step.mode !== mode) {
       return;
     }
-    setStep({ kind: 'busy' });
     const version = appVersion ?? manifestVersion();
-    const result = await importUserData(db, step.parsed, mode, { appVersion: version });
-    setStep(
-      result.success
+    await run({ kind: 'busy' }, async () => {
+      const result = await importUserData(db, step.parsed, step.mode, { appVersion: version });
+      return result.success
         ? { kind: 'done', backupId: result.data.backupId }
-        : { kind: 'refused', error: result.error },
-    );
+        : { kind: 'refused', error: result.error };
+    });
   };
 
   const undo = async (): Promise<void> => {
     if (step.kind === 'done') {
-      const result = await undoImport(db, step.backupId);
-      setStep(result.success ? { kind: 'undone' } : { kind: 'refused', error: result.error });
+      await run(step, async () => {
+        const result = await undoImport(db, step.backupId);
+        return result.success ? { kind: 'undone' } : { kind: 'refused', error: result.error };
+      });
     }
   };
 
   const cancel = (): void => {
-    setStep({ kind: 'idle' });
+    void run({ kind: 'idle' });
   };
 
   return { mode, setMode, step, choose, confirm, undo, cancel };

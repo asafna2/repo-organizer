@@ -6,7 +6,10 @@ import { testClient, testGraphQLClient } from '../../../tests/support/github-cli
 import { plain, renderIn } from '../../../tests/support/ui';
 import { graphqlLog, repoGraphHandler } from '../../../tests/msw/handlers/github-graphql';
 import { server } from '../../../tests/msw/server';
-import { LibraryServicesProvider } from '@/features/dashboard-ui/library-services';
+import {
+  LibraryServicesProvider,
+  type GitHubAccess,
+} from '@/features/dashboard-ui/library-services';
 import { createUserStores, type UserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
@@ -20,14 +23,25 @@ import { AddRepoByName } from './AddRepoByName';
 
 let stores: UserStores;
 
-function renderForm(onShow = vi.fn(), locale: 'en' | 'he' = 'en') {
-  const github = {
-    rest: () => Promise.resolve(testClient()),
-    graphql: () => Promise.resolve(testGraphQLClient()),
-  };
+/** The status region stays on the page (review M4): wait for its text. */
+async function saysStatus(text: string): Promise<void> {
+  await waitFor(() => {
+    expect(plain(screen.getByRole('status').textContent)).toBe(text);
+  });
+}
+
+function renderForm(
+  onShow = vi.fn(),
+  locale: 'en' | 'he' = 'en',
+  graphql: GitHubAccess['graphql'] = () => Promise.resolve(testGraphQLClient()),
+  formStores: UserStores = stores,
+) {
+  const github = { rest: () => Promise.resolve(testClient()), graphql };
   renderIn(
     locale,
-    <LibraryServicesProvider value={{ stores, vocabulary: [], canWriteStars: false, github }}>
+    <LibraryServicesProvider
+      value={{ stores: formStores, vocabulary: [], canWriteStars: false, github }}
+    >
       <AddRepoByName onShow={onShow} />
     </LibraryServicesProvider>,
   );
@@ -51,11 +65,12 @@ describe('AddRepoByName', () => {
     const log = graphqlLog();
     server.use(repoGraphHandler(repoGraph([repoNodeJson(7)]), log.onRequest));
     const onShow = renderForm();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
     submit('example-org/saved-7');
 
-    expect(plain((await screen.findByRole('status')).textContent)).toBe(
-      'example-org/saved-7 was saved in the extension.',
-    );
+    await saysStatus('example-org/saved-7 was saved in the extension.');
+    expect(screen.getByRole('status')).toBe(status);
     expect(await stores.saved.get(7)).not.toBeNull();
     expect(await getDb().repos.get(7)).toMatchObject({
       ...refreshedFields(7),
@@ -65,7 +80,9 @@ describe('AddRepoByName', () => {
     expect(log.bodies()).toHaveLength(1);
     expect(log.bodies()[0]?.variables).toEqual({ o0: 'example-org', n0: 'saved-7' });
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
-    expect(onShow).toHaveBeenCalledWith(7);
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledWith(7);
+    });
   });
 
   it('reads a GitHub link to any page of the repository', async () => {
@@ -73,7 +90,7 @@ describe('AddRepoByName', () => {
     renderForm();
     submit('https://github.com/example-org/saved-7/tree/main');
 
-    expect(await screen.findByRole('status')).toBeDefined();
+    await saysStatus('example-org/saved-7 was saved in the extension.');
     expect(await stores.saved.get(7)).not.toBeNull();
   });
 
@@ -110,15 +127,56 @@ describe('AddRepoByName', () => {
     const onShow = renderForm();
     submit('Example-User/Repo-1');
 
-    expect(plain((await screen.findByRole('status')).textContent)).toBe(
-      'example-user/repo-1 is already in your library.',
-    );
+    await saysStatus('example-user/repo-1 is already in your library.');
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
-    expect(onShow).toHaveBeenCalledWith(1);
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledWith(1);
+    });
     expect(log.bodies()).toEqual([]);
     await waitFor(async () => {
       expect(await stores.saved.listLive()).toEqual([]);
     });
+  });
+
+  it('ends the busy state with a message when the lookup throws', async () => {
+    renderForm(vi.fn(), 'en', () => Promise.reject(new Error('closed')));
+    submit('example-org/saved-7');
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(
+      en['errors.userData.storage'],
+    );
+    expect(screen.getByRole('button', { name: en['saved.add.submit'] })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
+  it('says so when the library cannot be read, instead of staying busy', async () => {
+    const closed = (): never => {
+      throw new Error('DatabaseClosedError');
+    };
+    const db = { repos: { where: closed, get: closed }, savedRepos: { get: closed } };
+    renderForm(vi.fn(), 'en', undefined, { ...stores, db: db as unknown as UserStores['db'] });
+    submit('example-org/saved-7');
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(
+      en['errors.userData.storage'],
+    );
+  });
+
+  it('explains instead of opening nothing when the saved repository has no row yet', async () => {
+    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+    const onShow = renderForm();
+    submit('example-org/saved-7');
+    await saysStatus('example-org/saved-7 was saved in the extension.');
+    await getDb().repos.delete(7);
+
+    fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
+
+    expect(plain((await screen.findByText(en['saved.add.notListed'])).textContent)).toBe(
+      en['saved.add.notListed'],
+    );
+    expect(onShow).not.toHaveBeenCalled();
   });
 
   it('works in Hebrew, with the name typed left to right', () => {

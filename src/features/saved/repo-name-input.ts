@@ -5,6 +5,7 @@
 // port, a login GitHub would not allow (letters, digits and single inner hyphens, at most 39) or a
 // repository name outside letters, digits, `.`, `_` and `-`.
 import { z } from 'zod';
+import { LOGIN, isRepoName } from '@/features/github-api/repo-name';
 
 export interface RepoName {
   readonly owner: string;
@@ -13,8 +14,6 @@ export interface RepoName {
   readonly fullName: string;
 }
 
-const LOGIN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/iu;
-const REPO = /^[\w.-]{1,100}$/u;
 const SCHEME = /^[a-z][a-z\d+.-]*:\/\//iu;
 const GITHUB_PREFIX = /^(?:www\.)?github\.com\//iu;
 const GITHUB_HOSTS: ReadonlySet<string> = new Set(['github.com', 'www.github.com']);
@@ -57,7 +56,7 @@ function segmentsOf(input: string): readonly string[] | null {
 
 function toRepoName(owner: string, rawName: string): RepoName | null {
   const name = rawName.endsWith('.git') ? rawName.slice(0, -'.git'.length) : rawName;
-  if (!LOGIN.test(owner) || !REPO.test(name) || name === '.' || name === '..') {
+  if (!LOGIN.test(owner) || !isRepoName(name)) {
     return null;
   }
   return { owner, name, fullName: `${owner}/${name}` };

@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { seedUserData } from '../../../tests/support/user-data';
 import { EMPTY_USER_DATA } from '@/features/search/repo-view';
-import { getDb } from '@/shared/db/db';
+import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { useLiveUserData, type LiveUserData } from './use-live-user-data';
 import { createUserStores } from './user-stores';
 
@@ -93,6 +93,29 @@ describe('useLiveUserData', () => {
     });
     expect(result.current.data.folderTree.byId.size).toBe(2);
     expect(result.current.hasData).toBe(true);
+  });
+
+  // Review M4: the library tells a failed read from a library without user data.
+  it('reports a failed read', async () => {
+    const broken = {
+      tags: {},
+      repoTags: {},
+      notes: {},
+      links: {},
+      savedRepos: {},
+      folders: {},
+      folderItems: {},
+      listsSnapshot: {},
+      transaction: () => Promise.reject(new Error('the database refused the read')),
+    };
+    const { result } = renderHook(() =>
+      useLiveUserData({ db: broken as unknown as RepoOrganizerDb }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.failed).toBe(true);
+    });
+    expect(result.current.hasData).toBe(false);
   });
 
   it('delivers the writes of a sync at most once per interval', async () => {

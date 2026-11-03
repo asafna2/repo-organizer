@@ -133,7 +133,7 @@ function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
         />
       </section>
       <div className={SECTION}>
-        <NoteEditor key={repo.id} repoId={repo.id} initial={repo.note ?? ''} store={stores.notes} />
+        <NoteEditor key={repo.id} repoId={repo.id} store={stores.notes} />
       </div>
       <div className={SECTION}>
         <LinksSection key={repo.id} repoId={repo.id} store={stores.links} />

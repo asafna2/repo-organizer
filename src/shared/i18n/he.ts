@@ -419,6 +419,30 @@ export const he: Messages = {
     'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) נותן לריפו או לתיקייה אחת יותר מ-{max} קישורים. שום דבר לא השתנה.',
   'export.tooLargeForImport':
     'קובץ הייצוא גדול מ-{max} MB, הגודל המרבי שייבוא קורא. כדאי לשמור אותו כגיבוי; אי אפשר לייבא אותו בחזרה כמו שהוא.',
+  // Phase 3 UI review fixes (2026-11-03).
+  'note.announce.saved': 'ההערה נשמרה.',
+  'errors.notes.read': 'לא ניתן היה לקרוא את ההערה בדפדפן הזה. כדאי לטעון את הדף מחדש.',
+  'errors.saved.rateLimit': 'מגבלת הבקשות של GitHub נוצלה. אפשר לנסות שוב אחרי {time}.',
+  'errors.saved.secondaryRateLimit': 'GitHub ביקש להאט. אפשר לנסות שוב בעוד כמה דקות.',
+  'errors.saved.network': 'לא ניתן היה להגיע ל-GitHub. כדאי לבדוק את החיבור ולנסות שוב.',
+  'errors.saved.github': 'GitHub החזיר שגיאה. שום דבר לא השתנה. אפשר לנסות שוב מאוחר יותר.',
+  'saved.add.notListed':
+    'הפרטים של הריפו עוד לא בספרייה. הוא יופיע אחרי הסנכרון הבא של הריפוזיטוריז.',
+  'export.privacy':
+    'הקובץ כולל את השמות של הריפוזיטוריז הפרטיים שלך ואת הכתובת של כל קישור, גם קישורי שיתוף שאפשר לפתוח בעזרת הקישור בלבד. כדאי לשמור את הקובץ במקום פרטי.',
+  'export.lastExportNotSaved':
+    'הקובץ יוצא, אבל הדפדפן הזה לא הצליח לשמור את זמן הייצוא, ולכן התזכורת עשויה להופיע שוב.',
+  'export.banner.dismiss': 'סגירה',
+  'errors.userData.read':
+    'לא ניתן היה לקרוא בדפדפן הזה את התגים, ההערות והקישורים, ולכן הספרייה לא מציגה אותם. כדאי לטעון את הדף מחדש.',
+  'errors.tags.read': 'לא ניתן היה לקרוא את התגים בדפדפן הזה. כדאי לטעון את הדף מחדש.',
+  'errors.links.read': 'לא ניתן היה לקרוא את הקישורים בדפדפן הזה. כדאי לטעון את הדף מחדש.',
+  'card.moreTags.short': '+{count}',
+  'card.moreTags': {
+    one: 'עוד תג אחד',
+    two: 'עוד שני תגים',
+    other: 'עוד {count} תגים',
+  },
   // Phase 4, part A: folders, the folder tree and the read import of GitHub Lists (see en.ts).
   'errors.folders.empty': 'יש להקליד שם לתיקייה.',
   'errors.folders.tooLong': 'שם של תיקייה יכול להכיל עד {max} תווים.',

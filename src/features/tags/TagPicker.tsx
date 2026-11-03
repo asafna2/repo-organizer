@@ -3,8 +3,16 @@
 // through the options; Enter adds the highlighted option, or, with none highlighted, the typed
 // name (an existing tag of that name in any spelling, else a new one); Escape closes an open list
 // and keeps the key from closing the details pane. Each tag on the repository is a button that
-// removes it. Additions and removals are announced; errors are alerts.
-import { useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+// removes it. Additions and removals are announced; errors are alerts. Review M3: a removed tag's
+// button goes away, so the focus goes to the field first.
+import {
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+  type RefObject,
+} from 'react';
 import type { Tag } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
@@ -188,16 +196,19 @@ function PickerInput({
   id,
   listId,
   expanded,
+  field,
 }: {
   readonly picker: Picker;
   readonly id: string;
   readonly listId: string;
   readonly expanded: boolean;
+  readonly field: RefObject<HTMLInputElement | null>;
 }): ReactElement {
   const { t } = useT();
   const activeId = expanded && picker.active >= 0 ? `${listId}-${String(picker.active)}` : '';
   return (
     <input
+      ref={field}
       id={id}
       role="combobox"
       dir="auto"
@@ -229,16 +240,21 @@ export function TagPicker(props: TagPickerProps): ReactElement {
   const id = useId();
   const listId = `${id}-options`;
   const picker = usePicker(props);
+  const field = useRef<HTMLInputElement>(null);
   const expanded = picker.open && picker.options.length > 0;
   const { error, announcement } = picker.feedback;
+  const remove = (tag: Tag): void => {
+    field.current?.focus();
+    void picker.remove(tag);
+  };
   return (
     <div className="flex flex-col gap-2">
-      <CurrentTags tags={props.current} onRemove={(tag) => void picker.remove(tag)} />
+      <CurrentTags tags={props.current} onRemove={remove} />
       <div className="flex flex-col">
         <label htmlFor={id} className="sr-only">
           {t('tags.picker.label')}
         </label>
-        <PickerInput picker={picker} id={id} listId={listId} expanded={expanded} />
+        <PickerInput picker={picker} id={id} listId={listId} expanded={expanded} field={field} />
         {expanded ? <OptionList picker={picker} listId={listId} /> : null}
       </div>
       {error === null ? null : (

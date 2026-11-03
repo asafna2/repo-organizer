@@ -1,10 +1,12 @@
 // One tag in the tag manager (T3.09): its sticker and number of repositories, a color select, a
 // rename form (a name another live tag holds offers a merge into it) and a delete that needs a
-// second, explicit step. Errors are alerts with the store's message.
-import { useState, type ReactElement, type ReactNode } from 'react';
+// second, explicit step. Errors are alerts with the store's message. Review M3 and L5: see
+// useRowActions.
+import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import type { Tag } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
+import type { Result } from '@/shared/result';
 import { EditIcon, TrashIcon } from '@/shared/ui/icons';
 import { STICKER_TONES, type StickerTone } from '@/shared/ui/theme/tokens';
 import { TagBadge } from './TagBadge';
@@ -24,6 +26,8 @@ type Problem =
 interface RowProps {
   readonly row: TagRowData;
   readonly store: TagStore;
+  /** The tag was deleted or merged away: its row goes, so the list takes the focus. */
+  readonly onGone: () => void;
 }
 
 const TONE_NAMES: Readonly<Record<StickerTone, MessageKey>> = {
@@ -47,15 +51,21 @@ function problemOf(error: TagError): Problem {
     : { kind: 'error', key: error.messageKey };
 }
 
-function IconButton(props: {
+function IconButton({
+  label,
+  onClick,
+  buttonRef,
+  children,
+}: {
   readonly label: string;
   readonly onClick: () => void;
+  readonly buttonRef: RefObject<HTMLButtonElement | null>;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <button type="button" onClick={props.onClick} className={ICON_BUTTON}>
-      {props.children}
-      <span className="sr-only">{props.label}</span>
+    <button type="button" ref={buttonRef} onClick={onClick} className={ICON_BUTTON}>
+      {children}
+      <span className="sr-only">{label}</span>
     </button>
   );
 }
@@ -135,7 +145,13 @@ function RenameForm(props: {
   );
 }
 
-function ProblemLine({ problem, store }: { readonly problem: Problem; readonly store: TagStore }) {
+function ProblemLine({
+  problem,
+  onMerge,
+}: {
+  readonly problem: Problem;
+  readonly onMerge: (source: Tag, target: Tag) => void;
+}) {
   const { t } = useT();
   if (problem === null) {
     return null;
@@ -155,7 +171,9 @@ function ProblemLine({ problem, store }: { readonly problem: Problem; readonly s
       </p>
       <button
         type="button"
-        onClick={() => void store.merge(source.id, target.id)}
+        onClick={() => {
+          onMerge(source, target);
+        }}
         className={BUTTON}
       >
         {t('tags.manager.merge', { source: source.name, target: target.name })}
@@ -164,32 +182,70 @@ function ProblemLine({ problem, store }: { readonly problem: Problem; readonly s
   );
 }
 
-function useRowActions(store: TagStore, tag: Tag) {
-  const [mode, setMode] = useState<'view' | 'rename' | 'delete'>('view');
+type Mode = 'view' | 'rename' | 'delete';
+
+/**
+ * The row's writes. Review M3: the rename form and the delete step go away, so the focus goes to
+ * the rename button after a rename or its cancel, to the delete button after a cancelled delete,
+ * and to the list heading (`onGone`) once the tag is deleted or merged away. Review L5: a merge
+ * that fails shows its error.
+ */
+interface RowButtons {
+  readonly rename: RefObject<HTMLButtonElement | null>;
+  readonly remove: RefObject<HTMLButtonElement | null>;
+}
+
+function useRowActions(store: TagStore, tag: Tag, onGone: () => void, buttons: RowButtons) {
+  const [mode, setMode] = useState<Mode>('view');
   const [problem, setProblem] = useState<Problem>(null);
+  const renameButton = buttons.rename;
+  const deleteButton = buttons.remove;
+  const back = (to: RefObject<HTMLButtonElement | null>) => (): void => {
+    setMode('view');
+    to.current?.focus();
+  };
+  const settle = (result: Result<unknown, TagError>, onSuccess: () => void): void => {
+    setProblem(result.success ? null : problemOf(result.error));
+    if (result.success) {
+      onSuccess();
+    }
+  };
   const rename = (name: string): void => {
     void store.rename(tag.id, name).then((result) => {
-      setProblem(result.success ? null : problemOf(result.error));
-      if (result.success) {
-        setMode('view');
-      }
+      settle(result, back(renameButton));
     });
   };
   const remove = (): void => {
     void store.remove(tag.id).then((result) => {
-      setProblem(result.success ? null : problemOf(result.error));
+      settle(result, onGone);
     });
   };
-  return { mode, setMode, problem, setProblem, rename, remove };
+  const merge = (source: Tag, target: Tag): void => {
+    void store.merge(source.id, target.id).then((result) => {
+      settle(result, onGone);
+    });
+  };
+  const cancelRename = back(renameButton);
+  const cancelDelete = back(deleteButton);
+  return {
+    mode,
+    setMode,
+    problem,
+    setProblem,
+    rename,
+    remove,
+    merge,
+    cancelRename,
+    cancelDelete,
+  };
 }
 
-export function TagManagerRow({ row, store }: RowProps): ReactElement {
+export function TagManagerRow({ row, store, onGone }: RowProps): ReactElement {
   const { t } = useT();
   const { tag, count } = row;
-  const actions = useRowActions(store, tag);
-  const view = () => {
-    actions.setMode('view');
-  };
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const actions = useRowActions(store, tag, onGone, { rename: renameButton, remove: deleteButton });
   return (
     <li className="flex flex-col gap-2 border-b border-line py-2.5">
       <div className="flex flex-wrap items-center gap-3">
@@ -199,6 +255,7 @@ export function TagManagerRow({ row, store }: RowProps): ReactElement {
           <ColorSelect tag={tag} store={store} onProblem={actions.setProblem} />
           <IconButton
             label={t('tags.manager.rename', { name: tag.name })}
+            buttonRef={renameButton}
             onClick={() => {
               actions.setMode('rename');
             }}
@@ -207,6 +264,7 @@ export function TagManagerRow({ row, store }: RowProps): ReactElement {
           </IconButton>
           <IconButton
             label={t('tags.manager.delete', { name: tag.name })}
+            buttonRef={deleteButton}
             onClick={() => {
               actions.setMode('delete');
             }}
@@ -216,19 +274,19 @@ export function TagManagerRow({ row, store }: RowProps): ReactElement {
         </span>
       </div>
       {actions.mode === 'rename' ? (
-        <RenameForm tag={tag} onSubmit={actions.rename} onCancel={view} />
+        <RenameForm tag={tag} onSubmit={actions.rename} onCancel={actions.cancelRename} />
       ) : null}
       {actions.mode === 'delete' ? (
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={actions.remove} className={`${BUTTON} text-danger`}>
             {t('tags.manager.confirmDelete', { name: tag.name })}
           </button>
-          <button type="button" onClick={view} className={BUTTON}>
+          <button type="button" onClick={actions.cancelDelete} className={BUTTON}>
             {t('tags.manager.cancel')}
           </button>
         </div>
       ) : null}
-      <ProblemLine problem={actions.problem} store={store} />
+      <ProblemLine problem={actions.problem} onMerge={actions.merge} />
     </li>
   );
 }

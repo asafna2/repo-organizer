@@ -440,6 +440,29 @@ export const en = {
     'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
   'export.tooLargeForImport':
     'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
+  // Phase 3 UI review fixes (2026-11-03).
+  'note.announce.saved': 'Note saved.',
+  'errors.notes.read': 'The note could not be read in this browser. Reload the page to try again.',
+  'errors.saved.rateLimit': 'GitHub’s request limit was reached. Try again after {time}.',
+  'errors.saved.secondaryRateLimit': 'GitHub asked to slow down. Try again in a few minutes.',
+  'errors.saved.network': 'GitHub could not be reached. Check the connection and try again.',
+  'errors.saved.github': 'GitHub answered with an error. Nothing was changed. Try again later.',
+  'saved.add.notListed':
+    'Its details are not in the library yet. It shows after the next sync of your repositories.',
+  'export.privacy':
+    'The file includes the names of your private repos and the address of every link, also share links that anyone who has them can open. Keep the file private.',
+  'export.lastExportNotSaved':
+    'The file was exported, but this browser could not save the time of the export, so the reminder may show again.',
+  'export.banner.dismiss': 'Close',
+  'errors.userData.read':
+    'Your tags, notes and links could not be read in this browser, so the library does not show them. Reload the page to try again.',
+  'errors.tags.read': 'The tags could not be read in this browser. Reload the page to try again.',
+  'errors.links.read': 'The links could not be read in this browser. Reload the page to try again.',
+  'card.moreTags.short': '+{count}',
+  'card.moreTags': {
+    one: '1 more tag',
+    other: '{count} more tags',
+  },
   // Phase 4, part A: folders, the folder tree and the read import of GitHub Lists (T4.03-T4.18).
   // A folder error fills `{name}` with the sibling that has the name, and `{max}` with a limit.
   'errors.folders.empty': 'Type a name for the folder.',

@@ -16,6 +16,7 @@ import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { Tag } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { throttleLatest } from './throttle-latest';
 
 export interface LiveUserDataOptions {
   /** Reads the tables again whenever it changes (the end of a sync). */
@@ -95,33 +96,6 @@ export function toLiveUserData(records: Records): LiveUserData {
   };
 }
 
-/** Delivers the newest value at most once per `intervalMs`; the first one at once. */
-function throttle<T>(intervalMs: number, deliver: (value: T) => void) {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let last = 0;
-  let pending: { readonly value: T } | null = null;
-  const flush = (): void => {
-    timer = null;
-    last = Date.now();
-    if (pending !== null) {
-      const { value } = pending;
-      pending = null;
-      deliver(value);
-    }
-  };
-  return {
-    push: (value: T): void => {
-      pending = { value };
-      timer ??= setTimeout(flush, Math.max(0, last + intervalMs - Date.now()));
-    },
-    stop: (): void => {
-      if (timer !== null) {
-        clearTimeout(timer);
-      }
-    },
-  };
-}
-
 export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData {
   const { refreshKey = '', throttleMs = 0, db = getDb() } = options;
   const [state, setState] = useState<LiveUserData>(EMPTY);
@@ -130,7 +104,7 @@ export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData
     const deliver = (records: Records): void => {
       setState(toLiveUserData(records));
     };
-    const gate = throttleMs > 0 ? throttle(throttleMs, deliver) : null;
+    const gate = throttleMs > 0 ? throttleLatest(throttleMs, deliver) : null;
     const subscription = liveQuery(() => readRecords(db)).subscribe({
       next: (records) => {
         if (gate === null) {

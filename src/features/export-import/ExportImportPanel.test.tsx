@@ -81,7 +81,25 @@ describe('ExportImportPanel: export', () => {
         new Date(NOW).toISOString(),
       );
     });
-    expect(plain(screen.getByRole('status').textContent)).toBe(`Exported ${FILE_NAME}.`);
+    // The export and the import each keep a status region on the page (review M4).
+    const statuses = screen.getAllByRole('status').map((status) => plain(status.textContent));
+    expect(statuses).toContain(`Exported ${FILE_NAME}.`);
+  });
+
+  // Review M2 (PRD 3.10, R24): the warning sits with the Export button.
+  it('warns that the file holds private repository names and every link', () => {
+    renderPanel();
+
+    expect(screen.getByText(en['export.privacy'])).toBeDefined();
+  });
+
+  // Review M6: the export time that could not be saved is said, not hidden.
+  it('says so when the export time could not be saved', async () => {
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('quota'));
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: en['export.action'] }));
+
+    expect(await screen.findByText(en['export.lastExportNotSaved'])).toBeDefined();
   });
 });
 

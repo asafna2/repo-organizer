@@ -1,6 +1,11 @@
 // The export as the UI runs it (T3.13): read every user record, download the file, then store
 // `backup.lastExportAt` (the export itself never writes it). The library's reminder and the
-// settings panel share it. A file that cannot be made shows the export's message.
+// settings panel share it. A file that cannot be made shows the export's message. Review M6: an
+// export time that could not be stored is reported with the result. Review L2, a known limit: the
+// download goes through a link click, which tells nothing about a Save As dialog the user cancels
+// or a download the browser blocks, so the time is stored once the download was handed to the
+// browser. Knowing more needs the downloads permission or showSaveFilePicker (Chromium only, and
+// the user activation of the click may run out while the data is read).
 import { useCallback, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
@@ -26,6 +31,8 @@ export type ExportPhase =
       readonly fileName: string;
       /** The file is above the import limit: this version cannot import it back. */
       readonly tooLargeForImport: boolean;
+      /** Whether `backup.lastExportAt` was stored (the reminder ends only then). */
+      readonly lastExportSaved: boolean;
     }
   | { readonly kind: 'failed'; readonly error: ExportError };
 
@@ -67,8 +74,13 @@ export function useExport(deps: ExportDeps) {
     const fileName = exportFileName(file.data);
     const text = serializeExportFile(file.data);
     download(fileName, text);
-    await saveLastExport(file.data.exportedAt);
-    setPhase({ kind: 'done', fileName, tooLargeForImport: exportTooLargeForImport(text) });
+    const saved = await saveLastExport(file.data.exportedAt);
+    setPhase({
+      kind: 'done',
+      fileName,
+      tooLargeForImport: exportTooLargeForImport(text),
+      lastExportSaved: saved.success,
+    });
   }, [db, appVersion, download, clock]);
 
   return { phase, run };

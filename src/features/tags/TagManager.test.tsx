@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { createUserStores, type UserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb } from '@/shared/db/db';
 import type { Tag } from '@/shared/db/types';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
+import { err } from '@/shared/result';
 import { TagManager } from './TagManager';
 
 // T3.09, FR-03: one vocabulary for every source. The manager lists each tag with the number of
@@ -54,6 +55,23 @@ describe('TagManager', () => {
       '2 repositories',
     );
     expect(plain(within(rowOf('rust')).getByText(/repository/u).textContent)).toBe('1 repository');
+  });
+
+  // Review M4: a failed read is said, not shown as an empty or silent list.
+  it('says so when the tags could not be read', async () => {
+    const broken = {
+      tags: {
+        orderBy: () => {
+          throw new Error('the database refused the read');
+        },
+      },
+    };
+    renderIn(
+      'en',
+      <TagManager db={broken as unknown as UserStores['db']} tagStore={stores.tags} />,
+    );
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.tags.read']);
   });
 
   it('says when there are no tags', async () => {
@@ -119,6 +137,70 @@ describe('TagManager', () => {
       expect(await stores.tags.findById(tag.id)).toBeNull();
     });
     expect(await stores.repoTags.listByRepo(1)).toEqual([]);
+  });
+
+  // Review M3: the rename form and the delete step go away; the focus goes somewhere stable.
+  it('returns the focus to the rename button after a rename is saved or cancelled', async () => {
+    await made('reserch', [1]);
+    renderManager();
+    fireEvent.click(await screen.findByRole('button', { name: /Rename .?reserch/u }));
+    const field = screen.getByRole('textbox', { name: /New name for .?reserch/u });
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Rename .?reserch/u }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Rename .?reserch/u }));
+    const again = screen.getByRole('textbox', { name: /New name for .?reserch/u });
+    again.focus();
+    fireEvent.change(again, { target: { value: 'research' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /Rename .?research/u }),
+      );
+    });
+  });
+
+  it('moves the focus to the list heading after a delete', async () => {
+    await made('old', [1]);
+    renderManager();
+    fireEvent.click(await screen.findByRole('button', { name: /Delete .?old/u }));
+    const confirm = screen.getByRole('button', { name: /Delete .?old.? from every repository/u });
+    confirm.focus();
+    fireEvent.click(confirm);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: en['tags.manager.title'] }),
+      );
+    });
+  });
+
+  // Review L5: a merge that fails says so.
+  it('says so when a merge fails', async () => {
+    await made('js', [1]);
+    await made('javascript', [2]);
+    const failing = {
+      ...stores.tags,
+      merge: vi.fn<UserStores['tags']['merge']>(() =>
+        Promise.resolve(
+          err({ code: 'storage' as const, messageKey: 'errors.userData.storage' as const }),
+        ),
+      ),
+    };
+    renderIn('en', <TagManager db={getDb()} tagStore={failing} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Rename .?js/u }));
+    fireEvent.change(screen.getByRole('textbox', { name: /New name for .?js/u }), {
+      target: { value: 'javascript' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['tags.manager.save'] }));
+    fireEvent.click(await screen.findByRole('button', { name: /Merge .?js.? into .?javascript/u }));
+
+    await waitFor(() => {
+      expect(plain(screen.getByRole('alert').textContent)).toBe(en['errors.userData.storage']);
+    });
+    expect(failing.merge).toHaveBeenCalledTimes(1);
   });
 
   it('works in Hebrew', async () => {

@@ -36,6 +36,7 @@ import {
 } from '@/features/search/repo-view';
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
+import { useT } from '@/shared/i18n/use-t';
 import { LibraryNav } from './LibraryNav';
 import { LibraryPane, type LibraryPaneProps } from './LibraryPane';
 import { scopeCounts } from './library-scopes';
@@ -54,6 +55,8 @@ export interface DashboardScreenProps {
   readonly userData?: RepoUserData;
   /** Whether any live user data exists (the export reminder, T3.13). */
   readonly hasUserData?: boolean;
+  /** The user data could not be read (review M4): the library says so. */
+  readonly userDataFailed?: boolean;
 }
 
 /** While a sync runs, the library reads the table at most this often (review M2). */
@@ -85,12 +88,18 @@ function useOpenRepo(views: readonly RepoView[] | null) {
   return { open, setOpenId, close, listArea };
 }
 
-/** The banners above the library: a refused token (review L7: straight to the token step) and
- * the export reminder (T3.13). */
+/** The banners above the library: a refused token (review L7: straight to the token step), the
+ * export reminder (T3.13) and a user data read that failed (Phase 3 UI review M4). */
 function Banners(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
+  const { t } = useT();
   return (
     <>
+      {props.userDataFailed === true ? (
+        <p role="alert" className="border-2 border-frame p-4 font-bold text-danger">
+          {t('errors.userData.read')}
+        </p>
+      ) : null}
       {sync.authFailed ? (
         <TokenInvalidBanner
           onReconnect={() => {

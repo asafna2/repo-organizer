@@ -12,7 +12,7 @@ import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { GitHubRepoFields, Repo } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
-import { NO_TOKEN, githubFailure, type ActionFailure } from './star-repo';
+import { NO_TOKEN, STORAGE_FAILURE, githubFailure, type ActionFailure } from './star-repo';
 
 export type SaveByNameOutcome =
   | { readonly kind: 'saved'; readonly repoId: number; readonly fullName: string }
@@ -60,17 +60,41 @@ async function writeRow(db: RepoOrganizerDb, fields: GitHubRepoFields): Promise<
   }
 }
 
+/** The row in the library under `fullName` (any case) or under `repoId`; throws on a read error. */
+async function libraryRow(
+  db: RepoOrganizerDb,
+  key: { readonly fullName: string } | { readonly repoId: number },
+): Promise<Repo | null> {
+  const row =
+    'fullName' in key
+      ? await db.repos.where('fullName').equalsIgnoreCase(key.fullName).first()
+      : await db.repos.get(key.repoId);
+  return inLibrary(db, row);
+}
+
+/** Review M5: a read of the library that throws (a closed database) becomes a failure. */
+async function guardedRow(
+  db: RepoOrganizerDb,
+  key: Parameters<typeof libraryRow>[1],
+): Promise<Result<Repo | null, ActionFailure>> {
+  try {
+    return ok(await libraryRow(db, key));
+  } catch {
+    return err(STORAGE_FAILURE);
+  }
+}
+
 export async function saveRepoByName(
   deps: SaveByNameDeps,
   fullName: string,
 ): Promise<Result<SaveByNameOutcome, ActionFailure>> {
   const { db } = deps.stores;
-  const known = await inLibrary(
-    db,
-    await db.repos.where('fullName').equalsIgnoreCase(fullName).first(),
-  );
-  if (known !== null) {
-    return existing(known);
+  const known = await guardedRow(db, { fullName });
+  if (!known.success) {
+    return known;
+  }
+  if (known.data !== null) {
+    return existing(known.data);
   }
   const client = await deps.graphql();
   if (client === null) {
@@ -85,9 +109,12 @@ export async function saveRepoByName(
     return err({ messageKey: 'errors.saved.notFound', params: { name: fullName } });
   }
   const { repo } = lookup;
-  const renamed = await inLibrary(db, await db.repos.get(repo.id));
-  if (renamed !== null) {
-    return existing(renamed);
+  const renamed = await guardedRow(db, { repoId: repo.id });
+  if (!renamed.success) {
+    return renamed;
+  }
+  if (renamed.data !== null) {
+    return existing(renamed.data);
   }
   const saved = await deps.stores.saved.save({
     repoId: repo.id,
