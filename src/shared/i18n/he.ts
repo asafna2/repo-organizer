@@ -358,6 +358,8 @@ export const he: Messages = {
   'export.done': 'הקובץ {file} יוצא.',
   'export.last': 'ייצוא אחרון: {when}',
   'export.never': 'עדיין לא בוצע ייצוא.',
+  'export.tooLargeForImport':
+    'הקובץ גדול מ-{max} MB, ולכן הגרסה הזו לא תוכל לייבא אותו בחזרה. כדאי לשמור אותו כעותק.',
   'export.banner.never': 'התגים, ההערות והקישורים שלך קיימים רק בדפדפן הזה. כדאי לייצא קובץ גיבוי.',
   'export.banner.stale': 'לא בוצע ייצוא כבר 14 יום. כדאי לייצא קובץ חדש.',
   'export.banner.action': 'ייצוא עכשיו',

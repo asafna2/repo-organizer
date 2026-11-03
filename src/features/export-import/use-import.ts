@@ -6,13 +6,12 @@
 // refusal shows `t(messageKey, importErrorParams(...))`, so new codes still get their message.
 import { useState } from 'react';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import { MAX_IMPORT_MB, parseExportFile, type ParsedExportFile } from './export-file-schema';
+import { parseExportFile, type ParsedExportFile } from './export-file-schema';
 import { importUserData, undoImport } from './import';
-import { NOT_JSON, tooLarge, type ImportError } from './import-errors';
+import { NOT_JSON, type ImportError } from './import-errors';
+import { importSizeError } from './import-limits';
 import { previewImport, type ImportMode, type ImportPreview } from './import-preview';
 import { manifestVersion } from './use-export';
-
-const BYTES_PER_MB = 1024 * 1024;
 
 export type ImportStep =
   | { readonly kind: 'idle' }
@@ -48,8 +47,9 @@ async function previewStep(
 
 /** The step after choosing `file`: the size first, then the whole file, then the preview. */
 async function chosenStep(db: RepoOrganizerDb, file: File, mode: ImportMode): Promise<ImportStep> {
-  if (file.size > MAX_IMPORT_MB * BYTES_PER_MB) {
-    return { kind: 'refused', error: tooLarge(MAX_IMPORT_MB) };
+  const tooLarge = importSizeError(file.size);
+  if (tooLarge !== null) {
+    return { kind: 'refused', error: tooLarge };
   }
   const text = await readText(file);
   const parsed = text === null ? null : parseExportFile(text);

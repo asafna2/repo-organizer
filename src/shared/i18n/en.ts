@@ -378,6 +378,8 @@ export const en = {
   'export.done': 'Exported {file}.',
   'export.last': 'Last export: {when}',
   'export.never': 'No export yet.',
+  'export.tooLargeForImport':
+    'The file is larger than {max} MB, so this version cannot import it back. Keep it as a copy.',
   'export.banner.never':
     'Your tags, notes and links exist only in this browser. Export a backup file.',
   'export.banner.stale': 'You have not exported a backup for 14 days. Export a new file.',

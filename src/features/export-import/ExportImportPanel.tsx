@@ -6,6 +6,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { DownloadIcon } from '@/shared/ui/icons';
 import { formatRelativeTime } from '@/shared/time/relative-time';
 import { useNow } from '@/shared/time/use-now';
+import { MAX_IMPORT_MB } from './export-file-schema';
 import { COLLECTION_LABELS } from './import-errors';
 import { ImportSection } from './ImportSection';
 import { useExport, type ExportDeps, type ExportPhase } from './use-export';
@@ -29,10 +30,15 @@ function PhaseText({ phase }: { readonly phase: ExportPhase }): ReactElement | n
     );
   }
   return (
-    <p role="status">
-      {phase.kind === 'working' ? t('export.working') : null}
-      {phase.kind === 'done' ? t('export.done', { file: phase.fileName }) : null}
-    </p>
+    <>
+      <p role="status">
+        {phase.kind === 'working' ? t('export.working') : null}
+        {phase.kind === 'done' ? t('export.done', { file: phase.fileName }) : null}
+      </p>
+      {phase.kind === 'done' && phase.tooLargeForImport ? (
+        <p className="font-bold">{t('export.tooLargeForImport', { max: MAX_IMPORT_MB })}</p>
+      ) : null}
+    </>
   );
 }
 

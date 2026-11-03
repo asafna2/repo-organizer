@@ -6,6 +6,7 @@ import { browser } from 'wxt/browser';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { Clock } from '@/shared/time/clock';
 import { exportFileName, exportUserData, serializeExportFile, type ExportError } from './export';
+import { exportTooLargeForImport } from './import-limits';
 import { saveLastExport } from './last-export';
 
 export interface ExportDeps {
@@ -20,7 +21,12 @@ export interface ExportDeps {
 export type ExportPhase =
   | { readonly kind: 'idle' }
   | { readonly kind: 'working' }
-  | { readonly kind: 'done'; readonly fileName: string }
+  | {
+      readonly kind: 'done';
+      readonly fileName: string;
+      /** The file is above the import limit: this version cannot import it back. */
+      readonly tooLargeForImport: boolean;
+    }
   | { readonly kind: 'failed'; readonly error: ExportError };
 
 /** The version of the running extension, for the file; a stand-in when there is no manifest. */
@@ -59,9 +65,10 @@ export function useExport(deps: ExportDeps) {
       return;
     }
     const fileName = exportFileName(file.data);
-    download(fileName, serializeExportFile(file.data));
+    const text = serializeExportFile(file.data);
+    download(fileName, text);
     await saveLastExport(file.data.exportedAt);
-    setPhase({ kind: 'done', fileName });
+    setPhase({ kind: 'done', fileName, tooLargeForImport: exportTooLargeForImport(text) });
   }, [db, appVersion, download, clock]);
 
   return { phase, run };
