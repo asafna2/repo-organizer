@@ -72,7 +72,8 @@ describe('LibraryRoute', () => {
     expect(
       within(details).getByRole('heading', { level: 3, name: en['details.tags'] }),
     ).toBeDefined();
-    expect(within(details).getByRole('textbox', { name: en['details.note'] })).toBeDefined();
+    // The note field shows once the note is read (review H1).
+    expect(await within(details).findByRole('textbox', { name: en['details.note'] })).toBeDefined();
     expect(
       within(details).getByRole('heading', { level: 3, name: en['details.links'] }),
     ).toBeDefined();
