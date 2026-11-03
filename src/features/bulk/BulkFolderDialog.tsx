@@ -60,6 +60,7 @@ export function BulkFolderDialog(props: PickerProps): ReactElement {
       ) : (
         <FolderTreePicker
           label={t('bulk.folder.tree')}
+          single
           checked={chosen === null ? [] : [chosen]}
           onToggle={(id, checked) => {
             setChosen(checked ? id : null);

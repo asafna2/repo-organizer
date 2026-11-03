@@ -1,7 +1,8 @@
 // T4.15, FR-18: the folder picker of the details pane and the triage queue (and of the bulk
 // actions in P6 and the save popup in P7): the folder tree as a multi-select WAI-ARIA tree. A
 // folder is checked (aria-checked) when the repository is in it; Space, Enter or a click puts the
-// repository in it or takes it out. The keys are the sidebar tree's (use-tree-navigation.ts);
+// repository in it or takes it out. With `single` (the bulk bar) one folder is chosen at a time:
+// the tree is single-select and the chosen folder is selected (aria-selected). The keys are the sidebar tree's (use-tree-navigation.ts);
 // folders open and close here without touching the sidebar's stored state.
 import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
@@ -17,6 +18,8 @@ export interface FolderTreePickerProps {
   /** The folders the repository is in. */
   readonly checked: readonly string[];
   readonly onToggle: (id: string, checked: boolean) => void;
+  /** One folder at a time: a single-select tree. */
+  readonly single?: boolean;
 }
 
 interface PickerRowProps {
@@ -27,6 +30,7 @@ interface PickerRowProps {
   readonly onToggle: (id: string, checked: boolean) => void;
   readonly onExpandedChange: (id: string, expanded: boolean) => void;
   readonly onFocusItem: (id: string) => void;
+  readonly single: boolean;
 }
 
 function PickerRow(props: PickerRowProps): ReactElement {
@@ -43,7 +47,8 @@ function PickerRow(props: PickerRowProps): ReactElement {
       aria-setsize={siblings.length}
       aria-posinset={siblings.indexOf(node) + 1}
       aria-expanded={hasChildren ? expanded : undefined}
-      aria-checked={checked}
+      aria-checked={props.single ? undefined : checked}
+      aria-selected={props.single ? checked : undefined}
       tabIndex={props.tabbable ? 0 : -1}
       onClick={() => {
         props.onToggle(id, !checked);
@@ -114,7 +119,7 @@ export function FolderTreePicker(props: FolderTreePickerProps): ReactElement {
       ref={listRef}
       role="tree"
       aria-label={props.label}
-      aria-multiselectable="true"
+      aria-multiselectable={props.single === true ? undefined : true}
       onKeyDown={nav.onKeyDown}
       className="flex flex-col border-[1.5px] border-frame"
     >
@@ -128,6 +133,7 @@ export function FolderTreePicker(props: FolderTreePickerProps): ReactElement {
           onToggle={onToggle}
           onExpandedChange={setExpanded}
           onFocusItem={nav.focusItem}
+          single={props.single === true}
         />
       ))}
     </ul>
