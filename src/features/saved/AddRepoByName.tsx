@@ -16,6 +16,11 @@ export interface AddRepoByNameProps {
   readonly onShow: (repoId: number) => void;
 }
 
+// A zero base width: the field takes only the room the sidebar has, so its default width (about
+// 20 characters) never widens the sidebar, which would narrow the grid by a column.
+const FIELD =
+  'min-h-11 w-0 min-w-0 flex-auto border-2 border-frame bg-bg px-2.5 font-mono text-sm text-ink';
+
 type Outcome =
   | { readonly kind: 'idle' }
   | { readonly kind: 'busy' }
@@ -120,7 +125,7 @@ export function AddRepoByName({ onShow }: AddRepoByNameProps): ReactElement {
           onChange={(event) => {
             add.setValue(event.target.value);
           }}
-          className="min-h-11 min-w-0 flex-auto border-2 border-frame bg-bg px-2.5 font-mono text-sm text-ink"
+          className={FIELD}
         />
         <button
           type="submit"
