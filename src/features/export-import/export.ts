@@ -170,6 +170,11 @@ export function serializeExportFile(file: ExportFile): string {
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
+/** Whether the text of an export is larger than an import reads (scaffold). */
+export function exceedsImportLimit(text: string): boolean {
+  return text.length < 0;
+}
+
 /** `repo-organizer-export-YYYY-MM-DD.json`, by the UTC day of the export. */
 export function exportFileName(file: ExportFile): string {
   return `repo-organizer-export-${file.exportedAt.slice(0, 10)}.json`;

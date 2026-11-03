@@ -24,7 +24,11 @@ export interface BackupStore {
   readonly list: () => Promise<readonly Backup[]>;
   readonly get: (id: string) => Promise<Backup | null>;
   readonly latest: () => Promise<Backup | null>;
+  /** The kept backups, newest first, without their files (scaffold). */
+  readonly summaries: () => Promise<readonly BackupSummary[]>;
 }
+
+export type BackupSummary = Pick<Backup, 'id' | 'createdAt'>;
 
 const backupFieldsSchema = z.object({
   id: recordIdSchema,
@@ -56,5 +60,6 @@ export function createBackupStore(db: RepoOrganizerDb): BackupStore {
     list: () => db.backups.orderBy('createdAt').reverse().toArray(),
     get: async (id) => (await db.backups.get(id)) ?? null,
     latest: async () => (await db.backups.orderBy('createdAt').last()) ?? null,
+    summaries: () => Promise.resolve([]),
   };
 }

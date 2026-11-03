@@ -329,6 +329,11 @@ export function validateExportFile(
   return refused === null ? ok({ file: file.data, sourceVersion: version.data }) : err(refused);
 }
 
+/** The size check of a picked file, in bytes (scaffold). */
+export function importFileSizeError(bytes: number, maxMb = MAX_IMPORT_MB): ImportFileError | null {
+  return bytes < 0 ? tooLarge(maxMb) : null;
+}
+
 /** Reads the text of an import file: the size first, then JSON, then the export file checks. */
 export function parseExportFile(
   text: string,
