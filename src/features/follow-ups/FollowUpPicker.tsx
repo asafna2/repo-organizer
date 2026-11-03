@@ -1,13 +1,14 @@
 // T5.07 (Main.dc.html, PRD Phase 5 step 2): when to come back to a repository. An optional reason,
 // the four quick picks (tomorrow, in 3 days, in a week, in a month, each at 09:00 local time) and
 // another date with an optional time (09:00 without one), all in the page's time zone. A date in
-// the past is kept: the follow-up is then due at once. A written date refreshes the reminders and
+// the past is kept: the follow-up is then due at once. The date field hints today as its earliest
+// day, and a year below 1000 is refused (review L6). A written date refreshes the reminders and
 // is handed to `onSet`; a refused one is an alert with the reason.
 import { useId, useState, type ReactElement } from 'react';
 import type { FollowUp } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
-import { customDueAt, QUICK_PICKS, quickPickAt, type QuickPick } from './due-calc';
+import { customDueAt, localDateValue, QUICK_PICKS, quickPickAt, type QuickPick } from './due-calc';
 import { useFollowUpActions } from './follow-up-actions';
 import { FOLLOW_UP_REASON_MAX } from './follow-up-schema';
 import { useFollowUpServices } from './follow-up-services';
@@ -35,13 +36,47 @@ const LABEL = 'text-[12.5px] font-bold text-ink2';
 const SET =
   'min-h-11 flex-none cursor-pointer border-2 border-inv bg-inv px-4 font-bold text-inv self-end';
 
-function CustomDate(props: { readonly onDate: (date: string, time: string) => void }) {
-  const { t } = useT();
+/** A labelled date or time field of the custom date. */
+function WhenField(props: {
+  readonly type: 'date' | 'time';
+  readonly label: string;
+  readonly value: string;
+  readonly min?: string;
+  readonly width: string;
+  readonly onChange: (value: string) => void;
+}): ReactElement {
   const id = useId();
+  return (
+    <span className={`flex ${props.width} flex-col gap-1`}>
+      <label htmlFor={id} className={LABEL}>
+        {props.label}
+      </label>
+      <input
+        id={id}
+        type={props.type}
+        min={props.min}
+        value={props.value}
+        onChange={(event) => {
+          props.onChange(event.target.value);
+        }}
+        className={FIELD}
+      />
+    </span>
+  );
+}
+
+function CustomDate(props: {
+  /** Today, `YYYY-MM-DD`: a hint only, since an earlier date is kept (due at once). */
+  readonly min: string;
+  readonly onDate: (date: string, time: string) => void;
+}) {
+  const { t } = useT();
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   return (
     <form
+      // `min` is a hint for the calendar only: the browser must not block an earlier date.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         props.onDate(date, time);
@@ -50,34 +85,16 @@ function CustomDate(props: { readonly onDate: (date: string, time: string) => vo
     >
       <fieldset className="flex flex-wrap items-end gap-2">
         <legend className="mb-1.5 font-bold">{t('followUps.picker.custom')}</legend>
-        <span className="flex flex-[1_1_150px] flex-col gap-1">
-          <label htmlFor={`${id}-date`} className={LABEL}>
-            {t('followUps.picker.date')}
-          </label>
-          <input
-            id={`${id}-date`}
-            type="date"
-            value={date}
-            onChange={(event) => {
-              setDate(event.target.value);
-            }}
-            className={FIELD}
-          />
-        </span>
-        <span className="flex flex-[1_1_120px] flex-col gap-1">
-          <label htmlFor={`${id}-time`} className={LABEL}>
-            {t('followUps.picker.time')}
-          </label>
-          <input
-            id={`${id}-time`}
-            type="time"
-            value={time}
-            onChange={(event) => {
-              setTime(event.target.value);
-            }}
-            className={FIELD}
-          />
-        </span>
+        <WhenField
+          {...{ type: 'date', min: props.min, value: date, onChange: setDate }}
+          label={t('followUps.picker.date')}
+          width="flex-[1_1_150px]"
+        />
+        <WhenField
+          {...{ type: 'time', value: time, onChange: setTime }}
+          label={t('followUps.picker.time')}
+          width="flex-[1_1_120px]"
+        />
         <button type="submit" className={SET}>
           {t('followUps.picker.set')}
         </button>
@@ -177,7 +194,7 @@ export function FollowUpPicker(props: FollowUpPickerProps): ReactElement {
           write(quickPickAt(pick, now, timeZone));
         }}
       />
-      <CustomDate onDate={custom} />
+      <CustomDate min={localDateValue(now, timeZone)} onDate={custom} />
       {error === null ? null : (
         <p role="alert" className="text-[13.5px] font-bold text-danger">
           {error}
