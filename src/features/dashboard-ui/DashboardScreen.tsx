@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { languageFacets } from '@/features/search/filters';
-import { buildRepoViews, type RepoView } from '@/features/search/repo-view';
+import { buildRepoViews, type RepoUserData, type RepoView } from '@/features/search/repo-view';
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
 import { LibraryNav } from './LibraryNav';
@@ -21,6 +21,8 @@ export interface DashboardScreenProps {
   readonly sync: SyncStatusState;
   readonly now: number;
   readonly onNavigate: (route: string) => void;
+  /** The Phase 3 user data (tags, notes, links, saves) joined into the views; none by default. */
+  readonly userData?: RepoUserData;
 }
 
 /** Reads the table again when a sync stops, in case liveQuery missed a write (A20). */
