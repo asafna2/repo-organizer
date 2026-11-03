@@ -27,6 +27,7 @@ const NO_GRANTS: ManifestExpectation = {
   optional_host_permissions: [],
   web_accessible_resources: [],
   content_scripts: [],
+  externally_connectable: [],
 };
 const BARE = { 'chrome-mv3': NO_GRANTS, 'edge-mv3': NO_GRANTS, 'firefox-mv3': NO_GRANTS };
 
@@ -160,10 +161,23 @@ describe('build checks', () => {
       expect(expected.optional_host_permissions).toEqual([]);
       // D53: the injected UI uses GitHub's font and Shadow DOM styles, so no page resources.
       expect(expected.web_accessible_resources).toEqual([]);
-      // T7.10, D26: one content script on github.com only.
+      // T7.10, D26: one content script on github.com only. Security review L7: never on the
+      // pages that show a new token or take a password or a second factor.
       expect(expected.content_scripts).toEqual([
-        { matches: ['https://github.com/*'], js: ['content-scripts/github.js'] },
+        {
+          matches: ['https://github.com/*'],
+          exclude_matches: [
+            'https://github.com/settings/*',
+            'https://github.com/login*',
+            'https://github.com/session',
+            'https://github.com/sessions/*',
+            'https://github.com/password_reset*',
+          ],
+          js: ['content-scripts/github.js'],
+        },
       ]);
+      // Security review L7: no web page may message the background directly.
+      expect(expected.externally_connectable).toEqual([]);
     });
   });
 
@@ -266,6 +280,17 @@ describe('build checks', () => {
       'edge-mv3: optional_host_permissions is ["<all_urls>"], expected []',
       expect.stringMatching(/^firefox-mv3: web_accessible_resources is \[\{"resources"/),
       expect.stringMatching(/^firefox-mv3: content_scripts is \[\{"matches"/),
+    ]);
+  });
+
+  // Security review L7: matches: ['https://github.com/*'] here would give page scripts a channel.
+  it('report an externally_connectable key nobody expects', () => {
+    writeManifest('edge-mv3', EXTENSION_PAGES_CSP, {
+      externally_connectable: { matches: ['https://github.com/*'] },
+    });
+
+    expect(check()).toEqual([
+      'edge-mv3: externally_connectable is {"matches":["https://github.com/*"]}, expected []',
     ]);
   });
 

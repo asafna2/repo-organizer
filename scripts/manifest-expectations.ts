@@ -16,6 +16,8 @@ export const EXTENSION_PAGES_CSP =
   "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; " +
   "form-action 'none'; connect-src 'self' https://api.github.com; font-src 'self'";
 
+// Security review L7: `externally_connectable` must stay absent. With `matches` for github.com it
+// would give the page's own scripts a direct channel to the background.
 export const PINNED_MANIFEST_KEYS = [
   'permissions',
   'host_permissions',
@@ -23,6 +25,7 @@ export const PINNED_MANIFEST_KEYS = [
   'optional_host_permissions',
   'web_accessible_resources',
   'content_scripts',
+  'externally_connectable',
 ] as const;
 
 export type PinnedManifestKey = (typeof PINNED_MANIFEST_KEYS)[number];
@@ -41,6 +44,7 @@ const PHASE_2: ManifestExpectation = {
   optional_host_permissions: [],
   web_accessible_resources: [],
   content_scripts: [],
+  externally_connectable: [],
 };
 
 // Phase 5 (PRD 3.6, A26): notifications is optional, asked for only when the user turns reminders
