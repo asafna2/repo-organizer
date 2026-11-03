@@ -12,6 +12,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
 import { injectMessages } from './protocol-inject';
 import { libraryMessages } from './protocol-library';
+import { ownerMessages } from './protocol-owners';
 
 /** The most repositories one `repos/list` answer carries. */
 export const REPOS_PAGE_LIMIT = 500;
@@ -102,6 +103,8 @@ export const messageDefinitions = {
   // tab capture of one repository (protocol-library.ts).
   ...injectMessages,
   ...libraryMessages,
+  // FR-19: the repositories of an owner page (protocol-owners.ts).
+  ...ownerMessages,
 } as const satisfies Protocol;
 
 export type MessageDefinitions = typeof messageDefinitions;
