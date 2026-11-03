@@ -443,6 +443,12 @@ export const en = {
   // Phase 3 UI review fixes (2026-11-03).
   'note.announce.saved': 'Note saved.',
   'errors.notes.read': 'The note could not be read in this browser. Reload the page to try again.',
+  'errors.saved.rateLimit': 'GitHub’s request limit was reached. Try again after {time}.',
+  'errors.saved.secondaryRateLimit': 'GitHub asked to slow down. Try again in a few minutes.',
+  'errors.saved.network': 'GitHub could not be reached. Check the connection and try again.',
+  'errors.saved.github': 'GitHub answered with an error. Nothing was changed. Try again later.',
+  'saved.add.notListed':
+    'Its details are not in the library yet. It shows after the next sync of your repositories.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

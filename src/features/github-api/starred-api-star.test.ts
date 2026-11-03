@@ -44,4 +44,14 @@ describe('starRepo', () => {
 
     expect(result.success ? null : result.error).toBeInstanceOf(GitHubValidationError);
   });
+
+  // Review L3: a dot segment would move the request to another path of the API host.
+  it.each(['../user', 'example-org/..', 'example-org/.', './tool', '-bad/tool', 'a_b/tool'])(
+    'sends nothing for %s, which GitHub would not name a repository',
+    async (fullName) => {
+      const result = await starRepo(testClient(), fullName);
+
+      expect(result.success ? null : result.error).toBeInstanceOf(GitHubValidationError);
+    },
+  );
 });

@@ -422,4 +422,10 @@ export const he: Messages = {
   // Phase 3 UI review fixes (2026-11-03).
   'note.announce.saved': 'ההערה נשמרה.',
   'errors.notes.read': 'לא ניתן היה לקרוא את ההערה בדפדפן הזה. כדאי לטעון את הדף מחדש.',
+  'errors.saved.rateLimit': 'מגבלת הבקשות של GitHub נוצלה. אפשר לנסות שוב אחרי {time}.',
+  'errors.saved.secondaryRateLimit': 'GitHub ביקש להאט. אפשר לנסות שוב בעוד כמה דקות.',
+  'errors.saved.network': 'לא ניתן היה להגיע ל-GitHub. כדאי לבדוק את החיבור ולנסות שוב.',
+  'errors.saved.github': 'GitHub החזיר שגיאה. שום דבר לא השתנה. אפשר לנסות שוב מאוחר יותר.',
+  'saved.add.notListed':
+    'הפרטים של הריפו עוד לא בספרייה. הוא יופיע אחרי הסנכרון הבא של הריפוזיטוריז.',
 };

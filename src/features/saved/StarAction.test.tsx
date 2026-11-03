@@ -8,12 +8,16 @@ import { plain, renderIn } from '../../../tests/support/ui';
 import { repoGraphHandler } from '../../../tests/msw/handlers/github-graphql';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
-import { LibraryServicesProvider } from '@/features/dashboard-ui/library-services';
+import {
+  LibraryServicesProvider,
+  type GitHubAccess,
+} from '@/features/dashboard-ui/library-services';
 import { createUserStores, type UserStores } from '@/features/dashboard-ui/user-stores';
 import { indexUserData, toRepoView, type RepoView } from '@/features/search/repo-view';
 import { getDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
 import { en } from '@/shared/i18n/en';
+import { formatClockTime } from '@/shared/time/clock-time';
 import { StarAction } from './StarAction';
 
 // T3.25, FR-19: a repository saved in the extension can be starred on GitHub from its details
@@ -38,11 +42,12 @@ async function viewOf(id: number): Promise<RepoView> {
   return toRepoView(repo, indexUserData({ savedRepos: await stores.saved.listLive() }));
 }
 
-async function renderAction(repo: RepoView, canWriteStars: boolean) {
-  const github = {
-    rest: () => Promise.resolve(testClient()),
-    graphql: () => Promise.resolve(testGraphQLClient()),
-  };
+async function renderAction(
+  repo: RepoView,
+  canWriteStars: boolean,
+  rest: GitHubAccess['rest'] = () => Promise.resolve(testClient()),
+) {
+  const github = { rest, graphql: () => Promise.resolve(testGraphQLClient()) };
   renderIn(
     'en',
     <LibraryServicesProvider value={{ stores, vocabulary: [], canWriteStars, github }}>
@@ -50,6 +55,13 @@ async function renderAction(repo: RepoView, canWriteStars: boolean) {
     </LibraryServicesProvider>,
   );
   await Promise.resolve();
+}
+
+/** The status region stays on the page (review M4): wait for its text. */
+async function saysStatus(text: string): Promise<void> {
+  await waitFor(() => {
+    expect(plain(screen.getByRole('status').textContent)).toBe(text);
+  });
 }
 
 beforeEach(async () => {
@@ -83,7 +95,7 @@ describe('StarAction for a saved repository', () => {
     await renderAction(await viewOf(7), true);
     fireEvent.click(screen.getByRole('button', { name: en['saved.star'] }));
 
-    expect(plain((await screen.findByRole('status')).textContent)).toBe(en['saved.starredNow']);
+    await saysStatus(en['saved.starredNow']);
     expect(method).toBe('PUT');
     expect(await stores.saved.get(7)).toBeNull();
     const row = await getDb().repos.get(7);
@@ -118,7 +130,7 @@ describe('StarAction for other repositories', () => {
     expect(screen.getByText(en['saved.goneNotice'])).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: en['saved.save'] }));
 
-    expect(plain((await screen.findByRole('status')).textContent)).toBe(en['saved.savedNow']);
+    await saysStatus(en['saved.savedNow']);
     await waitFor(async () => {
       expect((await getDb().repos.get(7))?.status).toBe('active');
     });
@@ -130,5 +142,76 @@ describe('StarAction for other repositories', () => {
     await renderAction(await viewOf(3), true);
 
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+// Review M3, M4, M5 and L4: the outcome is announced in a status region that was on the page
+// before, and takes the focus; a thrown error ends the busy state with a message; GitHub's
+// refusals each have their own message.
+describe('StarAction outcomes', () => {
+  const star = () => screen.getByRole('button', { name: en['saved.star'] });
+  const put = `${TEST_API}/user/starred/example-org/saved-7`;
+
+  it('announces the star in a status region that stays, and moves the focus to it', async () => {
+    server.use(http.put(put, () => new HttpResponse(null, { status: 204 })));
+    await renderAction(await viewOf(7), true);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    star().focus();
+    fireEvent.click(star());
+
+    await waitFor(() => {
+      expect(plain(status.textContent)).toBe(en['saved.starredNow']);
+    });
+    expect(screen.getByRole('status')).toBe(status);
+    expect(document.activeElement).toBe(status);
+  });
+
+  it('ends the busy state with a message when starring throws', async () => {
+    await renderAction(await viewOf(7), true, () => Promise.reject(new Error('closed')));
+    fireEvent.click(star());
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(
+      en['errors.userData.storage'],
+    );
+    expect(star()).toHaveProperty('disabled', false);
+  });
+
+  it('says to connect a token when there is none', async () => {
+    await renderAction(await viewOf(7), true, () => Promise.resolve(null));
+    fireEvent.click(star());
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.saved.noToken']);
+  });
+
+  it('says when GitHub cannot be reached', async () => {
+    server.use(http.put(put, () => HttpResponse.error()));
+    await renderAction(await viewOf(7), true);
+    fireEvent.click(star());
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.saved.network']);
+  });
+
+  it('says when to try again after the rate limit', async () => {
+    const resetAt = Date.parse('2026-11-03T12:30:00.000Z');
+    server.use(
+      http.put(
+        put,
+        () =>
+          new HttpResponse(null, {
+            status: 403,
+            headers: {
+              'x-ratelimit-remaining': '0',
+              'x-ratelimit-reset': String(resetAt / 1000),
+            },
+          }),
+      ),
+    );
+    await renderAction(await viewOf(7), true);
+    fireEvent.click(star());
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(
+      `GitHub’s request limit was reached. Try again after ${formatClockTime(resetAt, 'en')}.`,
+    );
   });
 });
