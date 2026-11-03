@@ -458,6 +458,11 @@ export const en = {
     'Your tags, notes and links could not be read in this browser, so the library does not show them. Reload the page to try again.',
   'errors.tags.read': 'The tags could not be read in this browser. Reload the page to try again.',
   'errors.links.read': 'The links could not be read in this browser. Reload the page to try again.',
+  'card.moreTags.short': '+{count}',
+  'card.moreTags': {
+    one: '1 more tag',
+    other: '{count} more tags',
+  },
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
