@@ -1,8 +1,6 @@
 // T2.15, FR-09: the Phase 2 filters that need no user data: language, forks, archived, private
 // and removed from GitHub (hidden by default, PRD 3.5). Native selects keep them keyboard and
 // screen reader friendly; the source (starred or mine) lives in the sidebar's library views.
-// Phase 4 review M6: 'not in any GitHub list' (T4.10) is a checkbox once a Lists snapshot exists,
-// and while the hash has it on, so a shared link never hides repositories without a control.
 import { useId, type ReactElement, type ReactNode } from 'react';
 import {
   TRI_STATES,
@@ -81,6 +79,32 @@ function withTriState(filters: RepoFilters, name: TriFilter, state: TriState): R
 }
 
 /**
+ * Phase 4 review M6: 'not in any GitHub list' (T4.10), a checkbox shown once a Lists snapshot
+ * exists, and while the hash has it on, so a shared link never hides repositories without a way
+ * to turn it off.
+ */
+function NotInListField({ filters, onChange }: FilterBarProps): ReactElement {
+  const { t } = useT();
+  const id = useId();
+  return (
+    <div className="flex min-h-11 items-center gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={filters.notInList}
+        onChange={(event) => {
+          onChange({ ...filters, notInList: event.target.checked });
+        }}
+        className="size-[18px] cursor-pointer"
+      />
+      <label htmlFor={id} className="cursor-pointer text-sm font-bold">
+        {t('filters.notInList')}
+      </label>
+    </div>
+  );
+}
+
+/**
  * One language at a time (FR-09); a hash with several shows the first one here. A language from
  * the hash that no repository has is offered with a zero count, so the select shows the filter
  * that applies instead of "All languages" (review L10).
@@ -110,27 +134,6 @@ function LanguageField({ filters, languages, onChange }: FilterBarProps): ReactE
         </option>
       ))}
     </SelectField>
-  );
-}
-
-function NotInListField({ filters, onChange }: FilterBarProps): ReactElement {
-  const { t } = useT();
-  const id = useId();
-  return (
-    <div className="flex min-h-11 items-center gap-2">
-      <input
-        id={id}
-        type="checkbox"
-        checked={filters.notInList}
-        onChange={(event) => {
-          onChange({ ...filters, notInList: event.target.checked });
-        }}
-        className="size-[18px] cursor-pointer"
-      />
-      <label htmlFor={id} className="cursor-pointer text-sm font-bold">
-        {t('filters.notInList')}
-      </label>
-    </div>
   );
 }
 

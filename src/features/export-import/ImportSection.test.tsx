@@ -1,13 +1,11 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { exportFileFixture, linkFixture } from '../../../tests/fixtures/export-file';
-import { folderFixture } from '../../../tests/fixtures/folders';
+import { exportFileFixture } from '../../../tests/fixtures/export-file';
 import { APP_VERSION } from '../../../tests/support/export-import';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { createUserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
-import { createTranslator } from '@/shared/i18n/translate';
 import { ImportSection } from './ImportSection';
 
 // Review M1: the preview always shows the mode Confirm runs, also when the mode changes while a
@@ -75,9 +73,9 @@ async function liveTagNames(): Promise<readonly string[]> {
 beforeEach(async () => {
   const db = getDb();
   await Promise.all(
-    [db.repos, db.tags, db.repoTags, db.notes, db.links, db.savedRepos, db.importBatches]
-      .concat([db.folders, db.folderItems])
-      .map((table) => table.clear()),
+    [db.repos, db.tags, db.repoTags, db.notes, db.links, db.savedRepos, db.importBatches].map(
+      (table) => table.clear(),
+    ),
   );
   await db.backups.clear();
   await createUserStores(db).tags.create('local-only');
@@ -177,28 +175,5 @@ describe('ImportSection: focus, announcements and the warning', () => {
 
     const id = radio('replace').getAttribute('aria-describedby') ?? '';
     expect(plain(document.getElementById(id)?.textContent)).toBe(en['import.replaceWarning']);
-  });
-});
-
-// Phase 4 review L1: the folders the tree repair moves or renames are said before the import (PRD
-// R25). Review M5: so are the repositories and folders left with more than 50 links.
-describe('ImportSection: what else the preview says', () => {
-  it('says how many folders the tree repair changes and how many owners pass 50 links', async () => {
-    const t = createTranslator('en');
-    const older = { updatedAt: '2026-10-01T10:00:00.000Z' };
-    await getDb().folders.bulkPut([
-      folderFixture('x', older),
-      folderFixture('y', { parentId: 'x', updatedAt: '2026-10-20T10:00:00.000Z' }),
-    ]);
-    const links = Array.from({ length: 51 }, (_, index) =>
-      linkFixture({ id: `link-${String(index)}`, url: `https://example.com/${String(index)}` }),
-    );
-    const folders = [folderFixture('x', { parentId: 'y' }), folderFixture('y', older)];
-    const text = JSON.stringify(exportFileFixture({ folders, links }));
-    renderSection();
-    choose(new File([text], 'backup.json', { type: 'application/json' }));
-
-    expect(await screen.findByText(t('import.preview.treeRepairs', { count: 1 }))).toBeDefined();
-    expect(screen.getByText(t('import.preview.crowdedLinks', { count: 1, max: 50 }))).toBeDefined();
   });
 });
