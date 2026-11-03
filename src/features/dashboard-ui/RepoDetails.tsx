@@ -67,10 +67,7 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
     >
       <TopBar repo={repo} onClose={onClose} />
       <h2 className="font-normal">
-        <bdi
-          dir="ltr"
-          className="block font-mono [overflow-wrap:anywhere] [text-align:match-parent]"
-        >
+        <bdi dir="ltr" className="block font-mono [overflow-wrap:anywhere] rtl:text-end">
           <span className="block text-sm text-ink2">{ownerPrefix(repo)}</span>
           <span className="block text-[22px] font-bold">{repo.name}</span>
         </bdi>
