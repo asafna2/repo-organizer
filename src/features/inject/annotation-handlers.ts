@@ -8,7 +8,7 @@
 // dashboard for that); L4: a github.com page opens only the dashboard routes of content-routes.ts.
 import { storedProfileLogin } from '@/features/corpus/sync-account';
 import { createFolderStore } from '@/features/folders/folder-store';
-import { createNoteStore } from '@/features/notes/note-store';
+import { createNoteVersionStore } from '@/features/notes/note-versions';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore, type TagStore } from '@/features/tags/tag-store';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
@@ -95,7 +95,9 @@ async function updateAnnotation(
     }
   }
   if (change.note !== undefined) {
-    const saved = await createNoteStore(db, storeDeps).save(entry.repoId, change.note);
+    // Security review M3: the note from before this run of page edits stays for the dashboard.
+    const notes = createNoteVersionStore(db, storeDeps);
+    const saved = await notes.saveFromPage(entry.repoId, change.note);
     if (!saved.success) {
       return err(saved.error.messageKey);
     }

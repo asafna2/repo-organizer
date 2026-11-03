@@ -10,6 +10,7 @@ import { createInjectHandlers } from '@/features/inject/inject-handlers';
 import { createCaptureHandlers, listenForCaptureCleanup } from '@/features/links/capture';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
+import { createNoteVersionStore } from '@/features/notes/note-versions';
 import { createImportHandlers } from '@/features/owners/import-handlers';
 import { createImportScheduler } from '@/features/owners/import-scheduler';
 import { createOwnerHandlers } from '@/features/owners/owner-handlers';
@@ -42,6 +43,10 @@ export default defineBackground(() => {
   // T5.05, PRD 3.6: the follow-up reminders. The 15-minute check and the wake-up for the nearest
   // item, the catch-up on onStartup and onInstalled, the due badge and a click on a reminder.
   registerFollowUpReminders();
+  // Security review M3: a note kept from before edits on github.com leaves after 14 days.
+  void createNoteVersionStore(getDb())
+    .prune()
+    .catch(() => undefined);
   // T7.18 (FR-17, D40): the save-as-link context menu, created on install and on every start.
   // Security review M2: a pending capture never survives a browser start or an update.
   listenForSaveLinkMenu();
