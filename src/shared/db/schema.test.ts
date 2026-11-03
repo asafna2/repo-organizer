@@ -49,6 +49,10 @@ describe('DB_VERSIONS', () => {
     });
   });
 
+  it('adds the Phase 5 follow-up table in version 4, without changing earlier versions', () => {
+    expect(DB_VERSIONS[3]).toEqual({ version: 4, stores: { followUps: 'repoId, nextFireAt' } });
+  });
+
   it('lists versions in strictly increasing order, so later phases only append', () => {
     const versions = DB_VERSIONS.map((entry) => entry.version);
 

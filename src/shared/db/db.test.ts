@@ -30,6 +30,8 @@ const V2_TABLES = [
 
 const V3_TABLES = [...V2_TABLES, 'folderItems', 'folders', 'listsSnapshot'].toSorted();
 
+const V4_TABLES = [...V3_TABLES, 'followUps'].toSorted();
+
 const SYNC_META = { updatedAt: '2026-11-03T09:30:00.000Z', deletedAt: null, deviceId: 'device-1' };
 
 function indexPaths(table: Table): readonly string[] {
@@ -38,12 +40,12 @@ function indexPaths(table: Table): readonly string[] {
     .toSorted();
 }
 
-describe('createDb (Dexie v3 on fake-indexeddb)', () => {
-  it('opens version 3 with the tables of PRD 3.4', async () => {
+describe('createDb (Dexie v4 on fake-indexeddb)', () => {
+  it('opens version 4 with the tables of PRD 3.4', async () => {
     await db.open();
 
-    expect(db.verno).toBe(3);
-    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V3_TABLES);
+    expect(db.verno).toBe(4);
+    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V4_TABLES);
     expect(db.repos.schema.primKey.keyPath).toBe('id');
     expect(db.repos.schema.indexes.map((index) => index.keyPath).toSorted()).toEqual([
       'fullName',
@@ -283,7 +285,7 @@ describe('version 3 (Phase 4 folders and the Lists snapshot)', () => {
     }
     v2.close();
 
-    const v3 = createDb(name);
+    const v3 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 3));
     try {
       await v3.open();
       expect(v3.verno).toBe(3);

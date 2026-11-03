@@ -68,6 +68,7 @@ async function writeRecords(db: RepoOrganizerDb, records: UserDataSnapshot): Pro
   await db.tags.bulkPut([...records.tags]);
   await db.repoTags.bulkPut([...records.repoTags]);
   await db.notes.bulkPut([...records.notes]);
+  await db.followUps.bulkPut([...records.followUps]);
   await db.folders.bulkPut([...records.folders]);
   await db.folderItems.bulkPut([...records.folderItems]);
   await db.links.bulkPut([...records.links]);

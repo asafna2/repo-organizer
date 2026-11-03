@@ -5,6 +5,7 @@
 // input: Zod reads each parameter on its own, and a bad, oversized or unknown value falls back
 // to its default instead of failing the whole query. Parsing never throws.
 import { z } from 'zod';
+import { DUE_FILTERS } from './due-filter';
 import {
   DEFAULT_FILTERS,
   SOURCE_FILTERS,
@@ -116,6 +117,7 @@ const paramsSchema = z.object({
     .literal('1')
     .transform(() => true)
     .catch(DEFAULT_FILTERS.notInList),
+  due: z.enum(DUE_FILTERS).catch(DEFAULT_FILTERS.due),
 });
 
 type ParamName = keyof z.input<typeof paramsSchema>;
@@ -140,6 +142,8 @@ const PARAM_NAMES: readonly ParamName[] = [
   'unsorted',
   'owner',
   'nolist',
+  // Phase 5: appended the same way.
+  'due',
 ];
 
 const routeSchema = z.string().regex(ROUTE).catch(DEFAULT_ROUTE);
@@ -151,12 +155,13 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
   // Cannot throw: every field has a fallback (`catch`), and `raw` is always an object.
   const parsed = paramsSchema.parse(raw);
   const { q, sort, dir, source, lang, fork, archived, private: isPrivate, gone } = parsed;
-  const { tags, tagmode: tagMode, untagged, folder, unsorted, owner, nolist } = parsed;
+  const { tags, tagmode: tagMode, untagged, folder, unsorted, owner, nolist, due } = parsed;
   return {
     text: q,
     filters: {
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
       ...{ tags, tagMode, untagged, folder, unsorted, owner, notInList: nolist },
+      due,
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };
@@ -188,6 +193,7 @@ function changedValues(query: RepoQuery): Readonly<Partial<Record<ParamName, str
     ...(filters.unsorted ? { unsorted: '1' } : {}),
     ...(filters.owner === null ? {} : { owner: filters.owner }),
     ...(filters.notInList ? { nolist: '1' } : {}),
+    ...(filters.due === DEFAULT_FILTERS.due ? {} : { due: filters.due }),
   };
 }
 

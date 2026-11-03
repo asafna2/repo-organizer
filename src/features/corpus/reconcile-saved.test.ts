@@ -27,10 +27,12 @@ import { createRepoStore } from './repo-store';
 // gone repositories with user data. The default probes run inside the writing transactions.
 const testDb = setupTestDb();
 const DAY_MS = 24 * 60 * 60_000;
-// The user data tables the probes read, with the folder tables of Phase 4 (T4.05), and `repos`.
+// The user data tables the probes read, with the folder tables of Phase 4 (T4.05), the follow-up
+// table of Phase 5 (T5.05), and `repos`.
 const USER_TABLES = [
   'folderItems',
   'folders',
+  'followUps',
   'links',
   'notes',
   'repoTags',

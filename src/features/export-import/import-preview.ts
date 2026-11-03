@@ -1,10 +1,11 @@
 // The preview of an import (FR-05, T3.12) and the plan the import writes come from one pure
 // function, so the counts the user confirms are what the import does. Merge: last write wins per
-// record (import-merge.ts); tags by id first, then by name for ids this device lacks, and two
-// tags with one name keep the smaller id (import-tags.ts, review M1); an owner keeps no URL twice
-// (import-links.ts, review M2). Folders (T4.09) merge like tags, matched by name and place first
-// (import-folders.ts), so folder links reach the link rules under the folder they end up in; the
-// folders the tree repair changes afterwards are part of the plan, counted in the preview.
+// record (import-merge.ts; a follow-up date per repository, T5.08); tags by id first, then by
+// name for ids this device lacks, and two tags with one name keep the smaller id (import-tags.ts,
+// review M1); an owner keeps no URL twice (import-links.ts, review M2). Folders (T4.09) merge
+// like tags, matched by name and place first (import-folders.ts), so folder links reach the link
+// rules under the folder they end up in; the folders the tree repair changes afterwards are part
+// of the plan, counted in the preview.
 // Replace: the file becomes the user data, and the local records it lacks are removed. The
 // records keep the stamps of the file, except those a merge rule or the tree repair changes: the
 // plan lists them unstamped, and the import stamps them as changes of this device. The preview
@@ -14,6 +15,7 @@ import type { RepoOrganizerDb } from '@/shared/db/db';
 import type {
   Folder,
   FolderItem,
+  FollowUp,
   ImportBatch,
   IsoDateTime,
   Link,
@@ -119,6 +121,7 @@ const NO_RESTAMP: ImportRestamp = {
 const tagKey = (tag: Tag) => tag.id;
 const repoTagKey = (record: RepoTag) => `${String(record.repoId)}:${record.tagId}`;
 const noteKey = (note: Note) => String(note.repoId);
+const followUpKey = (followUp: FollowUp) => String(followUp.repoId);
 const folderKey = (folder: Folder) => folder.id;
 const folderItemKey = (item: FolderItem) => itemKey(item);
 const linkKey = (link: Link) => link.id;
@@ -132,6 +135,7 @@ function mergeCounts<T>(merged: KeyedMerge<T>): CollectionPreview {
 function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): PlannedWrites {
   const tags = planTagMerge(current, incoming);
   const notes = mergeByKey(current.notes, incoming.notes, noteKey);
+  const followUps = mergeByKey(current.followUps, incoming.followUps, followUpKey);
   // The file's folder links come back moved onto the local folders their folders merged into.
   const tree = planFolderMerge(current, incoming);
   const links = planLinkMerge(current.links, tree.links);
@@ -140,6 +144,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
   return {
     writes: {
       ...{ tags: tags.tags, repoTags: tags.repoTags, notes: notes.writes },
+      followUps: followUps.writes,
       ...{ folders: tree.folders.writes, folderItems: tree.folderItems.writes },
       links: links.links,
       savedRepos: savedRepos.writes,
@@ -147,6 +152,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
     },
     counts: {
       ...{ tags: tags.counts.tags, repoTags: tags.counts.repoTags, notes: mergeCounts(notes) },
+      followUps: mergeCounts(followUps),
       ...{ folders: mergeCounts(tree.folders), folderItems: mergeCounts(tree.folderItems) },
       links: links.counts,
       savedRepos: mergeCounts(savedRepos),
@@ -192,6 +198,7 @@ function planReplace(current: UserDataSnapshot, incoming: UserDataSnapshot): Pla
       tags: replaceCounts(current.tags, incoming.tags, tagKey),
       repoTags: replaceCounts(current.repoTags, incoming.repoTags, repoTagKey),
       notes: replaceCounts(current.notes, incoming.notes, noteKey),
+      followUps: replaceCounts(current.followUps, incoming.followUps, followUpKey),
       folders: replaceCounts(current.folders, incoming.folders, folderKey),
       folderItems: replaceCounts(current.folderItems, incoming.folderItems, folderItemKey),
       links: replaceCounts(current.links, incoming.links, linkKey),
@@ -208,6 +215,7 @@ function liveRecords(snapshot: UserDataSnapshot): UserDataSnapshot {
     tags: snapshot.tags.filter(isLive),
     repoTags: snapshot.repoTags.filter(isLive),
     notes: snapshot.notes.filter(isLive),
+    followUps: snapshot.followUps.filter(isLive),
     folders: snapshot.folders.filter(isLive),
     folderItems: snapshot.folderItems.filter(isLive),
     links: snapshot.links.filter(isLive),

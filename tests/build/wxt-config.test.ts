@@ -1,9 +1,19 @@
 // Review L1: the separate output directory of the e2e build was enforced only by
 // scripts/build-e2e.ts. `wxt build --mode e2e` wrote next to the release builds, and
 // `wxt zip --mode e2e` packed a zip named like a release, with the e2e CSP and the mock API base.
-// The hooks of wxt.config.ts now refuse both.
+// The hooks of wxt.config.ts now refuse both. The grants of the manifest it writes are pinned
+// too; scripts/manifest-expectations.ts checks the built manifests against the same values.
 import { describe, expect, it } from 'vitest';
 import config from '../../wxt.config.ts';
+
+/** The manifest wxt.config.ts writes for a release build of `browser`. */
+async function releaseManifest(browser: string) {
+  const manifest = config.manifest;
+  if (typeof manifest !== 'function') {
+    throw new Error('wxt.config.ts has no manifest function.');
+  }
+  return manifest({ browser, command: 'build', mode: 'production', manifestVersion: 3 });
+}
 
 type HookName = 'config:resolved' | 'zip:start';
 
@@ -36,5 +46,16 @@ describe('the hooks of wxt.config.ts', () => {
 
     expect(() => zipping(wxt('e2e', '/repo/.output-e2e'))).toThrow(/never zipped/);
     expect(() => zipping(wxt('production', '/repo/.output'))).not.toThrow();
+  });
+});
+
+describe('the manifest of wxt.config.ts', () => {
+  it('asks for notifications only as an optional permission, in every browser (P5)', async () => {
+    for (const browser of ['chrome', 'edge', 'firefox']) {
+      const manifest = await releaseManifest(browser);
+
+      expect(manifest.optional_permissions).toEqual(['notifications']);
+      expect(manifest.permissions).toEqual(['storage', 'unlimitedStorage', 'alarms']);
+    }
   });
 });

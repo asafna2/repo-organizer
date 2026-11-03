@@ -3,7 +3,8 @@
 // stamp the next edit after it (PRD 3.7). Import refuses a file with any `updatedAt`, `deletedAt`,
 // `createdAt`, `savedAt`, `undoneAt` or `exportedAt` more than MAX_STAMP_SKEW_MS (a day, the
 // clock skew another device may have) after the import time. Stored backups are checked without
-// this limit: they hold what this device already had. A record is named by its id only.
+// this limit: they hold what this device already had. A record is named by its id only. The due,
+// snooze and fire times of a follow-up (P5) are not stamps: they may lie far ahead.
 import type { ExportFile } from '@/shared/db/types';
 import { MAX_STAMP_SKEW_MS } from '@/shared/sync-meta/stamp';
 import { itemKey } from './export-file-integrity';
@@ -50,6 +51,7 @@ export function findFutureStamp(file: ExportFile, now: number): ImportFileError 
     firstLate('tags', file.tags, byId, limit) ??
     firstLate('repoTags', file.repoTags, byRepoTag, limit) ??
     firstLate('notes', file.notes, byRepo, limit) ??
+    firstLate('followUps', file.followUps, byRepo, limit) ??
     firstLate('folders', file.folders, byId, limit) ??
     firstLate('folderItems', file.folderItems, itemKey, limit) ??
     firstLate('links', file.links, byId, limit) ??
