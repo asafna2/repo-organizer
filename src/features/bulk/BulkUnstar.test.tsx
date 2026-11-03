@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
@@ -26,15 +26,39 @@ import { StarRunReport } from './StarRunDialog';
 // request a second. Without the Starring write permission the action is disabled, with one line
 // saying why. The run shows its progress, can be cancelled, and reports what it did; its undo stars
 // the repositories again through the same progress. The report says plainly what changed on GitHub
-// but could not be recorded in this browser.
+// but could not be recorded in this browser. The wait between two writes is the page's (a test
+// wait here, so no run takes real seconds), and a test can hold it to see a run halfway.
 
 const db = getDb();
+
+let writes: readonly string[] = [];
+let waits: readonly number[] = [];
+let holding = false;
+let held: readonly (() => void)[] = [];
+
+/** The page's wait between two star writes: recorded, and held while `holding` until release(). */
+function testWait(ms: number): Promise<void> {
+  waits = [...waits, ms];
+  return holding
+    ? new Promise((resolve) => {
+        held = [...held, resolve];
+      })
+    : Promise.resolve();
+}
+
+function release(): void {
+  holding = false;
+  held.forEach((resolve) => {
+    resolve();
+  });
+  held = [];
+}
+
 const GITHUB = {
   rest: () => Promise.resolve(testClient()),
   graphql: () => Promise.resolve(null),
+  wait: testWait,
 };
-
-let writes: readonly string[] = [];
 
 function starredEndpoint(): void {
   const answer = (method: string) => (info: { readonly params: Record<string, unknown> }) => {
@@ -57,6 +81,9 @@ beforeEach(async () => {
   await Promise.all(db.tables.map((table) => table.clear()));
   window.history.replaceState(null, '', '#');
   writes = [];
+  waits = [];
+  holding = false;
+  held = [];
   starredEndpoint();
 });
 
@@ -129,13 +156,19 @@ describe('unstar with the Starring write permission', () => {
     expect((await db.savedRepos.toArray()).filter(isLive).map((saved) => saved.repoId)).toEqual([
       1, 2,
     ]);
+    // One wait between the two writes, through the page's wait: about a second.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThan(0);
+    expect(waits[0]).toBeLessThanOrEqual(1000);
     fireEvent.click(within(run).getByRole('button', { name: en['bulk.run.close'] }));
     expect(bulkStatusText()).toContain('Unstarred 2 repositories on GitHub');
 
+    holding = true;
     fireEvent.click(within(bulkStatus()).getByRole('button', { name: en['bulk.undo'] }));
     const restar = dialogNamed(en['bulk.run.title.restar']);
-    // The undo counts too, from its start.
-    expect(await within(restar).findByText(/^[01] of 2 done$/u)).toBeDefined();
+    // The undo counts too, from its start; it is held before the second write.
+    expect(await within(restar).findByText('1 of 2 done')).toBeDefined();
+    release();
     expect(
       await within(restar).findByText('Starred 2 repositories again.', {}, { timeout: 5000 }),
     ).toBeDefined();
@@ -150,6 +183,7 @@ describe('unstar with the Starring write permission', () => {
     selectRepo(1);
     selectRepo(2);
     fireEvent.click(barButton(en['bulk.action.unstar']));
+    holding = true;
     fireEvent.click(
       within(dialogNamed('Unstar 2 repositories on GitHub?')).getByRole('button', {
         name: 'Unstar 2 repositories',
@@ -158,6 +192,10 @@ describe('unstar with the Starring write permission', () => {
 
     const run = dialogNamed(en['bulk.run.title.unstar']);
     await within(run).findByText('1 of 2 done');
+    // Held in the wait before the second write: Cancel stops it there.
+    await waitFor(() => {
+      expect(held).toHaveLength(1);
+    });
     fireEvent.click(within(run).getByRole('button', { name: en['bulk.cancel'] }));
 
     expect(
