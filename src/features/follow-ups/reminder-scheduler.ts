@@ -5,7 +5,9 @@
 // catch-up: every open item with `nextFireAt <= now` not notified since then notifies now. A check
 // notifies (notifier.ts), marks what it showed, sets the badge to the due count and moves
 // `followups:next`; `refresh` (for the dashboard, after an edit) does the last two only. All work
-// runs one task at a time, so two alarms firing together cannot notify an item twice.
+// runs one task at a time, so two alarms firing together cannot notify an item twice, and the
+// checks, refreshes and alarm updates of the worker and of every tab take one shared Web Lock
+// (reminder-lock.ts, review L1), so they never interleave either.
 import { browser, type Browser } from 'wxt/browser';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -15,6 +17,7 @@ import type { FollowUp } from '@/shared/db/types';
 import { showDueBadge, type BadgeApi } from './badge';
 import { createFollowUpStore, type FollowUpStore, type ShownReminder } from './follow-up-store';
 import { NOTIFICATIONS_PERMISSION } from './notification-permission';
+import { browserLocks, withReminderLock, type ReminderLocks } from './reminder-lock';
 import {
   createNotifier,
   isFollowUpNotification,
@@ -69,6 +72,8 @@ export interface ReminderDeps {
   readonly permissionEvents?: PermissionEvents;
   /** Opens the follow-up view; `openDashboard('#/due')` by default. */
   readonly openDue?: () => Promise<void>;
+  /** The lock shared with the other contexts; `navigator.locks` by default. */
+  readonly locks?: ReminderLocks;
 }
 
 export interface CheckOutcome {
@@ -102,6 +107,7 @@ interface Context {
   readonly notifications: () => ReminderNotificationsApi | undefined;
   readonly permissionEvents: PermissionEvents | undefined;
   readonly openDue: () => Promise<void>;
+  readonly locks: ReminderLocks;
 }
 
 function browserNotifications(): ReminderNotificationsApi | undefined {
@@ -126,6 +132,7 @@ function toContext(deps: ReminderDeps): Context {
     notifications: deps.notifications ?? browserNotifications,
     permissionEvents: deps.permissionEvents ?? browserPermissionEvents(),
     openDue: deps.openDue ?? (() => openDashboard(DUE_ROUTE)),
+    locks: deps.locks ?? browserLocks(),
   };
 }
 
@@ -152,9 +159,11 @@ async function scheduleNext(ctx: Context, now: number): Promise<number | null> {
   return next;
 }
 
-async function ensureAlarms(ctx: Context): Promise<void> {
-  await ensureCheckAlarm(ctx.alarms);
-  await scheduleNext(ctx, ctx.clock.now());
+function ensureAlarms(ctx: Context): Promise<void> {
+  return withReminderLock(ctx.locks, async () => {
+    await ensureCheckAlarm(ctx.alarms);
+    await scheduleNext(ctx, ctx.clock.now());
+  });
 }
 
 /** The shown items with the fire time they were shown for (review L2). */
@@ -168,7 +177,12 @@ function shownReminders(
   );
 }
 
-async function runCheck(ctx: Context): Promise<CheckOutcome> {
+/** A check under the shared lock; "now" is read once the lock is held. */
+function runCheck(ctx: Context): Promise<CheckOutcome> {
+  return withReminderLock(ctx.locks, () => check(ctx));
+}
+
+async function check(ctx: Context): Promise<CheckOutcome> {
   const now = ctx.clock.now();
   const items = await ctx.store.dueForNotification(now);
   const notify = await ctx.notifier.notify(items);
@@ -183,10 +197,12 @@ async function runCheck(ctx: Context): Promise<CheckOutcome> {
   return { due, notify, nextAt: await scheduleNext(ctx, now) };
 }
 
-async function refresh(ctx: Context): Promise<void> {
-  const now = ctx.clock.now();
-  await showDueBadge(await ctx.store.countDue(now), ctx.badge);
-  await scheduleNext(ctx, now);
+function refresh(ctx: Context): Promise<void> {
+  return withReminderLock(ctx.locks, async () => {
+    const now = ctx.clock.now();
+    await showDueBadge(await ctx.store.countDue(now), ctx.badge);
+    await scheduleNext(ctx, now);
+  });
 }
 
 /** Runs work one task at a time; a failed task is logged and does not stop the next. */
