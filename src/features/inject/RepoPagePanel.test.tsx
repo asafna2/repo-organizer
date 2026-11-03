@@ -1,0 +1,281 @@
+// T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page shows the summary
+// it already has, and asks for the whole note and the links only after a trusted "Show details".
+// The note saves on Save or on leaving the field, once, never while typing, and never empty (the
+// dashboard clears notes). Tags are added from the vocabulary or created; links open from the
+// background by id, are added and renamed here, and removed in the dashboard. A repository outside
+// the library offers "Save in extension". A synthetic click does nothing.
+import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeSend, named, plain, renderInFrame, summaryOf } from '../../../tests/support/inject-ui';
+import { RepoPagePanel } from './RepoPagePanel';
+
+const FULL_NAME = 'example-org/toolkit';
+const SUMMARY = summaryOf({
+  tags: [{ id: 't1', name: 'self-hosted', color: 'mint' }],
+  notePreview: 'The beginning of the note',
+  linkCount: 1,
+});
+const DETAIL = { ...SUMMARY, note: 'The beginning of the note, and the rest of it.' };
+const LINK = { id: 'l1', host: 'claude.ai', title: 'Research chat', position: 1 };
+const ANSWERS = {
+  'annotations/get': { annotation: DETAIL },
+  'links/listByOwner': { links: [LINK] },
+  'annotations/update': { annotation: DETAIL },
+  'tags/search': { tags: [{ id: 't2', name: 'to-try', color: null }] },
+  'tags/create': { tag: { id: 't3', name: 'brand-new', color: null } },
+  'links/open': { opened: true },
+  'links/add': { link: { id: 'l2', host: 'example.com', title: 'Docs', position: 2 } },
+  'links/update': { link: { ...LINK, title: 'Renamed chat' } },
+  'dashboard/open': { opened: true },
+  'saved/add': { status: 'saved', repoId: 10 },
+};
+
+function panel(
+  options: { readonly trusted?: boolean; readonly summary?: typeof SUMMARY | null } = {},
+) {
+  const send = fakeSend(ANSWERS);
+  const onHide = vi.fn(() => Promise.resolve(null));
+  const onChanged = vi.fn();
+  renderInFrame(
+    <RepoPagePanel
+      fullName={FULL_NAME}
+      summary={options.summary === undefined ? SUMMARY : options.summary}
+      onHide={onHide}
+      onChanged={onChanged}
+    />,
+    { send, trusted: options.trusted ?? true },
+  );
+  return { send, onHide, onChanged };
+}
+
+function typesSent(send: ReturnType<typeof fakeSend>): readonly string[] {
+  return send.mock.calls.map(([type]) => type);
+}
+
+async function opened() {
+  const result = panel();
+  fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+  await screen.findByRole('textbox', { name: 'Note on this repo' });
+  return result;
+}
+
+describe('RepoPagePanel, closed', () => {
+  it('shows the summary and asks for nothing more until the person opens it', () => {
+    const { send } = panel();
+    const region = screen.getByRole('region', { name: 'Repo Organizer: this repo' });
+
+    expect(plain(region.textContent)).toContain('self-hosted');
+    expect(plain(region.textContent)).toContain('The beginning of the note');
+    expect(plain(region.textContent)).toContain('One link');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('ignores a synthetic click on Show details and on Hide', async () => {
+    const { send, onHide } = panel({ trusted: false });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Repo Organizer on this page' }));
+    await Promise.resolve();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(onHide).not.toHaveBeenCalled();
+  });
+
+  it('hides the page from a trusted click', () => {
+    const { onHide } = panel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Repo Organizer on this page' }));
+
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RepoPagePanel, open', () => {
+  it('asks for the whole note and the links, and shows each link by host and title only', async () => {
+    const { send } = await opened();
+
+    expect(typesSent(send).toSorted()).toEqual(['annotations/get', 'links/listByOwner']);
+    expect(screen.getByRole('textbox', { name: 'Note on this repo' })).toHaveProperty(
+      'value',
+      DETAIL.note,
+    );
+    const link = screen.getByRole('button', { name: named('Open in a new tab: Research chat') });
+    expect(plain(link.textContent)).toContain('claude.ai');
+    expect(document.body.innerHTML).not.toContain('https://');
+  });
+
+  it('saves the note on Save once, never while typing', async () => {
+    const { send, onChanged } = await opened();
+    const field = screen.getByRole('textbox', { name: 'Note on this repo' });
+
+    fireEvent.change(field, { target: { value: 'A new note' } });
+    expect(typesSent(send)).not.toContain('annotations/update');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await screen.findByText('Saved');
+    expect(send).toHaveBeenCalledWith('annotations/update', {
+      fullName: FULL_NAME,
+      note: 'A new note',
+    });
+    expect(onChanged).toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(typesSent(send).filter((type) => type === 'annotations/update')).toHaveLength(1);
+  });
+
+  it('saves a changed note when the person leaves the field', async () => {
+    const { send } = await opened();
+    const field = screen.getByRole('textbox', { name: 'Note on this repo' });
+
+    fireEvent.change(field, { target: { value: 'Changed on leaving' } });
+    fireEvent.blur(field);
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('annotations/update', {
+        fullName: FULL_NAME,
+        note: 'Changed on leaving',
+      });
+    });
+  });
+
+  it('never sends an empty note: it offers the dashboard instead', async () => {
+    const { send } = await opened();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note on this repo' }), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/open the repository in the dashboard/u)).toBeTruthy();
+    expect(typesSent(send)).not.toContain('annotations/update');
+    const status = screen.getByText(/open the repository in the dashboard/u).parentElement;
+    fireEvent.click(
+      within(status ?? document.body).getByRole('button', { name: 'Edit in dashboard' }),
+    );
+    expect(send).toHaveBeenCalledWith('dashboard/open', { route: `#/repo/${FULL_NAME}` });
+  });
+});
+
+describe('RepoPagePanel tags', () => {
+  it('adds a tag of the vocabulary', async () => {
+    const { send } = await opened();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a tag' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'to-try' }));
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('annotations/update', {
+        fullName: FULL_NAME,
+        tagIds: ['t1', 't2'],
+      });
+    });
+  });
+
+  it('creates a tag that does not exist yet, then adds it', async () => {
+    const { send } = await opened();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a tag' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find or create a tag' }), {
+      target: { value: 'brand-new' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: named('Create "brand-new"') }));
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('annotations/update', {
+        fullName: FULL_NAME,
+        tagIds: ['t1', 't3'],
+      });
+    });
+    expect(send).toHaveBeenCalledWith('tags/create', { name: 'brand-new' });
+  });
+});
+
+describe('RepoPagePanel links', () => {
+  it('opens a link through the background, by its id', async () => {
+    const { send } = await opened();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: named('Open in a new tab: Research chat') }),
+    );
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('links/open', { fullName: FULL_NAME, id: 'l1' });
+    });
+  });
+
+  it('adds a link and edits the title of another', async () => {
+    const { send } = await opened();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a link' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Link address' }), {
+      target: { value: 'example.com/docs' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title (optional)' }), {
+      target: { value: 'Docs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    expect(
+      await screen.findByRole('button', { name: named('Open in a new tab: Docs') }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: named('Edit title: Research chat') }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Link title' }), {
+      target: { value: 'Renamed chat' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save title' }));
+
+    expect(
+      await screen.findByRole('button', { name: named('Open in a new tab: Renamed chat') }),
+    ).toBeTruthy();
+    expect(send).toHaveBeenCalledWith('links/add', {
+      fullName: FULL_NAME,
+      url: 'example.com/docs',
+      title: 'Docs',
+    });
+    expect(send).toHaveBeenCalledWith('links/update', {
+      fullName: FULL_NAME,
+      id: 'l1',
+      title: 'Renamed chat',
+    });
+  });
+
+  it('sends the person to the dashboard to remove links', async () => {
+    const { send } = await opened();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove links in the dashboard' }));
+
+    expect(send).toHaveBeenCalledWith('dashboard/open', { route: `#/repo/${FULL_NAME}` });
+  });
+});
+
+describe('RepoPageSaved in the panel', () => {
+  it('saves a repository outside the library in the extension', async () => {
+    const { send, onChanged } = panel({ summary: null });
+
+    expect(screen.queryByRole('button', { name: 'Show details' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save in extension' }));
+
+    await vi.waitFor(() => {
+      expect(onChanged).toHaveBeenCalled();
+    });
+    expect(send).toHaveBeenCalledWith('saved/add', { fullName: FULL_NAME });
+  });
+
+  it('marks a saved repository and opens the dashboard to remove it', async () => {
+    const saved = { ...SUMMARY, sources: { starred: false, owned: false, saved: true } };
+    const send = fakeSend({
+      ...ANSWERS,
+      'annotations/get': { annotation: { ...DETAIL, ...saved } },
+    });
+    renderInFrame(
+      <RepoPagePanel fullName={FULL_NAME} summary={saved} onHide={vi.fn()} onChanged={vi.fn()} />,
+      { send },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Remove from the extension in the dashboard' }),
+    );
+
+    expect(send).toHaveBeenCalledWith('dashboard/open', { route: `#/repo/${FULL_NAME}` });
+  });
+});
