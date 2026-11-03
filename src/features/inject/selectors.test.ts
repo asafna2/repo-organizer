@@ -38,7 +38,7 @@ describe('findRepoCards on the fixtures', () => {
     const found = names(githubDomDocument('org-repositories'));
 
     expect(found).toHaveLength(6);
-    expect(found[0]).toBe('example-org/advisory-database');
+    expect(found.slice(0, 2)).toEqual(['example-org/codeql', 'example-org/advisory-database']);
   });
 
   it('gives the heading of each card as its mount point and the anchor inside it', () => {
