@@ -558,4 +558,19 @@ export const he: Messages = {
     'יובאו {lists} רשימות: {created} תיקיות חדשות, {reused} תיקיות קיימות שוב בשימוש, {added} ריפוזיטוריז תויקו.',
   'folders.chip.none': 'בלי תיקייה',
   'folders.chip.more': '+{count}',
+  // Phase 4 review fixes: the tree repairs (L1) and the owners past the link cap (M5) in the
+  // import preview, the 'not in any list' filter (M6) and a Lists read that finds none (L10).
+  'import.preview.treeRepairs': {
+    one: 'תיקייה אחת תועבר או תקבל שם חדש, כדי שעץ התיקיות יישאר תקין.',
+    two: 'שתי תיקיות יועברו או יקבלו שם חדש, כדי שעץ התיקיות יישאר תקין.',
+    other: '{count} תיקיות יועברו או יקבלו שם חדש, כדי שעץ התיקיות יישאר תקין.',
+  },
+  'import.preview.crowdedLinks': {
+    one: 'לריפו או לתיקייה אחת יהיו יותר מ-{max} קישורים. הוספת קישור שם תיחסם עד שיוסרו כמה.',
+    two: 'לשני ריפוזיטוריז או תיקיות יהיו יותר מ-{max} קישורים. הוספת קישור שם תיחסם עד שיוסרו כמה.',
+    other:
+      'ל-{count} ריפוזיטוריז או תיקיות יהיו יותר מ-{max} קישורים. הוספת קישור שם תיחסם עד שיוסרו כמה.',
+  },
+  'filters.notInList': 'לא באף רשימה ב-GitHub',
+  'lists.import.none': 'לא נמצאו רשימות ב-GitHub לטוקן הזה. שום דבר לא השתנה.',
 };

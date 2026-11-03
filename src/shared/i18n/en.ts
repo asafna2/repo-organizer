@@ -579,6 +579,19 @@ export const en = {
     'Imported {lists} lists: {created} new folders, {reused} existing folders used again, {added} repositories filed.',
   'folders.chip.none': 'No folder',
   'folders.chip.more': '+{count}',
+  // Phase 4 review fixes: the tree repairs (L1) and the owners past the link cap (M5) in the
+  // import preview, the 'not in any list' filter (M6) and a Lists read that finds none (L10).
+  'import.preview.treeRepairs': {
+    one: '1 folder will be moved or renamed to keep the folder tree valid.',
+    other: '{count} folders will be moved or renamed to keep the folder tree valid.',
+  },
+  'import.preview.crowdedLinks': {
+    one: '1 repository or folder will have more than {max} links. Adding a link there is refused until some are removed.',
+    other:
+      '{count} repositories or folders will have more than {max} links. Adding a link there is refused until some are removed.',
+  },
+  'filters.notInList': 'Not in any GitHub list',
+  'lists.import.none': 'No GitHub Lists were found for this token. Nothing changed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
