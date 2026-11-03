@@ -7,6 +7,12 @@
 // run. A 403 stops the run only while no write of the run went through yet (then it is the
 // permission), or after MAX_FORBIDDEN_STREAK in a row; otherwise it is about that repository.
 // One run or undo goes at a time: the `bulk-stars` lock, over Web Locks or the storage lease.
+//
+// No hourly cap yet (review L5): one write a second is 3,600 an hour, above the roughly 500 an
+// hour of GitHub's content-creation limit (PRD 3.8). Until P7's shared write bucket brings its
+// cap of 450 an hour to these writes too, a long run may meet a secondary rate limit; it then
+// stops, and the rest is reported as not tried, ready for a later run. The preview's time
+// estimate is one repository a second until then.
 import { createSyncLock, type SyncLock } from '@/features/corpus/sync-lock';
 import {
   GitHubAuthError,
