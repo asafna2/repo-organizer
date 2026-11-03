@@ -6,6 +6,7 @@ import {
   stampAt,
   testStoreDeps,
 } from '../../../tests/support/user-data';
+import { createDb } from '@/shared/db/db';
 import type { Tag } from '@/shared/db/types';
 import type { Result } from '@/shared/result';
 import { createRepoTagStore } from './repo-tag-store';
@@ -220,5 +221,28 @@ describe('tag-store: remove', () => {
     await tags.create('מדריכים');
 
     expect((await tags.list()).map((tag) => tag.name)).toEqual(['Alpha', 'zeta', 'מדריכים']);
+  });
+});
+
+// Review L9: the name stays unique when two contexts (two connections, as the dashboard and the
+// background have) create one name at the same time: IndexedDB runs the two write transactions
+// one after the other, and the second sees the first tag.
+describe('tag-store: two connections at once', () => {
+  it('creates one tag when two connections create the same name together', async () => {
+    const other = createDb(testDb().name);
+    try {
+      const here = createTagStore(testDb(), testStoreDeps(testDb(), 'here'));
+      const there = createTagStore(other, testStoreDeps(other, 'there'));
+
+      const results = await Promise.all([here.create('Rust'), there.create('rust')]);
+
+      expect(results.filter((result) => result.success)).toHaveLength(1);
+      expect(results.filter((result) => !result.success)).toMatchObject([
+        { success: false, error: { code: 'exists' } },
+      ]);
+      expect(await testDb().tags.count()).toBe(1);
+    } finally {
+      other.close();
+    }
   });
 });
