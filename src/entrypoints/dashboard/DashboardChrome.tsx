@@ -31,14 +31,15 @@ export function DashboardHeader({
       </div>
       <div className="ms-auto flex flex-none flex-wrap items-center gap-2">
         <ThemeSwitch value={theme} onChange={onThemeChange} />
+        {/* The name starts with the visible label (WCAG 2.5.3). Only the label is in the target
+            language; the explanation for screen readers is in the current one. */}
         <button
           type="button"
-          lang={nextLocale(locale)}
-          aria-label={t('language.toggle.aria')}
           onClick={onToggleLocale}
           className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center border-2 border-frame bg-bg px-2.5 text-sm font-extrabold text-ink"
         >
-          {t('language.toggle.label')}
+          <span lang={nextLocale(locale)}>{t('language.toggle.label')}</span>{' '}
+          <span className="sr-only">{t('language.toggle.aria')}</span>
         </button>
       </div>
     </header>
