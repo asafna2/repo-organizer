@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FILE_META, exportFileFixture, linkFixture } from '../../../tests/fixtures/export-file';
+import { repoTagRecordSchema } from '@/shared/db/user-schema';
 import { createTranslator } from '@/shared/i18n/translate';
 import type { Result } from '@/shared/result';
 import { parseExportFile, validateExportFile } from './export-file-schema';
 import { importErrorParams, type ImportFileError } from './import-errors';
 
 // The import boundary against hostile or broken files, beyond the record schemas: stamps from the
-// future (review M3).
+// future (review M3) and collections larger than the product allows (review M5).
 const json = (value: unknown) => JSON.stringify(value);
 const IMPORT_NOW = Date.parse('2026-11-03T10:00:00.000Z');
 const DAY_MS = 24 * 60 * 60_000;
@@ -108,5 +109,50 @@ describe('export-file-schema: stamps from the future (review M3)', () => {
 
     expect(importErrorParams(record, t)).toEqual({ collection: 'tags', number: 1, id: 'tag-a' });
     expect(importErrorParams(whole, t)).toEqual({});
+  });
+});
+
+describe('export-file-schema: collection sizes (review M5)', () => {
+  const LIMITS = [
+    ['repoRefs', 50_000],
+    ['tags', 5000],
+    ['repoTags', 200_000],
+    ['notes', 50_000],
+    ['links', 100_000],
+    ['savedRepos', 50_000],
+    ['importBatches', 1000],
+  ] as const;
+
+  it('refuses a collection larger than the product allows, before it reads a record', () => {
+    for (const [collection, max] of LIMITS) {
+      const value = { ...exportFileFixture(), [collection]: new Array<number>(max + 1).fill(0) };
+
+      expect(failure(validateExportFile(value))).toEqual({
+        code: 'too-many',
+        collection,
+        max,
+        messageKey: 'errors.import.tooMany',
+      });
+    }
+  });
+
+  it('stops at the first record that fails, instead of checking every other one', () => {
+    const safeParse = vi.spyOn(repoTagRecordSchema, 'safeParse');
+    const value = { ...exportFileFixture(), repoTags: new Array<number>(150_000).fill(0) };
+
+    expect(failure(validateExportFile(value))).toMatchObject({
+      code: 'invalid-record',
+      record: { collection: 'repoTags', index: 0, id: null },
+    });
+    expect(safeParse).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the collection and its limit in the message', () => {
+    const t = createTranslator('en');
+    const error = failure(
+      validateExportFile({ ...exportFileFixture(), tags: new Array<number>(5001).fill(0) }),
+    );
+
+    expect(importErrorParams(error, t)).toEqual({ collection: 'tags', max: 5000 });
   });
 });
