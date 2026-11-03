@@ -141,7 +141,7 @@ describe('build checks', () => {
     ]);
   });
 
-  it('pin the phase 5 grants in every browser: the phase 2 grants and optional notifications', () => {
+  it('pin the phase 7 grants in every browser: the github.com content script and no page resources', () => {
     BUILD_TARGETS.forEach((target) => {
       const expected = MANIFEST_EXPECTATIONS[target];
 
@@ -151,8 +151,90 @@ describe('build checks', () => {
       // PRD 3.6, A26: asked for only when the user turns reminders on; the badge works without.
       expect(expected.optional_permissions).toEqual(['notifications']);
       expect(expected.optional_host_permissions).toEqual([]);
+      // D53: the injected UI uses GitHub's font and Shadow DOM styles, so no page resources.
       expect(expected.web_accessible_resources).toEqual([]);
-      expect(expected.content_scripts).toEqual([]);
+      // T7.10, D26: one content script on github.com only.
+      expect(expected.content_scripts).toEqual([
+        { matches: ['https://github.com/*'], js: ['content-scripts/github.js'] },
+      ]);
+    });
+  });
+
+  describe('the content script bundles (PRD 3.10: the token stays out of github.com)', () => {
+    const CONTENT = { matches: ['https://github.com/*'], js: ['content-scripts/github.js'] };
+    const WITH_CONTENT = { ...NO_GRANTS, content_scripts: [CONTENT] };
+    const EXPECT_CONTENT = {
+      'chrome-mv3': WITH_CONTENT,
+      'edge-mv3': WITH_CONTENT,
+      'firefox-mv3': WITH_CONTENT,
+    };
+
+    function writeContentScript(target: string, file: string, code: string): void {
+      writeManifest(target, EXTENSION_PAGES_CSP, { content_scripts: [CONTENT] });
+      write(target, file, code);
+    }
+
+    function checkContent(): readonly string[] {
+      return checkBuild(outputDir, BUILD_TARGETS, EXPECT_CONTENT);
+    }
+
+    beforeEach(() => {
+      BUILD_TARGETS.forEach((target) => {
+        writeContentScript(
+          target,
+          'content-scripts/github.js',
+          '(()=>{const t="errors.auth.tokenFormat"})();',
+        );
+      });
+    });
+
+    it('pass a content script without auth code, also with auth words in message keys', () => {
+      expect(checkContent()).toEqual([]);
+    });
+
+    it.each([
+      ['the token storage key', 'const k=`auth.token`;'],
+      ['the profile storage key', 'chrome.storage.local.get("auth.profile")'],
+      ['the Lists token key', "get('auth.listsToken')"],
+      ['the obfuscation additional data', 'new TextEncoder().encode(`auth.token:v1`)'],
+      ['the obfuscation key entry', 'db.meta.get("obfuscationKey")'],
+      ['the old obfuscation key', 'remove(["crypto.obfuscationKey"])'],
+      ['an Authorization template', 'h={Authorization:`Bearer ${e}`}'],
+      ['an Authorization concatenation', 'h={Authorization:"Bearer "+e}'],
+    ])('report %s in a content script bundle', (_label, code) => {
+      writeContentScript('edge-mv3', 'content-scripts/github.js', code);
+
+      expect(checkContent()).toEqual([
+        expect.stringMatching(
+          /^edge-mv3: content-scripts\/github\.js carries auth code \(.+\); the content script must never reach the token$/,
+        ),
+      ]);
+    });
+
+    it('check every file under content-scripts, also one the manifest does not list', () => {
+      write('chrome-mv3', 'content-scripts/extra.js', 'x=`auth.token`');
+
+      expect(checkContent()).toEqual([
+        expect.stringMatching(/^chrome-mv3: content-scripts\/extra\.js carries auth code/),
+      ]);
+    });
+
+    it('check a listed content script outside content-scripts too, and leave other bundles alone', () => {
+      writeManifest('firefox-mv3', EXTENSION_PAGES_CSP, {
+        content_scripts: [{ ...CONTENT, js: ['github-content.js'] }],
+      });
+      write('firefox-mv3', 'github-content.js', 'x=`auth.token`');
+      write('firefox-mv3', 'background.js', 'x=`auth.token`;h=`Bearer ${t}`');
+
+      expect(
+        checkBuild(outputDir, BUILD_TARGETS, {
+          ...EXPECT_CONTENT,
+          'firefox-mv3': {
+            ...NO_GRANTS,
+            content_scripts: [{ ...CONTENT, js: ['github-content.js'] }],
+          },
+        }),
+      ).toEqual([expect.stringMatching(/^firefox-mv3: github-content\.js carries auth code/)]);
     });
   });
 
