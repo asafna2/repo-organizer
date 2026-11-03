@@ -104,6 +104,8 @@ export type SourceOutcome =
       readonly mode: SyncMode;
       readonly pages: number;
       readonly items: number;
+      /** A full run: whether it skipped no item it could not identify (reconcile's `clean`). */
+      readonly clean?: boolean;
     }
   | { readonly status: 'cancelled'; readonly source: CorpusSource; readonly mode: SyncMode }
   | {
@@ -191,6 +193,8 @@ export interface Run {
   readonly states: SyncStateStore;
   readonly repos: RepoStore;
   readonly reconcile: ReconcileDeps;
+  /** The client of the saved repository refresh; null skips it. */
+  readonly graphql: GraphQLClient | null;
 }
 
 export function toRun(deps: CorpusSyncDeps): Run {
@@ -199,6 +203,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
   return {
     db: deps.db,
     client: deps.client,
+    graphql: deps.graphql ?? null,
     clock,
     newRunId: deps.newRunId ?? (() => crypto.randomUUID()),
     log,
