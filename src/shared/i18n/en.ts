@@ -506,6 +506,9 @@ export const en = {
   'folders.delete.body':
     'Its subfolders move up one level, and its links are removed. Its repositories stay in your library; they only leave this folder.',
   'folders.delete.confirm': 'Delete the folder',
+  'details.folders': 'Folders',
+  'folders.picker.label': 'Folders of {name}',
+  'folders.picker.none': 'No folders yet. Make one under Folders in the sidebar.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
