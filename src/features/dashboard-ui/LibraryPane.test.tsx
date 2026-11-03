@@ -29,6 +29,15 @@ function Pane({ shown = views }: { readonly shown?: typeof views }) {
   );
 }
 
+/** The result count status; the bulk area has a status of its own (Phase 6). */
+function resultStatus(): HTMLElement {
+  const [first] = screen.getAllByRole('status');
+  if (first === undefined) {
+    throw new Error('no status region');
+  }
+  return first;
+}
+
 function searchBox(): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('searchbox', { name: en['search.label'] });
 }
@@ -80,15 +89,15 @@ describe('LibraryPane search while other controls change', () => {
 describe('LibraryPane result count', () => {
   it('announces the number of results after the query changes, not when a sync adds more', () => {
     const { rerender } = renderIn('en', <Pane shown={views.slice(0, 2)} />);
-    expect(plain(screen.getByRole('status').textContent)).toBe('');
+    expect(plain(resultStatus().textContent)).toBe('');
 
     fireEvent.change(screen.getByRole('combobox', { name: en['sort.label'] }), {
       target: { value: 'name' },
     });
-    expect(plain(screen.getByRole('status').textContent)).toBe('2 repositories shown');
+    expect(plain(resultStatus().textContent)).toBe('2 repositories shown');
 
     rerender(<Pane shown={views} />);
 
-    expect(plain(screen.getByRole('status').textContent)).toBe('2 repositories shown');
+    expect(plain(resultStatus().textContent)).toBe('2 repositories shown');
   });
 });

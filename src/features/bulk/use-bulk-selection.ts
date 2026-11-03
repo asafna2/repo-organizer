@@ -39,6 +39,32 @@ function usePrunedSelection(orderedIds: readonly number[]) {
   return [pruned, setRaw] as const;
 }
 
+/** Space, Shift+Space and Escape on the list item that holds the roving focus. */
+function useSelectionKeys(
+  selection: Selection,
+  onSelect: (id: number, range: boolean) => void,
+  onClear: () => void,
+): GridSelection['onKey'] {
+  return useCallback(
+    (event: KeyboardEvent<HTMLElement>, items: readonly { readonly id: number }[]): boolean => {
+      const index = navIndexOf(event.target);
+      const key = selectionKeyOf(event.key, event.shiftKey);
+      const id = index === null ? undefined : items[index]?.id;
+      // Escape with nothing selected is not the list's key: a pane or a dialog may want it.
+      if (key === null || id === undefined || (key === 'clear' && selection.ids.size === 0)) {
+        return false;
+      }
+      if (key === 'clear') {
+        onClear();
+      } else {
+        onSelect(id, key === 'range');
+      }
+      return stop(event);
+    },
+    [selection, onSelect, onClear],
+  );
+}
+
 export function useBulkSelection(shown: readonly { readonly id: number }[]): BulkSelection {
   const orderedIds = useMemo(() => shown.map((item) => item.id), [shown]);
   const [selection, setSelection] = usePrunedSelection(orderedIds);
@@ -56,38 +82,26 @@ export function useBulkSelection(shown: readonly { readonly id: number }[]): Bul
     },
     [update, orderedIds],
   );
-  const onKey = useCallback(
-    (event: KeyboardEvent<HTMLElement>, items: readonly { readonly id: number }[]): boolean => {
-      const index = navIndexOf(event.target);
-      const key = selectionKeyOf(event.key, event.shiftKey);
-      const id = index === null ? undefined : items[index]?.id;
-      // Escape with nothing selected is not the list's key: a pane or a dialog may want it.
-      if (key === null || id === undefined || (key === 'clear' && selection.ids.size === 0)) {
-        return false;
-      }
-      if (key === 'clear') {
-        setSelection(clearSelection());
-      } else {
-        onSelect(id, key === 'range');
-      }
-      return stop(event);
-    },
-    [selection, setSelection, onSelect],
-  );
+  const clear = useCallback(() => {
+    setSelection(clearSelection());
+  }, [setSelection]);
+  const onKey = useSelectionKeys(selection, onSelect, clear);
   const grid = useMemo(
     () => ({ ids: selection.ids, onSelect, onKey }),
     [selection, onSelect, onKey],
   );
+  const selectedIds = useMemo(
+    () => selectedInOrder(selection, orderedIds),
+    [selection, orderedIds],
+  );
   return {
-    selectedIds: selectedInOrder(selection, orderedIds),
+    selectedIds,
     count: selection.ids.size,
     allSelected: orderedIds.length > 0 && selection.ids.size === orderedIds.length,
     selectAll: () => {
       update((current) => selectAll(current, orderedIds));
     },
-    clear: () => {
-      update(() => clearSelection());
-    },
+    clear,
     grid,
   };
 }

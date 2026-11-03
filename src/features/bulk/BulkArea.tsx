@@ -1,11 +1,16 @@
 // The bulk area of the library column (FR-10, T6.08, Main.dc.html), between the controls and the
-// grid: "select all shown" while the list shows anything, and the bulk bar while something is
-// selected.
-import type { ReactElement } from 'react';
+// grid: "select all shown" while the list shows anything, the bulk bar with its actions while
+// something is selected, and the status of the last action with its Undo, which stays when the
+// selection is cleared.
+import { useMemo, useState, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
+import { BulkActions } from './BulkActions';
 import { BulkBar } from './BulkBar';
+import { useBulkServices } from './bulk-services';
+import { createUndoLog } from './undo-log';
+import { UndoStatus, type BulkOutcome } from './UndoStatus';
 import type { BulkSelection } from './use-bulk-selection';
 
 export interface BulkAreaProps {
@@ -43,11 +48,40 @@ function SelectAll({ bulk }: { readonly bulk: BulkSelection }): ReactElement {
   );
 }
 
-export function BulkArea({ bulk, shown }: BulkAreaProps): ReactElement {
+/** The last outcome, and the undo of a local action from the status. */
+function useOutcome() {
+  const { t } = useT();
+  const { db, deps } = useBulkServices();
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  const undo = (entryId: string): void => {
+    void createUndoLog(db, deps)
+      .undo(entryId)
+      .then((result) => {
+        setOutcome(
+          result.success
+            ? { kind: 'undone', restored: result.data.restored, stale: result.data.stale.length }
+            : { kind: 'error', message: t(result.error.messageKey) },
+        );
+      });
+  };
+  return { outcome, setOutcome, undo };
+}
+
+export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
+  const { outcome, setOutcome, undo } = useOutcome();
+  const targets = useMemo(() => {
+    const byId = new Map(shown.map((view) => [view.id, view]));
+    return bulk.selectedIds.flatMap((id) => byId.get(id) ?? []);
+  }, [shown, bulk.selectedIds]);
   return (
     <div className="flex flex-col gap-2.5">
       {shown.length === 0 ? null : <SelectAll bulk={bulk} />}
-      {bulk.count === 0 ? null : <BulkBar count={bulk.count} onClear={bulk.clear} />}
+      {bulk.count === 0 ? null : (
+        <BulkBar count={bulk.count} onClear={bulk.clear}>
+          <BulkActions targets={targets} now={now} onOutcome={setOutcome} />
+        </BulkBar>
+      )}
+      <UndoStatus outcome={outcome} onUndo={undo} />
     </div>
   );
 }
