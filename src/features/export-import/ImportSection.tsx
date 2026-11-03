@@ -192,6 +192,8 @@ export function ImportSection(props: ImportDeps): ReactElement {
   const file = useRef<HTMLInputElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const focus = useFocusAfter(file, status);
+  // An empty region stays in the accessibility tree but takes no room (review M4).
+  const text = statusText(flow.step, t);
   return (
     <div className="flex flex-col gap-3">
       <ModeChoice value={flow.mode} onChange={flow.setMode} />
@@ -216,8 +218,8 @@ export function ImportSection(props: ImportDeps): ReactElement {
           className="text-sm"
         />
       </div>
-      <p ref={status} role="status" tabIndex={-1}>
-        {statusText(flow.step, t)}
+      <p ref={status} role="status" tabIndex={-1} className={text === '' ? 'sr-only' : ''}>
+        {text}
       </p>
       <Outcome flow={flow} focus={focus} />
     </div>
