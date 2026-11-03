@@ -1,22 +1,22 @@
-// The background's answers to the owner import messages (T7.23, FR-19, PRD 3.2, 3.10). The
-// content script may ask only on the page of that owner (never the viewer's own profile), and an
-// extension page may ask too. `owner/import` checks every chosen repository against the owner's
-// listing from the API (collectOwnerRepos), so the page never names what gets written, then plans
-// it (import-plan.ts) and either answers the preview with nothing written, or confirms the batch
-// and kicks its stars (import-scheduler.ts). `owner/importStatus` and `owner/undoImport` act only
-// on a batch of the owner named, so one owner's page never reaches another owner's imports.
-import { storedCanWriteStars, storedProfileLogin } from '@/features/corpus/sync-account';
+// The background's answers to the owner import messages (T7.23, FR-19, PRD 3.2, 3.10). Only
+// extension pages may send them (security review M3, protocol-owners.ts): the router refuses the
+// content script, so a compromised github.com renderer can neither start nor confirm an import.
+// `owner/import` checks every chosen repository against the owner's listing from the API
+// (collectOwnerRepos), so no page names what gets written, then plans it (import-plan.ts) and
+// either answers the preview with nothing written, or confirms the batch and kicks its stars
+// (import-scheduler.ts). `owner/importStatus` and `owner/undoImport` act only on a batch of the
+// owner named.
+import { storedCanWriteStars } from '@/features/corpus/sync-account';
 import { storedTokenClient } from '@/features/corpus/sync-clients';
 import { GitHubHttpError } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { collectOwnerRepos } from '@/features/github-api/owner-repos-api';
-import { isSenderOwnerPage } from '@/features/inject/sender-page';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { ImportBatch } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { MessageDefinitions, PayloadOf } from '@/shared/messaging/protocol';
 import type { ImportPreviewView, ImportStatusView } from '@/shared/messaging/protocol-owners';
-import type { HandlerContext, MessageHandlers } from '@/shared/messaging/router';
+import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok, type Result } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import { planImport, previewOf, type ImportPlan } from './import-plan';
@@ -31,8 +31,6 @@ export interface ImportHandlerDeps {
   readonly imports?: ImportScheduler;
   /** The REST client of the stored token (the listing check), or null when none is stored. */
   readonly rest?: () => Promise<GitHubClient | null>;
-  /** The login of the stored auth.profile, or null. */
-  readonly viewerLogin?: () => Promise<string | null>;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars?: () => Promise<boolean>;
 }
@@ -41,22 +39,12 @@ interface Context {
   readonly db: RepoOrganizerDb;
   readonly imports: ImportScheduler;
   readonly rest: () => Promise<GitHubClient | null>;
-  readonly viewerLogin: () => Promise<string | null>;
   readonly canWriteStars: () => Promise<boolean>;
 }
 
 type ImportRequest = PayloadOf<MessageDefinitions, 'owner/import'>;
 
-const NOT_OWNER_PAGE: MessageKey = 'errors.ownerImport.notOwnerPage';
 const BATCH_NOT_FOUND: MessageKey = 'errors.ownerImport.batchNotFound';
-
-/** A content script must be on the page of `login`; an extension page may ask for any owner. */
-async function allowed(ctx: Context, call: HandlerContext, login: string): Promise<boolean> {
-  return (
-    call.senderKind === 'extension-page' ||
-    isSenderOwnerPage(call.sender, login, await ctx.viewerLogin())
-  );
-}
 
 /** The chosen repositories already in the library: active and starred or owned, or saved. */
 async function inLibraryOf(db: RepoOrganizerDb, ids: readonly number[]): Promise<Set<number>> {
@@ -172,7 +160,6 @@ function contextOf(deps: ImportHandlerDeps): Context {
     db: deps.db ?? getDb(),
     imports: deps.imports ?? createImportScheduler(),
     rest: deps.rest ?? storedTokenClient,
-    viewerLogin: deps.viewerLogin ?? storedProfileLogin,
     canWriteStars: deps.canWriteStars ?? storedCanWriteStars,
   };
 }
@@ -181,18 +168,12 @@ export function createImportHandlers(
   deps: ImportHandlerDeps = {},
 ): MessageHandlers<MessageDefinitions> {
   const ctx = contextOf(deps);
-  const notOwnerPage = err(NOT_OWNER_PAGE);
   return {
-    'owner/import': async (request, call) =>
-      (await allowed(ctx, call, request.login)) ? importOwner(ctx, request) : notOwnerPage,
-    'owner/importStatus': async ({ login, batchId }, call) => {
-      if (!(await allowed(ctx, call, login))) {
-        return notOwnerPage;
-      }
+    'owner/import': (request) => importOwner(ctx, request),
+    'owner/importStatus': async ({ login, batchId }) => {
       const batch = await batchOf(ctx, login, batchId);
       return ok({ status: batch === null ? null : await statusOf(ctx, batch) });
     },
-    'owner/undoImport': async ({ login, batchId }, call) =>
-      (await allowed(ctx, call, login)) ? undoOwnerImport(ctx, login, batchId) : notOwnerPage,
+    'owner/undoImport': ({ login, batchId }) => undoOwnerImport(ctx, login, batchId),
   };
 }

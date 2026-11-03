@@ -2,8 +2,10 @@
 // owner's repositories, a page of at most 100 rows per message, only for the owner of the
 // sender's page; a row carries only what the picker shows, and whether the repository is already
 // starred or already saved in the extension. Then the import: a preview (nothing written) or the
-// start of a batch of at most 500 chosen repositories, its status, and its undo. The content
-// script may ask them only on that owner's page; extension pages may ask them too.
+// start of a batch of at most 500 chosen repositories, its status, and its undo. Security review
+// M3: a compromised github.com renderer can send any content script message, so only extension
+// pages may preview, start, follow or undo an import; the confirmation lives in a dashboard route
+// that the injected button opens through `dashboard/open`.
 import { z } from 'zod';
 import { REPO_FIELD_CAPS } from '@/shared/db/schema';
 import {
@@ -18,7 +20,8 @@ import type { MessageDefinition } from './protocol';
 const LOGIN = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/iu;
 const loginSchema = z.string().max(39).regex(LOGIN);
 const countSchema = z.number().int().min(0).max(USER_DATA_LIMITS.importItems);
-const PAGE_AND_DASHBOARD = ['github-content', 'extension-page'] as const;
+/** Security review M3: never the content script. */
+const EXTENSION_PAGES = ['extension-page'] as const;
 /** folders/folder-name.ts FOLDER_NAME_MAX; shared code does not import feature code. */
 const FOLDER_NAME_MAX = 100;
 
@@ -133,18 +136,18 @@ export const ownerMessages = {
       /** The batch after `start`; null after `preview`. */
       status: importStatusSchema.nullable(),
     }),
-    senders: PAGE_AND_DASHBOARD,
+    senders: EXTENSION_PAGES,
   },
   /** The batch `batchId` of that owner, else the owner's newest; null when there is none. */
   'owner/importStatus': {
     request: z.strictObject({ login: loginSchema, batchId: recordIdSchema.optional() }),
     response: z.strictObject({ status: importStatusSchema.nullable() }),
-    senders: PAGE_AND_DASHBOARD,
+    senders: EXTENSION_PAGES,
   },
   /** Undoes the whole batch: its stars (through the shared bucket), saves and new folder. */
   'owner/undoImport': {
     request: z.strictObject({ login: loginSchema, batchId: recordIdSchema }),
     response: z.strictObject({ status: importStatusSchema }),
-    senders: PAGE_AND_DASHBOARD,
+    senders: EXTENSION_PAGES,
   },
 } as const satisfies Readonly<Record<string, MessageDefinition>>;
