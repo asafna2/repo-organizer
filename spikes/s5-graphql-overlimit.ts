@@ -3,7 +3,7 @@
 // Prints and saves only the two booleans, never the counts.
 
 import type { Access, HttpResult, TokenEnvName } from './lib/gh.ts';
-import { createClient, describeFailure, dig, lastPageNumber, out, yesNo } from './lib/gh.ts';
+import { createClient, describeFailure, dig, lastPageNumber, linkUrl, out, yesNo } from './lib/gh.ts';
 import type { SpikeContext } from './lib/runner.ts';
 import { runSpike } from './lib/runner.ts';
 
@@ -15,7 +15,7 @@ function plan(): readonly string[] {
   return [
     `GraphQL with ${TOKEN}: ${GRAPHQL_QUERY}`,
     `REST with ${TOKEN}: GET ${REST_COUNT}; the count is the page number of Link rel="last"`,
-    '  (or the body length when there is no Link header).',
+    '  (or the body length when there is no next page; unknown when rel="next" comes without rel="last").',
     'Print and save only: isOverLimit, and whether the GraphQL and REST counts are equal. No numbers.',
     'Read only: no mutations.',
   ];
@@ -25,6 +25,8 @@ function restCount(res: HttpResult): number | null {
   if (!res.ok) return null;
   const last = lastPageNumber(res.headers.link);
   if (last !== null) return last;
+  // More pages but no last link: the total is unknown (the body length, 1, would be wrong).
+  if (linkUrl(res.headers.link, 'next') !== null) return null;
   return Array.isArray(res.body) ? res.body.length : null;
 }
 
