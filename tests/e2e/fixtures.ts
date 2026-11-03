@@ -1,0 +1,41 @@
+// T1.12: Playwright fixtures that load the built Chrome extension (.output/chrome-mv3, built by
+// `pnpm e2e`) and expose its id. Use `test` and `expect` from this file in every spec:
+//   test('...', async ({ page, extensionId }) => {
+//     await page.goto(`chrome-extension://${extensionId}/dashboard.html`);
+//   });
+import { chromium, test as base, type BrowserContext } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+
+export const EXTENSION_PATH = fileURLToPath(new URL('../../.output/chrome-mv3', import.meta.url));
+
+interface ExtensionFixtures {
+  readonly context: BrowserContext;
+  readonly extensionId: string;
+}
+
+export const test = base.extend<ExtensionFixtures>({
+  // A2: Chromium loads extensions only in a persistent context, and only the full Chromium build
+  // (channel "chromium", new headless mode) can do it headless; the headless shell cannot.
+  context: async ({ browserName }, provide) => {
+    if (browserName !== 'chromium') {
+      throw new Error('Extensions load only in Chromium (A2).');
+    }
+    const context = await chromium.launchPersistentContext('', {
+      channel: 'chromium',
+      args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
+    });
+    await provide(context);
+    await context.close();
+  },
+  // The background service worker runs at chrome-extension://<id>/background.js.
+  extensionId: async ({ context }, provide) => {
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    await provide(new URL(worker.url()).host);
+  },
+});
+
+export const expect = test.expect;
+
+export function extensionPage(extensionId: string, path: string): string {
+  return `chrome-extension://${extensionId}${path}`;
+}
