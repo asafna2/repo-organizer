@@ -12,8 +12,19 @@ import {
 } from './tokens';
 
 const AA = 4.5;
+/** WCAG 1.4.11: borders and focus indicators that identify a component. */
+const NON_TEXT = 3;
 
 type TokenName = keyof ThemeTokens;
+
+// The frame lines (and the focus ring, which theme.css draws in the frame color) and the card
+// border stand out from the page and from the card. Thin 1px inner lines are decorative.
+const NON_TEXT_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
+  ['frame', 'bg'],
+  ['frame', 'card'],
+  ['cardBorder', 'bg'],
+  ['cardBorder', 'card'],
+];
 
 const TEXT_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
   ['ink', 'bg'],
@@ -36,6 +47,10 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 
   it.each(TEXT_PAIRS)('keeps %s on %s at 4.5:1 or more', (text, background) => {
     expect(contrastRatio(tokens[text], tokens[background])).toBeGreaterThanOrEqual(AA);
+  });
+
+  it.each(NON_TEXT_PAIRS)('keeps %s against %s at 3:1 or more', (line, background) => {
+    expect(contrastRatio(tokens[line], tokens[background])).toBeGreaterThanOrEqual(NON_TEXT);
   });
 });
 
