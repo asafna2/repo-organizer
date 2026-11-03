@@ -4,6 +4,7 @@
 // lifts its subfolders one level and keeps every repository.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
+import { createTranslator } from '../../src/shared/i18n/translate';
 import { watchHosts } from './backup';
 import { expect, test } from './fixtures';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -11,6 +12,8 @@ import { connectMockToken, waitForRepos } from './onboarding';
 
 const DATASET = { starred: 8, owned: 2 };
 const COUNT = DATASET.starred + DATASET.owned;
+// Visible text comes from the English catalog, so a wording change cannot break a step (review L9).
+const t = createTranslator('en');
 
 let github: MockGitHub | null = null;
 
@@ -82,7 +85,9 @@ test('makes, opens, closes, renames, moves and deletes folders in the tree', asy
   await page.keyboard.press('Escape');
   await folderItem(page, 'Research').click();
   await title(page, 'Research');
-  await expect(page.getByRole('main').getByText('1 repository', { exact: true })).toBeAttached();
+  await expect(
+    page.getByRole('main').getByText(t('repos.count', { count: 1 }), { exact: true }),
+  ).toBeAttached();
 
   // The tree closes from the keyboard and stays closed after a reload.
   await folderItem(page, 'Research').focus();
@@ -124,6 +129,8 @@ test('makes, opens, closes, renames, moves and deletes folders in the tree', asy
   await expect(folderItem(page, 'Archive')).toHaveCount(0);
   await expect(folderItem(page, 'Preprints')).toHaveAttribute('aria-level', '1');
   await folderItem(page, 'Preprints').click();
-  await expect(page.getByRole('main').getByText('1 repository', { exact: true })).toBeAttached();
+  await expect(
+    page.getByRole('main').getByText(t('repos.count', { count: 1 }), { exact: true }),
+  ).toBeAttached();
   expect(hosts().filter((host) => host.endsWith('github.com'))).toEqual([]);
 });
