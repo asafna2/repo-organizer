@@ -8,8 +8,10 @@ import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider, useT } from '@/shared/i18n/use-t';
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { useTheme } from '@/shared/ui/theme/use-theme';
+import type { MessageKey } from '@/shared/i18n/en';
 import type { Settings, SettingsPatch } from './settings-schema';
 import { SettingsPage } from './SettingsPage';
+import { SettingsSaveError } from './SettingsSaveError';
 import { useSettings } from './use-settings';
 
 function dashboardUrl(route = '/'): string {
@@ -19,9 +21,11 @@ function dashboardUrl(route = '/'): string {
 function OptionsShell({
   settings,
   update,
+  error,
 }: {
   readonly settings: Settings;
   readonly update: (patch: SettingsPatch) => void;
+  readonly error: MessageKey | null;
 }): ReactElement {
   const { t } = useT();
   return (
@@ -36,6 +40,7 @@ function OptionsShell({
           {t('settings.openDashboard')}
         </a>
       </header>
+      <SettingsSaveError error={error} />
       <SettingsPage
         settings={settings}
         onChange={update}
@@ -48,7 +53,7 @@ function OptionsShell({
 }
 
 export function OptionsApp(): ReactElement | null {
-  const { settings, ready, update } = useSettings();
+  const { settings, ready, error, update } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
   if (!ready) {
@@ -56,7 +61,7 @@ export function OptionsApp(): ReactElement | null {
   }
   return (
     <I18nProvider locale={settings.locale}>
-      <OptionsShell settings={settings} update={update} />
+      <OptionsShell settings={settings} update={update} error={error} />
     </I18nProvider>
   );
 }

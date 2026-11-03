@@ -226,4 +226,5 @@ export const he: Messages = {
     two: 'מוצגים שני ריפוזיטוריז',
     other: 'מוצגים {count} ריפוזיטוריז',
   },
+  'settings.account.disconnectFailed': 'לא ניתן היה למחוק את הטוקן מהדפדפן. אפשר לנסות שוב.',
 };

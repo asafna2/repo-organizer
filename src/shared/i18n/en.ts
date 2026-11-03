@@ -231,6 +231,8 @@ export const en = {
     one: '1 repository shown',
     other: '{count} repositories shown',
   },
+  'settings.account.disconnectFailed':
+    'The token could not be removed from this browser. Try again.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

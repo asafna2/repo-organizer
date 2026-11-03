@@ -1,7 +1,7 @@
 // T2.19 (PRD 3.4): reads, writes and watches `settings.v1` in storage.local. A stored value that
 // fails validation falls back to its default and is logged for diagnostics by field name, never
-// by value. Saving the theme mirrors it to localStorage synchronously (no-flash start), and every
-// extension page that watches the store applies a change at once, without a reload.
+// by value. A saved theme is mirrored to localStorage (no-flash start), and every extension page
+// that watches the store applies a change at once, without a reload.
 import { browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -67,13 +67,14 @@ async function save(
   if (!change.success) {
     return change;
   }
-  // Before any await: the next page load reads the mirror, even if this page closes now.
-  if (change.data.theme !== undefined) {
-    writeThemeMirror(change.data.theme);
-  }
   const next: Settings = { ...(await load(storage, log)), ...change.data };
   try {
     await storage.set({ [SETTINGS_KEY]: next });
+    // Only a saved theme is mirrored: a mirror of an unsaved one would paint the wrong theme at
+    // every later page start (review L6). The watchers of other pages mirror it too.
+    if (change.data.theme !== undefined) {
+      writeThemeMirror(change.data.theme);
+    }
     return ok(next);
   } catch {
     log.warn('The settings could not be saved.', { key: SETTINGS_KEY });
