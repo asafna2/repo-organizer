@@ -25,7 +25,6 @@ export function createSyncHandlers(deps: SyncHandlerDeps): MessageHandlers<Messa
     },
     'sync/cancel': async () => ok({ accepted: await scheduler.cancel() }),
     'sync/status': async () => ok(await scheduler.status()),
-    'repos/list': async ({ offset, limit }) =>
-      ok({ total: await repos.count(), items: await repos.list(offset, limit) }),
+    'repos/list': async (query) => ok(await repos.page(query)),
   };
 }

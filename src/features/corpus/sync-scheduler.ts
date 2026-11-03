@@ -35,7 +35,7 @@ import {
   scheduleResume,
   type AlarmsApi,
 } from './sync-alarms';
-import { abandonUnfinished } from './sync-cancel';
+import { abandonUnfinished, settleLeftovers } from './sync-cancel';
 import { createSyncLock, type LockLease, type SyncLock } from './sync-lock';
 import { createProgressReporter, type ProgressReporter, type SyncProgress } from './sync-progress';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
@@ -299,6 +299,9 @@ async function retryFull(rt: Runtime): Promise<void> {
 async function resumeOrClear(rt: Runtime): Promise<void> {
   const unfinished = (await rt.ctx.states.loadMany(CORPUS_SOURCES)).some(isUnfinished);
   const status = unfinished ? await runScheduled(rt, 'resume') : null;
+  if (status === null) {
+    await settleLeftovers(rt.ctx);
+  }
   // Nothing to resume, or nothing that may run without the user: the worker stops waking up.
   if (status === null || status === 'blocked' || status === 'no-token') {
     await rt.ctx.alarms.clear(ALARM_RESUME);
@@ -315,8 +318,14 @@ async function handleAlarm(rt: Runtime, alarm: { readonly name: string }): Promi
   }
 }
 
-async function handleStartup(rt: Runtime): Promise<void> {
+/** Browser start or install: no run can be going on in this new worker (review L2). */
+async function prepare(rt: Runtime): Promise<void> {
   await ensureAlarms(rt.ctx.alarms, rt.ctx.states);
+  await settleLeftovers(rt.ctx);
+}
+
+async function handleStartup(rt: Runtime): Promise<void> {
+  await prepare(rt);
   const starred = await rt.ctx.states.load('starred');
   const lastFull = starred.lastFullAt === null ? null : Date.parse(starred.lastFullAt);
   if (lastFull === null || rt.ctx.clock.now() - lastFull >= STARTUP_FULL_AFTER_MS) {
@@ -360,7 +369,7 @@ export function createSyncScheduler(deps: SchedulerDeps = {}): SyncScheduler {
     }),
     register: () => {
       browser.runtime.onInstalled.addListener(() => {
-        events.track(ensureAlarms(rt.ctx.alarms, rt.ctx.states));
+        events.track(prepare(rt));
       });
       browser.runtime.onStartup.addListener(() => {
         events.track(handleStartup(rt));

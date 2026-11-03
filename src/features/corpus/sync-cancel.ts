@@ -1,7 +1,8 @@
-// Cancel when no request is in flight (review M6): a run that waits for a rate limit reset, or one
-// that a stopped service worker left behind, has no abort controller to signal. Under the sync
-// lock, the unfinished runs are abandoned like a cancel during a request would (no removals are
-// marked), `sync:resume` is cleared, and the dashboard sees an idle sync.
+// Runs that no request is in flight for. Cancel (review M6): a run that waits for a rate limit
+// reset, or one that a stopped service worker left behind, has no abort controller to signal.
+// Under the sync lock, the unfinished runs are abandoned like a cancel during a request would (no
+// removals are marked), `sync:resume` is cleared, and the dashboard sees an idle sync. Leftovers
+// (review L2): a state or a progress a stopped worker left `running` is settled to idle.
 import type { Logger } from '@/shared/logger';
 import type { Clock } from '@/shared/time/clock';
 import { CORPUS_SOURCES, isUnfinished } from './corpus-sync';
@@ -25,6 +26,35 @@ async function publishIdle(deps: IdleCancelDeps): Promise<void> {
   if (last !== null && last.phase !== 'idle') {
     const updatedAt = new Date(deps.clock.now()).toISOString();
     await deps.progress.report({ ...last, phase: 'idle', updatedAt, error: null, retryAt: null });
+  }
+}
+
+/**
+ * Under the lock, so never while a run is going on: a state left `running` becomes idle (a full
+ * run keeps its checkpoint for `sync:resume`; an incremental one is dropped), and so does a
+ * progress left `running`.
+ */
+export async function settleLeftovers(deps: IdleCancelDeps): Promise<void> {
+  try {
+    await deps.lock.runExclusive(async () => {
+      const left = (await deps.states.loadMany(CORPUS_SOURCES)).filter(
+        (state) => state.phase === 'running',
+      );
+      await Promise.all(
+        left.map((state) =>
+          deps.states.save(
+            isUnfinished(state) ? { ...state, phase: 'idle' } : { ...state, ...CLEARED_RUN },
+          ),
+        ),
+      );
+      const last = await deps.progress.read();
+      if (last?.phase === 'running') {
+        const updatedAt = new Date(deps.clock.now()).toISOString();
+        await deps.progress.report({ ...last, phase: 'idle', updatedAt });
+      }
+    });
+  } catch {
+    deps.log.error('The runs a stopped worker left could not be settled.');
   }
 }
 

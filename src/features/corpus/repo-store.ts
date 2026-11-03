@@ -24,11 +24,27 @@ export interface RepoStore {
   readonly count: () => Promise<number>;
   /** A page of records in id order: `offset` skipped, at most `limit` returned. */
   readonly list: (offset: number, limit: number) => Promise<readonly Repo[]>;
+  /**
+   * The total and one page in id order, read in one transaction: the ids above `afterId` when
+   * given (stable while a sync writes, review L10), then `offset` skipped, at most `limit`.
+   */
+  readonly page: (query: PageQuery) => Promise<RepoPageSnapshot>;
   /** The newest `starredAt` among the records that the sync run `runId` saw starred. */
   readonly newestStarredAt: (runId: string) => Promise<IsoDateTime | null>;
   /** Validates each record and writes the valid ones (insert or replace by id). */
   readonly putMany: (records: readonly Repo[]) => Promise<PutManyResult>;
   readonly deleteMany: (ids: readonly number[]) => Promise<void>;
+}
+
+export interface PageQuery {
+  readonly offset: number;
+  readonly limit: number;
+  readonly afterId?: number | undefined;
+}
+
+export interface RepoPageSnapshot {
+  readonly total: number;
+  readonly items: readonly Repo[];
 }
 
 /** The later of two ISO instants; null when both are null. */
@@ -51,6 +67,13 @@ export function createRepoStore(db: RepoOrganizerDb, log: Logger = sharedLogger)
     },
     count: () => db.repos.count(),
     list: (offset, limit) => db.repos.toCollection().offset(offset).limit(limit).toArray(),
+    page: ({ offset, limit, afterId }) =>
+      db.transaction('r', db.repos, async () => {
+        const rows =
+          afterId === undefined ? db.repos.toCollection() : db.repos.where('id').above(afterId);
+        const items = await rows.offset(offset).limit(limit).toArray();
+        return { total: await db.repos.count(), items };
+      }),
     newestStarredAt: async (runId) => {
       const seen = await db.repos.filter((repo) => repo.seen.starredRunId === runId).toArray();
       return seen.reduce<IsoDateTime | null>(
