@@ -34,8 +34,10 @@ export const QUERY_LIMITS = {
   tags: 20,
 } as const;
 
-// A tag id as the stores make it (crypto.randomUUID) or an import brings it: URL-safe, short.
+// A tag or folder id as the stores make it (crypto.randomUUID) or an import brings it: URL-safe.
 const TAG_ID = /^[\w-]{1,64}$/u;
+// A GitHub login, loosely: a letter or digit first, then letters, digits, `-` or `_`; bounded.
+const OWNER_LOGIN = /^[A-Za-z\d][\w-]{0,99}$/u;
 
 /** The dashboard's main route, used when the hash names none or an invalid one. */
 export const DEFAULT_ROUTE = '/';
@@ -104,6 +106,12 @@ const paramsSchema = z.object({
     .literal('1')
     .transform(() => true)
     .catch(DEFAULT_FILTERS.untagged),
+  folder: z.string().regex(TAG_ID).nullable().catch(DEFAULT_FILTERS.folder),
+  unsorted: z
+    .literal('1')
+    .transform(() => true)
+    .catch(DEFAULT_FILTERS.unsorted),
+  owner: z.string().regex(OWNER_LOGIN).nullable().catch(DEFAULT_FILTERS.owner),
 });
 
 type ParamName = keyof z.input<typeof paramsSchema>;
@@ -123,6 +131,10 @@ const PARAM_NAMES: readonly ParamName[] = [
   'tags',
   'tagmode',
   'untagged',
+  // Phase 4: appended the same way.
+  'folder',
+  'unsorted',
+  'owner',
 ];
 
 const routeSchema = z.string().regex(ROUTE).catch(DEFAULT_ROUTE);
@@ -134,14 +146,12 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
   // Cannot throw: every field has a fallback (`catch`), and `raw` is always an object.
   const parsed = paramsSchema.parse(raw);
   const { q, sort, dir, source, lang, fork, archived, private: isPrivate, gone } = parsed;
-  const { tags, tagmode: tagMode, untagged } = parsed;
+  const { tags, tagmode: tagMode, untagged, folder, unsorted, owner } = parsed;
   return {
     text: q,
     filters: {
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
-      ...{ tags, tagMode, untagged },
-      ...{ folder: DEFAULT_FILTERS.folder, unsorted: DEFAULT_FILTERS.unsorted },
-      owner: DEFAULT_FILTERS.owner,
+      ...{ tags, tagMode, untagged, folder, unsorted, owner },
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };
@@ -169,6 +179,9 @@ function changedValues(query: RepoQuery): Readonly<Partial<Record<ParamName, str
     ...(filters.tags.length === 0 ? {} : { tags: filters.tags.join(LIST_SEPARATOR) }),
     ...(filters.tagMode === DEFAULT_FILTERS.tagMode ? {} : { tagmode: filters.tagMode }),
     ...(filters.untagged ? { untagged: '1' } : {}),
+    ...(filters.folder === null ? {} : { folder: filters.folder }),
+    ...(filters.unsorted ? { unsorted: '1' } : {}),
+    ...(filters.owner === null ? {} : { owner: filters.owner }),
   };
 }
 

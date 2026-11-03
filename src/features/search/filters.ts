@@ -1,7 +1,9 @@
 // The filters of FR-09: fork, archived, private, gone, language, source (starred, owned or, from
-// Phase 3, saved in the extension) and tags (any or all of the chosen tags, or untagged). Filters
-// that need later data (overdue, folder, owners) arrive in later phases. Booleans are not indexed
-// (A29), so every filter runs in memory on RepoView, as one predicate compiled per query.
+// Phase 3, saved in the extension), tags (any or all of the chosen tags, or untagged) and, from
+// Phase 4, a folder with its subfolders (D43), the unsorted queue (FR-07) and an owner (FR-20).
+// Overdue arrives with follow-ups in P5. Booleans are not indexed (A29), so every filter runs in
+// memory on RepoView, as one predicate compiled per query.
+import { isUnsorted } from '@/features/folders/unsorted';
 import type { Tag } from '@/shared/db/types';
 import type { RepoView } from './repo-view';
 
@@ -90,10 +92,21 @@ function tagPredicate(filters: RepoFilters): RepoPredicate {
   return untagged ? (view) => view.tagIds.length === 0 && tagsMatch(view) : tagsMatch;
 }
 
+/** Phase 4: the folder (with its subfolders), the unsorted queue and the owner. */
+function organizationPredicate(filters: RepoFilters): RepoPredicate {
+  const { folder, unsorted } = filters;
+  const owner = filters.owner?.toLowerCase() ?? null;
+  return (view) =>
+    (folder === null || view.folderScopeIds.includes(folder)) &&
+    (!unsorted || isUnsorted(view)) &&
+    (owner === null || view.ownerLogin.toLowerCase() === owner);
+}
+
 /** Compiles the filters once, so a query over 10,000 views does no setup per view. */
 export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
   const languageMatches = languagePredicate(filters.languages);
   const tagsMatch = tagPredicate(filters);
+  const organized = organizationPredicate(filters);
   const { sources } = filters;
   return (view) =>
     matchesTriState(view.isFork, filters.fork) &&
@@ -102,7 +115,8 @@ export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
     matchesTriState(view.status === 'gone', filters.gone) &&
     languageMatches(view.language) &&
     (sources.length === 0 || sources.some((source) => view.sources[source])) &&
-    tagsMatch(view);
+    tagsMatch(view) &&
+    organized(view);
 }
 
 /** Whether one view passes every filter. */
@@ -131,12 +145,17 @@ export function languageFacets(views: readonly RepoView[]): readonly LanguageFac
     .toSorted((a, b) => b.count - a.count || (a.language < b.language ? -1 : 1));
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
+/**
+ * How many of the views each folder holds, its subfolders included (D43): a repository in two
+ * subfolders of one folder counts once for it. Folders that hold none of the views are absent.
+ */
+export function folderCounts(views: readonly RepoView[]): ReadonlyMap<string, number> {
+  const groups = Map.groupBy(
+    views.flatMap((view) => view.folderScopeIds),
+    (id) => id,
+  );
+  return new Map([...groups].map(([id, uses]) => [id, uses.length]));
 }
-
-export const folderCounts: (views: readonly RepoView[]) => ReadonlyMap<string, number> =
-  notImplemented;
 
 /**
  * How many of the views have each tag, most used first and then by normalized name (then id),

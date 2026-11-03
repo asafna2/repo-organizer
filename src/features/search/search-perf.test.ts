@@ -118,7 +118,7 @@ const folders: readonly Folder[] = [
 ];
 const folderItems: readonly FolderItem[] = Array.from({ length: COUNT }, (_, index) => [
   ...(index % 3 === 0
-    ? [folderItemFixture(leaves[index % leaves.length] ?? 'f-0', index + 1)]
+    ? [folderItemFixture(leaves[(index / 3) % leaves.length] ?? 'f-0', index + 1)]
     : []),
   ...(index % 7 === 0 ? [folderItemFixture(mids[index % mids.length] ?? 'f-0', index + 1)] : []),
 ]).flat();

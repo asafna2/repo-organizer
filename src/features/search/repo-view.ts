@@ -1,6 +1,7 @@
 // RepoView (PRD 3.3): a repository joined in memory with what the user added to it. It is built
 // here, never stored, and search, filters and sort are pure functions over it. Phase 3 joins the
-// live tags, the note, the links (FR-17) and the saved state (FR-19); tombstones never join.
+// live tags, the note, the links (FR-17) and the saved state (FR-19); Phase 4 joins the folders
+// with their ancestors (FR-18, D43). Tombstones never join.
 // `searchText` holds the full name, description, topics, note, tag names, link titles and link
 // hostnames, never a link's path or query (T3.20). The user data argument is optional, so Phase
 // 2 callers that pass repositories only keep working. Build the views again when data changes:
@@ -18,6 +19,7 @@ import type {
   Tag,
 } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { buildFolderTree } from '@/features/folders/folder-tree';
 import { linkHost } from '@/features/links/link-schema';
 import { normalizeSearchText } from './search';
 
@@ -124,6 +126,32 @@ function indexLinks(links: readonly Link[]): ReadonlyMap<number, readonly LinkTe
   return new Map([...byRepo].map(([repoId, entries]) => [repoId, entries.map((e) => e.text)]));
 }
 
+/**
+ * Each repository's live folders and, once each, their ancestors (D43). Only a live membership of
+ * a folder in the live tree counts; the tree is the one the sidebar shows (folder-tree.ts).
+ */
+function indexFolders(
+  folders: readonly Folder[],
+  items: readonly FolderItem[],
+): ReadonlyMap<number, RepoFolders> {
+  if (folders.length === 0 || items.length === 0) {
+    return new Map();
+  }
+  const tree = buildFolderTree(folders);
+  const scopeOf = new Map(
+    [...tree.byId].map(([id, node]) => [id, [...node.ancestorIds, id]] as const),
+  );
+  const live = items.filter((item) => isLive(item) && tree.byId.has(item.folderId));
+  const byRepo = Map.groupBy(live, (item) => item.repoId);
+  return new Map(
+    [...byRepo].map(([repoId, entries]) => {
+      const direct = [...new Set(entries.map((entry) => entry.folderId))].toSorted(compareText);
+      const scope = new Set(direct.flatMap((id) => scopeOf.get(id) ?? []));
+      return [repoId, { direct, scope: [...scope].toSorted(compareText) }];
+    }),
+  );
+}
+
 /** Indexes the live records by repository; tombstones and taggings of deleted tags are left out. */
 export function indexUserData(records: UserDataRecords): RepoUserData {
   const { tags = [], repoTags = [], notes = [], links = [], savedRepos = [] } = records;
@@ -132,7 +160,7 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     noteByRepo: new Map(notes.filter(isLive).map((note) => [note.repoId, note.body])),
     linksByRepo: indexLinks(links),
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
-    foldersByRepo: new Map(),
+    foldersByRepo: indexFolders(records.folders ?? [], records.folderItems ?? []),
   };
 }
 
@@ -167,6 +195,7 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
   const note = data.noteByRepo.get(repo.id) ?? null;
   const links = data.linksByRepo.get(repo.id) ?? [];
   const savedAt = data.savedAtByRepo.get(repo.id) ?? null;
+  const folders = data.foldersByRepo.get(repo.id);
   return {
     ...repo,
     sources: { ...repo.sources, saved: savedAt !== null },
@@ -178,8 +207,8 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     tagIds: tags.map((tag) => tag.id),
     note,
     linkCount: links.length,
-    folderIds: [],
-    folderScopeIds: [],
+    folderIds: folders?.direct ?? [],
+    folderScopeIds: folders?.scope ?? [],
   };
 }
 
