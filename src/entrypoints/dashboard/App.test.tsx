@@ -1,9 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { en } from '@/shared/i18n/en';
+import { en, type Messages } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import { App } from './App';
+
+/** The visible label, then the explanation for screen readers (WCAG 2.5.3, label in name). */
+function toggleName(catalog: Messages): string {
+  return `${catalog['language.toggle.label']} ${catalog['language.toggle.aria']}`;
+}
 
 function rootAttributes() {
   const root = document.documentElement;
@@ -40,7 +45,8 @@ describe('dashboard App', () => {
       he['dashboard.placeholder.title'],
     );
     expect(screen.getByText(he['app.shortName'])).toBeDefined();
-    expect(screen.getByText('גרסה 0.1.0')).toBeDefined();
+    // The version is a string parameter, so it sits in a bidi isolate (U+2068 ... U+2069).
+    expect(screen.getByText('גרסה ⁨0.1.0⁩')).toBeDefined();
     expect(screen.getByRole<HTMLInputElement>('radio', { name: he['theme.system'] }).checked).toBe(
       true,
     );
@@ -51,7 +57,7 @@ describe('dashboard App', () => {
   it('switches to English and back with the language toggle', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: he['language.toggle.aria'] }));
+    fireEvent.click(screen.getByRole('button', { name: toggleName(he) }));
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       en['dashboard.placeholder.title'],
@@ -59,18 +65,21 @@ describe('dashboard App', () => {
     expect(screen.getByText('3 repositories')).toBeDefined();
     expect(rootAttributes()).toMatchObject({ lang: 'en', dir: 'ltr' });
 
-    fireEvent.click(screen.getByRole('button', { name: en['language.toggle.aria'] }));
+    fireEvent.click(screen.getByRole('button', { name: toggleName(en) }));
 
     expect(rootAttributes()).toMatchObject({ lang: 'he', dir: 'rtl' });
   });
 
-  it('marks the toggle label with the language it switches to', () => {
+  it('marks only the visible toggle label with the language it switches to', () => {
     render(<App />);
 
-    const toggle = screen.getByRole('button', { name: he['language.toggle.aria'] });
+    const toggle = screen.getByRole('button', { name: toggleName(he) });
+    const label = within(toggle).getByText(he['language.toggle.label']);
 
-    expect(toggle.getAttribute('lang')).toBe('en');
-    expect(toggle.textContent).toBe(he['language.toggle.label']);
+    expect(label.getAttribute('lang')).toBe('en');
+    expect(within(toggle).getByText(he['language.toggle.aria']).className).toContain('sr-only');
+    expect(toggle.hasAttribute('lang')).toBe(false);
+    expect(toggle.hasAttribute('aria-label')).toBe(false);
   });
 
   it('writes the chosen theme as data-theme on the root', () => {
@@ -91,7 +100,9 @@ describe('dashboard App', () => {
 
     const shown = cards();
     expect(shown).toHaveLength(3);
-    expect(shown.map((card) => card.getAttribute('aria-current'))).toEqual(['true', null, null]);
+    expect(shown.map((card) => card.dataset.selected)).toEqual(['true', undefined, undefined]);
+    // Selected means the bulk selection (FR-10), which is not the card open in the details pane.
+    expect(shown.filter((card) => card.hasAttribute('aria-current'))).toEqual([]);
     expect(within(shown[0] ?? document.body).getByRole('heading').textContent).toBe(
       'example-org/repo-organizer',
     );

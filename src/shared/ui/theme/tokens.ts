@@ -50,7 +50,7 @@ export const THEME_TOKENS: Readonly<Record<ResolvedTheme, ThemeTokens>> = {
     frame: '#E6E6E6',
     line: '#2E2E2E',
     soft: '#1C1C1C',
-    cardBorder: '#606060',
+    cardBorder: '#666666',
     invBg: '#F2F2F2',
     invInk: '#0E0E0E',
     dangerFill: '#D42A18',

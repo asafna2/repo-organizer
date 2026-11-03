@@ -33,17 +33,25 @@ describe('IndexCard', () => {
     expect(screen.getByRole('article').children).toHaveLength(2);
   });
 
-  it('marks the selected state for the highlight and for assistive technology', () => {
+  it('marks the bulk selection for the highlight, without making the card current', () => {
     render(<IndexCard identifier="repo-organizer" selected strip={<span>strip</span>} />);
 
     const card = screen.getByRole('article');
-    expect(card.getAttribute('aria-current')).toBe('true');
     expect(card.dataset.selected).toBe('true');
     expect(card.dataset.hl).toBe('selected-frame');
     expect(screen.getByText('strip').parentElement?.dataset.hl).toBe('selected');
+    expect(card.hasAttribute('aria-current')).toBe(false);
   });
 
-  it('is not current when it is not selected', () => {
+  it('marks the card open in the details pane as current, without the highlight', () => {
+    render(<IndexCard identifier="repo-organizer" current />);
+
+    const card = screen.getByRole('article');
+    expect(card.getAttribute('aria-current')).toBe('true');
+    expect(card.hasAttribute('data-selected')).toBe(false);
+  });
+
+  it('is neither selected nor current by default', () => {
     render(<IndexCard identifier="repo-organizer" />);
 
     const card = screen.getByRole('article');

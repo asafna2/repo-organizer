@@ -88,6 +88,10 @@ describe('theme.css', () => {
     });
   });
 
+  it('draws the focus ring in the frame color, whose contrast tokens.test.ts checks', () => {
+    expect(ruleBody(themeCss, /:focus-visible/)).toMatch(/outline:\s*2px solid var\(--ro-frame\);/);
+  });
+
   it('has no highlight, which lives in states.css only', () => {
     expect(themeCss.toUpperCase()).not.toContain(HIGHLIGHT.fill);
   });

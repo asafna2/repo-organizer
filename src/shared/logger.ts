@@ -1,5 +1,7 @@
 // The only module allowed to touch the console (D35, ER-4). Development builds print;
 // production builds stay silent and keep the newest entries in a ring buffer for diagnostics.
+// Both keep and print a redacted copy of each message and context (log-redaction.ts).
+import { redactContext, scrubText } from './log-redaction';
 import { systemClock, type Clock } from './time/clock';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -55,7 +57,9 @@ export function createLogger(options: LoggerOptions): Logger {
 
   const write =
     (level: LogLevel): LogMethod =>
-    (message, context) => {
+    (rawMessage, rawContext) => {
+      const message = scrubText(rawMessage);
+      const context = rawContext === undefined ? undefined : redactContext(rawContext);
       const entry = makeEntry(level, message, clock.now(), context);
       buffer = [...buffer.slice(Math.max(0, buffer.length - capacity + 1)), entry];
       if (sink === undefined) {
@@ -80,4 +84,8 @@ export function createLogger(options: LoggerOptions): Logger {
   };
 }
 
-export const logger: Logger = createLogger({ dev: import.meta.env.DEV, sink: console });
+export const logger: Logger = createLogger({
+  dev: import.meta.env.DEV,
+  // eslint-disable-next-line no-restricted-globals -- D35: the one place that names the console.
+  sink: console,
+});

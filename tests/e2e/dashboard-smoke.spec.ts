@@ -1,12 +1,32 @@
 // T1.12, T1.17, T1.18: the built dashboard opens in the right direction for Hebrew and English,
 // writes the theme as data-theme (following the system at runtime), paints the highlight only
 // for its states, and loads the bundled fonts without a single network request.
-import type { Page } from '@playwright/test';
-import { en } from '../../src/shared/i18n/en';
+import type { Locator, Page } from '@playwright/test';
+import { en, type Messages } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
 import { expect, extensionPage, test } from './fixtures';
 
 const HIGHLIGHT_RGB = 'rgb(212, 255, 63)';
+
+/** The toggle is named by its visible label first, then the explanation (WCAG 2.5.3). */
+function languageToggle(page: Page, catalog: Messages): Locator {
+  const name = `${catalog['language.toggle.label']} ${catalog['language.toggle.aria']}`;
+  return page.getByRole('button', { name, exact: true });
+}
+
+/** Clicks the visible label of a theme option, as a user does; its radio is visually hidden. */
+async function chooseTheme(
+  page: Page,
+  catalog: Messages,
+  theme: 'light' | 'dark' | 'system',
+): Promise<void> {
+  const name = catalog[`theme.${theme}`];
+  await page
+    .getByRole('group', { name: catalog['theme.legend'] })
+    .getByText(name, { exact: true })
+    .click();
+  await expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
+}
 
 async function openDashboard(page: Page, extensionId: string): Promise<void> {
   await page.goto(extensionPage(extensionId, '/dashboard.html'));
@@ -29,7 +49,7 @@ test('opens right to left in Hebrew and left to right in English', async ({
   await expect(root).toHaveAttribute('lang', 'he');
   await expect(root).toHaveAttribute('dir', 'rtl');
 
-  await page.getByRole('button', { name: he['language.toggle.aria'] }).click();
+  await languageToggle(page, he).click();
 
   await expect(root).toHaveAttribute('lang', 'en');
   await expect(root).toHaveAttribute('dir', 'ltr');
@@ -47,13 +67,13 @@ test('writes the chosen theme as data-theme and follows the system at runtime', 
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
-  await page.getByRole('radio', { name: he['theme.light'] }).check({ force: true });
+  await chooseTheme(page, he, 'light');
   await expect(root).toHaveAttribute('data-theme', 'light');
 
-  await page.getByRole('radio', { name: he['theme.dark'] }).check({ force: true });
+  await chooseTheme(page, he, 'dark');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
-  await page.getByRole('radio', { name: he['theme.system'] }).check({ force: true });
+  await chooseTheme(page, he, 'system');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
   await page.emulateMedia({ colorScheme: 'light' });
@@ -68,6 +88,13 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
   let requests: readonly string[] = [];
   context.on('request', (request) => {
     requests = [...requests, request.url()];
+  });
+  // Chrome reports a CSP violation (D54) as a console error.
+  let errors: readonly string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors = [...errors, message.text()];
+    }
   });
 
   await openDashboard(page, extensionId);
@@ -97,6 +124,7 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
     [],
   );
   expect(requests.some((url) => url.endsWith('.woff2'))).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 test('paints the highlight for the selected card and the due-today chip only', async ({
@@ -113,12 +141,9 @@ test('paints the highlight for the selected card and the due-today chip only', a
 
   for (const [locale, theme] of shots) {
     if ((await page.locator('html').getAttribute('lang')) !== locale) {
-      await page
-        .getByRole('button', { name: (locale === 'en' ? he : en)['language.toggle.aria'] })
-        .click();
+      await languageToggle(page, locale === 'en' ? he : en).click();
     }
-    const labels = locale === 'en' ? en : he;
-    await page.getByRole('radio', { name: labels[`theme.${theme}`] }).check({ force: true });
+    await chooseTheme(page, locale === 'en' ? en : he, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     expect(await backgroundOf(page, '[data-selected="true"] [data-hl="selected"]')).toBe(

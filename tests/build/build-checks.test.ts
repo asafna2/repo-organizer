@@ -12,6 +12,7 @@ import {
   FONT_FACES,
   FONT_LICENSES,
 } from '../../scripts/build-checks.ts';
+import { MANIFEST_EXPECTATIONS } from '../../scripts/manifest-expectations.ts';
 
 let outputDir = '';
 
@@ -21,11 +22,19 @@ function write(target: string, file: string, contents: string): void {
   writeFileSync(path, contents);
 }
 
-function writeManifest(target: string, csp: unknown): void {
+function writeManifest(
+  target: string,
+  csp: unknown,
+  extra: Readonly<Record<string, unknown>> = {},
+): void {
   write(
     target,
     'manifest.json',
-    JSON.stringify({ manifest_version: 3, content_security_policy: { extension_pages: csp } }),
+    JSON.stringify({
+      manifest_version: 3,
+      content_security_policy: { extension_pages: csp },
+      ...extra,
+    }),
   );
 }
 
@@ -96,6 +105,72 @@ describe('build checks', () => {
     rmSync(join(outputDir, 'firefox-mv3', 'manifest.json'));
 
     expect(checkBuild(outputDir)).toEqual(['firefox-mv3: no manifest.json']);
+  });
+
+  it('expect a CSP that allows the extension only, with font-src last', () => {
+    const directives = EXTENSION_PAGES_CSP.split(';').map((directive) => directive.trim());
+
+    expect(directives).toEqual(
+      expect.arrayContaining([
+        "default-src 'self'",
+        "script-src 'self'",
+        "object-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+      ]),
+    );
+    // The dev CSP in wxt.config.ts appends the dev server to the last directive.
+    expect(directives.at(-1)).toBe("font-src 'self'");
+  });
+
+  it('report a permission, host, page resource or content script nobody expects', () => {
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, {
+      permissions: ['tabs'],
+      host_permissions: ['https://example.invalid/*'],
+    });
+    writeManifest('edge-mv3', EXTENSION_PAGES_CSP, {
+      optional_permissions: ['notifications'],
+      optional_host_permissions: ['<all_urls>'],
+    });
+    writeManifest('firefox-mv3', EXTENSION_PAGES_CSP, {
+      web_accessible_resources: [{ resources: ['x.css'], matches: ['<all_urls>'] }],
+      content_scripts: [{ matches: ['https://example.invalid/*'], js: ['x.js'] }],
+    });
+
+    expect(checkBuild(outputDir)).toEqual([
+      'chrome-mv3: permissions is ["tabs"], expected []',
+      'chrome-mv3: host_permissions is ["https://example.invalid/*"], expected []',
+      'edge-mv3: optional_permissions is ["notifications"], expected []',
+      'edge-mv3: optional_host_permissions is ["<all_urls>"], expected []',
+      expect.stringMatching(/^firefox-mv3: web_accessible_resources is \[\{"resources"/),
+      expect.stringMatching(/^firefox-mv3: content_scripts is \[\{"matches"/),
+    ]);
+  });
+
+  it('compare each target with its own expectations, in any order', () => {
+    const expectations = {
+      ...MANIFEST_EXPECTATIONS,
+      'chrome-mv3': { ...MANIFEST_EXPECTATIONS['chrome-mv3'], permissions: ['storage', 'alarms'] },
+    };
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, { permissions: ['alarms', 'storage'] });
+
+    expect(checkBuild(outputDir, BUILD_TARGETS, expectations)).toEqual([]);
+
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, { permissions: ['storage'] });
+    writeManifest('edge-mv3', EXTENSION_PAGES_CSP, { permissions: ['storage'] });
+
+    expect(checkBuild(outputDir, BUILD_TARGETS, expectations)).toEqual([
+      'chrome-mv3: permissions is ["storage"], expected ["storage","alarms"]',
+      'edge-mv3: permissions is ["storage"], expected []',
+    ]);
+  });
+
+  it('report a built target that has no expectations', () => {
+    writeCompleteTarget('opera-mv3');
+
+    expect(checkTarget(outputDir, 'opera-mv3')).toEqual([
+      'opera-mv3: no manifest expectations for this target in scripts/manifest-expectations.ts',
+    ]);
   });
 
   it('report a Google font host in any text file', () => {

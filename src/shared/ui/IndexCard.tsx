@@ -5,8 +5,16 @@ export interface IndexCardProps {
   readonly identifier: string;
   /** An optional mono line above the identifier, for example `owner/`. */
   readonly identifierPrefix?: string;
-  /** Selected state (D50): the strip and, in the dark theme, the frame take the highlight. */
+  /**
+   * Part of the bulk selection (FR-10, P6). The strip and, in the dark theme, the frame take the
+   * highlight (D50); assistive technology learns it from the checkbox in the strip.
+   */
   readonly selected?: boolean;
+  /**
+   * The card open in the details pane: `aria-current="true"`. It has no highlight of its own,
+   * since the highlight belongs to the selected, active and due-today states only (D50).
+   */
+  readonly current?: boolean;
   /** The top strip: a folder call number, badges, a checkbox. */
   readonly strip?: ReactNode;
   /** The bottom row: a follow-up date, links, when the repo was starred. */
@@ -29,6 +37,7 @@ export function IndexCard({
   identifier,
   identifierPrefix,
   selected = false,
+  current = false,
   strip,
   footer,
   children,
@@ -41,7 +50,7 @@ export function IndexCard({
   return (
     <Root
       aria-labelledby={headingId}
-      aria-current={selected ? 'true' : undefined}
+      aria-current={current ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       data-hl="selected-frame"
       className="flex h-[292px] min-w-0 flex-col border-[1.5px] border-card-border bg-card text-ink"

@@ -1,13 +1,21 @@
 // T1.18, D54: checks on the built extensions in .output/<target>, run by `pnpm check:build` at the
 // end of `pnpm build:all`. The bundled woff2 faces and their OFL licenses are present, no other
-// font format ships, the manifest CSP allows fonts from the extension only, no file mentions a
-// Google font host, and the production bundles never call console.log (ER-4, D35).
+// font format ships, the manifest has exactly the CSP, permissions, hosts, page resources and
+// content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, and
+// the production bundles never call console.log (ER-4, D35).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, extname, join, relative, sep } from 'node:path';
+import {
+  BUILD_TARGETS,
+  MANIFEST_EXPECTATIONS,
+  PINNED_MANIFEST_KEYS,
+  type ManifestExpectation,
+} from './manifest-expectations.ts';
 
-export const BUILD_TARGETS = ['chrome-mv3', 'edge-mv3', 'firefox-mv3'] as const;
+export { BUILD_TARGETS, EXTENSION_PAGES_CSP } from './manifest-expectations.ts';
 
-export const EXTENSION_PAGES_CSP = "script-src 'self'; object-src 'self'; font-src 'self'";
+/** The expected manifest of each target; tests pass their own. */
+export type ManifestExpectations = Readonly<Partial<Record<string, ManifestExpectation>>>;
 
 /** The faces declared in src/assets/fonts/fonts.css. */
 export const FONT_FACES = [
@@ -77,18 +85,59 @@ function field(value: unknown, key: string): unknown {
     : undefined;
 }
 
-function cspProblems(root: string, files: readonly string[]): readonly string[] {
-  if (!files.includes('manifest.json')) {
-    return ['no manifest.json'];
-  }
-  const manifest: unknown = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+function cspProblems(manifest: unknown, expected: string): readonly string[] {
   const csp = field(field(manifest, 'content_security_policy'), 'extension_pages');
-  return csp === EXTENSION_PAGES_CSP
+  return csp === expected
     ? []
     : [
         `content_security_policy.extension_pages is ${csp === undefined ? 'missing' : JSON.stringify(csp)}, ` +
-          `expected ${JSON.stringify(EXTENSION_PAGES_CSP)}`,
+          `expected ${JSON.stringify(expected)}`,
       ];
+}
+
+/** Lists of strings compare as sets, and objects compare by value whatever their key order. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const items: readonly unknown[] = value.map(canonical);
+    const strings = items.filter((item): item is string => typeof item === 'string');
+    return strings.length === items.length ? strings.toSorted() : items;
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .map(([key, item]): [string, unknown] => [key, canonical(item)])
+        .toSorted(([left], [right]) => left.localeCompare(right)),
+    );
+  }
+  return value;
+}
+
+function pinnedKeyProblems(manifest: unknown, expectation: ManifestExpectation): readonly string[] {
+  return PINNED_MANIFEST_KEYS.flatMap((key) => {
+    const actual = field(manifest, key) ?? [];
+    const expected = expectation[key];
+    return JSON.stringify(canonical(actual)) === JSON.stringify(canonical(expected))
+      ? []
+      : [`${key} is ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`];
+  });
+}
+
+function manifestProblems(
+  root: string,
+  files: readonly string[],
+  expectation: ManifestExpectation | undefined,
+): readonly string[] {
+  if (!files.includes('manifest.json')) {
+    return ['no manifest.json'];
+  }
+  if (expectation === undefined) {
+    return ['no manifest expectations for this target in scripts/manifest-expectations.ts'];
+  }
+  const manifest: unknown = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+  return [
+    ...cspProblems(manifest, expectation.extensionPagesCsp),
+    ...pinnedKeyProblems(manifest, expectation),
+  ];
 }
 
 function contentProblems(root: string, files: readonly string[]): readonly string[] {
@@ -104,16 +153,21 @@ function contentProblems(root: string, files: readonly string[]): readonly strin
 }
 
 /** Problems with one built target, each prefixed with the target name; empty when it passes. */
-export function checkTarget(outputDir: string, target: string): readonly string[] {
+export function checkTarget(
+  outputDir: string,
+  target: string,
+  expectations: ManifestExpectations = MANIFEST_EXPECTATIONS,
+): readonly string[] {
   const root = join(outputDir, target);
   if (!existsSync(root)) {
     return [`${target}: no build output in ${root}; run pnpm build:all first`];
   }
   const files = listFiles(root);
+  const expectation = Object.hasOwn(expectations, target) ? expectations[target] : undefined;
   return [
     ...fontProblems(files),
     ...licenseProblems(root, files),
-    ...cspProblems(root, files),
+    ...manifestProblems(root, files, expectation),
     ...contentProblems(root, files),
   ].map((problem) => `${target}: ${problem}`);
 }
@@ -121,6 +175,7 @@ export function checkTarget(outputDir: string, target: string): readonly string[
 export function checkBuild(
   outputDir: string,
   targets: readonly string[] = BUILD_TARGETS,
+  expectations: ManifestExpectations = MANIFEST_EXPECTATIONS,
 ): readonly string[] {
-  return targets.flatMap((target) => checkTarget(outputDir, target));
+  return targets.flatMap((target) => checkTarget(outputDir, target, expectations));
 }
