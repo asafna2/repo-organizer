@@ -1,15 +1,34 @@
 // The Dexie database "repo-organizer" (PRD 3.4). Dexie opens it lazily on the first query, so
 // creating an instance is cheap. Stores take a `RepoOrganizerDb` parameter so tests can pass a
 // database with a unique name; production code uses `getDb()`.
-import Dexie, { type EntityTable } from 'dexie';
+import Dexie, { type EntityTable, type Table } from 'dexie';
 import { DB_NAME, DB_VERSIONS, type DbVersion } from './schema';
-import type { MetaEntry, Repo, SyncState } from './types';
+import type {
+  Backup,
+  ImportBatch,
+  Link,
+  MetaEntry,
+  Note,
+  Repo,
+  RepoTag,
+  SavedRepo,
+  SyncState,
+  Tag,
+} from './types';
 
 export class RepoOrganizerDb extends Dexie {
   // Dexie creates the table properties itself; `declare` keeps class fields from shadowing them.
   declare readonly repos: EntityTable<Repo, 'id'>;
   declare readonly syncState: EntityTable<SyncState, 'key'>;
   declare readonly meta: EntityTable<MetaEntry, 'key'>;
+  // Version 2 (Phase 3): user data.
+  declare readonly tags: EntityTable<Tag, 'id'>;
+  declare readonly repoTags: Table<RepoTag, [number, string]>;
+  declare readonly notes: EntityTable<Note, 'repoId'>;
+  declare readonly backups: EntityTable<Backup, 'id'>;
+  declare readonly links: EntityTable<Link, 'id'>;
+  declare readonly savedRepos: EntityTable<SavedRepo, 'repoId'>;
+  declare readonly importBatches: EntityTable<ImportBatch, 'id'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);

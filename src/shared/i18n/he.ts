@@ -216,4 +216,57 @@ export const he: Messages = {
   'settings.openDashboard': 'פתיחת הלוח',
   // Phase 2 review fixes (see en.ts).
   'errors.sync.slowDown': 'GitHub ביקש להאט כמה פעמים ברצף. הסנכרון ימתין לריצה המתוזמנת הבאה.',
+  // Phase 3, part A: the user data stores (see en.ts).
+  'errors.userData.storage': 'לא הצלחנו לשמור את השינוי בדפדפן הזה. כדאי לנסות שוב.',
+  'errors.userData.invalid': 'לא הצלחנו לשמור את השינוי: הנתונים שלו בפורמט לא צפוי.',
+  'errors.tags.empty': 'יש להקליד שם לתג.',
+  'errors.tags.tooLong': 'שם של תג יכול להכיל עד {max} תווים.',
+  'errors.tags.exists': 'כבר יש תג בשם הזה.',
+  'errors.tags.mergeSuggested': 'כבר יש תג בשם {name}. למזג את שני התגים?',
+  'errors.tags.notFound': 'התג הזה כבר לא קיים.',
+  'errors.tags.sameTag': 'אי אפשר למזג תג לתוך עצמו.',
+  'errors.notes.tooLong': 'הערה יכולה להכיל עד {max} תווים.',
+  'errors.links.empty': 'יש להדביק או להקליד קישור.',
+  'errors.links.invalid': 'זו לא כתובת אינטרנט.',
+  'errors.links.scheme': 'אפשר לשמור רק קישורים שמתחילים ב-http או ב-https.',
+  'errors.links.credentials': 'אי אפשר לשמור קישור עם שם משתמש או סיסמה.',
+  'errors.links.tooLong': 'קישור יכול להכיל עד {max} תווים.',
+  'errors.links.titleTooLong': 'כותרת של קישור יכולה להכיל עד {max} תווים.',
+  'errors.links.limit': 'לריפו או לתיקייה יכולים להיות עד {max} קישורים.',
+  'errors.links.duplicate': 'הקישור הזה כבר שמור כאן.',
+  'errors.links.notFound': 'הקישור הזה כבר לא קיים.',
+  'errors.saved.alreadySourced': 'הריפו הזה כבר בכוכב או בבעלותך, ולכן אין צורך לשמור אותו.',
+  // Phase 3, part B: export, import and the refresh of saved repositories (see en.ts).
+  'errors.github.graphql': 'GitHub החזיר שגיאה. שום דבר לא השתנה, והרענון ינסה שוב מאוחר יותר.',
+  'errors.export.storage':
+    'לא הצלחנו לקרוא את הנתונים שלך בדפדפן הזה, ולכן לא נוצר קובץ ייצוא. כדאי לנסות שוב.',
+  'errors.export.invalidData': 'חלק מה{collection} בפורמט לא צפוי, ולכן לא נוצר קובץ ייצוא.',
+  'errors.import.tooLarge': 'הקובץ גדול מ-{max} MB, ולכן הוא לא יובא. שום דבר לא השתנה.',
+  'errors.import.notJson': 'הקובץ אינו קובץ JSON תקין, ולכן הוא לא יובא. שום דבר לא השתנה.',
+  'errors.import.notExport':
+    'הקובץ אינו קובץ ייצוא של Repo Organizer, ולכן הוא לא יובא. שום דבר לא השתנה.',
+  'errors.import.malformed': 'קובץ הייצוא חסר או פגום, ולכן הוא לא יובא. שום דבר לא השתנה.',
+  'errors.import.futureVersion':
+    'הקובץ נוצר בגרסה חדשה יותר של התוסף (פורמט {version}). יש לעדכן את התוסף ולנסות שוב. שום דבר לא השתנה.',
+  'errors.import.invalidRecord':
+    'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) לא תקין. שום דבר לא השתנה.',
+  'errors.import.forbiddenLink':
+    'הקובץ לא יובא: קישור {number} (מזהה {id}) אינו כתובת http או https. שום דבר לא השתנה.',
+  'errors.import.duplicateRecord':
+    'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) מופיע פעמיים. שום דבר לא השתנה.',
+  'errors.import.unsupportedContent':
+    'הקובץ כולל {collection}, ועדיין אין בגרסה הזו תמיכה בייבוא של הנתונים האלה. שום דבר לא השתנה.',
+  'errors.import.storage':
+    'לא הצלחנו לשמור את הייבוא בדפדפן הזה. שום דבר לא השתנה. כדאי לנסות שוב.',
+  'errors.import.backupNotFound': 'אי אפשר לבטל את הייבוא הזה, כי הגיבוי שלו כבר לא קיים.',
+  'export.collection.repoRefs': 'הפניות לריפוזיטוריז',
+  'export.collection.tags': 'תגים',
+  'export.collection.repoTags': 'תגים על ריפוזיטוריז',
+  'export.collection.notes': 'הערות',
+  'export.collection.followUps': 'תאריכי מעקב',
+  'export.collection.folders': 'תיקיות',
+  'export.collection.folderItems': 'ריפוזיטוריז בתיקיות',
+  'export.collection.links': 'קישורים',
+  'export.collection.savedRepos': 'ריפוזיטוריז שמורים',
+  'export.collection.importBatches': 'ייבואים מדפי בעלים',
 };

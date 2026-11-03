@@ -10,7 +10,8 @@ export type GitHubErrorCode =
   | 'not-modified'
   | 'network'
   | 'validation'
-  | 'http';
+  | 'http'
+  | 'graphql';
 
 export abstract class GitHubApiError extends Error {
   abstract readonly code: GitHubErrorCode;
@@ -94,5 +95,20 @@ export class GitHubHttpError extends GitHubApiError {
 
   constructor(readonly status: number) {
     super(`GitHub answered with HTTP ${String(status)}.`);
+  }
+}
+
+/**
+ * GraphQL (T3.24): an HTTP 200 answer whose `errors` leave no usable data, or errors that are
+ * not about one requested item. Nothing is changed (PRD 3.5). `types` are GitHub's error types
+ * (`NOT_FOUND`, `FORBIDDEN`, ...), never the messages, which may name private repositories.
+ */
+export class GitHubGraphQLError extends GitHubApiError {
+  override readonly name = 'GitHubGraphQLError';
+  readonly code = 'graphql';
+  readonly messageKey = 'errors.github.graphql';
+
+  constructor(readonly types: readonly string[]) {
+    super('GitHub answered the GraphQL request with errors.');
   }
 }

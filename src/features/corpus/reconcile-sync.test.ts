@@ -11,6 +11,8 @@ import {
   starredBy,
   syncDeps,
 } from '../../../tests/support/corpus-sync';
+import { createNoteStore } from '@/features/notes/note-store';
+import { createSavedStore } from '@/features/saved/saved-store';
 import type { Repo } from '@/shared/db/types';
 import { resumeSync, runFullSync } from './corpus-sync';
 import { GONE_RETENTION_MS } from './reconcile';
@@ -92,6 +94,33 @@ describe('reconcile inside the full sync', () => {
 
     expect(resumed.status).toBe('completed');
     expect(await stored(9001)).toEqual(storedRepo(9001, starredBy('run-0')));
+  });
+
+  it('keeps a saved repository and one with a note through a full sync, with no probe passed', async () => {
+    const expired = new Date(SYNC_NOW - GONE_RETENTION_MS - 1).toISOString();
+    await createSavedStore(testDb()).save({
+      repoId: 9200,
+      nodeId: null,
+      fullName: 'example-user/repo-9200',
+    });
+    await createRepoStore(testDb()).putMany([
+      storedRepo(9200, starredBy('run-0')),
+      storedRepo(9300, {
+        sources: { starred: false, owned: false },
+        starredAt: null,
+        status: 'gone',
+        goneAt: expired,
+      }),
+    ]);
+    await createNoteStore(testDb()).save(9300, 'keep this one');
+    server.use(starredHandler(starredItemsJson(1)), userReposHandler([]));
+    starCheck();
+
+    const result = await runFullSync(syncDeps(testDb()));
+
+    expect(result.status).toBe('completed');
+    expect(await stored(9200)).toMatchObject({ status: 'active', sources: { starred: false } });
+    expect(await stored(9300)).toMatchObject({ status: 'gone' });
   });
 
   it('purges gone repositories when a full sync completes', async () => {

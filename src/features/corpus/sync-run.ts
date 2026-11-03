@@ -67,9 +67,11 @@ export interface CorpusSyncDeps {
   readonly onPage?: (progress: PageProgress) => Promise<void>;
   /** Reconcile: the star checks per run (20 by default). */
   readonly verifyLimit?: number;
-  /** Reconcile: which gone repositories have user data and must be kept (none before P3). */
+  /** Reconcile: which gone repositories have user data and must be kept (read from the db). */
   readonly hasUserData?: UserDataProbe;
-  /** Reconcile: the tables `hasUserData` reads, held in the purge's transaction (P3). */
+  /** Reconcile: which repositories are saved in the extension (read from the db by default). */
+  readonly isSaved?: UserDataProbe;
+  /** Reconcile: the tables the probes read, held in its transactions (the P3 user tables). */
   readonly userTables?: readonly Table[];
   /** The most pages one call walks per source (MAX_PAGES_PER_CALL by default, review L4). */
   readonly maxPages?: number;
@@ -209,6 +211,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
       logger: log,
       ...(deps.verifyLimit === undefined ? {} : { verifyLimit: deps.verifyLimit }),
       ...(deps.hasUserData === undefined ? {} : { hasUserData: deps.hasUserData }),
+      ...(deps.isSaved === undefined ? {} : { isSaved: deps.isSaved }),
       ...(deps.userTables === undefined ? {} : { userTables: deps.userTables }),
     },
   };

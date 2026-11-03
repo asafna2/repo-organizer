@@ -1,3 +1,4 @@
+import type { Table } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { RepoOrganizerDb, createDb, getDb } from './db';
@@ -14,12 +15,31 @@ afterEach(async () => {
   await db.delete();
 });
 
-describe('createDb (Dexie v1 on fake-indexeddb)', () => {
-  it('opens version 1 with the repos, syncState and meta tables of PRD 3.4', async () => {
+const V2_TABLES = [
+  'backups',
+  'importBatches',
+  'links',
+  'meta',
+  'notes',
+  'repoTags',
+  'repos',
+  'savedRepos',
+  'syncState',
+  'tags',
+];
+
+function indexPaths(table: Table): readonly string[] {
+  return table.schema.indexes
+    .map(({ keyPath }) => (typeof keyPath === 'string' ? keyPath : (keyPath ?? []).join('+')))
+    .toSorted();
+}
+
+describe('createDb (Dexie v2 on fake-indexeddb)', () => {
+  it('opens version 2 with the tables of PRD 3.4', async () => {
     await db.open();
 
-    expect(db.verno).toBe(1);
-    expect(db.tables.map((table) => table.name).toSorted()).toEqual(['meta', 'repos', 'syncState']);
+    expect(db.verno).toBe(2);
+    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V2_TABLES);
     expect(db.repos.schema.primKey.keyPath).toBe('id');
     expect(db.repos.schema.indexes.map((index) => index.keyPath).toSorted()).toEqual([
       'fullName',
@@ -79,31 +99,109 @@ describe('createDb (Dexie v1 on fake-indexeddb)', () => {
   });
 });
 
-describe('schema versions', () => {
-  it('upgrades a version 1 database to a later version and keeps its data', async () => {
-    const name = `test-upgrade-${crypto.randomUUID()}`;
-    const v1 = createDb(name);
-    await v1.repos.put(sampleRepo());
+describe('version 2 (Phase 3 user data)', () => {
+  it('has the keys and indexes of PRD 3.4 for every user data table', async () => {
+    await db.open();
+
+    expect(db.tags.schema.primKey.keyPath).toBe('id');
+    expect(db.tags.schema.idxByName.normalized?.unique).toBe(true);
+    expect(db.repoTags.schema.primKey.keyPath).toEqual(['repoId', 'tagId']);
+    expect(indexPaths(db.repoTags)).toEqual(['repoId', 'tagId']);
+    expect(db.notes.schema.primKey.keyPath).toBe('repoId');
+    expect(indexPaths(db.notes)).toEqual(['updatedAt']);
+    expect(db.backups.schema.primKey.keyPath).toBe('id');
+    expect(indexPaths(db.backups)).toEqual(['createdAt']);
+    expect(db.links.schema.primKey.keyPath).toBe('id');
+    expect(indexPaths(db.links)).toEqual(['folderId', 'repoId', 'updatedAt']);
+    expect(db.savedRepos.schema.primKey.keyPath).toBe('repoId');
+    expect(indexPaths(db.savedRepos)).toEqual(['updatedAt']);
+    expect(db.importBatches.schema.primKey.keyPath).toBe('id');
+    expect(indexPaths(db.importBatches)).toEqual(['createdAt']);
+  });
+
+  it('refuses a second tag with the same normalized name, tombstones included', async () => {
+    const meta = { updatedAt: '2026-11-03T09:30:00Z', deletedAt: null, deviceId: 'device-1' };
+    await db.tags.add({ id: 'tag-1', name: 'React', normalized: 'react', color: null, ...meta });
+
+    await expect(
+      db.tags.add({ id: 'tag-2', name: 'react', normalized: 'react', color: null, ...meta }),
+    ).rejects.toThrow();
+    expect(await db.tags.count()).toBe(1);
+  });
+
+  it('keeps a link out of the index of the owner it does not have (sparse indexes)', async () => {
+    const meta = { updatedAt: '2026-11-03T09:30:00Z', deletedAt: null, deviceId: 'device-1' };
+    const link = {
+      url: 'https://example.com/',
+      title: 'example.com',
+      position: 1024,
+      createdAt: '2026-11-03T09:30:00Z',
+      ...meta,
+    };
+    await db.links.bulkPut([
+      { id: 'link-1', repoId: 1001, folderId: null, ...link },
+      { id: 'link-2', repoId: null, folderId: 'folder-1', ...link },
+    ]);
+
+    expect(await db.links.orderBy('repoId').primaryKeys()).toEqual(['link-1']);
+    expect(await db.links.orderBy('folderId').primaryKeys()).toEqual(['link-2']);
+  });
+
+  it('migrates a version 1 database and keeps its repos, sync state and meta rows', async () => {
+    const name = `test-migrate-${crypto.randomUUID()}`;
+    const v1 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 1));
+    const state = { ...initialSyncState('starred'), lastFullAt: '2026-11-02T09:30:00Z' };
+    await v1.repos.bulkPut([sampleRepo(), sampleRepo({ id: 1002, fullName: 'example-org/two' })]);
+    await v1.syncState.put(state);
+    await v1.meta.put({ key: 'deviceId', value: 'device-1' });
+    expect(v1.verno).toBe(1);
     v1.close();
 
-    const v2 = new RepoOrganizerDb(name, [
+    const v2 = createDb(name);
+    try {
+      await v2.open();
+      expect(v2.verno).toBe(2);
+      expect(v2.tables.map((table) => table.name).toSorted()).toEqual(V2_TABLES);
+      expect(await v2.repos.toArray()).toEqual([
+        sampleRepo(),
+        sampleRepo({ id: 1002, fullName: 'example-org/two' }),
+      ]);
+      expect(await v2.syncState.get('starred')).toEqual(state);
+      expect(await v2.meta.get('deviceId')).toEqual({ key: 'deviceId', value: 'device-1' });
+      expect(await v2.tags.count()).toBe(0);
+      expect(await v2.savedRepos.count()).toBe(0);
+    } finally {
+      await v2.delete();
+    }
+  });
+});
+
+describe('schema versions', () => {
+  it('upgrades the current database to a later version and keeps its data', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const next = Math.max(...DB_VERSIONS.map((entry) => entry.version)) + 1;
+    const current = createDb(name);
+    await current.repos.put(sampleRepo());
+    current.close();
+
+    const later = new RepoOrganizerDb(name, [
       ...DB_VERSIONS,
       {
-        version: 2,
-        stores: { notes: 'repoId, updatedAt' },
+        version: next,
+        stores: { scratch: 'repoId' },
         upgrade: async (transaction) => {
-          await transaction.table('notes').put({ repoId: 1001, updatedAt: 'migrated' });
+          await transaction.table('scratch').put({ repoId: 1001, note: 'migrated' });
         },
       },
     ]);
 
     try {
-      await v2.open();
-      expect(v2.verno).toBe(2);
-      expect(await v2.repos.get(1001)).toEqual(sampleRepo());
-      expect(await v2.table('notes').get(1001)).toEqual({ repoId: 1001, updatedAt: 'migrated' });
+      await later.open();
+      expect(later.verno).toBe(next);
+      expect(await later.repos.get(1001)).toEqual(sampleRepo());
+      expect(await later.table('scratch').get(1001)).toEqual({ repoId: 1001, note: 'migrated' });
     } finally {
-      await v2.delete();
+      await later.delete();
     }
   });
 });
