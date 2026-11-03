@@ -207,6 +207,17 @@ describe('mergeRepos: renames and GitHub fields', () => {
 
     expect(merged.map((record) => record.id)).toEqual([52]);
   });
+
+  it('keeps the stored starred_at when a starred item comes without one', () => {
+    const stored = storedRepo(53, { starredAt: '2026-02-02T00:00:00Z' });
+
+    const [record] = mergeRepos(byId([stored]), [{ ...starredItem(53), starredAt: null }], {
+      source: 'starred',
+      runId: 'run-a',
+    });
+
+    expect(record?.starredAt).toBe('2026-02-02T00:00:00Z');
+  });
 });
 
 describe('mergeRepos: immutability (ER-3)', () => {
