@@ -10,18 +10,34 @@ import { useT } from '@/shared/i18n/use-t';
 import { IndexCard } from '@/shared/ui/IndexCard';
 import { RepoFlags, SourceIcons, StarCount, dateLine, ownerPrefix } from './repo-parts';
 
-/** The tags and the note of the card, under the description. */
+/** The card shows this many tags; the details pane has them all. */
+const CARD_TAGS = 3;
+
+/**
+ * The tags and the note of the card, under the description. Review L9: the tags keep to one row
+ * (the first three and the number of the others), so they never push the note out of the card.
+ */
 function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
   const { t } = useT();
+  const hidden = repo.tags.length - CARD_TAGS;
   return (
     <>
       {repo.tags.length === 0 ? null : (
-        <ul aria-label={t('details.tags')} className="flex flex-wrap gap-1.5">
-          {repo.tags.map((tag) => (
+        <ul
+          aria-label={t('details.tags')}
+          className="flex flex-nowrap items-center gap-1.5 overflow-hidden"
+        >
+          {repo.tags.slice(0, CARD_TAGS).map((tag) => (
             <li key={tag.id} className="flex min-w-0">
               <TagBadge tag={tag} />
             </li>
           ))}
+          {hidden > 0 ? (
+            <li className="flex-none text-[12.5px] font-bold text-ink2">
+              <span aria-hidden="true">{t('card.moreTags.short', { count: hidden })}</span>
+              <span className="sr-only">{t('card.moreTags', { count: hidden })}</span>
+            </li>
+          ) : null}
         </ul>
       )}
       {repo.note === null ? null : (
