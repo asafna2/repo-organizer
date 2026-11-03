@@ -1,14 +1,22 @@
 // The undo log (D21, T6.05): the last 20 bulk actions, for at most 7 days, in IndexedDB so an undo
 // survives a closed tab. `recordUndoEntry` runs inside the transaction of the action it records,
-// so an action and its inverse are written together or not at all, and prunes the log there.
-// `inspect` reports, before an undo, what later edits took over: it runs the undo in a
-// transaction that it then aborts, so the report is exactly what the undo would do. `undo` writes
-// the inverse (record-restore.ts), drops the entry, so it can never run twice, and turns gone any
-// row an undo left without a source (unsourced-repos.ts, the rule of review H1). An unstar entry
-// stars repositories again on GitHub first: its undo belongs to the unstar runner.
+// so an action and its inverse are written together or not at all, and prunes the log there. An
+// entry is a small header in `undoLog` and its records are rows of `undoItems` (review M4): the
+// list reads headers only, and an unstar run appends one row a repository. `inspect` reports,
+// before an undo, what later edits took over: it makes the undo's own decision in a read-only
+// transaction (review L1: no stamp is taken), so the report is what the undo would do. `undo`
+// writes the inverse (record-restore.ts), drops the entry, so it can never run twice, and turns
+// gone any row an undo left without a source (unsourced-repos.ts, the rule of review H1). An
+// unstar entry stars repositories again on GitHub first: its undo belongs to the unstar runner.
 import { retireUnsourced } from '@/features/corpus/unsourced-repos';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { UndoEntry } from '@/shared/db/undo-types';
+import type {
+  RecordPatch,
+  RestarItem,
+  UndoEntry,
+  UndoItem,
+  UndoLabel,
+} from '@/shared/db/undo-types';
 import {
   guardedWrite,
   userStoreContext,
@@ -18,11 +26,11 @@ import {
 } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
-import { stampedTransaction, type WriteMeta } from '@/shared/sync-meta/sync-meta';
+import type { WriteMeta } from '@/shared/sync-meta/sync-meta';
 import { systemClock, type Clock } from '@/shared/time/clock';
-import { repoIdsOfPatches } from './patches';
-import { runInverse, type StalePatch } from './record-restore';
-import { undoEntrySchema } from './undo-schema';
+import { repoIdOfPatch, repoIdsOfPatches } from './patches';
+import { inspectGroups, inspectInverse, runInverse, type StalePatch } from './record-restore';
+import { undoEntrySchema, undoItemSchema } from './undo-schema';
 
 export type { StalePatch, StaleReason } from './record-restore';
 
@@ -37,7 +45,7 @@ export interface UndoLogDeps extends UserStoreDeps {
 export interface UndoOutcome {
   /** Records written back. */
   readonly restored: number;
-  /** Records left alone: edited later, or their tag or folder is gone. */
+  /** Records left alone: edited later, or their tag or folder is gone (or still used). */
   readonly stale: readonly StalePatch[];
 }
 
@@ -55,11 +63,18 @@ export type UndoError =
   | UserStoreError;
 
 export interface UndoLog {
-  /** The entries that can still be undone, newest first. */
+  /** The entries that can still be undone, newest first: headers only. */
   readonly list: () => Promise<readonly UndoEntry[]>;
   /** What an undo would restore and what it would leave, read only; `gone` when it is gone. */
   readonly inspect: (id: string) => Promise<Result<UndoReport, UndoError>>;
   readonly undo: (id: string) => Promise<Result<UndoOutcome, UndoError>>;
+}
+
+/** An item before it joins an entry: its records, and for an unstar the star to give back. */
+export interface NewUndoItem {
+  readonly repoId: number | null;
+  readonly patches: readonly RecordPatch[];
+  readonly restar: RestarItem | null;
 }
 
 export const UNDO_GONE: UndoError = { code: 'gone', messageKey: 'errors.bulk.undoGone' };
@@ -67,19 +82,36 @@ export const NEEDS_GITHUB: UndoError = {
   code: 'needs-github',
   messageKey: 'errors.bulk.needsGitHub',
 };
+const UNDO_STORAGE: UndoError = { code: 'storage', messageKey: 'errors.userData.storage' };
 
 export function isExpired(entry: UndoEntry, now: number): boolean {
   return Date.parse(entry.createdAt) < now - UNDO_LIMITS.maxAgeMs;
 }
 
-/** Drops the entries older than 7 days and all but the newest 20; inside a transaction. */
+/** An unstar entry: its undo stars again on GitHub, through the unstar runner. */
+export function needsGitHub(entry: UndoEntry): boolean {
+  return entry.label.action === 'unstar';
+}
+
+/** One item a patch: the items of a local action, in the order it wrote them. */
+export function patchItems(patches: readonly RecordPatch[]): readonly NewUndoItem[] {
+  return patches.map((patch) => ({ repoId: repoIdOfPatch(patch), patches: [patch], restar: null }));
+}
+
+/** The items of an entry, in order. */
+export function entryItems(db: RepoOrganizerDb, entryId: string): Promise<readonly UndoItem[]> {
+  return db.undoItems.where('entryId').equals(entryId).toArray();
+}
+
+/** Drops the entries older than 7 days and all but the newest 20, with their items. */
 export async function pruneUndoLog(db: RepoOrganizerDb, now: number): Promise<void> {
   const cutoff = new Date(now - UNDO_LIMITS.maxAgeMs).toISOString();
-  await db.undoLog.where('createdAt').below(cutoff).delete();
+  const expired = await db.undoLog.where('createdAt').below(cutoff).primaryKeys();
   const newestFirst = await db.undoLog.orderBy('createdAt').reverse().primaryKeys();
-  const excess = newestFirst.slice(UNDO_LIMITS.maxEntries);
-  if (excess.length > 0) {
-    await db.undoLog.bulkDelete(excess);
+  const pruned = [...new Set([...expired, ...newestFirst.slice(UNDO_LIMITS.maxEntries)])];
+  if (pruned.length > 0) {
+    await db.undoLog.bulkDelete(pruned);
+    await db.undoItems.where('entryId').anyOf(pruned).delete();
   }
 }
 
@@ -94,16 +126,20 @@ async function nextCreatedAt(db: RepoOrganizerDb, now: number): Promise<string> 
 }
 
 /**
- * Validates and writes an entry created now, then prunes; runs inside the transaction of the
- * action it records, which must cover `undoLog`. Returns the entry as written.
+ * Validates and writes an entry created now with its items, then prunes; runs inside the
+ * transaction of the action it records, which must cover `undoLog` and `undoItems`.
  */
 export async function recordUndoEntry(
   db: RepoOrganizerDb,
-  entry: Omit<UndoEntry, 'createdAt'>,
+  entry: { readonly id: string; readonly label: UndoLabel },
+  items: readonly NewUndoItem[],
   now: number,
 ): Promise<UndoEntry> {
   const written = undoEntrySchema.parse({ ...entry, createdAt: await nextCreatedAt(db, now) });
   await db.undoLog.put(written);
+  await db.undoItems.bulkPut(
+    items.map((item, seq) => undoItemSchema.parse({ ...item, entryId: written.id, seq })),
+  );
   await pruneUndoLog(db, now);
   return written;
 }
@@ -111,11 +147,11 @@ export async function recordUndoEntry(
 /** Rows that an undo left with no source and no live save turn gone, as everywhere else. */
 export async function retireRowsOf(
   db: RepoOrganizerDb,
-  entry: UndoEntry,
+  patches: readonly RecordPatch[],
   now: number,
 ): Promise<void> {
   const ids = repoIdsOfPatches(
-    entry.inverse.filter((patch) => patch.table === 'repos' || patch.table === 'savedRepos'),
+    patches.filter((patch) => patch.table === 'repos' || patch.table === 'savedRepos'),
   );
   if (ids.length === 0) {
     return;
@@ -139,46 +175,57 @@ function undoEntry(
   const { db } = ctx;
   return guardedWrite(ctx, 'undo.apply', async (meta: WriteMeta) => {
     const entry = await liveEntry(db, id, clock.now());
-    if (entry === null || entry.restar.length > 0) {
+    if (entry === null || needsGitHub(entry)) {
       return err(entry === null ? UNDO_GONE : NEEDS_GITHUB);
     }
-    const outcome = await runInverse(db, meta, entry.inverse);
+    const patches = (await entryItems(db, id)).flatMap((item) => item.patches);
+    const outcome = await runInverse(db, meta, patches);
     await db.undoLog.delete(id);
-    await retireRowsOf(db, entry, clock.now());
+    await db.undoItems.where('entryId').equals(id).delete();
+    await retireRowsOf(db, patches, clock.now());
     return ok(outcome);
   });
 }
 
-/** Thrown to abort the dry run of `inspect`, carrying its report. */
-class DryRun extends Error {
-  constructor(readonly report: UndoReport | null) {
-    super('Undo dry run.');
+/** An unstar: a repository is undoable when every record of it is as the unstar left it. */
+async function reportOf(
+  db: RepoOrganizerDb,
+  entry: UndoEntry,
+  items: readonly UndoItem[],
+): Promise<UndoReport> {
+  if (!needsGitHub(entry)) {
+    const outcome = await inspectInverse(
+      db,
+      items.flatMap((item) => item.patches),
+    );
+    return { entry, needsGitHub: false, undoable: outcome.restored, ...outcome };
   }
+  const outcomes = await inspectGroups(
+    db,
+    items.map((item) => item.patches),
+  );
+  const undoable = outcomes.filter((outcome) => outcome.stale.length === 0).length;
+  const stale = outcomes.flatMap((outcome) => outcome.stale);
+  return { entry, needsGitHub: true, undoable, restored: undoable, stale };
 }
 
 async function inspectEntry(
   ctx: UserStoreContext,
   clock: Clock,
   id: string,
-): Promise<UndoReport | null> {
+): Promise<Result<UndoReport, UndoError>> {
   const { db } = ctx;
   try {
-    await stampedTransaction(db, ctx.meta, db.tables, async (meta) => {
+    return await db.transaction('r', db.tables, async () => {
       const entry = await liveEntry(db, id, clock.now());
-      const outcome = entry === null ? null : await runInverse(db, meta, entry.inverse);
-      throw new DryRun(
-        entry === null || outcome === null
-          ? null
-          : { entry, needsGitHub: false, undoable: outcome.restored, ...outcome },
-      );
+      return entry === null
+        ? err(UNDO_GONE)
+        : ok(await reportOf(db, entry, await entryItems(db, id)));
     });
-  } catch (thrown) {
-    if (thrown instanceof DryRun) {
-      return thrown.report;
-    }
+  } catch {
     ctx.log.warn('An undo check failed.', { operation: 'undo.inspect' });
+    return err(UNDO_STORAGE);
   }
-  return null;
 }
 
 export function createUndoLog(db: RepoOrganizerDb, deps: UndoLogDeps = {}): UndoLog {
@@ -190,10 +237,7 @@ export function createUndoLog(db: RepoOrganizerDb, deps: UndoLogDeps = {}): Undo
       const entries = await db.undoLog.orderBy('createdAt').reverse().toArray();
       return entries.filter((entry) => !isExpired(entry, now));
     },
-    inspect: async (id) => {
-      const report = await inspectEntry(ctx, clock, id);
-      return report === null ? err(UNDO_GONE) : ok(report);
-    },
+    inspect: (id) => inspectEntry(ctx, clock, id),
     undo: (id) => undoEntry(ctx, clock, id),
   };
 }

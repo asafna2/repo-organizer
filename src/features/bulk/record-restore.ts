@@ -3,26 +3,37 @@
 // the action left (updatedAt and device): otherwise a later edit, here or from another device,
 // owns it and it is reported as `edited`. A restored record gets a fresh stamp, so in the Gist
 // sync (P8) the undo is the newest edit; a record the action created ends as a tombstone. A tag
-// or folder membership comes back only while its tag or folder is live (`depends` otherwise), so
-// tags are restored first. A `repos` row gets back its corpus state only while it still has the
-// state the action left; its GitHub metadata is never touched.
+// or folder membership comes back only while its tag or folder is live (`depends` otherwise). A
+// `repos` row gets back its corpus state only while it still has the state the action left; its
+// GitHub metadata is never touched. Review M3 and M4: the records are read in bulk
+// (inverse-state.ts), the decision is pure (so `inspect` makes it read-only and says exactly
+// what the undo would do), and each table is written in bulk. The order: tags the action deleted
+// come back first, so their memberships find them live; then the other records, newest first;
+// and last the tags the action created or revived, each ended only when no live membership of
+// it is left (a later edit still uses it otherwise: `depends`).
 import type { z } from 'zod';
 import { folderItemRecordSchema } from '@/features/folders/folder-schema';
 import { followUpRecordSchema } from '@/features/follow-ups/follow-up-schema';
 import { deleted } from '@/features/follow-ups/snooze';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { repoRecordSchema } from '@/shared/db/schema';
-import type { FolderItem, FollowUp, RepoTag, SavedRepo, SyncMeta, Tag } from '@/shared/db/types';
-import type { RecordPatch, RepoStatePatch, UndoStamp } from '@/shared/db/undo-types';
+import type { Repo, SyncMeta } from '@/shared/db/types';
+import type {
+  RecordPatch,
+  RepoCorpusState,
+  UndoStamp,
+  UserRecordPatch,
+} from '@/shared/db/undo-types';
 import {
   repoTagRecordSchema,
   savedRepoRecordSchema,
   tagRecordSchema,
 } from '@/shared/db/user-schema';
 import { isLive, liveMeta, tombstoneMeta, type WriteMeta } from '@/shared/sync-meta/sync-meta';
+import { endsTag, loadInverseState, pairKey, type InverseState } from './inverse-state';
 import { corpusStateOf, repoIdOfPatch, sameCorpusState } from './patches';
 
-/** `edited`: a later edit owns the record; `depends`: its tag or folder is gone. */
+/** `edited`: a later edit owns the record; `depends`: its tag or folder is gone, or still used. */
 export type StaleReason = 'edited' | 'depends';
 
 export interface StalePatch {
@@ -37,127 +48,221 @@ export interface InverseOutcome {
   readonly stale: readonly StalePatch[];
 }
 
-/** How to read and write one record of a table, with its schema and its rules. */
-interface Spec<R extends SyncMeta> {
-  /** The record now, by the patch's key. */
-  readonly get: () => Promise<R | undefined>;
-  readonly put: (record: R) => Promise<unknown>;
-  readonly schema: z.ZodType<R>;
-  /** The fields a tombstone keeps (a follow-up drops its reason); all of them by default. */
-  readonly ended?: (record: R) => R;
-  /** Whether a live record may come back: its tag or folder is live. */
-  readonly canRevive?: (record: R) => Promise<boolean>;
+type UserTable = UserRecordPatch['table'];
+
+/** A record to write back: `content` with a live or a tombstone stamp after `current`'s. */
+interface UserWrite {
+  readonly table: UserTable;
+  readonly current: SyncMeta;
+  readonly content: SyncMeta;
+  readonly live: boolean;
+}
+
+interface RepoWrite {
+  readonly table: 'repos';
+  readonly current: Repo;
+  readonly before: RepoCorpusState;
+}
+
+type PlannedWrite = UserWrite | RepoWrite;
+
+interface Decision {
+  readonly patch: RecordPatch;
+  readonly write: PlannedWrite | null;
+  readonly reason: StaleReason | null;
+}
+
+interface InversePlan {
+  readonly writes: readonly PlannedWrite[];
+  readonly stale: readonly StalePatch[];
 }
 
 function sameStamp(current: SyncMeta, after: UndoStamp): boolean {
   return current.updatedAt === after.updatedAt && current.deviceId === after.deviceId;
 }
 
-async function restoreUser<R extends SyncMeta>(
-  spec: Spec<R>,
-  before: R | null,
-  after: UndoStamp,
-  meta: WriteMeta,
-): Promise<StaleReason | null> {
-  const current = await spec.get();
-  if (current === undefined || !sameStamp(current, after)) {
-    return 'edited';
-  }
-  if (before !== null && isLive(before)) {
-    if (spec.canRevive !== undefined && !(await spec.canRevive(before))) {
-      return 'depends';
-    }
-    await spec.put(spec.schema.parse({ ...before, ...liveMeta(meta, current) }));
-    return null;
-  }
-  const content = before ?? (spec.ended === undefined ? current : spec.ended(current));
-  await spec.put(spec.schema.parse({ ...content, ...tombstoneMeta(meta, current) }));
-  return null;
+function stale(patch: RecordPatch, reason: StaleReason): Decision {
+  return { patch, write: null, reason };
 }
 
-async function restoreRepo(
-  db: RepoOrganizerDb,
-  patch: RepoStatePatch,
-): Promise<StaleReason | null> {
-  const current = await db.repos.get(patch.key);
-  if (current === undefined || !sameCorpusState(corpusStateOf(current), patch.after)) {
-    return 'edited';
-  }
-  await db.repos.put(repoRecordSchema.parse({ ...current, ...patch.before }));
-  return null;
-}
-
-function isLiveRecord(record: SyncMeta | undefined): boolean {
-  return record !== undefined && isLive(record);
-}
-
-function repoTagSpec(db: RepoOrganizerDb, key: readonly [number, string]): Spec<RepoTag> {
-  return {
-    get: () => db.repoTags.get([key[0], key[1]]),
-    put: (record) => db.repoTags.put(record),
-    schema: repoTagRecordSchema,
-    canRevive: async (record) => isLiveRecord(await db.tags.get(record.tagId)),
-  };
-}
-
-function folderItemSpec(db: RepoOrganizerDb, key: readonly [string, number]): Spec<FolderItem> {
-  return {
-    get: () => db.folderItems.get([key[0], key[1]]),
-    put: (record) => db.folderItems.put(record),
-    schema: folderItemRecordSchema,
-    canRevive: async (record) => isLiveRecord(await db.folders.get(record.folderId)),
-  };
-}
-
-function followUpSpec(db: RepoOrganizerDb, key: number): Spec<FollowUp> {
-  return {
-    get: () => db.followUps.get(key),
-    put: (record) => db.followUps.put(record),
-    schema: followUpRecordSchema,
-    ended: (record) => deleted(record),
-  };
-}
-
-function restorePatch(
-  db: RepoOrganizerDb,
-  meta: WriteMeta,
-  patch: RecordPatch,
-): Promise<StaleReason | null> {
+/** The current record of a user patch, from the state. */
+function currentOf(state: InverseState, patch: UserRecordPatch) {
   switch (patch.table) {
-    case 'tags': {
-      const spec: Spec<Tag> = {
-        get: () => db.tags.get(patch.key),
-        put: (record) => db.tags.put(record),
-        schema: tagRecordSchema,
-      };
-      return restoreUser(spec, patch.before, patch.after, meta);
-    }
+    case 'tags':
+      return state.tags.get(patch.key);
     case 'repoTags':
-      return restoreUser(repoTagSpec(db, patch.key), patch.before, patch.after, meta);
+      return state.repoTags.get(pairKey(patch.key[0], patch.key[1]));
     case 'folderItems':
-      return restoreUser(folderItemSpec(db, patch.key), patch.before, patch.after, meta);
+      return state.folderItems.get(pairKey(patch.key[0], patch.key[1]));
     case 'followUps':
-      return restoreUser(followUpSpec(db, patch.key), patch.before, patch.after, meta);
-    case 'savedRepos': {
-      const spec: Spec<SavedRepo> = {
-        get: () => db.savedRepos.get(patch.key),
-        put: (record) => db.savedRepos.put(record),
-        schema: savedRepoRecordSchema,
-      };
-      return restoreUser(spec, patch.before, patch.after, meta);
-    }
-    case 'repos':
-      return restoreRepo(db, patch);
+      return state.followUps.get(patch.key);
+    case 'savedRepos':
+      return state.savedRepos.get(patch.key);
   }
 }
 
-/** Tags first, so the memberships that need them find them live; otherwise the reverse order. */
-function undoOrder(patches: readonly RecordPatch[]): readonly RecordPatch[] {
-  const reversed = patches.toReversed();
-  return [
-    ...reversed.filter((patch) => patch.table === 'tags'),
-    ...reversed.filter((patch) => patch.table !== 'tags'),
-  ];
+/** Whether a membership `before` may come back: its tag or folder is live after the revivals. */
+function canRevive(
+  state: InverseState,
+  revived: ReadonlySet<string>,
+  patch: UserRecordPatch,
+): boolean {
+  if (patch.table === 'repoTags') {
+    const tag = state.tags.get(patch.key[1]);
+    return revived.has(patch.key[1]) || (tag !== undefined && isLive(tag));
+  }
+  if (patch.table === 'folderItems') {
+    const folder = state.folders.get(patch.key[0]);
+    return folder !== undefined && isLive(folder);
+  }
+  return true;
+}
+
+function decideUser(
+  state: InverseState,
+  revived: ReadonlySet<string>,
+  patch: UserRecordPatch,
+): Decision {
+  const current = currentOf(state, patch);
+  if (current === undefined || !sameStamp(current, patch.after)) {
+    return stale(patch, 'edited');
+  }
+  const { before } = patch;
+  if (before !== null && isLive(before)) {
+    return canRevive(state, revived, patch)
+      ? { patch, write: { table: patch.table, current, content: before, live: true }, reason: null }
+      : stale(patch, 'depends');
+  }
+  const content = before ?? endedContent(state, patch) ?? current;
+  return { patch, write: { table: patch.table, current, content, live: false }, reason: null };
+}
+
+/** What a tombstone of a record the action created keeps: a follow-up drops its reason. */
+function endedContent(state: InverseState, patch: UserRecordPatch): SyncMeta | undefined {
+  if (patch.table !== 'followUps') {
+    return undefined;
+  }
+  const current = state.followUps.get(patch.key);
+  return current === undefined ? undefined : deleted(current);
+}
+
+function decideRepo(
+  state: InverseState,
+  patch: Extract<RecordPatch, { table: 'repos' }>,
+): Decision {
+  const current = state.repos.get(patch.key);
+  if (current === undefined || !sameCorpusState(corpusStateOf(current), patch.after)) {
+    return stale(patch, 'edited');
+  }
+  return { patch, write: { table: 'repos', current, before: patch.before }, reason: null };
+}
+
+function decide(state: InverseState, revived: ReadonlySet<string>, patch: RecordPatch): Decision {
+  return patch.table === 'repos' ? decideRepo(state, patch) : decideUser(state, revived, patch);
+}
+
+/** Live memberships of `tagId` once the decided writes are done. */
+function liveMembersAfter(
+  state: InverseState,
+  membersAfter: ReadonlyMap<string, boolean>,
+  tagId: string,
+): number {
+  return (state.members.get(tagId) ?? []).filter(
+    (member) => membersAfter.get(pairKey(member.repoId, member.tagId)) ?? isLive(member),
+  ).length;
+}
+
+function membershipsAfter(decisions: readonly Decision[]): ReadonlyMap<string, boolean> {
+  return new Map(
+    decisions.flatMap(({ patch, write }) =>
+      patch.table === 'repoTags' && write !== null && write.table === 'repoTags'
+        ? [[pairKey(patch.key[0], patch.key[1]), write.live] as const]
+        : [],
+    ),
+  );
+}
+
+/** The decisions of `patches`, in the order of the file comment; pure. */
+function planInverse(state: InverseState, patches: readonly RecordPatch[]): InversePlan {
+  const revivals = patches.filter((patch) => patch.table === 'tags' && !endsTag(patch));
+  const endings = patches.filter((patch) => patch.table === 'tags' && endsTag(patch));
+  const others = patches.filter((patch) => patch.table !== 'tags').toReversed();
+  const revivalDecisions = revivals.map((patch) => decide(state, new Set(), patch));
+  const revived = new Set(
+    revivalDecisions.flatMap(({ patch, write }) =>
+      patch.table === 'tags' && write !== null ? [patch.key] : [],
+    ),
+  );
+  const otherDecisions = others.map((patch) => decide(state, revived, patch));
+  const membersAfter = membershipsAfter(otherDecisions);
+  const endingDecisions = endings.map((patch) =>
+    patch.table === 'tags' && liveMembersAfter(state, membersAfter, patch.key) > 0
+      ? stale(patch, 'depends')
+      : decide(state, revived, patch),
+  );
+  const decisions = [...revivalDecisions, ...otherDecisions, ...endingDecisions];
+  return {
+    writes: decisions.flatMap(({ write }) => (write === null ? [] : [write])),
+    stale: decisions.flatMap(({ patch, reason }) =>
+      reason === null ? [] : [{ table: patch.table, repoId: repoIdOfPatch(patch), reason }],
+    ),
+  };
+}
+
+const SCHEMAS: Readonly<Record<UserTable, z.ZodType<SyncMeta>>> = {
+  tags: tagRecordSchema,
+  repoTags: repoTagRecordSchema,
+  folderItems: folderItemRecordSchema,
+  followUps: followUpRecordSchema,
+  savedRepos: savedRepoRecordSchema,
+};
+
+function stamped(meta: WriteMeta, write: UserWrite): SyncMeta {
+  const sync = write.live ? liveMeta(meta, write.current) : tombstoneMeta(meta, write.current);
+  return SCHEMAS[write.table].parse({ ...write.content, ...sync });
+}
+
+function restoredRow(write: RepoWrite): Repo {
+  const { sources, starredAt, status, goneAt } = write.before;
+  return repoRecordSchema.parse({ ...write.current, sources, starredAt, status, goneAt });
+}
+
+/** Writes the plan, one bulk put a table, inside the caller's read-write transaction. */
+async function writeInverse(
+  db: RepoOrganizerDb,
+  meta: WriteMeta,
+  writes: readonly PlannedWrite[],
+): Promise<void> {
+  const userWrites = writes.filter((write): write is UserWrite => write.table !== 'repos');
+  const byTable = Map.groupBy(userWrites, (write) => write.table);
+  for (const [table, group] of byTable) {
+    await db.table(table).bulkPut(group.map((write) => stamped(meta, write)));
+  }
+  const rows = writes.filter((write): write is RepoWrite => write.table === 'repos');
+  if (rows.length > 0) {
+    await db.repos.bulkPut(rows.map(restoredRow));
+  }
+}
+
+/** What undoing `patches` would do now, without writing; inside any transaction. */
+export async function inspectInverse(
+  db: RepoOrganizerDb,
+  patches: readonly RecordPatch[],
+): Promise<InverseOutcome> {
+  const plan = planInverse(await loadInverseState(db, patches), patches);
+  return { restored: plan.writes.length, stale: plan.stale };
+}
+
+/** The outcome of each group of patches, decided over one state (an unstar: one per repository). */
+export async function inspectGroups(
+  db: RepoOrganizerDb,
+  groups: readonly (readonly RecordPatch[])[],
+): Promise<readonly InverseOutcome[]> {
+  const state = await loadInverseState(db, groups.flat());
+  return groups.map((patches) => {
+    const plan = planInverse(state, patches);
+    return { restored: plan.writes.length, stale: plan.stale };
+  });
 }
 
 /** Writes the inverse of `patches`; runs inside the caller's transaction over every table. */
@@ -166,15 +271,7 @@ export async function runInverse(
   meta: WriteMeta,
   patches: readonly RecordPatch[],
 ): Promise<InverseOutcome> {
-  let restored = 0;
-  let stale: readonly StalePatch[] = [];
-  for (const patch of undoOrder(patches)) {
-    const reason = await restorePatch(db, meta, patch);
-    if (reason === null) {
-      restored += 1;
-    } else {
-      stale = [...stale, { table: patch.table, repoId: repoIdOfPatch(patch), reason }];
-    }
-  }
-  return { restored, stale };
+  const plan = planInverse(await loadInverseState(db, patches), patches);
+  await writeInverse(db, meta, plan.writes);
+  return { restored: plan.writes.length, stale: plan.stale };
 }

@@ -13,7 +13,7 @@ import { guardedWrite, userStoreContext, type UserStoreContext } from '@/shared/
 import { ok, type Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { repoIdsOfPatches, stampOf } from './patches';
-import { recordUndoEntry, type UndoLogDeps } from './undo-log';
+import { patchItems, recordUndoEntry, type UndoLogDeps } from './undo-log';
 
 export interface TagActionOutcome {
   /** The undo entry; null when nothing changed. */
@@ -119,8 +119,8 @@ function recorded<T>(
       if (patches.length === 0) {
         return ok({ entryId: null, data: result.data });
       }
-      const entry = { id: ctx.newId(), label: spec.label(before, patches), inverse: patches };
-      await recordUndoEntry(db, { ...entry, restar: [] }, clock.now());
+      const entry = { id: ctx.newId(), label: spec.label(before, patches) };
+      await recordUndoEntry(db, entry, patchItems(patches), clock.now());
       return ok({ entryId: entry.id, data: result.data });
     },
   );

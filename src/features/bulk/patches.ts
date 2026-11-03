@@ -1,6 +1,8 @@
 // Building blocks of undo patches (D21, T6.05): the stamp a write left on a user record, and the
 // corpus state of a `repos` row (its sources and whether it is gone), which is all an undo ever
-// restores of a row: its GitHub metadata belongs to the sync.
+// restores of a row: its GitHub metadata belongs to the sync. The state also carries the sync
+// run that last saw the star, the row's stamp for it (review L6): an undo compares it, never
+// writes it.
 import type { Repo, SyncMeta } from '@/shared/db/types';
 import type { RecordPatch, RepoCorpusState, UndoStamp } from '@/shared/db/undo-types';
 
@@ -14,6 +16,7 @@ export function corpusStateOf(repo: Repo): RepoCorpusState {
     starredAt: repo.starredAt,
     status: repo.status,
     goneAt: repo.goneAt,
+    starredRunId: repo.seen.starredRunId,
   };
 }
 
@@ -23,7 +26,8 @@ export function sameCorpusState(a: RepoCorpusState, b: RepoCorpusState): boolean
     a.sources.owned === b.sources.owned &&
     a.starredAt === b.starredAt &&
     a.status === b.status &&
-    a.goneAt === b.goneAt
+    a.goneAt === b.goneAt &&
+    a.starredRunId === b.starredRunId
   );
 }
 

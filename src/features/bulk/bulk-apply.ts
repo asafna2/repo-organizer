@@ -15,7 +15,7 @@ import { addTagTo, removeTagFrom, resolveTagForApply, type ApplyContext } from '
 import { clearFollowUps, setFolderMembership, setFollowUps, setSaved } from './apply-steps';
 import type { BulkPlan, PlanError, PlanStep } from './bulk-types';
 import { repoIdsOfPatches } from './patches';
-import { recordUndoEntry, type UndoLogDeps } from './undo-log';
+import { patchItems, recordUndoEntry, type UndoLogDeps } from './undo-log';
 
 export interface BulkApplyOutcome {
   /** The undo entry of the action; null when nothing needed to change. */
@@ -116,7 +116,7 @@ export function applyBulkPlan(
     const changed = repoIdsOfPatches(patches).length;
     const id = store.newId();
     const label = { action: plan.action, count: changed, name: plan.name, target: null };
-    await recordUndoEntry(db, { id, label, inverse: patches, restar: [] }, clock.now());
+    await recordUndoEntry(db, { id, label }, patchItems(patches), clock.now());
     return ok({ entryId: id, changed });
   });
 }

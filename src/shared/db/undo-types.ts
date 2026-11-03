@@ -1,10 +1,12 @@
-// Records of the `undoLog` table (Phase 6, PRD 3.3 "UndoEntry", D21). An entry keeps, for every
-// record an action changed, the record as it was before (`before`, null when the action created
-// it) and the stamp the action left on it (`after`). Undo writes `before` back with a fresh stamp
-// (a tombstone when it was null), so last-write-wins in the Gist sync (P8) sees the undo as the
-// newest edit; a record whose stamp moved on since was edited later and is left alone. For a
-// `repos` row only the corpus state that bulk actions change is kept, never GitHub metadata, which
-// a sync may rewrite in between. The log is device state: it is never exported or synced.
+// Records of the `undoLog` and `undoItems` tables (Phase 6, PRD 3.3 "UndoEntry", D21). An entry
+// is a header (its label) and item rows (review M4) that keep, for every record an action changed,
+// the record as it was before (`before`, null when the action created it) and the stamp the action
+// left on it (`after`). Undo writes `before` back with a fresh stamp (a tombstone when it was
+// null), so last-write-wins in the Gist sync (P8) sees the undo as the newest edit; a record whose
+// stamp moved on since was edited later and is left alone. For a `repos` row only the corpus
+// state that bulk actions change is kept, with the sync run that last saw the star (its stamp,
+// review L6), never GitHub metadata, which a sync may rewrite in between. The log is device
+// state: it is never exported or synced.
 import type {
   FolderItem,
   FollowUp,
@@ -44,6 +46,12 @@ export interface RepoCorpusState {
   readonly starredAt: IsoDateTime | null;
   readonly status: RepoStatus;
   readonly goneAt: IsoDateTime | null;
+  /**
+   * `seen.starredRunId`: the sync run that last saw the repository starred. Bulk actions never
+   * change it and a sync changes it only when GitHub lists the star again, so a star given and
+   * taken back on github.com since the action shows here although the rest looks the same (L6).
+   */
+  readonly starredRunId: string | null;
 }
 
 /** A `repos` row has no stamp: undo applies while its corpus state is still `after`. */
@@ -102,13 +110,13 @@ export interface UndoItem {
   readonly restar: RestarItem | null;
 }
 
-/** A row of `undoLog` (key `id`; index `createdAt`). */
+/**
+ * A row of `undoLog` (key `id`; index `createdAt`): the header of an entry. Its records are the
+ * `undoItems` of the entry, written back on undo in the order of record-restore.ts. An entry
+ * labelled `unstar` stars repositories again on GitHub first (the unstar runner).
+ */
 export interface UndoEntry {
   readonly id: string;
   readonly createdAt: IsoDateTime;
   readonly label: UndoLabel;
-  /** Written back on undo: tags first, then the rest in reverse order (record-restore.ts). */
-  readonly inverse: readonly RecordPatch[];
-  /** Unstar (T6.07): starred again with `PUT` before the patches of that repository apply. */
-  readonly restar: readonly RestarItem[];
 }

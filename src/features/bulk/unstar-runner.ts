@@ -16,7 +16,7 @@ import type { SyncLock } from '@/features/corpus/sync-lock';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { NO_TOKEN, type ActionFailure } from '@/features/saved/star-repo';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { RestarItem, UndoEntry } from '@/shared/db/undo-types';
+import type { RecordPatch, RestarItem, UndoEntry } from '@/shared/db/undo-types';
 import { userStoreContext, type UserStoreContext } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
@@ -34,8 +34,8 @@ import {
   type Loop,
   type RepoFailure,
 } from './star-write';
-import { isStarredHere, patchesOf, recordUnstar, settleRepo, stillAsLeft } from './unstar-local';
-import { isExpired, type UndoLogDeps } from './undo-log';
+import { isStarredHere, recordUnstar, settleRepo, stillAsLeft } from './unstar-local';
+import { entryItems, isExpired, needsGitHub, type UndoLogDeps } from './undo-log';
 
 export type { RepoFailure } from './star-write';
 
@@ -284,13 +284,19 @@ async function staleOne(
   return { ...loop, report: { ...loop.report, stale, stoppedBy } };
 }
 
+/** A repository of the entry to star again, with the records to write back after the PUT. */
+interface RestarTarget {
+  readonly item: RestarItem;
+  readonly patches: readonly RecordPatch[];
+}
+
 async function restarOne(
   runner: Runner,
   entry: UndoEntry,
   loop: Loop<RestarReport>,
-  item: RestarItem,
+  { item, patches }: RestarTarget,
 ): Promise<Loop<RestarReport>> {
-  if (!(await stillAsLeft(runner.ctx.db, patchesOf(entry, item.repoId)))) {
+  if (!(await stillAsLeft(runner.ctx.db, patches))) {
     return staleOne(runner, entry, loop, item.repoId);
   }
   if (!(await paced(runner))) {
@@ -315,11 +321,14 @@ const EMPTY_RESTAR: RestarReport = {
 
 async function restarAll(runner: Runner, entry: UndoEntry): Promise<RestarReport> {
   const { signal } = runner.deps;
+  const targets = (await entryItems(runner.ctx.db, entry.id)).flatMap(({ restar, patches }) =>
+    restar === null ? [] : [{ item: restar, patches }],
+  );
   let loop = startLoop(EMPTY_RESTAR);
-  for (const item of entry.restar) {
+  for (const target of targets) {
     loop = halted(loop.report, signal)
-      ? skipped(loop, item.repoId, signal)
-      : await restarOne(runner, entry, loop, item);
+      ? skipped(loop, target.item.repoId, signal)
+      : await restarOne(runner, entry, loop, target);
   }
   return loop.report;
 }
@@ -334,7 +343,7 @@ export async function undoUnstar(
   if (entry === undefined || isExpired(entry, (deps.clock ?? systemClock).now())) {
     return err(GONE);
   }
-  if (entry.restar.length === 0) {
+  if (!needsGitHub(entry)) {
     return err(NOT_UNSTAR);
   }
   const client = await readyClient(deps);

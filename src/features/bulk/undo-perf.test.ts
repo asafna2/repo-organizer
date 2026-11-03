@@ -19,7 +19,7 @@ const testDb = setupTestDb();
 
 const REPOS = 10_000;
 /** Each of apply, inspect and undo of 10,000 patches stays under this on fake-indexeddb. */
-const BUDGET_MS = 20_000;
+const BUDGET_MS = 5_000;
 
 async function timed<T>(
   run: () => Promise<T>,

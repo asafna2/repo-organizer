@@ -52,7 +52,12 @@ export const DB_VERSIONS: readonly DbVersion[] = [
   { version: 4, stores: { followUps: 'repoId, nextFireAt' } },
   // Phase 6: the undo log of bulk actions (D21: 20 entries or 7 days). Device state, not user
   // data: no SyncMeta, never exported or synced (PRD 3.3, 3.7); `createdAt` orders the pruning.
-  { version: 5, stores: { undoLog: 'id, createdAt' } },
+  // An entry is a small header in `undoLog` and its patches are rows of `undoItems` (review M4),
+  // in order by `seq`, so an unstar run appends one row a repository and its undo removes one.
+  {
+    version: 5,
+    stores: { undoLog: 'id, createdAt', undoItems: '[entryId+seq], entryId, [entryId+repoId]' },
+  },
 ];
 
 const isoDateTime = z.iso.datetime();

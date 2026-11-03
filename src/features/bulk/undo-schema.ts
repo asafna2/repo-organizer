@@ -1,6 +1,7 @@
-// The Zod schema of an undo entry (D21, PRD 3.3 "UndoEntry"). The undo log validates every entry
-// with it before it writes (PRD 3.4). A patch's `before` record uses the record schema of its
-// table, so an undo can only ever write back a record that its store would have written.
+// The Zod schemas of an undo entry (D21, PRD 3.3 "UndoEntry"): its header and its item rows
+// (review M4). The undo log validates every header and item with them before it writes (PRD 3.4).
+// A patch's `before` record uses the record schema of its table, so an undo can only ever write
+// back a record that its store would have written.
 import { z } from 'zod';
 import { folderItemRecordSchema } from '@/features/folders/folder-schema';
 import { followUpRecordSchema } from '@/features/follow-ups/follow-up-schema';
@@ -32,6 +33,8 @@ const UNDO_ACTIONS = [
 
 /** A label shows a tag or folder name: at most 200 characters (the longest name is shorter). */
 const LABEL_NAME_MAX = 200;
+/** A sync run id, or a reconcile mark on one (`missed:` and the id). */
+const RUN_ID_MAX = 120;
 
 const stampSchema = z.object({
   updatedAt: isoDateTimeSchema,
@@ -44,6 +47,7 @@ export const repoCorpusStateSchema = z
     starredAt: isoDateTimeSchema.nullable(),
     status: z.enum(['active', 'gone']),
     goneAt: isoDateTimeSchema.nullable(),
+    starredRunId: z.string().max(RUN_ID_MAX).nullable(),
   })
   .readonly();
 
@@ -109,10 +113,6 @@ export const undoEntrySchema: z.ZodType<UndoEntry> = z
         name: z.string().max(LABEL_NAME_MAX).nullable(),
         target: z.string().max(LABEL_NAME_MAX).nullable(),
       })
-      .readonly(),
-    inverse: z.array(patchSchema).readonly(),
-    restar: z
-      .array(z.object({ repoId: repoIdSchema, fullName: fullNameSchema }).readonly())
       .readonly(),
   })
   .readonly();
