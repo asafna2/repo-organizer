@@ -1,7 +1,12 @@
+// Why an import file was refused (FR-05, T3.10, T3.21). Each error carries the i18n key the UI
+// shows and, for a record, where the record is: its collection, its position and its id. Never
+// its content: a URL, a note or a repository name may be private, and an import that fails is
+// often reported or logged.
 import type { LinkUrlIssue } from '@/features/links/link-schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate, TranslateParams } from '@/shared/i18n/translate';
 
+/** The arrays of an export file, in file order. */
 export const EXPORT_COLLECTIONS = [
   'repoRefs',
   'tags',
@@ -17,6 +22,21 @@ export const EXPORT_COLLECTIONS = [
 
 export type ExportCollection = (typeof EXPORT_COLLECTIONS)[number];
 
+/** The i18n label of each collection, for the `{collection}` slot of the messages. */
+export const COLLECTION_LABELS: Readonly<Record<ExportCollection, MessageKey>> = {
+  repoRefs: 'export.collection.repoRefs',
+  tags: 'export.collection.tags',
+  repoTags: 'export.collection.repoTags',
+  notes: 'export.collection.notes',
+  followUps: 'export.collection.followUps',
+  folders: 'export.collection.folders',
+  folderItems: 'export.collection.folderItems',
+  links: 'export.collection.links',
+  savedRepos: 'export.collection.savedRepos',
+  importBatches: 'export.collection.importBatches',
+};
+
+/** Where a record is in the file: `index` is 0-based; `id` is null when it is not a plain id. */
 export interface ImportRecordRef {
   readonly collection: ExportCollection;
   readonly index: number;
@@ -56,6 +76,66 @@ export type ImportFileError =
       readonly messageKey: MessageKey;
     };
 
+export const NOT_JSON: ImportFileError = { code: 'not-json', messageKey: 'errors.import.notJson' };
+export const NOT_EXPORT: ImportFileError = {
+  code: 'not-export',
+  messageKey: 'errors.import.notExport',
+};
+
+export function tooLarge(maxMb: number): ImportFileError {
+  return { code: 'too-large', maxMb, messageKey: 'errors.import.tooLarge' };
+}
+
+export function malformed(paths: readonly string[]): ImportFileError {
+  return { code: 'malformed', paths, messageKey: 'errors.import.malformed' };
+}
+
+export function futureVersion(version: number): ImportFileError {
+  return { code: 'future-version', version, messageKey: 'errors.import.futureVersion' };
+}
+
+export function invalidRecord(record: ImportRecordRef, paths: readonly string[]): ImportFileError {
+  return { code: 'invalid-record', record, paths, messageKey: 'errors.import.invalidRecord' };
+}
+
+export function forbiddenLink(record: ImportRecordRef, issue: LinkUrlIssue): ImportFileError {
+  return { code: 'forbidden-link', record, issue, messageKey: 'errors.import.forbiddenLink' };
+}
+
+export function duplicateRecord(record: ImportRecordRef): ImportFileError {
+  return { code: 'duplicate-record', record, messageKey: 'errors.import.duplicateRecord' };
+}
+
+export function unsupportedContent(collection: ExportCollection): ImportFileError {
+  return {
+    code: 'unsupported-content',
+    collection,
+    messageKey: 'errors.import.unsupportedContent',
+  };
+}
+
+function recordParams(record: ImportRecordRef, t: Translate): TranslateParams {
+  return {
+    collection: t(COLLECTION_LABELS[record.collection]),
+    number: record.index + 1,
+    id: record.id ?? '-',
+  };
+}
+
+/** The values of the placeholders of `error.messageKey`: `t(error.messageKey, params)`. */
 export function importErrorParams(error: ImportFileError, t: Translate): TranslateParams {
-  throw new Error(`not implemented: ${typeof error} ${typeof t}`);
+  switch (error.code) {
+    case 'too-large':
+      return { max: error.maxMb };
+    case 'future-version':
+      return { version: error.version };
+    case 'unsupported-content':
+      return { collection: t(COLLECTION_LABELS[error.collection]) };
+    case 'invalid-record':
+    case 'forbidden-link':
+    case 'duplicate-record':
+      return recordParams(error.record, t);
+    default:
+      return {};
+  }
 }
