@@ -1,16 +1,14 @@
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { liveState, planFor, repoViewsOf } from '../../../tests/support/bulk';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
-import { testClient } from '../../../tests/support/github-client';
-import { testStoreDeps, type TestStoreDeps } from '../../../tests/support/user-data';
+import { setupUnstarHarness } from '../../../tests/support/unstar';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
-import { createTagStore } from '@/features/tags/tag-store';
 import { systemClock } from '@/shared/time/clock';
-import { UNSTAR_INTERVAL_MS, runUnstar, undoUnstar, type UnstarDeps } from './unstar-runner';
+import { UNSTAR_INTERVAL_MS, runUnstar, undoUnstar } from './unstar-runner';
 
 // T6.07, T6.13: the unstar runner checks the permission, unstars one repository a second
 // (`DELETE`, serial), writes the local state of each success in its own transaction (keep as
@@ -19,79 +17,8 @@ import { UNSTAR_INTERVAL_MS, runUnstar, undoUnstar, type UnstarDeps } from './un
 // star date GitHub shows is new (A9), which the preview says.
 
 const testDb = setupTestDb();
-let deps: TestStoreDeps;
-let waits: readonly number[] = [];
-let requests: readonly { readonly method: string; readonly name: string; readonly at: number }[] =
-  [];
-
-const STARRED_AT = '2026-09-01T10:00:00.000Z';
-
-function runnerDeps(overrides: Partial<UnstarDeps> = {}): UnstarDeps {
-  return {
-    ...deps,
-    client: () => Promise.resolve(testClient()),
-    canWriteStars: true,
-    wait: (ms) => {
-      waits = [...waits, ms];
-      deps.clock.advance(ms);
-      return Promise.resolve();
-    },
-    ...overrides,
-  };
-}
-
-/** Answers DELETE and PUT on the starred endpoint: 204, or `status` for the named repositories. */
-function starredEndpoint(failures: Readonly<Record<string, number>> = {}, body = 'Server error') {
-  const answer =
-    (method: string) =>
-    async ({ request, params }: { request: Request; params: Record<string, unknown> }) => {
-      const name = `${String(params.owner)}/${String(params.repo)}`;
-      requests = [...requests, { method, name, at: deps.clock.now() }];
-      expect(await request.text()).toBe('');
-      const status = failures[`${method} ${name}`];
-      return status === undefined
-        ? new HttpResponse(null, { status: 204 })
-        : HttpResponse.json({ message: body }, { status });
-    };
-  server.use(
-    http.delete(`${TEST_API}/user/starred/:owner/:repo`, answer('DELETE')),
-    http.put(`${TEST_API}/user/starred/:owner/:repo`, answer('PUT')),
-  );
-}
-
-async function unstarPlan(keepSaved: boolean) {
-  return planFor(testDb(), { kind: 'unstar', keepSaved }, [1, 2, 3, 4]);
-}
-
-async function run(keepSaved: boolean, overrides: Partial<UnstarDeps> = {}) {
-  const result = await runUnstar(testDb(), await unstarPlan(keepSaved), runnerDeps(overrides));
-  if (!result.success) {
-    throw new Error(`Expected a run, got ${result.error.code}.`);
-  }
-  return result.data;
-}
-
-beforeEach(async () => {
-  deps = testStoreDeps(testDb());
-  waits = [];
-  requests = [];
-  const repo = (id: number, extra: Parameters<typeof sampleRepo>[0] = {}) =>
-    sampleRepo({
-      id,
-      nodeId: `R_${String(id)}`,
-      fullName: `example-org/repo-${String(id)}`,
-      starredAt: STARRED_AT,
-      ...extra,
-    });
-  await testDb().repos.bulkPut([
-    repo(1),
-    repo(2, { sources: { starred: true, owned: true } }),
-    repo(3, { sources: { starred: false, owned: false }, starredAt: null }),
-    repo(4),
-  ]);
-  const tag = await createTagStore(testDb(), deps).create('keep me');
-  await createRepoTagStore(testDb(), deps).add(1, tag.success ? tag.data.id : '');
-});
+const harness = setupUnstarHarness(testDb);
+const { runnerDeps, starredEndpoint, unstarPlan, run } = harness;
 
 describe('runUnstar', () => {
   it('unstars the planned repositories in order, one a second', async () => {
@@ -99,14 +26,14 @@ describe('runUnstar', () => {
 
     const report = await run(true);
 
-    expect(requests.map((request) => request.name)).toEqual([
+    expect(harness.requests().map((request) => request.name)).toEqual([
       'example-org/repo-1',
       'example-org/repo-2',
       'example-org/repo-4',
     ]);
-    expect(waits).toEqual([UNSTAR_INTERVAL_MS, UNSTAR_INTERVAL_MS]);
+    expect(harness.waits()).toEqual([UNSTAR_INTERVAL_MS, UNSTAR_INTERVAL_MS]);
     expect(UNSTAR_INTERVAL_MS).toBe(1000);
-    const [first, second, third] = requests.map((request) => request.at);
+    const [first, second, third] = harness.requests().map((request) => request.at);
     expect([(second ?? 0) - (first ?? 0), (third ?? 0) - (second ?? 0)]).toEqual([1000, 1000]);
     expect(report).toMatchObject({
       done: [1, 2, 4],
@@ -160,7 +87,7 @@ describe('runUnstar', () => {
       sources: { owned: true },
     });
     expect(await testDb().savedRepos.count()).toBe(0);
-    expect((await createRepoTagStore(testDb(), deps).listLive()).length).toBe(1);
+    expect((await createRepoTagStore(testDb(), harness.deps()).listLive()).length).toBe(1);
   });
 
   it('reports a repository GitHub refused and goes on with the rest', async () => {
@@ -203,7 +130,7 @@ describe('runUnstar', () => {
       notAttempted: [2, 4],
       stoppedBy: { messageKey: 'errors.bulk.noStarPermission' },
     });
-    expect(requests).toHaveLength(1);
+    expect(harness.requests()).toHaveLength(1);
     expect(await testDb().undoLog.count()).toBe(0);
   });
 
@@ -222,7 +149,7 @@ describe('runUnstar', () => {
       error: { code: 'no-permission', messageKey: 'errors.bulk.noStarPermission' },
     });
     expect(noToken.success ? null : noToken.error.code).toBe('no-token');
-    expect(requests).toEqual([]);
+    expect(harness.requests()).toEqual([]);
   });
 
   it('refuses a plan that is not an unstar', async () => {
@@ -278,8 +205,7 @@ describe('undoUnstar', () => {
     starredEndpoint();
     const before = await liveState(testDb());
     const report = await run(true);
-    requests = [];
-    waits = [];
+    harness.clearLog();
 
     const undone = await undoUnstar(testDb(), report.entryId ?? '', runnerDeps());
 
@@ -287,12 +213,12 @@ describe('undoUnstar', () => {
       success: true,
       data: { restarred: [1, 2, 4], failed: [], stale: [], notAttempted: [], stoppedBy: null },
     });
-    expect(requests.map((request) => `${request.method} ${request.name}`)).toEqual([
+    expect(harness.requests().map((request) => `${request.method} ${request.name}`)).toEqual([
       'PUT example-org/repo-1',
       'PUT example-org/repo-2',
       'PUT example-org/repo-4',
     ]);
-    expect(waits).toEqual([1000, 1000]);
+    expect(harness.waits()).toEqual([1000, 1000]);
     expect(await liveState(testDb())).toEqual(before);
     expect(await testDb().savedRepos.get(1)).toMatchObject({
       deletedAt: expect.any(String) as string,
@@ -334,12 +260,12 @@ describe('undoUnstar', () => {
       status: 'active',
       goneAt: null,
     });
-    requests = [];
+    harness.clearLog();
 
     const undone = await undoUnstar(testDb(), report.entryId ?? '', runnerDeps());
 
     expect(undone.success && undone.data.stale).toEqual([1]);
-    expect(requests.map((request) => request.name)).toEqual([
+    expect(harness.requests().map((request) => request.name)).toEqual([
       'example-org/repo-2',
       'example-org/repo-4',
     ]);

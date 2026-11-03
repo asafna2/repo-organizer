@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { folderFixture } from '../../../tests/fixtures/folders';
 import type { FollowUp, Tag } from '@/shared/db/types';
+import { en } from '@/shared/i18n/en';
+import { he } from '@/shared/i18n/he';
 import { planBulk } from './bulk-plan';
-import type { BulkAction, BulkPlan, PlanContext, PlanTarget } from './bulk-types';
+import {
+  BULK_WARNING_KEYS,
+  type BulkAction,
+  type BulkPlan,
+  type PlanContext,
+  type PlanTarget,
+} from './bulk-types';
 
 // T6.04: the bulk plan is a pure function from the action, the selected repositories and the
 // vocabulary to the preview: what each step changes, what is already so (no-ops), and what the
@@ -356,5 +364,23 @@ describe('planBulk: input', () => {
     plan({ kind: 'removeTag', tagId: 'tag-react' }, frozen);
 
     expect(frozen[0]?.tagIds).toEqual(['tag-react']);
+  });
+});
+
+describe('BULK_WARNING_KEYS', () => {
+  it('names a message in both languages for every warning code', () => {
+    const codes = [
+      'creates-tag',
+      'turns-gone',
+      'keeps-saved',
+      'unstar-may-leave-lists',
+      'unstar-resets-star-date',
+    ] as const;
+
+    expect(Object.keys(BULK_WARNING_KEYS).toSorted()).toEqual([...codes].toSorted());
+    for (const code of codes) {
+      expect(en[BULK_WARNING_KEYS[code]]).toBeDefined();
+      expect(he[BULK_WARNING_KEYS[code]]).toBeDefined();
+    }
   });
 });
