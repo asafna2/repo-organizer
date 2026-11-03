@@ -6,6 +6,7 @@ import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
+import { CapturePage } from '@/features/links/CapturePage';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import type { Settings, SettingsPatch } from '@/features/settings/settings-schema';
@@ -27,9 +28,11 @@ export const ROUTES = {
   /** The token step of the onboarding, to replace a token (review L7). */
   onboardingToken: '/onboarding/token',
   settings: '/settings',
+  /** T7.18: the context menu's capture of a tab. */
+  capture: '/capture',
 } as const;
 
-type Page = 'loading' | 'library' | 'onboarding' | 'settings';
+type Page = 'loading' | 'library' | 'onboarding' | 'settings' | 'capture';
 
 function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.settings) {
@@ -38,7 +41,10 @@ function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
   }
-  return auth === 'connected' ? 'library' : auth === 'missing' ? 'onboarding' : 'loading';
+  if (auth !== 'connected') {
+    return auth === 'missing' ? 'onboarding' : 'loading';
+  }
+  return route === ROUTES.capture ? 'capture' : 'library';
 }
 
 interface ShellProps {
@@ -62,6 +68,14 @@ function useOnboardingRedirect(
       navigate(ROUTES.onboarding, { replace: true });
     }
   }, [auth, route, navigate]);
+}
+
+/** Phase 7: the page of the context menu's tab capture (T7.18). */
+function PhaseSevenPages(props: {
+  readonly page: Page;
+  readonly navigate: (route: string) => void;
+}): ReactElement | null {
+  return props.page === 'capture' ? <CapturePage onNavigate={props.navigate} /> : null;
 }
 
 function Shell({ settings, update, error }: ShellProps): ReactElement {
@@ -108,6 +122,7 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
       {page === 'settings' ? (
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
       ) : null}
+      <PhaseSevenPages page={page} navigate={navigate} />
       <DashboardFooter />
     </div>
   );

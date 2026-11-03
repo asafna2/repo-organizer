@@ -49,7 +49,9 @@ export interface HashState {
 }
 
 const LIST_SEPARATOR = ',';
-const ROUTE = /^\/[\w/-]{0,99}$/u;
+// Phase 7: dots and up to 199 characters, for `#/repo/<owner>/<name>` (GitHub names have dots,
+// and the longest one is 146 characters with its prefix).
+const ROUTE = /^\/[\w./-]{0,199}$/u;
 
 /** Never ends on the first half of a surrogate pair. */
 function capText(text: string): string {

@@ -31,6 +31,7 @@ import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
+import { RepoMissing } from '@/features/saved/RepoMissing';
 import { isTimedDueFilter } from '@/features/search/due-filter';
 import { languageFacets } from '@/features/search/filters';
 import {
@@ -51,6 +52,7 @@ import { RepoDetails } from './RepoDetails';
 import { TAB_ORDER_ITEM } from './use-grid-navigation';
 import { useLibraryRoute, type LibraryRouteState } from './use-library-route';
 import { useLiveRepos, type LiveReposOptions } from './use-live-repos';
+import { useRepoRoute } from './use-repo-route';
 
 export interface DashboardScreenProps {
   readonly listMode: ListMode;
@@ -243,6 +245,22 @@ function TriageRoute(props: {
   );
 }
 
+/** The details of the open repository, or the route's repository that is not in the library. */
+function SidePane(props: {
+  readonly open: RepoView | null;
+  readonly missing: string | null;
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onOpen: (id: number) => void;
+}): ReactElement | null {
+  if (props.open !== null) {
+    return <RepoDetails repo={props.open} now={props.now} onClose={props.onClose} />;
+  }
+  return props.missing === null ? null : (
+    <RepoMissing key={props.missing} fullName={props.missing} onSaved={props.onOpen} />
+  );
+}
+
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
   const { start } = sync;
@@ -258,6 +276,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
   const { open, setOpenId, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
+  const missing = useRepoRoute(route.page, views, setOpenId);
 
   useEffect(() => {
     start('incremental');
@@ -287,7 +306,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
             followUps={userData.followUpsByRepo}
             folderInfo={folderInfo}
           />
-          {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
+          <SidePane {...{ open, missing, now, onClose: close, onOpen: setOpenId }} />
         </main>
       </div>
     </FolderInfoProvider>

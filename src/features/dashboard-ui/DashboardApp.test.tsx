@@ -206,12 +206,10 @@ describe('DashboardApp', () => {
     playBackground(defaultAnswers());
     render(<DashboardApp />);
 
-    const missing = await screen.findByText((_, element) =>
-      plain(element?.textContent).startsWith('example-org/elsewhere'),
-    );
-    expect(plain(missing.textContent)).toBe(
-      he['repoRoute.missing'].replace('{name}', 'example-org/elsewhere'),
-    );
+    const said = he['repoRoute.missing'].replace('{name}', 'example-org/elsewhere');
+    expect(
+      await screen.findByText((_, element) => plain(element?.textContent) === said),
+    ).toBeDefined();
     expect(screen.getByRole('button', { name: he['repoRoute.save'] })).toBeDefined();
   });
 
