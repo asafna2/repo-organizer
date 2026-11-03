@@ -4,15 +4,14 @@
 // undo history (D21) at the end of their row; the bulk bar with its actions while something is
 // selected; and the status of the last action with its Undo, which stays when the selection is
 // cleared.
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
 import { BulkActions } from './BulkActions';
 import { BulkBar } from './BulkBar';
-import { useBulkRuns } from './bulk-runs';
-import { StarRunDialog } from './StarRunDialog';
-import { HISTORY_ROUTE, UndoStatus, type BulkOutcome } from './UndoStatus';
+import { useBulkRuns, WithBulkRuns } from './BulkRunProvider';
+import { HISTORY_ROUTE, UndoStatus } from './UndoStatus';
 import type { BulkSelection } from './use-bulk-selection';
 
 export interface BulkAreaProps {
@@ -82,10 +81,10 @@ function HistoryLink(): ReactElement {
   );
 }
 
-export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
-  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
-  // The runs on GitHub live here, not in the bar: the bar goes when the selection empties.
-  const runs = useBulkRuns(setOutcome);
+function BulkAreaBody({ bulk, shown, now }: BulkAreaProps): ReactElement {
+  // The runs on GitHub and the status are the page's (review H1): the bar goes when the
+  // selection empties, and the whole area when the route changes.
+  const runs = useBulkRuns();
   const targets = useMemo(() => {
     const byId = new Map(shown.map((view) => [view.id, view]));
     return bulk.selectedIds.flatMap((id) => byId.get(id) ?? []);
@@ -103,11 +102,23 @@ export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
       </div>
       {bulk.count === 0 ? null : (
         <BulkBar count={bulk.count} onClear={bulk.clear}>
-          <BulkActions targets={targets} now={now} onOutcome={setOutcome} onUnstar={runs.unstar} />
+          <BulkActions
+            targets={targets}
+            now={now}
+            onOutcome={runs.setStatus}
+            onUnstar={runs.unstar}
+          />
         </BulkBar>
       )}
-      <UndoStatus outcome={outcome} onUndo={runs.undo} />
-      <StarRunDialog runner={runs.runner} onClose={runs.finish} />
+      <UndoStatus outcome={runs.status} onUndo={runs.undo} />
     </div>
+  );
+}
+
+export function BulkArea(props: BulkAreaProps): ReactElement {
+  return (
+    <WithBulkRuns>
+      <BulkAreaBody {...props} />
+    </WithBulkRuns>
   );
 }

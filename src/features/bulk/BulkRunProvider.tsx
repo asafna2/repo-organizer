@@ -1,15 +1,154 @@
-// Phase 6 UI review H1: the runs on GitHub of the dashboard page, hosted once (placeholder).
-import type { ReactElement, ReactNode } from 'react';
-import type { GitHubAccess } from '@/features/dashboard-ui/library-services';
-import type { RepoOrganizerDb } from '@/shared/db/db';
+// Phase 6 UI review H1: the runs on GitHub of the dashboard page (a bulk unstar, and the undo of an
+// unstar entry), and the status of the last bulk action, hosted ONCE at the page's shell. The run
+// and its dialog (progress, Cancel, the report) stay on screen across route changes: a reminder
+// click that moves the tab to `#/due`, Back, the settings or the history. The status after an
+// action stays too, so it is there when the library or a folder comes back. When the shell itself
+// goes away, the run stops before the next repository (use-star-run.ts), and the runner frees
+// the `bulk-stars` lock. The undo of a local entry goes straight to the undo log. A lone part
+// (a test) without the page's provider gets its own on the library services (WithBulkRuns).
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+import {
+  STORED_GITHUB,
+  useLibraryServices,
+  type GitHubAccess,
+} from '@/features/dashboard-ui/library-services';
+import { uiSyncMeta } from '@/features/dashboard-ui/user-stores';
+import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import type { UndoLabel } from '@/shared/db/undo-types';
+import { useT } from '@/shared/i18n/use-t';
+import type { SyncMetaSource } from '@/shared/sync-meta/sync-meta';
+import { namesOf, outcomeOfRun, restarNames, undoLocal } from './bulk-runs';
+import type { BulkPlan } from './bulk-types';
+import { StarRunDialog } from './StarRunDialog';
+import type { BulkOutcome } from './UndoStatus';
+import { runUnstar, undoUnstar, type UnstarDeps } from './unstar-runner';
+import { useStarRun, type StarRunMode, type StarRunResult } from './use-star-run';
 
 export interface BulkRunProviderProps {
+  /** The page's database; getDb() by default. */
   readonly db?: RepoOrganizerDb;
+  /** `auth.profile.canWriteStars`. */
   readonly canWriteStars: boolean;
+  /** The REST client of the stored token and the wait between two writes. */
   readonly github?: GitHubAccess;
   readonly children: ReactNode;
 }
 
+export interface BulkRuns {
+  /** What the last bulk action did, for the status; null before any. */
+  readonly status: BulkOutcome | null;
+  readonly setStatus: (outcome: BulkOutcome | null) => void;
+  /** Runs a confirmed unstar plan on GitHub. */
+  readonly unstar: (plan: BulkPlan) => void;
+  /** Undoes an entry: an unstar stars again on GitHub, a local entry goes to the undo log. */
+  readonly undo: (entryId: string, label: UndoLabel) => Promise<void>;
+}
+
+const BulkRunsContext = createContext<BulkRuns | null>(null);
+
+interface Services extends Pick<UnstarDeps, 'client' | 'canWriteStars' | 'wait'> {
+  readonly db: RepoOrganizerDb;
+  readonly meta: SyncMetaSource;
+}
+
+function useServices(props: BulkRunProviderProps): Services {
+  const db = props.db ?? getDb();
+  const { rest, wait } = props.github ?? STORED_GITHUB;
+  const { canWriteStars } = props;
+  return useMemo(
+    () => ({ db, meta: uiSyncMeta(db), client: rest, canWriteStars, wait }),
+    [db, rest, canWriteStars, wait],
+  );
+}
+
+/** Starts the runs on GitHub; the outcome of each goes to the status when its dialog closes. */
+function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) {
+  const { t } = useT();
+  const runner = useStarRun();
+  const { start, reset, name } = runner;
+  const { db } = services;
+  const deps = useCallback(
+    (signal: AbortSignal, onProgress: (done: number, total: number) => void): UnstarDeps => {
+      const { meta, client, canWriteStars, wait } = services;
+      return { meta, client, canWriteStars, wait, signal, onProgress };
+    },
+    [services],
+  );
+  const unstar = useCallback(
+    (plan: BulkPlan) => {
+      start('unstar', namesOf(plan), (signal, onProgress) =>
+        runUnstar(db, plan, deps(signal, onProgress)),
+      );
+    },
+    [start, db, deps],
+  );
+  const restar = useCallback(
+    async (entryId: string) => {
+      // The dialog opens at once; the names of the entry follow (review M2).
+      start('restar', new Map(), (signal, onProgress) =>
+        undoUnstar(db, entryId, deps(signal, onProgress)),
+      );
+      name(await restarNames(db, entryId));
+    },
+    [start, name, db, deps],
+  );
+  const finish = (_mode: StarRunMode, result: StarRunResult): void => {
+    reset();
+    setStatus(outcomeOfRun(result, t));
+  };
+  return { runner, unstar, restar, finish };
+}
+
 export function BulkRunProvider(props: BulkRunProviderProps): ReactElement {
-  return <>{props.children}</>;
+  const { t } = useT();
+  const services = useServices(props);
+  const [status, setStatus] = useState<BulkOutcome | null>(null);
+  const { runner, unstar, restar, finish } = useRuns(services, setStatus);
+  const undo = useCallback(
+    async (entryId: string, label: UndoLabel): Promise<void> => {
+      if (label.action === 'unstar') {
+        await restar(entryId);
+        return;
+      }
+      setStatus(await undoLocal(services.db, { meta: services.meta }, entryId, t));
+    },
+    [restar, services, t],
+  );
+  const value = useMemo(() => ({ status, setStatus, unstar, undo }), [status, unstar, undo]);
+  return (
+    <BulkRunsContext value={value}>
+      {props.children}
+      <StarRunDialog runner={runner} onClose={finish} />
+    </BulkRunsContext>
+  );
+}
+
+/** The page's runs; a part under WithBulkRuns always has them. */
+export function useBulkRuns(): BulkRuns {
+  const runs = useContext(BulkRunsContext);
+  if (runs === null) {
+    throw new Error('useBulkRuns needs a BulkRunProvider (or WithBulkRuns) above it.');
+  }
+  return runs;
+}
+
+/** The page's runs when there is a provider; otherwise its own, on the library services. */
+export function WithBulkRuns(props: { readonly children: ReactNode }): ReactElement {
+  const runs = useContext(BulkRunsContext);
+  const { stores, canWriteStars, github } = useLibraryServices();
+  return runs === null ? (
+    <BulkRunProvider db={stores.db} canWriteStars={canWriteStars} github={github}>
+      {props.children}
+    </BulkRunProvider>
+  ) : (
+    <>{props.children}</>
+  );
 }

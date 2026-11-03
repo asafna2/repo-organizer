@@ -3,71 +3,14 @@
 // which stops before the next repository (the runner's abort signal); Escape cancels too. When it
 // ends: what it did, what changed on GitHub but could not be recorded in this browser, what was no
 // longer starred or changed since, what failed and why, what was not tried, and why it stopped.
-import { useRef, useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { PRIMARY, SECONDARY } from '@/features/folders/folder-ui';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
-import { err, type Result } from '@/shared/result';
 import { formatClockTime } from '@/shared/time/clock-time';
 import { Dialog } from '@/shared/ui/Dialog';
 import type { RepoFailure } from './star-write';
-import type { RestarReport, UnstarError, UnstarReport } from './unstar-runner';
-
-export type StarRunMode = 'unstar' | 'restar';
-export type StarRunResult = Result<UnstarReport | RestarReport, UnstarError>;
-export type StarRun = (
-  signal: AbortSignal,
-  onProgress: (done: number, total: number) => void,
-) => Promise<StarRunResult>;
-
-export type StarRunState =
-  | { readonly phase: 'idle' }
-  | {
-      readonly phase: 'running';
-      readonly mode: StarRunMode;
-      readonly done: number;
-      readonly total: number;
-      readonly names: ReadonlyMap<number, string>;
-    }
-  | {
-      readonly phase: 'done';
-      readonly mode: StarRunMode;
-      readonly result: StarRunResult;
-      readonly names: ReadonlyMap<number, string>;
-    };
-
-const STORAGE_FAILED: UnstarError = { code: 'gone', messageKey: 'errors.userData.storage' };
-
-/** One run at a time on this page; the runner's lock keeps it one across pages. */
-export function useStarRun() {
-  const [state, setState] = useState<StarRunState>({ phase: 'idle' });
-  const controller = useRef<AbortController | null>(null);
-  const start = (mode: StarRunMode, names: ReadonlyMap<number, string>, run: StarRun): void => {
-    const abort = new AbortController();
-    controller.current = abort;
-    setState({ phase: 'running', mode, done: 0, total: names.size, names });
-    const progress = (done: number, total: number): void => {
-      setState((current) => (current.phase === 'running' ? { ...current, done, total } : current));
-    };
-    void run(abort.signal, progress)
-      .catch((): StarRunResult => err(STORAGE_FAILED))
-      .then((result) => {
-        setState({ phase: 'done', mode, result, names });
-      });
-  };
-  return {
-    state,
-    start,
-    cancel: () => {
-      controller.current?.abort();
-    },
-    reset: () => {
-      setState({ phase: 'idle' });
-    },
-  };
-}
-
-export type StarRunner = ReturnType<typeof useStarRun>;
+import type { StarRunMode, StarRunResult, StarRunState, StarRunner } from './use-star-run';
 
 export interface StarRunReportProps {
   readonly mode: StarRunMode;

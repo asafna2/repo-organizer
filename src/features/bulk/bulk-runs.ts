@@ -1,17 +1,14 @@
 // The runs that go to GitHub (T6.13, T6.07): a bulk unstar, and the undo of an unstar entry, which
 // stars the repositories again. Both run through the unstar runner with the stored token's client,
-// `auth.profile.canWriteStars`, the page's stamp source, an abort signal and progress; the undo of
-// a local entry goes straight to the undo log. The outcome goes to the status.
-import { useT } from '@/shared/i18n/use-t';
+// `auth.profile.canWriteStars`, the page's stamp source, an abort signal and progress; the page
+// hosts them once (BulkRunProvider). The undo of a local entry goes straight to the undo log. The
+// outcome goes to the status.
 import type { Translate } from '@/shared/i18n/translate';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { UndoLabel } from '@/shared/db/undo-types';
-import { useBulkServices } from './bulk-services';
 import type { BulkPlan } from './bulk-types';
-import { useStarRun, type StarRunMode, type StarRunResult } from './StarRunDialog';
-import { createUndoLog, type UndoLogDeps } from './undo-log';
+import { createUndoLog, entryItems, type UndoLogDeps } from './undo-log';
 import type { BulkOutcome } from './UndoStatus';
-import { runUnstar, undoUnstar } from './unstar-runner';
+import type { StarRunResult } from './use-star-run';
 
 /** What the status says after a run on GitHub. */
 export function outcomeOfRun(result: StarRunResult, t: Translate): BulkOutcome {
@@ -51,35 +48,13 @@ export function namesOf(plan: BulkPlan): ReadonlyMap<number, string> {
   );
 }
 
-export function useBulkRuns(onOutcome: (outcome: BulkOutcome) => void) {
-  const { t } = useT();
-  const { db, deps, context, client, wait } = useBulkServices();
-  const runner = useStarRun();
-  const starDeps = (signal: AbortSignal, onProgress: (done: number, total: number) => void) => ({
-    ...deps,
-    client,
-    canWriteStars: context.canWriteStars,
-    wait,
-    signal,
-    onProgress,
-  });
-  const unstar = (plan: BulkPlan): void => {
-    runner.start('unstar', namesOf(plan), (signal, onProgress) =>
-      runUnstar(db, plan, starDeps(signal, onProgress)),
-    );
-  };
-  const undo = (entryId: string, label: UndoLabel): void => {
-    if (label.action === 'unstar') {
-      runner.start('restar', new Map(), (signal, onProgress) =>
-        undoUnstar(db, entryId, starDeps(signal, onProgress)),
-      );
-      return;
-    }
-    void undoLocal(db, deps, entryId, t).then(onOutcome);
-  };
-  const finish = (_mode: StarRunMode, result: StarRunResult): void => {
-    runner.reset();
-    onOutcome(outcomeOfRun(result, t));
-  };
-  return { runner, unstar, undo, finish };
+/** The names of the repositories an unstar entry would star again, by id (review M2). */
+export async function restarNames(
+  db: RepoOrganizerDb,
+  entryId: string,
+): Promise<ReadonlyMap<number, string>> {
+  const items = await entryItems(db, entryId);
+  return new Map(
+    items.flatMap(({ restar }) => (restar === null ? [] : [[restar.repoId, restar.fullName]])),
+  );
 }

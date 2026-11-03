@@ -18,10 +18,10 @@ export const HISTORY_ROUTE = '/history';
 
 const BUTTON = 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-3 font-bold text-ink';
 
-function Content(props: {
-  readonly outcome: BulkOutcome;
-  readonly onUndo: (entryId: string, label: UndoLabel) => void;
-}): ReactElement {
+/** Undoes an entry: a local undo settles when it is written; a run on GitHub when it starts. */
+export type UndoHandler = (entryId: string, label: UndoLabel) => Promise<void> | void;
+
+function Content(props: { readonly outcome: BulkOutcome; readonly onUndo: UndoHandler }) {
   const { t } = useT();
   const { outcome } = props;
   switch (outcome.kind) {
@@ -32,7 +32,7 @@ function Content(props: {
           <button
             type="button"
             onClick={() => {
-              props.onUndo(outcome.entryId, outcome.label);
+              void props.onUndo(outcome.entryId, outcome.label);
             }}
             className={BUTTON}
           >
@@ -58,7 +58,7 @@ function Content(props: {
 
 export function UndoStatus(props: {
   readonly outcome: BulkOutcome | null;
-  readonly onUndo: (entryId: string, label: UndoLabel) => void;
+  readonly onUndo: UndoHandler;
 }): ReactElement {
   return (
     <div role="status" data-bulk-status="" className="flex flex-wrap items-center gap-x-3 gap-y-1">

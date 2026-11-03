@@ -5,6 +5,7 @@
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
+import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
@@ -76,6 +77,25 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
   const canWrite = auth.profile?.canWriteStars === true;
   useOnboardingRedirect(auth.status, route, navigate);
 
+  return (
+    // Phase 6 UI review H1: the runs on GitHub and the bulk status outlive a route change.
+    <BulkRunProvider canWriteStars={canWrite}>
+      <ShellPage {...{ settings, update, error, route, navigate, page, canWrite, sync, now }} />
+    </BulkRunProvider>
+  );
+}
+
+interface ShellPageProps extends ShellProps {
+  readonly route: string;
+  readonly navigate: ReturnType<typeof useHashState>['navigate'];
+  readonly page: Page;
+  readonly canWrite: boolean;
+  readonly sync: ReturnType<typeof useSyncStatus>;
+  readonly now: number;
+}
+
+function ShellPage(props: ShellPageProps): ReactElement {
+  const { settings, update, error, route, navigate, page, canWrite, sync, now } = props;
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
       <DashboardHeader

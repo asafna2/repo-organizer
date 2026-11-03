@@ -13,10 +13,9 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { logger } from '@/shared/logger';
 import { formatRelativeTime } from '@/shared/time/relative-time';
-import { useBulkRuns } from './bulk-runs';
 import { useBulkServices } from './bulk-services';
+import { useBulkRuns, WithBulkRuns } from './BulkRunProvider';
 import { undoLabelText } from './plan-text';
-import { StarRunDialog } from './StarRunDialog';
 import { createUndoLog, type UndoReport } from './undo-log';
 import { UndoStatus, type BulkOutcome } from './UndoStatus';
 
@@ -32,11 +31,10 @@ interface Row {
   readonly error: MessageKey | null;
 }
 
-/** The entries with their reports; null until the first read. */
-function useHistoryRows() {
+/** The entries with their reports; null until the first read. Read again after each outcome. */
+function useHistoryRows(outcome: BulkOutcome | null) {
   const { db, deps } = useBulkServices();
   const [rows, setRows] = useState<readonly Row[] | null>(null);
-  const [version, setVersion] = useState(0);
   useEffect(() => {
     let live = true;
     const log = createUndoLog(db, deps);
@@ -64,8 +62,8 @@ function useHistoryRows() {
     return () => {
       live = false;
     };
-  }, [db, deps, version]);
-  return { rows, refresh: () => setVersion((current) => current + 1) };
+  }, [db, deps, outcome]);
+  return rows;
 }
 
 function ReportLines({ report }: { readonly report: UndoReport }): ReactElement {
@@ -122,18 +120,14 @@ function HistoryRow(props: {
 
 function UndoHistoryPage({ now }: { readonly now: number }): ReactElement {
   const { t } = useT();
-  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
-  const history = useHistoryRows();
-  const runs = useBulkRuns((next) => {
-    setOutcome(next);
-    history.refresh();
-  });
-  const { rows } = history;
+  // The page's runs and status (review H1): a run started here outlives a route change.
+  const runs = useBulkRuns();
+  const rows = useHistoryRows(runs.status);
   return (
     <main className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-7 py-10">
       <h1 className="font-display text-[44px] leading-[1.05]">{t('history.title')}</h1>
       <p className="max-w-[64ch] text-ink2">{t('history.body')}</p>
-      <UndoStatus outcome={outcome} onUndo={runs.undo} />
+      <UndoStatus outcome={runs.status} onUndo={runs.undo} />
       {rows !== null && rows.length === 0 ? <p>{t('history.empty')}</p> : null}
       {rows === null || rows.length === 0 ? null : (
         <ul aria-label={t('history.list')} className="flex flex-col border-t border-line">
@@ -142,7 +136,7 @@ function UndoHistoryPage({ now }: { readonly now: number }): ReactElement {
               key={row.entry.id}
               {...{ row, now }}
               onUndo={(entry) => {
-                runs.undo(entry.id, entry.label);
+                void runs.undo(entry.id, entry.label);
               }}
             />
           ))}
@@ -151,7 +145,6 @@ function UndoHistoryPage({ now }: { readonly now: number }): ReactElement {
       <a href="#/" className="self-start font-bold underline underline-offset-4">
         {t('history.back')}
       </a>
-      <StarRunDialog runner={runs.runner} onClose={runs.finish} />
     </main>
   );
 }
@@ -165,7 +158,9 @@ export function UndoHistoryRoute({ canWriteStars, now }: UndoHistoryRouteProps):
   );
   return (
     <LibraryServicesProvider value={services}>
-      <UndoHistoryPage now={now} />
+      <WithBulkRuns>
+        <UndoHistoryPage now={now} />
+      </WithBulkRuns>
     </LibraryServicesProvider>
   );
 }
