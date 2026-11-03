@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fakePermissions } from '../../../tests/support/follow-ups';
 import { renderIn } from '../../../tests/support/ui';
@@ -37,6 +38,48 @@ describe('ReminderNotice', () => {
     fireEvent.click(await screen.findByRole('button', { name: en['followUps.reminders.enable'] }));
 
     expect(await screen.findByText(en['followUps.reminders.declined'])).toBeDefined();
+  });
+
+  it('says the outcome of the request in a status region that is there before it (review M2)', async () => {
+    const declining = { ...fakePermissions(false), request: vi.fn(() => Promise.resolve(false)) };
+    renderIn('en', <ReminderNotice permissions={declining} />);
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+
+    fireEvent.click(await screen.findByRole('button', { name: en['followUps.reminders.enable'] }));
+    await waitFor(() => {
+      expect(status.textContent).toBe(en['followUps.reminders.declined']);
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['followUps.reminders.enable'] }));
+    await waitFor(() => {
+      expect(status.textContent).toBe(en['followUps.reminders.declined']);
+    });
+    expect(screen.getByRole('status')).toBe(status);
+  });
+
+  it('moves the focus to the given heading when a grant takes the button away (review M2)', async () => {
+    function WithHeading() {
+      const heading = useRef<HTMLHeadingElement>(null);
+      return (
+        <section>
+          <h3 ref={heading} tabIndex={-1}>
+            {en['followUps.section.title']}
+          </h3>
+          <ReminderNotice permissions={fakePermissions(false)} focusAfterGrant={heading} />
+        </section>
+      );
+    }
+    renderIn('en', <WithHeading />);
+    const enable = await screen.findByRole('button', { name: en['followUps.reminders.enable'] });
+    enable.focus();
+
+    fireEvent.click(enable);
+
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(en['followUps.reminders.on']);
+    });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading'));
   });
 
   it('shows an alert when the browser refuses the request', async () => {
