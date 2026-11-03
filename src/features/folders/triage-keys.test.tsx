@@ -36,6 +36,32 @@ describe('triageAction', () => {
     expect(triageAction({ ...plain, key: 's', altKey: true })).toBeNull();
     expect(triageAction({ ...plain, key: 's', editable: true })).toBeNull();
   });
+
+  // Phase 4 review H1: with the Hebrew layout (the default locale), the J key types U+05D7, so the
+  // physical key (`code`) stands in when the typed letter is not one of the queue's keys.
+  it('falls back to the physical key when the keyboard layout types another letter', () => {
+    const codes = ['KeyT', 'KeyF', 'KeyJ', 'KeyK', 'KeyS', 'KeyO'];
+
+    expect(triageAction({ ...plain, key: 'ח', code: 'KeyJ' })).toBe('next');
+    expect(codes.map((code) => triageAction({ ...plain, key: 'א', code }))).toEqual([
+      'tag',
+      'folder',
+      'next',
+      'previous',
+      'skip',
+      'open',
+    ]);
+    expect(triageAction({ ...plain, key: 'ח', code: 'KeyX' })).toBeNull();
+    expect(triageAction({ ...plain, key: 'ח', code: 'KeyJ', editable: true })).toBeNull();
+    expect(triageAction({ ...plain, key: 'ח', code: 'KeyJ', ctrlKey: true })).toBeNull();
+  });
+
+  // A Latin layout keeps its own letters, as the `d` key of Phase 5 does: on Dvorak the J key
+  // types h, which is no action, and the C key types j.
+  it('matches a Latin layout by its letters only', () => {
+    expect(triageAction({ ...plain, key: 'h', code: 'KeyJ' })).toBeNull();
+    expect(triageAction({ ...plain, key: 'j', code: 'KeyC' })).toBe('next');
+  });
 });
 
 describe('isEditableTarget', () => {

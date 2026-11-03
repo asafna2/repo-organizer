@@ -37,7 +37,12 @@ const REPOS = [
 ];
 
 function renderSidebar(
-  options: { readonly filters?: RepoFilters; readonly current?: string } = {},
+  options: {
+    readonly filters?: RepoFilters;
+    readonly current?: string;
+    readonly ready?: boolean;
+    readonly failed?: boolean;
+  } = {},
 ) {
   const data = indexUserData({ folders: FOLDERS, folderItems: ITEMS });
   const handlers = { onOpenFolder: vi.fn(), onShowUnsorted: vi.fn(), onSelectOwner: vi.fn() };
@@ -50,7 +55,9 @@ function renderSidebar(
   renderIn(
     'en',
     <LibraryServicesProvider value={services}>
-      <FolderInfoProvider value={folderInfoOf(data.folderTree)}>
+      <FolderInfoProvider
+        value={folderInfoOf(data.folderTree, options.ready ?? true, options.failed ?? false)}
+      >
         <FolderSidebar
           views={buildRepoViews(REPOS, data)}
           currentFolderId={options.current ?? null}
@@ -76,6 +83,18 @@ describe('FolderSidebar', () => {
     expect(unsorted.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(unsorted);
     expect(onShowUnsorted).toHaveBeenCalledTimes(1);
+  });
+
+  // Phase 4 review L3: before the first read of the user data every repository looks unsorted,
+  // and after a failed read the count is unknown: no number shows then.
+  it('shows no unsorted count before the user data is read', () => {
+    renderSidebar({ ready: false });
+    expect(plain(screen.getByRole('button', { name: /Unsorted/u }).textContent)).toBe('Unsorted');
+  });
+
+  it('shows no unsorted count when the read of the user data failed', () => {
+    renderSidebar({ failed: true });
+    expect(plain(screen.getByRole('button', { name: /Unsorted/u }).textContent)).toBe('Unsorted');
   });
 
   it('marks the unsorted view while it is shown', () => {

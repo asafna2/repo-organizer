@@ -28,7 +28,7 @@ import type {
 import { err, ok, type Result } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import type { ParsedExportFile } from './export-file-schema';
-import { itemKey } from './export-file-integrity';
+import { countCrowdedOwners, itemKey } from './export-file-integrity';
 import { IMPORT_STORAGE_ERROR, type ImportError } from './import-errors';
 import { planFolderMerge } from './import-folders';
 import { planLinkMerge } from './import-links';
@@ -69,6 +69,11 @@ export interface ImportPreview {
   readonly duplicateLinks: number;
   /** Merge: folders whose place or name the tree repair changes after the merge (FR-18). */
   readonly treeRepairs: number;
+  /**
+   * Repositories and folders left with more than 50 live links (Phase 4 review M5): a merge may
+   * pass the cap (PRD 3.7), and a file may hold such data; adding a link there is refused.
+   */
+  readonly crowdedLinkOwners: number;
 }
 
 /** Records a merge rule changes: the import stamps them as changes of this device. */
@@ -108,6 +113,7 @@ interface PlannedWrites {
   readonly restamp: ImportRestamp;
   readonly mergedTags: number;
   readonly repaired: readonly Folder[];
+  readonly crowdedLinkOwners: number;
 }
 
 const NO_REMOVALS: ImportRemovals = { tags: [], repoTags: [] };
@@ -165,6 +171,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
     },
     mergedTags: tags.removedTags.length,
     repaired: tree.repaired,
+    crowdedLinkOwners: links.crowdedOwners,
   };
 }
 
@@ -207,6 +214,7 @@ function planReplace(current: UserDataSnapshot, incoming: UserDataSnapshot): Pla
     },
     // The file's own tree passed its checks, and replace writes nothing else.
     repaired: [],
+    crowdedLinkOwners: countCrowdedOwners(incoming.links),
   };
 }
 
@@ -242,6 +250,7 @@ export function planImport(
       mergedTags: planned.mergedTags,
       duplicateLinks: planned.restamp.endedLinks.length,
       treeRepairs: planned.repaired.length,
+      crowdedLinkOwners: planned.crowdedLinkOwners,
     },
     writes: planned.writes,
     clearFirst: mode === 'replace',

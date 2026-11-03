@@ -4,6 +4,7 @@
 // f files, s skips for the session). Nothing is requested from github.com; `o` is not pressed.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
+import { createTranslator } from '../../src/shared/i18n/translate';
 import { watchHosts } from './backup';
 import { expect, test } from './fixtures';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -11,6 +12,8 @@ import { connectMockToken, waitForRepos } from './onboarding';
 
 const DATASET = { starred: 12, owned: 2 };
 const COUNT = DATASET.starred + DATASET.owned;
+// Visible text comes from the English catalog, so a wording change cannot break a step (review L9).
+const t = createTranslator('en');
 
 let github: MockGitHub | null = null;
 
@@ -87,7 +90,9 @@ test('files a repository, counts the unsorted ones and triages 10 from the keybo
 
   await page.getByRole('treeitem', { name: /Research/u }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Research' })).toBeVisible();
-  await expect(page.getByRole('main').getByText('1 repository', { exact: true })).toBeAttached();
+  await expect(
+    page.getByRole('main').getByText(t('repos.count', { count: 1 }), { exact: true }),
+  ).toBeAttached();
 
   await unsortedButton(page).click();
   await expect(
@@ -101,7 +106,9 @@ test('files a repository, counts the unsorted ones and triages 10 from the keybo
   }
 
   // 10 steps: 4 tags, 3 folders and 3 skips; the skipped ones are not stored.
-  await expect(page.getByText(`7 of ${String(COUNT - 1)} sorted`, { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(t('triage.progress', { done: 7, total: COUNT - 1 }), { exact: true }),
+  ).toBeVisible();
   await page.getByRole('button', { name: en['triage.back'] }).first().click();
   await waitForRepos(page, COUNT);
   await expect(unsortedButton(page)).toHaveText(`${en['nav.unsorted']}${String(COUNT - 8)}`);

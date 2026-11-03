@@ -72,6 +72,20 @@ describe('lists/import (T4.10)', () => {
     expect(log.bodies().every((body) => !/mutation/iu.test(body.query))).toBe(true);
   });
 
+  // Phase 4 review L10: a read with no lists answers zero lists through the message schema, and
+  // the snapshot of the last import stays.
+  it('answers zero lists for a read that finds none, keeping the last snapshot', async () => {
+    server.use(listsGraphHandler(LISTS));
+    await importNow();
+    server.use(listsGraphHandler([]));
+
+    expect(await importNow()).toMatchObject({
+      success: true,
+      data: { status: 'imported', lists: 0, foldersCreated: 0, itemsAdded: 0 },
+    });
+    expect(await testDb().listsSnapshot.count()).toBe(1);
+  });
+
   it('answers the documented skip, not an error, for a token that cannot read Lists', async () => {
     server.use(listsDeniedHandler());
 

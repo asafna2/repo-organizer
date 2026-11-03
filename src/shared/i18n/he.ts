@@ -415,8 +415,6 @@ export const he: Messages = {
     'הקובץ לא יובא: הוא מתוארך ליותר מיום אחד בעתיד. כדאי לבדוק את השעון של המכשיר שיצר אותו. שום דבר לא השתנה.',
   'errors.import.tooMany':
     'הקובץ לא יובא: יש בו יותר מ-{max} {collection}, יותר ממה שהתוסף שומר. שום דבר לא השתנה.',
-  'errors.import.tooManyLinks':
-    'הקובץ לא יובא: פריט {number} ב{collection} (מזהה {id}) נותן לריפו או לתיקייה אחת יותר מ-{max} קישורים. שום דבר לא השתנה.',
   'export.tooLargeForImport':
     'קובץ הייצוא גדול מ-{max} MB, הגודל המרבי שייבוא קורא. כדאי לשמור אותו כגיבוי; אי אפשר לייבא אותו בחזרה כמו שהוא.',
   // Phase 3 UI review fixes (2026-11-03).
@@ -647,4 +645,19 @@ export const he: Messages = {
   'triage.key.followUp': 'מעקב',
   'due.announce.snoozed': '{name} נדחה: {when}.',
   'due.announce.done': '{name}: המעקב בוצע.',
+  // Phase 4 review fixes: the tree repairs (L1) and the owners past the link cap (M5) in the
+  // import preview, the 'not in any list' filter (M6) and a Lists read that finds none (L10).
+  'import.preview.treeRepairs': {
+    one: 'תיקייה אחת תועבר או תקבל שם חדש, כדי שעץ התיקיות יישאר תקין.',
+    two: 'שתי תיקיות יועברו או יקבלו שם חדש, כדי שעץ התיקיות יישאר תקין.',
+    other: '{count} תיקיות יועברו או יקבלו שם חדש, כדי שעץ התיקיות יישאר תקין.',
+  },
+  'import.preview.crowdedLinks': {
+    one: 'לריפו או לתיקייה אחת יהיו יותר מ-{max} קישורים. הוספת קישור שם תיחסם עד שיוסרו כמה.',
+    two: 'לשני ריפוזיטוריז או תיקיות יהיו יותר מ-{max} קישורים. הוספת קישור שם תיחסם עד שיוסרו כמה.',
+    other:
+      'ל-{count} ריפוזיטוריז או תיקיות יהיו יותר מ-{max} קישורים. הוספת קישור שם תיחסם עד שיוסרו כמה.',
+  },
+  'filters.notInList': 'לא באף רשימה ב-GitHub',
+  'lists.import.none': 'לא נמצאו רשימות ב-GitHub לטוקן הזה. שום דבר לא השתנה.',
 };

@@ -436,8 +436,6 @@ export const en = {
     'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
   'errors.import.tooMany':
     'The file was not imported: it has more than {max} {collection}, more than this extension keeps. Nothing was changed.',
-  'errors.import.tooManyLinks':
-    'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
   'export.tooLargeForImport':
     'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
   // Phase 3 UI review fixes (2026-11-03).
@@ -663,6 +661,19 @@ export const en = {
   'triage.key.followUp': 'Follow-up',
   'due.announce.snoozed': '{name} snoozed: {when}.',
   'due.announce.done': '{name}: follow-up done.',
+  // Phase 4 review fixes: the tree repairs (L1) and the owners past the link cap (M5) in the
+  // import preview, the 'not in any list' filter (M6) and a Lists read that finds none (L10).
+  'import.preview.treeRepairs': {
+    one: '1 folder will be moved or renamed to keep the folder tree valid.',
+    other: '{count} folders will be moved or renamed to keep the folder tree valid.',
+  },
+  'import.preview.crowdedLinks': {
+    one: '1 repository or folder will have more than {max} links. Adding a link there is refused until some are removed.',
+    other:
+      '{count} repositories or folders will have more than {max} links. Adding a link there is refused until some are removed.',
+  },
+  'filters.notInList': 'Not in any GitHub list',
+  'lists.import.none': 'No GitHub Lists were found for this token. Nothing changed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

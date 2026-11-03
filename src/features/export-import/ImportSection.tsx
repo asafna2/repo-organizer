@@ -5,6 +5,7 @@
 // preview heading, the outcome). Review M4: a status region that stays on the page announces the
 // work and the outcome. Review L10: the replace warning describes the Replace choice.
 import { useEffect, useId, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import { useT } from '@/shared/i18n/use-t';
 import type { CollectionPreview, ImportMode, ImportPreview } from './import-preview';
 import { COLLECTION_LABELS, importErrorParams } from './import-errors';
@@ -63,6 +64,27 @@ function PreviewRow({ collection, counts }: { collection: UserDataCollection; co
   return <li>{t(key, { collection: t(COLLECTION_LABELS[collection]), ...counts })}</li>;
 }
 
+/**
+ * Phase 4 review L1: the folders a merge's tree repair moves or renames (PRD R25). Review M5: the
+ * repositories and folders left past the link cap, where adding a link is refused.
+ */
+function PreviewNotes({ preview }: { readonly preview: ImportPreview }) {
+  const { t } = useT();
+  const max = USER_DATA_LIMITS.linksPerOwner;
+  return (
+    <>
+      {preview.treeRepairs === 0 ? null : (
+        <p className="text-sm">{t('import.preview.treeRepairs', { count: preview.treeRepairs })}</p>
+      )}
+      {preview.crowdedLinkOwners === 0 ? null : (
+        <p className="text-sm">
+          {t('import.preview.crowdedLinks', { count: preview.crowdedLinkOwners, max })}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Preview(props: {
   readonly preview: ImportPreview;
   readonly current: boolean;
@@ -95,6 +117,8 @@ function Preview(props: {
       {preview.unknownRepos === 0 ? null : (
         <p className="text-sm">{t('import.preview.unknown', { count: preview.unknownRepos })}</p>
       )}
+      <PreviewNotes preview={preview} />
+
       <div className="flex flex-wrap gap-2">
         <button
           type="button"

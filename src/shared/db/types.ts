@@ -274,6 +274,12 @@ export interface ListSnapshot {
   readonly isPrivate: boolean;
   readonly items: readonly ListSnapshotItem[];
   readonly fetchedAt: IsoDateTime;
+  /**
+   * The folder the import put the list's items in, or null when it made none (a name that cannot
+   * be a folder name). A later run finds the folder by this id, so a rename does not make another
+   * one, and a folder deleted since stays deleted (Phase 4 review M4).
+   */
+  readonly folderId: string | null;
 }
 
 // Phase 5: follow-up dates (FR-08, PRD 3.3, 3.6).

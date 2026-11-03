@@ -168,19 +168,25 @@ export function moveTargets(tree: FolderTree, id: string): readonly (string | nu
   return candidates.filter((parentId) => checkMove(tree, id, parentId) === 'ok');
 }
 
-/** The ids from `start` up its parent chain; `cycleFrom` is where a cycle begins, else -1. */
-function walkUp(
-  parentOf: ParentMap,
-  start: string,
-): { readonly path: readonly string[]; readonly cycleFrom: number } {
-  let path: readonly string[] = [];
-  let current: string | null = start;
-  while (current !== null && parentOf.has(current) && !path.includes(current)) {
-    path = [...path, current];
-    current = parentOf.get(current) ?? null;
+/**
+ * The ids level by level, down from the top level (review M7: one pass, not a walk up from every
+ * folder). A folder whose parent chain never reaches the top level is not in any level: with every
+ * parent present, it walks up into a cycle.
+ */
+function* levelsDown(parentOf: ParentMap): Generator<readonly string[]> {
+  const byParent = Map.groupBy(parentOf.keys(), (id) => parentOf.get(id) ?? null);
+  let level: readonly string[] = byParent.get(null) ?? [];
+  while (level.length > 0) {
+    yield level;
+    level = level.flatMap((id) => byParent.get(id) ?? []);
   }
-  const cycleFrom = current === null || !parentOf.has(current) ? -1 : path.indexOf(current);
-  return { path, cycleFrom };
+}
+
+/** The level of every folder the top level reaches: 1 for a top-level folder. */
+function levelsOf(parentOf: ParentMap): ReadonlyMap<string, number> {
+  return new Map(
+    [...levelsDown(parentOf)].flatMap((ids, index) => ids.map((id) => [id, index + 1] as const)),
+  );
 }
 
 function siblingKey(folder: Folder): string {
@@ -198,10 +204,14 @@ function firstDuplicateName(live: readonly Folder[]): Folder | undefined {
 export function findTreeIssue(folders: readonly Folder[]): TreeIssue | null {
   const live = folders.filter(isLive);
   const parentOf: ParentMap = new Map(live.map((folder) => [folder.id, folder.parentId]));
+  const orphan = live.find((folder) => folder.parentId !== null && !parentOf.has(folder.parentId));
+  if (orphan !== undefined) {
+    return { kind: 'missing-parent', folderId: orphan.id };
+  }
+  const levels = levelsOf(parentOf);
   const checks: readonly [TreeIssueKind, (folder: Folder) => boolean][] = [
-    ['missing-parent', (folder) => folder.parentId !== null && !parentOf.has(folder.parentId)],
-    ['cycle', (folder) => walkUp(parentOf, folder.id).cycleFrom >= 0],
-    ['too-deep', (folder) => walkUp(parentOf, folder.id).path.length > MAX_FOLDER_DEPTH],
+    ['cycle', (folder) => !levels.has(folder.id)],
+    ['too-deep', (folder) => (levels.get(folder.id) ?? 0) > MAX_FOLDER_DEPTH],
   ];
   for (const [kind, breaks] of checks) {
     const found = live.find(breaks);
@@ -213,14 +223,23 @@ export function findTreeIssue(folders: readonly Folder[]): TreeIssue | null {
   return twin === undefined ? null : { kind: 'duplicate-name', folderId: twin.id };
 }
 
-/** Moves the folders `ids` to the top level and records why. */
-function liftAll(state: RepairState, ids: readonly string[], rule: TreeRepairRule): RepairState {
+/** Moves the folders `ids` to the top level and records why, in the order given. */
+function liftInOrder(
+  state: RepairState,
+  ids: readonly string[],
+  rule: TreeRepairRule,
+): RepairState {
   const lifted: ReadonlySet<string> = new Set(ids);
   const parentOf = new Map(
     [...state.parentOf].map(([id, parent]) => [id, lifted.has(id) ? null : parent] as const),
   );
-  const repairs = [...ids].toSorted(compareText).map((folderId) => ({ folderId, rule }));
+  const repairs = ids.map((folderId) => ({ folderId, rule }));
   return { parentOf, repairs: [...state.repairs, ...repairs] };
+}
+
+/** Moves the folders `ids` to the top level and records why, by id. */
+function liftAll(state: RepairState, ids: readonly string[], rule: TreeRepairRule): RepairState {
+  return liftInOrder(state, ids.toSorted(compareText), rule);
 }
 
 function liftOrphans(state: RepairState): RepairState {
@@ -230,15 +249,36 @@ function liftOrphans(state: RepairState): RepairState {
   return orphans.length === 0 ? state : liftAll(state, orphans, 'orphan');
 }
 
-/** The folders of the first cycle met when walking up from each id in id order, or null. */
-function findCycle(parentOf: ParentMap): readonly string[] | null {
-  for (const id of [...parentOf.keys()].toSorted(compareText)) {
-    const { path, cycleFrom } = walkUp(parentOf, id);
-    if (cycleFrom >= 0) {
-      return path.slice(cycleFrom);
-    }
+/** The smallest id whose parent chain runs into a cycle, or undefined (no orphans left). */
+function firstLooped(parentOf: ParentMap): string | undefined {
+  const levels = levelsOf(parentOf);
+  const looped = [...parentOf.keys()].filter((id) => !levels.has(id));
+  return looped.reduce<string | undefined>(
+    (min, id) => (min === undefined || compareText(id, min) < 0 ? id : min),
+    undefined,
+  );
+}
+
+/** The folders of the cycle the walk up from `start` runs into: Floyd's walk, O(its length). */
+function cycleAbove(parentOf: ParentMap, start: string): readonly string[] {
+  // Every folder on the way has its parent in the map; a missing one would end as a self-loop.
+  const up = (id: string): string => parentOf.get(id) ?? id;
+  let slow = up(start);
+  let fast = up(up(start));
+  while (slow !== fast) {
+    slow = up(slow);
+    fast = up(up(fast));
   }
-  return null;
+  let length = 1;
+  for (let at = up(slow); at !== slow; at = up(at)) {
+    length += 1;
+  }
+  let member = slow;
+  return Array.from({ length }, () => {
+    const id = member;
+    member = up(member);
+    return id;
+  });
 }
 
 function newestOf(ids: readonly string[], byId: ReadonlyMap<string, Folder>): string {
@@ -250,30 +290,33 @@ function newestOf(ids: readonly string[], byId: ReadonlyMap<string, Folder>): st
   return newest.at(-1)?.id ?? ids[0] ?? '';
 }
 
+/** Breaks the cycle met first when walking up in id order, then the next, until none is left. */
 function breakCycles(state: RepairState, byId: ReadonlyMap<string, Folder>): RepairState {
   let current = state;
-  let cycle = findCycle(current.parentOf);
-  while (cycle !== null) {
-    current = liftAll(current, [newestOf(cycle, byId)], 'cycle');
-    cycle = findCycle(current.parentOf);
+  let looped = firstLooped(current.parentOf);
+  while (looped !== undefined) {
+    current = liftAll(current, [newestOf(cycleAbove(current.parentOf, looped), byId)], 'cycle');
+    looped = firstLooped(current.parentOf);
   }
   return current;
 }
 
-function levelFiveIds(parentOf: ParentMap): readonly string[] {
-  return [...parentOf.keys()].filter(
-    (id) => walkUp(parentOf, id).path.length === MAX_FOLDER_DEPTH + 1,
-  );
-}
-
+/**
+ * Lifting the level 5 folders puts a folder of level d at level d - 4, so the rounds of the rule
+ * lift exactly the folders of levels 5, 9, 13 and so on: all of them at once, recorded round by
+ * round and by id within a round.
+ */
 function liftTooDeep(state: RepairState): RepairState {
-  let current = state;
-  let deep = levelFiveIds(current.parentOf);
-  while (deep.length > 0) {
-    current = liftAll(current, deep, 'depth');
-    deep = levelFiveIds(current.parentOf);
-  }
-  return current;
+  const deep = [...levelsOf(state.parentOf)]
+    .filter(([, level]) => level > MAX_FOLDER_DEPTH && (level - 1) % MAX_FOLDER_DEPTH === 0)
+    .toSorted(([a, levelA], [b, levelB]) => levelA - levelB || compareText(a, b));
+  return deep.length === 0
+    ? state
+    : liftInOrder(
+        state,
+        deep.map(([id]) => id),
+        'depth',
+      );
 }
 
 interface Naming {
@@ -282,19 +325,21 @@ interface Naming {
   readonly renamed: readonly (readonly [string, string])[];
 }
 
-/** New names for the twins among one parent's folders: the moved or newer twin is renamed. */
+/**
+ * New names for the twins among one parent's folders: the moved or newer twin is renamed. Only
+ * the twins are walked (a lone name never changes and is only "taken"), so a large level with no
+ * twins costs one pass.
+ */
 function nameSiblings(siblings: readonly Folder[], moved: ReadonlySet<string>): Naming['renamed'] {
-  const ordered = siblings.toSorted(
+  const byKey = Map.groupBy(siblings, (folder) => folderNameKey(folder.name));
+  const twins = [...byKey.values()].filter((group) => group.length > 1).flat();
+  const ordered = twins.toSorted(
     (a, b) =>
       Number(moved.has(a.id)) - Number(moved.has(b.id)) ||
       compareSyncMeta(a, b) ||
       compareText(a.id, b.id),
   );
-  const start: Naming = {
-    taken: new Set(siblings.map((folder) => folderNameKey(folder.name))),
-    seen: new Set(),
-    renamed: [],
-  };
+  const start: Naming = { taken: new Set(byKey.keys()), seen: new Set(), renamed: [] };
   return ordered.reduce<Naming>((naming, folder) => {
     const key = folderNameKey(folder.name);
     if (!naming.seen.has(key)) {

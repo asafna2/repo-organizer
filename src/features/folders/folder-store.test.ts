@@ -305,3 +305,21 @@ describe('folder-store: remove (D42, T4.13)', () => {
     expect(await folders.findById(folder.id)).toEqual(folder);
   });
 });
+
+// Phase 4 review L9: two pages (two stores, as in two tabs) writing at once. Every write checks
+// the tree inside one rw transaction, and IndexedDB runs those one after the other, so of two
+// folders named X and x at the same moment exactly one is made, and the other is refused.
+describe('folder-store: two pages at once', () => {
+  it('makes one of two siblings with one name created at the same moment', async () => {
+    const first = createFolderStore(testDb(), testStoreDeps(testDb(), 'tab-a'));
+    const second = createFolderStore(testDb(), testStoreDeps(testDb(), 'tab-b'));
+
+    const results = await Promise.all([first.create({ name: 'X' }), second.create({ name: 'x' })]);
+
+    expect(results.filter((result) => result.success)).toHaveLength(1);
+    expect(results.find((result) => !result.success)).toMatchObject({
+      error: { code: 'duplicate-name' },
+    });
+    expect((await childNames(null)).map((name) => name.toLowerCase())).toEqual(['x']);
+  });
+});

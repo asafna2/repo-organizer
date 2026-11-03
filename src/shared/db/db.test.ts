@@ -228,6 +228,7 @@ describe('version 3 (Phase 4 folders and the Lists snapshot)', () => {
       isPrivate: true,
       items: [{ nodeId: 'R_example_1001', repoId: 1001 }],
       fetchedAt: '2026-11-03T09:30:00.000Z',
+      folderId: 'folder-reading',
     };
     await db.listsSnapshot.put(snapshot);
 

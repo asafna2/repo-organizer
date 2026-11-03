@@ -125,6 +125,28 @@ describe('import: folders in merge mode', () => {
     expect(await folderOf('y')).toMatchObject({ parentId: 'x' });
   });
 
+  // Phase 4 review M8: X "Work" is on both devices; here X was renamed "Old" and a new folder Y
+  // took the name "Work". The file's X is this device's X (by id), never Y (by name).
+  it('never merges a file folder this device has by id into another folder by name', async () => {
+    const renamed = { name: 'Old', updatedAt: '2026-11-02T10:00:00.000Z' };
+    await testDb().folders.bulkPut([
+      folderFixture('x', renamed),
+      folderFixture('y', { name: 'Work', position: 4096 }),
+    ]);
+    const file = exportFileFixture({
+      folders: [folderFixture('x', { name: 'Work' })],
+      folderItems: [folderItemFixture('x', 101)],
+    });
+    const parsed = await successOf(validateExportFile(file));
+
+    await successOf(importUserData(testDb(), parsed, 'merge', importOptions()));
+
+    expect(await folderOf('x')).toMatchObject({ name: 'Old', deletedAt: null });
+    expect(await folderOf('y')).toMatchObject({ name: 'Work', deletedAt: null });
+    const items = await testDb().folderItems.toArray();
+    expect(items.map((item) => [item.folderId, item.repoId])).toEqual([['x', 101]]);
+  });
+
   it('lifts a file folder whose parent was deleted here later, renaming it on a clash', async () => {
     await testDb().meta.put({ key: 'deviceId', value: LOCAL_DEVICE });
     await testDb().folders.bulkPut([

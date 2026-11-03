@@ -5,7 +5,7 @@
 // on request. Skips are never stored (D19). A failed read of the user data is said instead of
 // loading forever (Phase 3 UI review M4). Phase 5 (T5.07): `d` opens the follow-up picker for the
 // current repository in a dialog (follow-ups/triage-key.ts), and the queue's keys rest meanwhile.
-import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { FollowUpDialog } from '@/features/follow-ups/FollowUpDialog';
 import { isFollowUpTriageKey } from '@/features/follow-ups/triage-key';
@@ -69,14 +69,18 @@ interface FollowUpKey {
   readonly show: (repo: RepoView) => void;
 }
 
-/** The queue's keys on the whole page, while the queue has a repository. */
+/**
+ * The queue's keys on the whole page, while the queue has a repository. The listener is set in a
+ * layout effect, in the same task as the render it reads: a key right after a new card shows
+ * never reaches the listener of the render before (with an empty queue, it did nothing).
+ */
 function useTriageKeys(
   queue: TriageQueue,
   { tag, folder }: Areas,
   skip: () => void,
   followUp: FollowUpKey,
 ): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const areas: Areas = { tag, folder };
     const onKey = (event: KeyboardEvent): void => {
       const editable = isEditableTarget(event.target);
@@ -92,8 +96,8 @@ function useTriageKeys(
         followUp.show(queue.current);
         return;
       }
-      const { ctrlKey, metaKey, altKey, key } = event;
-      const action = triageAction({ key, ctrlKey, metaKey, altKey, editable });
+      const { ctrlKey, metaKey, altKey, key, code } = event;
+      const action = triageAction({ key, code, ctrlKey, metaKey, altKey, editable });
       if (action !== null && queue.current !== null) {
         event.preventDefault();
         runAction(action, queue, areas, skip);
