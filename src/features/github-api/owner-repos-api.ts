@@ -13,7 +13,7 @@ import { isGitHubLogin } from '@/features/inject/page-detect';
 import type { GitHubRepoFields } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
-import type { Clock } from '@/shared/time/clock';
+import { systemClock, type Clock } from '@/shared/time/clock';
 import { GitHubValidationError, type GitHubApiError } from './errors';
 import type { GitHubClient } from './http-client';
 import { toRepoPage } from './repo-page';
@@ -49,9 +49,32 @@ export interface OwnerTypeCacheOptions {
   readonly max?: number;
 }
 
+/** An hour: an owner rarely turns from a user into an organization or back. */
+export const OWNER_TYPE_TTL_MS = 60 * 60_000;
+const OWNER_TYPE_MAX = 100;
+
+interface CachedOwner {
+  readonly owner: Owner;
+  readonly at: number;
+}
+
+/** In memory only: a stopped worker asks again, which costs one request. */
 export function createOwnerTypeCache(options: OwnerTypeCacheOptions = {}): OwnerTypeCache {
-  const max = options.max ?? 0;
-  return { get: () => undefined, put: () => max };
+  const clock = options.clock ?? systemClock;
+  const ttlMs = options.ttlMs ?? OWNER_TYPE_TTL_MS;
+  const max = options.max ?? OWNER_TYPE_MAX;
+  let entries: ReadonlyMap<string, CachedOwner> = new Map();
+  return {
+    get: (login) => {
+      const entry = entries.get(login.toLowerCase());
+      return entry !== undefined && clock.now() - entry.at <= ttlMs ? entry.owner : undefined;
+    },
+    put: (owner) => {
+      const key = owner.login.toLowerCase();
+      const others = [...entries].filter(([known]) => known !== key);
+      entries = new Map([...others, [key, { owner, at: clock.now() }] as const].slice(-max));
+    },
+  };
 }
 
 const ownerSchema = z.object({
@@ -72,12 +95,31 @@ export function ownerReposPath(owner: Owner, page: number): string {
   return `${base}?${params.toString()}`;
 }
 
+/**
+ * The owner `login` with its type, from the cache or from `GET /users/{owner}`. Security review
+ * L6: the list request is built from the login GitHub answers, so it must pass GitHub's login
+ * rule and name the asked owner (ignoring case); GitHub's spelling is kept for the folder name.
+ */
 async function fetchOwner(
   client: GitHubClient,
   login: string,
+  cache: OwnerTypeCache | undefined,
 ): Promise<Result<Owner, GitHubApiError>> {
+  const cached = cache?.get(login);
+  if (cached !== undefined) {
+    return ok(cached);
+  }
   const answer = await client.getJson(`/users/${encodeURIComponent(login)}`, ownerSchema);
-  return answer.success ? ok(answer.data.data) : answer;
+  if (!answer.success) {
+    return answer;
+  }
+  const { login: named, type } = answer.data.data;
+  if (!isGitHubLogin(named) || named.toLowerCase() !== login.toLowerCase()) {
+    return err(new GitHubValidationError(['login']));
+  }
+  const owner: Owner = { login: named, type };
+  cache?.put(owner);
+  return ok(owner);
 }
 
 export interface OwnerRepos {
@@ -116,16 +158,13 @@ export async function listOwnerRepos(
   page: number,
   cache?: OwnerTypeCache,
 ): Promise<Result<OwnerReposPage, GitHubApiError>> {
-  if (cache?.get(login) !== undefined) {
-    // The cache comes with the security review fix.
-  }
   if (!isGitHubLogin(login)) {
     return err(new GitHubValidationError(['login']));
   }
   if (!Number.isInteger(page) || page < 1 || page > OWNER_PAGES_MAX) {
     return err(new GitHubValidationError(['page']));
   }
-  const owner = await fetchOwner(client, login);
+  const owner = await fetchOwner(client, login, cache);
   return owner.success ? fetchOwnerPage(client, owner.data, page) : owner;
 }
 
@@ -137,11 +176,12 @@ export async function collectOwnerRepos(
   client: GitHubClient,
   login: string,
   ids: ReadonlySet<number>,
+  cache?: OwnerTypeCache,
 ): Promise<Result<OwnerRepos, GitHubApiError>> {
   if (!isGitHubLogin(login)) {
     return err(new GitHubValidationError(['login']));
   }
-  const owner = await fetchOwner(client, login);
+  const owner = await fetchOwner(client, login, cache);
   if (!owner.success) {
     return owner;
   }

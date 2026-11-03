@@ -9,7 +9,7 @@ import { storedCanWriteStars, storedProfileLogin } from '@/features/corpus/sync-
 import { storedTokenClient } from '@/features/corpus/sync-clients';
 import { GitHubHttpError } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
-import { listOwnerRepos } from '@/features/github-api/owner-repos-api';
+import { createOwnerTypeCache, listOwnerRepos } from '@/features/github-api/owner-repos-api';
 import { isSenderOwnerPage } from '@/features/inject/sender-page';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { GitHubRepoFields } from '@/shared/db/types';
@@ -59,6 +59,8 @@ export function createOwnerHandlers(
   const rest = deps.rest ?? storedTokenClient;
   const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
   const canWriteStars = deps.canWriteStars ?? storedCanWriteStars;
+  // Security review M3: the type of an owner is asked once an hour, not on every page.
+  const ownerTypes = createOwnerTypeCache();
   return {
     'owner/listRepos': async ({ login, page }, { sender, senderKind }) => {
       const fromPage = senderKind === 'github-content';
@@ -69,7 +71,7 @@ export function createOwnerHandlers(
       if (client === null) {
         return err('errors.sync.noToken');
       }
-      const listed = await listOwnerRepos(client, login, page);
+      const listed = await listOwnerRepos(client, login, page, ownerTypes);
       if (!listed.success) {
         const missing = listed.error instanceof GitHubHttpError && listed.error.status === 404;
         return err(missing ? 'errors.ownerImport.notFound' : listed.error.messageKey);
