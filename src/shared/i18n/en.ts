@@ -301,7 +301,7 @@ export const en = {
   'head.saved.title': 'Saved in the extension',
   'head.saved.body': 'Repos you saved without starring them on GitHub. Nobody else can see them.',
   'card.saved': 'Saved in the extension',
-  'card.note': 'Note',
+  'card.note': 'Note:',
   'links.count': {
     one: '1 link',
     other: '{count} links',
@@ -324,6 +324,7 @@ export const en = {
     'No links yet. Attach a Google Drive file, a research chat or any page related to this repo.',
   'links.form': 'Add a link',
   'links.url': 'Link URL',
+  'links.urlPlaceholder': 'https://',
   'links.title': 'Link title, optional',
   'links.titlePlaceholder': 'Title (optional)',
   'links.add': 'Add',

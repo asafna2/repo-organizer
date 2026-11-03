@@ -285,7 +285,7 @@ export const he: Messages = {
   'head.saved.title': 'שמורים בתוסף',
   'head.saved.body': 'ריפוזיטוריז ששמרת בלי לסמן בכוכב ב-GitHub. אף אחד חוץ ממך לא רואה אותם.',
   'card.saved': 'שמור בתוסף',
-  'card.note': 'הערה',
+  'card.note': 'הערה:',
   'links.count': {
     one: 'קישור אחד',
     two: 'שני קישורים',
@@ -308,6 +308,7 @@ export const he: Messages = {
   'links.none': 'אין קישורים. אפשר לצרף קובץ בגוגל דרייב, צ׳אט מחקר או כל אתר שקשור לריפו.',
   'links.form': 'הוספת קישור',
   'links.url': 'כתובת הקישור',
+  'links.urlPlaceholder': 'https://',
   'links.title': 'כותרת לקישור, לא חובה',
   'links.titlePlaceholder': 'כותרת (לא חובה)',
   'links.add': 'הוספה',

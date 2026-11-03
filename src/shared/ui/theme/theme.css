@@ -133,6 +133,11 @@
   color: var(--ro-danger-text);
 }
 
+/* The frame of a field whose value was refused (Phase 3: a link URL). */
+@utility border-danger {
+  border-color: var(--ro-danger-text);
+}
+
 /* dark: follows data-theme, and the system while data-theme is not set yet. */
 @custom-variant dark {
   &:where([data-theme='dark'], [data-theme='dark'] *) {
