@@ -128,7 +128,11 @@ describe('import: folders in merge mode', () => {
   it('lifts a file folder whose parent was deleted here later, renaming it on a clash', async () => {
     await testDb().meta.put({ key: 'deviceId', value: LOCAL_DEVICE });
     await testDb().folders.bulkPut([
-      folderFixture('folder-a', { name: 'Research', deletedAt: '2026-11-02T10:00:00.000Z' }),
+      folderFixture('folder-a', {
+        name: 'Research',
+        updatedAt: '2026-11-02T10:00:00.000Z',
+        deletedAt: '2026-11-02T10:00:00.000Z',
+      }),
       folderFixture('papers-here', { name: 'Papers', position: 4096 }),
     ]);
     const parsed = await successOf(validateExportFile(folderFileFixture()));

@@ -4,8 +4,12 @@
 // the file becomes the user data, and the local records it lacks are removed. Either way the
 // records keep the stamps of the file. The preview also counts the repositories the file's live
 // records refer to that the corpus does not hold yet: they show after the next sync or refresh.
+// Folders (T4.09) merge like tags, matched by name and place first (import-folders.ts), and the
+// folders the tree repair changes afterwards are part of the plan, counted in the preview.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type {
+  Folder,
+  FolderItem,
   ImportBatch,
   IsoDateTime,
   Link,
@@ -18,7 +22,9 @@ import type {
 import { err, ok, type Result } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import type { ParsedExportFile } from './export-file-schema';
+import { itemKey } from './export-file-integrity';
 import { IMPORT_STORAGE_ERROR, type ImportError } from './import-errors';
+import { planFolderMerge } from './import-folders';
 import { compareMeta, mergeByKey, unifyTags, type KeyedMerge } from './import-merge';
 import {
   readUserData,
@@ -56,6 +62,8 @@ export interface ImportPlan {
   readonly writes: UserDataSnapshot;
   /** Replace: every user table is cleared before the writes. */
   readonly clearFirst: boolean;
+  /** Merge: folders the tree repair changes, unstamped; the import stamps and writes them last. */
+  readonly repaired: readonly Folder[];
 }
 
 type Counts = Readonly<Record<UserDataCollection, CollectionPreview>>;
@@ -63,11 +71,14 @@ type Counts = Readonly<Record<UserDataCollection, CollectionPreview>>;
 interface PlannedWrites {
   readonly writes: UserDataSnapshot;
   readonly counts: Counts;
+  readonly repaired: readonly Folder[];
 }
 
 const tagKey = (tag: Tag) => tag.id;
 const repoTagKey = (record: RepoTag) => `${String(record.repoId)}:${record.tagId}`;
 const noteKey = (note: Note) => String(note.repoId);
+const folderKey = (folder: Folder) => folder.id;
+const folderItemKey = (item: FolderItem) => itemKey(item);
 const linkKey = (link: Link) => link.id;
 const savedKey = (saved: SavedRepo) => String(saved.repoId);
 const batchKey = (batch: ImportBatch) => batch.id;
@@ -85,22 +96,26 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
   const tags = mergeByKey(current.tags, unified.tags, tagKey);
   const repoTags = mergeByKey(current.repoTags, movedTags, repoTagKey);
   const notes = mergeByKey(current.notes, incoming.notes, noteKey);
-  const links = mergeByKey(current.links, incoming.links, linkKey);
+  const tree = planFolderMerge(current, incoming);
+  const links = mergeByKey(current.links, tree.links, linkKey);
   const savedRepos = mergeByKey(current.savedRepos, incoming.savedRepos, savedKey);
   const importBatches = mergeByKey(current.importBatches, incoming.importBatches, batchKey);
   return {
     writes: {
       ...{ tags: tags.writes, repoTags: repoTags.writes, notes: notes.writes },
+      ...{ folders: tree.folders.writes, folderItems: tree.folderItems.writes },
       links: links.writes,
       savedRepos: savedRepos.writes,
       importBatches: importBatches.writes,
     },
     counts: {
       ...{ tags: mergeCounts(tags), repoTags: mergeCounts(repoTags), notes: mergeCounts(notes) },
+      ...{ folders: mergeCounts(tree.folders), folderItems: mergeCounts(tree.folderItems) },
       links: mergeCounts(links),
       savedRepos: mergeCounts(savedRepos),
       importBatches: mergeCounts(importBatches),
     },
+    repaired: tree.repaired,
   };
 }
 
@@ -131,10 +146,14 @@ function planReplace(current: UserDataSnapshot, incoming: UserDataSnapshot): Pla
       tags: replaceCounts(current.tags, incoming.tags, tagKey),
       repoTags: replaceCounts(current.repoTags, incoming.repoTags, repoTagKey),
       notes: replaceCounts(current.notes, incoming.notes, noteKey),
+      folders: replaceCounts(current.folders, incoming.folders, folderKey),
+      folderItems: replaceCounts(current.folderItems, incoming.folderItems, folderItemKey),
       links: replaceCounts(current.links, incoming.links, linkKey),
       savedRepos: replaceCounts(current.savedRepos, incoming.savedRepos, savedKey),
       importBatches: replaceCounts(current.importBatches, incoming.importBatches, batchKey),
     },
+    // The file's own tree passed its checks, and replace writes nothing else.
+    repaired: [],
   };
 }
 
@@ -143,6 +162,8 @@ function liveRecords(snapshot: UserDataSnapshot): UserDataSnapshot {
     tags: snapshot.tags.filter(isLive),
     repoTags: snapshot.repoTags.filter(isLive),
     notes: snapshot.notes.filter(isLive),
+    folders: snapshot.folders.filter(isLive),
+    folderItems: snapshot.folderItems.filter(isLive),
     links: snapshot.links.filter(isLive),
     savedRepos: snapshot.savedRepos.filter(isLive),
     importBatches: snapshot.importBatches.filter(isLive),
@@ -164,10 +185,11 @@ export function planImport(
       ...{ mode, sourceVersion, exportedAt: file.exportedAt, appVersion: file.appVersion },
       collections: planned.counts,
       unknownRepos: referenced.filter((id) => !knownRepoIds.has(id)).length,
-      treeRepairs: 0,
+      treeRepairs: planned.repaired.length,
     },
     writes: planned.writes,
     clearFirst: mode === 'replace',
+    repaired: planned.repaired,
   };
 }
 

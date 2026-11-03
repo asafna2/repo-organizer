@@ -1,12 +1,20 @@
-// The import and its undo (FR-05, T3.12, T3.21). An import runs in one Dexie transaction over the
-// six user tables, the backups and the corpus: it backs up the user data as it is (a whole export
-// file; the newest three are kept), then writes the plan of import-preview.ts, merge or replace.
+// The import and its undo (FR-05, T3.12, T3.21, T4.09). An import runs in one Dexie transaction
+// over the user tables, the backups and the corpus: it backs up the user data as it is (a whole
+// export file; the newest three are kept), then writes the plan of import-preview.ts, merge or
+// replace, and last the folders a merge's tree repair changed, stamped as changes of this device.
 // A failure anywhere rolls back everything, the backup included, so a failed import changes
 // nothing. Undo restores a backup the same way, as a replace, after checking the stored file
 // again. Callers parse the file first (export-file-schema.ts): a refused file never gets here.
+import { folderRecordSchema } from '@/features/folders/folder-schema';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
+import {
+  createSyncMetaSource,
+  liveMeta,
+  type SyncMetaSource,
+  type WriteMeta,
+} from '@/shared/sync-meta/sync-meta';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { putBackup } from './backup-store';
 import { validateExportFile, type ParsedExportFile } from './export-file-schema';
@@ -28,6 +36,8 @@ export interface ImportOptions {
   /** Backup ids; `crypto.randomUUID()` by default. */
   readonly newId?: () => string;
   readonly logger?: Logger;
+  /** Stamps for the folders a merge repairs; one on `clock` and the stored device id by default. */
+  readonly meta?: SyncMetaSource;
 }
 
 export interface ImportOutcome {
@@ -41,6 +51,8 @@ async function writeRecords(db: RepoOrganizerDb, records: UserDataSnapshot): Pro
   await db.tags.bulkPut([...records.tags]);
   await db.repoTags.bulkPut([...records.repoTags]);
   await db.notes.bulkPut([...records.notes]);
+  await db.folders.bulkPut([...records.folders]);
+  await db.folderItems.bulkPut([...records.folderItems]);
   await db.links.bulkPut([...records.links]);
   await db.savedRepos.bulkPut([...records.savedRepos]);
   await db.importBatches.bulkPut([...records.importBatches]);
@@ -50,11 +62,17 @@ async function clearUserData(db: RepoOrganizerDb): Promise<void> {
   await Promise.all(userDataTables(db).map((table) => table.clear()));
 }
 
-async function writePlan(db: RepoOrganizerDb, plan: ImportPlan): Promise<void> {
+/** The plan's records, then its tree repairs as ordinary stamped updates of this device. */
+async function writePlan(db: RepoOrganizerDb, plan: ImportPlan, meta: WriteMeta): Promise<void> {
   if (plan.clearFirst) {
     await clearUserData(db);
   }
   await writeRecords(db, plan.writes);
+  await db.folders.bulkPut(
+    plan.repaired.map((folder) =>
+      folderRecordSchema.parse({ ...folder, ...liveMeta(meta, folder) }),
+    ),
+  );
 }
 
 /** Imports a parsed file: backup first, then the plan, all in one transaction. */
@@ -69,6 +87,8 @@ export async function importUserData(
   const meta = { exportedAt: new Date(clock.now()).toISOString(), appVersion: options.appVersion };
   const tables = [...userDataTables(db), db.backups, db.repos];
   try {
+    // Read before the transaction: the device id lives in `meta`, which it does not cover.
+    const writeMeta = await (options.meta ?? createSyncMetaSource(db, { clock })).forWrite();
     return await db.transaction(
       'rw',
       tables,
@@ -84,7 +104,7 @@ export async function importUserData(
           clock,
         );
         const plan = planImport(current, await readKnownRepoIds(db), parsed, mode);
-        await writePlan(db, plan);
+        await writePlan(db, plan, writeMeta);
         return ok({ backupId: backup.id, preview: plan.preview });
       },
     );

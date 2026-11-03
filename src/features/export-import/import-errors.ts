@@ -121,6 +121,10 @@ export function unsupportedContent(collection: ExportCollection): ImportFileErro
   };
 }
 
+export function invalidTree(record: ImportRecordRef, issue: TreeIssueKind): ImportFileError {
+  return { code: 'invalid-tree', record, issue, messageKey: 'errors.import.invalidTree' };
+}
+
 /** An import or an undo that could not finish. Either way nothing was changed. */
 export type ImportError =
   | ImportFileError
@@ -157,6 +161,7 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
     case 'invalid-record':
     case 'forbidden-link':
     case 'duplicate-record':
+    case 'invalid-tree':
       return recordParams(error.record, t);
     default:
       return {};

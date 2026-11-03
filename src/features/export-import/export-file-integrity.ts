@@ -1,8 +1,10 @@
-// Integrity of an export file whose records passed their schemas (T3.10): no key twice in a
-// collection (a tag's normalized name counts as a key, like the `&normalized` index, so a file
-// can never break that index), and every tag on a repository has its tag in the file. A record
-// is named by its id; a duplicate name is reported by the id of the tag that repeats it.
-import type { ExportFile } from '@/shared/db/types';
+// Integrity of an export file whose records passed their schemas (T3.10, T4.09): no key twice in
+// a collection (a tag's normalized name counts as a key, like the `&normalized` index, so a file
+// can never break that index), every tag on a repository has its tag in the file, and every live
+// membership and folder link has its folder in the file. A record is named by its id; a
+// duplicate name is reported by the id of the tag that repeats it.
+import type { ExportFile, FolderItem } from '@/shared/db/types';
+import { isLive } from '@/shared/sync-meta/sync-meta';
 import {
   duplicateRecord,
   invalidRecord,
@@ -15,6 +17,11 @@ interface KeyCheck {
   readonly keys: readonly string[];
   /** The ids that name the records; the keys themselves when absent. */
   readonly ids?: readonly string[];
+}
+
+/** A membership's key, and how errors name it: `folderId:repoId`. */
+export function itemKey(item: FolderItem): string {
+  return `${item.folderId}:${String(item.repoId)}`;
 }
 
 /** The index of the first key seen before, or -1. */
@@ -34,6 +41,8 @@ function keyChecks(file: ExportFile): readonly KeyCheck[] {
       keys: file.repoTags.map((record) => `${record.repoId}:${record.tagId}`),
     },
     { collection: 'notes', keys: file.notes.map((note) => String(note.repoId)) },
+    { collection: 'folders', keys: file.folders.map((folder) => folder.id) },
+    { collection: 'folderItems', keys: file.folderItems.map(itemKey) },
     { collection: 'links', keys: file.links.map((link) => link.id) },
     { collection: 'savedRepos', keys: file.savedRepos.map((saved) => String(saved.repoId)) },
     { collection: 'importBatches', keys: file.importBatches.map((batch) => batch.id) },
@@ -62,7 +71,30 @@ function findMissingTag(file: ExportFile): ImportFileError | null {
   return invalidRecord({ collection: 'repoTags', index, id }, ['tagId']);
 }
 
+/**
+ * The first live membership or folder link whose folder is not in the file. A tombstone may
+ * outlive its folder (the Gist cleanup of Phase 8 removes tombstones one by one), so it passes.
+ */
+function findMissingFolder(file: ExportFile): ImportFileError | null {
+  const folderIds: ReadonlySet<string> = new Set(file.folders.map((folder) => folder.id));
+  const itemIndex = file.folderItems.findIndex(
+    (item) => isLive(item) && !folderIds.has(item.folderId),
+  );
+  const item = file.folderItems[itemIndex];
+  if (item !== undefined) {
+    const record = { collection: 'folderItems' as const, index: itemIndex, id: itemKey(item) };
+    return invalidRecord(record, ['folderId']);
+  }
+  const linkIndex = file.links.findIndex(
+    (link) => isLive(link) && link.folderId !== null && !folderIds.has(link.folderId),
+  );
+  const link = file.links[linkIndex];
+  return link === undefined
+    ? null
+    : invalidRecord({ collection: 'links', index: linkIndex, id: link.id }, ['folderId']);
+}
+
 /** The first integrity problem of the file, or null. */
 export function findIntegrityError(file: ExportFile): ImportFileError | null {
-  return findDuplicate(file) ?? findMissingTag(file);
+  return findDuplicate(file) ?? findMissingTag(file) ?? findMissingFolder(file);
 }

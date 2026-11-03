@@ -1,14 +1,15 @@
-// The export (FR-05, T3.11, T3.21): every user record of the six Phase 3 tables, tombstones
-// included (an import restores them exactly, and Gist sync needs them later), as a version 2
-// export file. Deterministic: each collection is sorted by its key with a locale-free order, and
+// The export (FR-05, T3.11, T3.21, T4.09): every user record of the Phase 3 tables and of the
+// Phase 4 folder tables, tombstones included (an import restores them exactly, and Gist sync
+// needs them later), as a version 2 export file. Deterministic: each collection is sorted by its key with a locale-free order, and
 // each record passes its store's schema again, which also puts its fields in schema order; the
 // same data therefore gives the same text, whatever order it was written in. Only IndexedDB user
 // data and `repoRefs` (id, node id and full name) go in: never the token, settings or other
 // GitHub metadata, which live elsewhere.
 import type { z } from 'zod';
+import { folderItemRecordSchema, folderRecordSchema } from '@/features/folders/folder-schema';
 import { linkRecordSchema } from '@/features/links/link-schema';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { ExportFile, IsoDateTime, RepoRef, RepoTag } from '@/shared/db/types';
+import type { ExportFile, FolderItem, IsoDateTime, RepoRef, RepoTag } from '@/shared/db/types';
 import {
   importBatchRecordSchema,
   noteRecordSchema,
@@ -63,6 +64,8 @@ const byId = (a: { readonly id: string }, b: { readonly id: string }) => byText(
 const byRepoId = (a: { readonly repoId: number }, b: { readonly repoId: number }) =>
   a.repoId - b.repoId;
 const byRepoTag = (a: RepoTag, b: RepoTag) => a.repoId - b.repoId || byText(a.tagId, b.tagId);
+const byItem = (a: FolderItem, b: FolderItem) =>
+  byText(a.folderId, b.folderId) || a.repoId - b.repoId;
 const byRefId = (a: RepoRef, b: RepoRef) => a.id - b.id;
 
 function canonical<T>(
@@ -93,7 +96,9 @@ function assembleFile(
     tags: canonical('tags', tagRecordSchema, snapshot.tags, byId),
     repoTags: canonical('repoTags', repoTagRecordSchema, snapshot.repoTags, byRepoTag),
     notes: canonical('notes', noteRecordSchema, snapshot.notes, byRepoId),
-    ...{ followUps: [], folders: [], folderItems: [] },
+    followUps: [],
+    folders: canonical('folders', folderRecordSchema, snapshot.folders, byId),
+    folderItems: canonical('folderItems', folderItemRecordSchema, snapshot.folderItems, byItem),
     links: canonical('links', linkRecordSchema, snapshot.links, byId),
     savedRepos: canonical('savedRepos', savedRepoRecordSchema, snapshot.savedRepos, byRepoId),
     importBatches: canonical(

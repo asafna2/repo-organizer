@@ -1,12 +1,15 @@
-// The JSON export file (FR-05, PRD 3.3; T3.10, T3.21). Version 2 is the only version this build
-// writes: version 1 was never released and is folded into it, and a v1 file imports with empty
-// links, saved repositories and import batches. A file is checked whole before anything is
-// written, in this order: its size (before JSON.parse); its format and version (a future version
-// is refused, never half-read); its top-level fields; folders and follow-ups, which this build
-// cannot store yet (P4, P5); every link URL (one forbidden scheme or credentials rejects the whole
-// file); every record against the schema its store writes with; then duplicate keys and tags on
-// repositories whose tag is missing. Errors name a record by collection, position and id only.
+// The JSON export file (FR-05, PRD 3.3; T3.10, T3.21, T4.09). Version 2 is the only version this
+// build writes: version 1 was never released and is folded into it, and a v1 file imports with
+// empty links, saved repositories and import batches, its folders at the top level. A file is
+// checked whole before anything is written, in this order: its size (before JSON.parse); its
+// format and version (a future version is refused, never half-read); its top-level fields;
+// follow-ups, which this build cannot store yet (P5); every link URL (one forbidden scheme or
+// credentials rejects the whole file); every record against the schema its store writes with
+// (folders get the tree fields older files lack first); then duplicate keys, tags on
+// repositories whose tag is missing and memberships or folder links whose folder is missing; and
+// last the folder tree itself. Errors name a record by collection, position and id only.
 import { z } from 'zod';
+import { folderItemRecordSchema, folderRecordSchema } from '@/features/folders/folder-schema';
 import { linkRecordSchema, normalizeLinkUrl } from '@/features/links/link-schema';
 import type { ExportFile, RepoRef } from '@/shared/db/types';
 import {
@@ -21,6 +24,7 @@ import {
   tagRecordSchema,
 } from '@/shared/db/user-schema';
 import { err, ok, type Result } from '@/shared/result';
+import { findTreeError, withFolderDefaults } from './export-file-folders';
 import { findIntegrityError } from './export-file-integrity';
 import {
   NOT_EXPORT,
@@ -115,6 +119,11 @@ export function recordIdOf(collection: ExportCollection, raw: unknown): string |
     const tagId = plainId(keys.tagId);
     return repoId === null || tagId === null ? null : `${repoId}:${tagId}`;
   }
+  if (collection === 'folderItems') {
+    const folderId = plainId(keys.folderId);
+    const repoId = plainId(keys.repoId);
+    return folderId === null || repoId === null ? null : `${folderId}:${repoId}`;
+  }
   const byRepo = collection === 'notes' || collection === 'savedRepos';
   return plainId(byRepo ? keys.repoId : keys.id);
 }
@@ -149,13 +158,12 @@ function findForbiddenLink(links: readonly unknown[]): ImportFileError | null {
 }
 
 function findUnsupported(envelope: Envelope): ImportFileError | null {
-  const placeholders = ['followUps', 'folders', 'folderItems'] as const;
-  const found = placeholders.find((collection) => envelope[collection].length > 0);
-  return found === undefined ? null : unsupportedContent(found);
+  return envelope.followUps.length > 0 ? unsupportedContent('followUps') : null;
 }
 
-/** Every record parsed with its store's schema; the first one that fails is the error. */
-function parseCollections(envelope: Envelope): Result<ExportFile, ImportFileError> {
+type FileParts<K extends keyof ExportFile> = Result<Pick<ExportFile, K>, ImportFileError>;
+
+function parseTagged(envelope: Envelope): FileParts<'repoRefs' | 'tags' | 'repoTags' | 'notes'> {
   const repoRefs = parseRecords('repoRefs', repoRefSchema, envelope.repoRefs);
   if (!repoRefs.success) {
     return repoRefs;
@@ -169,9 +177,21 @@ function parseCollections(envelope: Envelope): Result<ExportFile, ImportFileErro
     return repoTags;
   }
   const notes = parseRecords('notes', noteRecordSchema, envelope.notes);
-  if (!notes.success) {
-    return notes;
+  return notes.success
+    ? ok({ repoRefs: repoRefs.data, tags: tags.data, repoTags: repoTags.data, notes: notes.data })
+    : notes;
+}
+
+function parseFolders(envelope: Envelope): FileParts<'folders' | 'folderItems'> {
+  const folders = parseRecords('folders', folderRecordSchema, withFolderDefaults(envelope.folders));
+  if (!folders.success) {
+    return folders;
   }
+  const items = parseRecords('folderItems', folderItemRecordSchema, envelope.folderItems);
+  return items.success ? ok({ folders: folders.data, folderItems: items.data }) : items;
+}
+
+function parseLinked(envelope: Envelope): FileParts<'links' | 'savedRepos' | 'importBatches'> {
   const links = parseRecords('links', linkRecordSchema, envelope.links);
   if (!links.success) {
     return links;
@@ -180,20 +200,33 @@ function parseCollections(envelope: Envelope): Result<ExportFile, ImportFileErro
   if (!savedRepos.success) {
     return savedRepos;
   }
-  const importBatches = parseRecords(
-    'importBatches',
-    importBatchRecordSchema,
-    envelope.importBatches,
-  );
-  if (!importBatches.success) {
-    return importBatches;
+  const batches = parseRecords('importBatches', importBatchRecordSchema, envelope.importBatches);
+  return batches.success
+    ? ok({ links: links.data, savedRepos: savedRepos.data, importBatches: batches.data })
+    : batches;
+}
+
+/** Every record parsed with its store's schema; the first one that fails is the error. */
+function parseCollections(envelope: Envelope): Result<ExportFile, ImportFileError> {
+  const tagged = parseTagged(envelope);
+  if (!tagged.success) {
+    return tagged;
+  }
+  const folders = parseFolders(envelope);
+  if (!folders.success) {
+    return folders;
+  }
+  const linked = parseLinked(envelope);
+  if (!linked.success) {
+    return linked;
   }
   const { format, exportedAt, appVersion } = envelope;
   return ok({
     ...{ format, schemaVersion: EXPORT_SCHEMA_VERSION, exportedAt, appVersion },
-    ...{ repoRefs: repoRefs.data, tags: tags.data, repoTags: repoTags.data, notes: notes.data },
-    ...{ followUps: [], folders: [], folderItems: [] },
-    ...{ links: links.data, savedRepos: savedRepos.data, importBatches: importBatches.data },
+    ...tagged.data,
+    followUps: [],
+    ...folders.data,
+    ...linked.data,
   });
 }
 
@@ -242,8 +275,8 @@ export function validateExportFile(value: unknown): Result<ParsedExportFile, Imp
   if (!file.success) {
     return file;
   }
-  const integrity = findIntegrityError(file.data);
-  return integrity === null ? ok({ file: file.data, sourceVersion: version.data }) : err(integrity);
+  const refused = findIntegrityError(file.data) ?? findTreeError(file.data);
+  return refused === null ? ok({ file: file.data, sourceVersion: version.data }) : err(refused);
 }
 
 /** Reads the text of an import file: the size first, then JSON, then the export file checks. */
