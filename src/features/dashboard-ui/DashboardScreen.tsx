@@ -45,7 +45,7 @@ function useOpenRepo(views: readonly RepoView[] | null) {
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
   const { start } = sync;
-  const repos = useLiveRepos(refreshKeyOf(sync));
+  const { repos } = useLiveRepos({ refreshKey: refreshKeyOf(sync) });
   const views = useMemo(() => (repos === null ? null : buildRepoViews(repos)), [repos]);
   const { query, setQuery } = useHashState();
   const shown = useMemo(() => (views === null ? [] : queryRepos(views, query)), [views, query]);

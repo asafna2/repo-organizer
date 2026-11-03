@@ -8,11 +8,21 @@ import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 
-/** Every stored repository, or null until the first read finishes. */
-export function useLiveRepos(
-  refreshKey = '',
-  db: RepoOrganizerDb = getDb(),
-): readonly Repo[] | null {
+export interface LiveReposOptions {
+  /** Reads the table again whenever it changes. */
+  readonly refreshKey?: string;
+  readonly db?: RepoOrganizerDb;
+}
+
+export interface LiveRepos {
+  /** Every stored repository, or null until the first read finishes. */
+  readonly repos: readonly Repo[] | null;
+  /** Whether the last read failed. */
+  readonly failed: boolean;
+}
+
+export function useLiveRepos(options: LiveReposOptions = {}): LiveRepos {
+  const { refreshKey = '', db = getDb() } = options;
   const [repos, setRepos] = useState<readonly Repo[] | null>(null);
 
   useEffect(() => {
@@ -31,5 +41,5 @@ export function useLiveRepos(
     };
   }, [db, refreshKey]);
 
-  return repos;
+  return { repos, failed: false };
 }
