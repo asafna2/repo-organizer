@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FILE_META, exportFileFixture, linkFixture } from '../../../tests/fixtures/export-file';
+import {
+  FILE_META,
+  exportFileFixture,
+  folderFileFixture,
+  linkFixture,
+} from '../../../tests/fixtures/export-file';
 import { repoTagRecordSchema } from '@/shared/db/user-schema';
 import { createTranslator } from '@/shared/i18n/translate';
 import type { Result } from '@/shared/result';
@@ -57,6 +62,32 @@ describe('export-file-schema: stamps from the future (review M3)', () => {
 
     for (const [overrides, record] of cases) {
       const text = json({ ...file, ...overrides });
+
+      expect(failure(parseExportFile(text, { now: IMPORT_NOW }))).toEqual({
+        code: 'future-stamp',
+        record,
+        messageKey: 'errors.import.futureStamp',
+      });
+    }
+  });
+
+  it('refuses a folder or a folder membership stamped more than a day after the import', () => {
+    const tree = folderFileFixture();
+    const [research, papers, old] = tree.folders;
+    const [item, ...otherItems] = tree.folderItems;
+    const cases = [
+      [
+        { folders: [research, { ...papers, updatedAt: late }, old] },
+        { collection: 'folders', index: 1, id: 'folder-b' },
+      ],
+      [
+        { folderItems: [{ ...item, deletedAt: late, updatedAt: late }, ...otherItems] },
+        { collection: 'folderItems', index: 0, id: 'folder-a:102' },
+      ],
+    ] as const;
+
+    for (const [overrides, record] of cases) {
+      const text = json({ ...tree, ...overrides });
 
       expect(failure(parseExportFile(text, { now: IMPORT_NOW }))).toEqual({
         code: 'future-stamp',
