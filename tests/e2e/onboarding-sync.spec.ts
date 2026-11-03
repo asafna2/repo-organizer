@@ -1,6 +1,8 @@
 // T2.17: a fresh profile connects a (fake) token, the background syncs from the local mock
-// server, and the library searches and filters the result, in Chromium. The E2E build talks to
-// the mock only: its CSP allows no other API, and no request leaves for api.github.com.
+// server, and the library searches and filters the result, in Chromium. Review M8: the service
+// worker's requests are not visible to Playwright (A3), so the guard is checked at both ends: the
+// CSP of the E2E build lets the extension connect to the mock only, and the mock log holds the
+// requests the sync needed.
 import { en } from '../../src/shared/i18n/en';
 import { expect, test } from './fixtures';
 import {
@@ -30,17 +32,9 @@ test.afterAll(async () => {
 });
 
 test('connects a token, syncs, then searches and filters the library', async ({
-  context,
   page,
   extensionId,
 }) => {
-  let realGitHub: readonly string[] = [];
-  context.on('request', (request) => {
-    if (new URL(request.url()).hostname.endsWith('github.com')) {
-      realGitHub = [...realGitHub, request.url()];
-    }
-  });
-
   await connectMockToken(page, extensionId);
   await waitForRepos(page, repos.length);
   const grid = page.getByRole('list', { name: en['grid.label'] });
@@ -79,6 +73,17 @@ test('connects a token, syncs, then searches and filters the library', async ({
     });
   expect(Math.abs(gap)).toBeLessThan(2);
 
-  expect(realGitHub).toEqual([]);
-  expect(github?.requests()).toEqual(expect.arrayContaining(['GET /user', 'GET /user/starred']));
+  const csp = await page.evaluate(async () => {
+    const manifest = (await (await fetch('/manifest.json')).json()) as {
+      readonly content_security_policy?: { readonly extension_pages?: string };
+    };
+    return manifest.content_security_policy?.extension_pages ?? '';
+  });
+  expect(csp).toContain("connect-src 'self' http://127.0.0.1:43117;");
+  expect(csp).not.toContain('github.com');
+  const log = github?.requests() ?? [];
+  expect(log).toEqual(expect.arrayContaining(['GET /user', 'GET /user/repos']));
+  expect(log.filter((line) => line === 'GET /user/starred').length).toBeGreaterThanOrEqual(
+    Math.ceil(DATASET.starred / 100),
+  );
 });

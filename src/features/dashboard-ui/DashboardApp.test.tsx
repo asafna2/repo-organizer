@@ -159,6 +159,46 @@ describe('DashboardApp', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
+  // Review M3: the details take the focus when they open, and give it back to the card.
+  it('moves the focus into the details, and back to the card on Escape or Close', async () => {
+    await connect();
+    await seedRepos();
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await waitFor(() => {
+      expect(cardNames()).toHaveLength(3);
+    });
+    const card = screen.getByRole('button', { name: /atlas/ });
+
+    card.focus();
+    fireEvent.click(card);
+    const details = await screen.findByRole('complementary', { name: he['details.label'] });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(details).getByRole('heading'));
+    });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    expect(screen.queryByRole('complementary', { name: he['details.label'] })).toBeNull();
+    expect(document.activeElement).toBe(card);
+
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByRole('button', { name: he['details.close'] }));
+
+    expect(screen.queryByRole('complementary', { name: he['details.label'] })).toBeNull();
+    expect(document.activeElement).toBe(card);
+  });
+
+  // Review L11: a database that cannot be read is an error, not an empty library.
+  it('says the repositories could not be read instead of showing an empty library', async () => {
+    await connect();
+    vi.spyOn(getDb().repos, 'toArray').mockRejectedValue(new Error('The database is broken.'));
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(screen.queryByText(he['empty.none.title'])).toBeNull();
+  });
+
   it('shows the token banner after GitHub rejected the token, leading to a new token', async () => {
     await connect();
     await seedRepos();
@@ -175,10 +215,27 @@ describe('DashboardApp', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: he['auth.invalid.action'] }));
 
-    expect(window.location.hash).toBe('#/onboarding');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: he['onboarding.welcome.title'] }),
-    ).toBeDefined();
+    // Review L7: straight to the token step, which takes the focus.
+    expect(window.location.hash).toBe('#/onboarding/token');
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: he['onboarding.token.title'],
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(heading);
+    });
+  });
+
+  // Review M7: a failed save of a header control is said, next to the header.
+  it('says so when a setting chosen in the header could not be saved', async () => {
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await screen.findByRole('heading', { level: 1 });
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('The disk is full.'));
+
+    fireEvent.click(screen.getByRole('radio', { name: he['theme.dark'] }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(he['errors.settings.storage']);
   });
 
   it('opens the settings route and applies a theme at once', async () => {

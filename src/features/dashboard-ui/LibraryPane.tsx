@@ -1,11 +1,12 @@
 // The main column of the library (Main.dc.html): the head, the filter bar, the search, sort and
 // view controls, then the grid, the compact list or an empty state. Later phases put the bulk
 // bar (P6) between the controls and the grid.
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import type { LanguageFacet } from '@/features/search/filters';
 import { DEFAULT_QUERY, isDefaultQuery, type RepoQuery } from '@/features/search/query-state';
 import type { RepoView } from '@/features/search/repo-view';
 import type { ListMode } from '@/features/settings/settings-schema';
+import { useT } from '@/shared/i18n/use-t';
 import { EmptyState } from './EmptyState';
 import { FilterBar } from './FilterBar';
 import { LibraryHead } from './LibraryHead';
@@ -30,18 +31,34 @@ export interface LibraryPaneProps {
   readonly onOpen: (id: number) => void;
   readonly now: number;
   readonly banner: ReactNode;
+  /** The stored repositories could not be read (review L11). */
+  readonly readFailed?: boolean;
 }
 
-function Results(props: LibraryPaneProps): ReactElement {
-  const { views, shown, setQuery } = props;
-  const clear = () => {
-    setQuery(DEFAULT_QUERY);
-  };
+/**
+ * Review M4: the number of results, announced after a search, filter or sort changes, and kept
+ * while a sync adds repositories under the same query (that would speak for every page).
+ */
+function useResultAnnouncement(query: RepoQuery, count: number | null): string {
+  const { t } = useT();
+  const key = JSON.stringify(query);
+  const [announced, setAnnounced] = useState({ key, text: '' });
+  if (announced.key !== key) {
+    setAnnounced({ key, text: count === null ? '' : t('repos.shown', { count }) });
+  }
+  return announced.text;
+}
+
+function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: () => void }) {
+  const { views, shown } = props;
+  if (props.readFailed === true) {
+    return <EmptyState kind="error" onClear={onClear} />;
+  }
   if (views === null) {
-    return <EmptyState kind="loading" onClear={clear} />;
+    return <EmptyState kind="loading" onClear={onClear} />;
   }
   if (views.length === 0 || shown.length === 0) {
-    return <EmptyState kind={views.length === 0 ? 'none' : 'no-results'} onClear={clear} />;
+    return <EmptyState kind={views.length === 0 ? 'none' : 'no-results'} onClear={onClear} />;
   }
   return (
     <RepoGrid
@@ -50,16 +67,30 @@ function Results(props: LibraryPaneProps): ReactElement {
       currentId={props.openId}
       onOpen={props.onOpen}
       now={props.now}
+      resetKey={JSON.stringify(props.query)}
     />
   );
 }
 
 export function LibraryPane(props: LibraryPaneProps): ReactElement {
   const { query, setQuery } = props;
+  // Clearing remounts the search field, which drops text typed but not yet reported (review M1).
+  const [searchKey, setSearchKey] = useState(0);
+  const clear = () => {
+    setSearchKey((key) => key + 1);
+    setQuery(DEFAULT_QUERY);
+  };
+  const announcement = useResultAnnouncement(
+    query,
+    props.views === null ? null : props.shown.length,
+  );
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}
       <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <FilterBar
         filters={query.filters}
         languages={props.facets}
@@ -67,12 +98,11 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         onChange={(filters) => {
           setQuery({ ...query, filters });
         }}
-        onClear={() => {
-          setQuery(DEFAULT_QUERY);
-        }}
+        onClear={clear}
       />
       <div className="flex flex-wrap items-stretch gap-2.5">
         <SearchBox
+          key={searchKey}
           value={query.text}
           onChange={(text) => {
             setQuery({ ...query, text }, { replace: true });
@@ -86,7 +116,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         />
         <ViewModeToggle mode={props.listMode} onChange={props.onListModeChange} />
       </div>
-      <Results {...props} />
+      <Results {...props} onClear={clear} />
     </section>
   );
 }

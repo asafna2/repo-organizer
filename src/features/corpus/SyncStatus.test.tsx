@@ -30,8 +30,24 @@ function progress(overrides: Partial<SyncProgress> = {}): SyncProgress {
   };
 }
 
+/** The visible line of the status, which is not a live region (review M4). */
 function statusText(): string {
+  const names = [en['sync.label'], he['sync.label']];
+  const group = screen.getByRole('group', { name: (name) => names.includes(name) });
+  return plain(group.querySelector('p')?.textContent);
+}
+
+/** What the live region says: phase changes only. */
+function announced(): string {
   return plain(screen.getByRole('status').textContent);
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 describe('SyncStatus', () => {
@@ -112,6 +128,104 @@ describe('SyncStatus', () => {
 
     await waitFor(() => {
       expect(seen).toHaveBeenCalledWith({ type: 'sync/start', payload: { mode: 'full' } });
+    });
+  });
+
+  // Review M4: one announcement when a sync starts and one when it ends, not one per page.
+  it('announces the start and the end of a sync, not each page or each minute', async () => {
+    playBackground(defaultAnswers());
+    await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress() });
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
+    await waitFor(() => {
+      expect(announced()).toBe('Syncing your repositories…');
+    });
+
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress({ items: 400 }) });
+    });
+    await waitFor(() => {
+      expect(statusText()).toBe('Syncing stars: 400 repositories so far');
+    });
+    expect(announced()).toBe('Syncing your repositories…');
+
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress({ phase: 'idle' }) });
+    });
+    await waitFor(() => {
+      expect(announced()).toBe('The sync ended.');
+    });
+  });
+
+  // Review M5: a sync stopped halfway is not a finished one.
+  it('dates the last sync by its last success, not by a stop', async () => {
+    playBackground(
+      defaultAnswers(syncStatus({ starred: { lastSuccessAt: '2026-11-03T09:00:00Z' } })),
+    );
+    await fakeBrowser.storage.local.set({
+      [SYNC_PROGRESS_KEY]: progress({ phase: 'idle', updatedAt: '2026-11-03T11:59:30Z' }),
+    });
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
+
+    await waitFor(() => {
+      expect(statusText()).toBe('Synced 3 hours ago');
+    });
+  });
+
+  // Review L4: the first read must not overwrite a newer change that arrived before it.
+  it('keeps a progress change that arrives before the first read finishes', async () => {
+    playBackground(defaultAnswers());
+    const firstRead = deferred<Record<string, unknown>>();
+    // The overloads of get include callback forms; this test uses the promise form only.
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockReturnValueOnce(firstRead.promise as never);
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
+
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress({ phase: 'idle' }) });
+    });
+    await act(async () => {
+      firstRead.resolve({ [SYNC_PROGRESS_KEY]: progress() });
+      await firstRead.promise;
+    });
+
+    await waitFor(() => {
+      expect(statusText()).toBe(en['sync.never']);
+    });
+    expect(screen.getByRole('button', { name: en['sync.now'] })).toBeDefined();
+  });
+
+  // Review L5: a refused start does not hide the progress of the syncs that follow.
+  it('replaces a refused start with the progress of the next sync', async () => {
+    playBackground((message) =>
+      message.type === 'sync/start' ? 'errors.messaging.unavailable' : defaultAnswers()(message),
+    );
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
+    fireEvent.click(await screen.findByRole('button', { name: en['sync.now'] }));
+    await waitFor(() => {
+      expect(statusText()).toBe(en['errors.messaging.unavailable']);
+    });
+
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress() });
+    });
+
+    await waitFor(() => {
+      expect(statusText()).toBe('Syncing stars: 300 repositories so far');
+    });
+  });
+
+  it('says so when a stop is refused', async () => {
+    playBackground((message) =>
+      message.type === 'sync/cancel'
+        ? 'errors.messaging.unavailable'
+        : defaultAnswers(syncStatus({ running: true }))(message),
+    );
+    await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress() });
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: en['sync.cancel'] }));
+
+    await waitFor(() => {
+      expect(statusText()).toBe(en['errors.messaging.unavailable']);
     });
   });
 

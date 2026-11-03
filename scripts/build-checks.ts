@@ -44,8 +44,30 @@ const FONT_FILE = /\.(?:woff2?|ttf|otf|eot)$/i;
 const FONT_HOST = /fonts\.(?:googleapis|gstatic)\.com/i;
 const CONSOLE_LOG = /\bconsole\.log\b/;
 // Security review M1: only E2E builds (in .output-e2e) talk to a local mock server. Whole URLs
-// only: Dexie carries the bare word localhost in a regular expression.
-const LOOPBACK_URL = /http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?![\w.-])/i;
+// only: Dexie carries the bare word localhost in a regular expression. Review L1: every http URL
+// is parsed, so spellings that parsing resolves to a loopback host (http://127.1, 0x7f000001,
+// [0:0::1], *.localhost, 0.0.0.0) are caught as well.
+const HTTP_URL = /http:\/\/[^\s"'`<>\\]+/gi;
+const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '0.0.0.0', '[::1]', '[::]']);
+
+function isLoopbackHost(hostname: string): boolean {
+  return (
+    LOOPBACK_HOSTS.has(hostname) ||
+    hostname.endsWith('.localhost') ||
+    LOOPBACK_V4.test(hostname) ||
+    hostname.startsWith('[::ffff:7f')
+  );
+}
+
+/** The first http URL of `text` on a loopback host, as `http://<host>`; undefined when none. */
+function loopbackUrl(text: string): string | undefined {
+  return Array.from(text.matchAll(HTTP_URL), ([candidate]) =>
+    URL.canParse(candidate) ? new URL(candidate).hostname : '',
+  )
+    .filter(isLoopbackHost)
+    .map((hostname) => `http://${hostname}`)[0];
+}
 const TEXT_FILES: ReadonlySet<string> = new Set(['.css', '.html', '.js', '.json', '.mjs', '.txt']);
 
 /** Every file under `root`, relative to it, with forward slashes. */
@@ -147,7 +169,7 @@ function scriptProblems(file: string, text: string): readonly string[] {
   if (extname(file) !== '.js') {
     return [];
   }
-  const loopback = LOOPBACK_URL.exec(text)?.[0];
+  const loopback = loopbackUrl(text);
   return [
     ...(CONSOLE_LOG.test(text) ? [`${file} calls console.log`] : []),
     ...(loopback === undefined

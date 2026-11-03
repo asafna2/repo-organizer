@@ -1,9 +1,10 @@
 // T2.15: what the list shows instead of repositories: while loading, before the first sync
-// brought anything, and when the search or the filters match nothing (with a way out).
+// brought anything, when the search or the filters match nothing (with a way out), and when the
+// stored repositories could not be read (review L11).
 import type { ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 
-export type EmptyKind = 'loading' | 'none' | 'no-results';
+export type EmptyKind = 'loading' | 'none' | 'no-results' | 'error';
 
 export interface EmptyStateProps {
   readonly kind: EmptyKind;
@@ -20,6 +21,14 @@ export function EmptyState({ kind, onClear }: EmptyStateProps): ReactElement {
       <p role="status" className={`${FRAME} text-ink2`}>
         {t('empty.loading')}
       </p>
+    );
+  }
+  if (kind === 'error') {
+    return (
+      <div role="alert" className={FRAME}>
+        <p className="font-display text-[26px] text-danger">{t('empty.error.title')}</p>
+        <p className="text-ink2">{t('empty.error.body')}</p>
+      </div>
     );
   }
   const none = kind === 'none';

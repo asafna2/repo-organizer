@@ -9,7 +9,9 @@ import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import type { Settings, SettingsPatch } from '@/features/settings/settings-schema';
+import { SettingsSaveError } from '@/features/settings/SettingsSaveError';
 import { useSettings } from '@/features/settings/use-settings';
+import type { MessageKey } from '@/shared/i18n/en';
 import { nextLocale } from '@/shared/i18n/locale';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider } from '@/shared/i18n/use-t';
@@ -19,7 +21,13 @@ import { DashboardFooter, DashboardHeader } from './DashboardHeader';
 import { DashboardScreen } from './DashboardScreen';
 import { useHashState } from './use-hash-state';
 
-export const ROUTES = { library: '/', onboarding: '/onboarding', settings: '/settings' } as const;
+export const ROUTES = {
+  library: '/',
+  onboarding: '/onboarding',
+  /** The token step of the onboarding, to replace a token (review L7). */
+  onboardingToken: '/onboarding/token',
+  settings: '/settings',
+} as const;
 
 type Page = 'loading' | 'library' | 'onboarding' | 'settings';
 
@@ -27,7 +35,7 @@ function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.settings) {
     return 'settings';
   }
-  if (route === ROUTES.onboarding) {
+  if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
   }
   return auth === 'connected' ? 'library' : auth === 'missing' ? 'onboarding' : 'loading';
@@ -36,9 +44,11 @@ function pageFor(route: string, auth: AuthStatus): Page {
 interface ShellProps {
   readonly settings: Settings;
   readonly update: (patch: SettingsPatch) => void;
+  /** The last failed save of a setting (review M7). */
+  readonly error: MessageKey | null;
 }
 
-function Shell({ settings, update }: ShellProps): ReactElement {
+function Shell({ settings, update, error }: ShellProps): ReactElement {
   const { route, navigate } = useHashState();
   const auth = useAuthStatus();
   const sync = useSyncStatus(auth.status === 'connected');
@@ -66,6 +76,7 @@ function Shell({ settings, update }: ShellProps): ReactElement {
         }}
         status={page === 'library' ? <SyncStatus now={now} sync={sync} /> : null}
       />
+      <SettingsSaveError error={error} />
       {page === 'library' ? (
         <DashboardScreen
           listMode={settings.listMode}
@@ -77,6 +88,8 @@ function Shell({ settings, update }: ShellProps): ReactElement {
       ) : null}
       {page === 'onboarding' ? (
         <OnboardingWizard
+          key={route}
+          initialStep={route === ROUTES.onboardingToken ? 'token' : 'welcome'}
           onDone={() => {
             navigate(ROUTES.library);
           }}
@@ -91,7 +104,7 @@ function Shell({ settings, update }: ShellProps): ReactElement {
 }
 
 export function DashboardApp(): ReactElement | null {
-  const { settings, ready, update } = useSettings();
+  const { settings, ready, error, update } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
   if (!ready) {
@@ -99,7 +112,7 @@ export function DashboardApp(): ReactElement | null {
   }
   return (
     <I18nProvider locale={settings.locale}>
-      <Shell settings={settings} update={update} />
+      <Shell settings={settings} update={update} error={error} />
     </I18nProvider>
   );
 }

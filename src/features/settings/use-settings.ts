@@ -29,14 +29,19 @@ export function useSettings(store?: SettingsStore): SettingsState {
 
   useEffect(() => {
     let live = true;
+    // A change seen before the first read finishes is newer than that read (review L4).
+    let changed = false;
     const stop = active.watch((next) => {
       if (live) {
+        changed = true;
         setSettings(next);
       }
     });
     void active.load().then((loaded) => {
       if (live) {
-        setSettings(loaded);
+        if (!changed) {
+          setSettings(loaded);
+        }
         setReady(true);
       }
     });

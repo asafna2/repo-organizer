@@ -54,8 +54,9 @@ describe('RepoGrid in card mode (D52)', () => {
       scrollWindowTo(310 * 100);
     });
 
-    expect(Math.min(...positions())).toBeGreaterThan(250);
-    expect(items().length).toBeLessThanOrEqual(24);
+    // The first row holds the card in the tab order, which always stays rendered (review H2).
+    expect(Math.min(...positions().filter((position) => position > 3))).toBeGreaterThan(250);
+    expect(items().length).toBeLessThanOrEqual(24 + 3);
   });
 
   it('lays the cards out in as many columns as the width allows, and follows a resize', () => {
@@ -112,6 +113,105 @@ describe('RepoGrid in card mode (D52)', () => {
     expect(tabbable()).toHaveLength(1);
   });
 
+  // Review H2: the item in the tab order stays rendered, so Tab always reaches the list.
+  it('keeps a card in the tab order after the page scrolls far, the focus elsewhere', () => {
+    renderIn(
+      'en',
+      <RepoGrid repos={views(1000)} mode="cards" currentId={null} onOpen={vi.fn()} now={NOW} />,
+    );
+
+    act(() => {
+      scrollWindowTo(310 * 100);
+    });
+
+    const list = screen.getByRole('list', { name: en['grid.label'] });
+    expect(list.querySelector('[tabindex="0"]')).not.toBeNull();
+  });
+
+  it('keeps the card the focus left in the tab order when the window moves away from it', () => {
+    renderIn(
+      'en',
+      <>
+        <button type="button">outside</button>
+        <RepoGrid repos={views(300)} mode="cards" currentId={null} onOpen={vi.fn()} now={NOW} />
+      </>,
+    );
+    navButton(0)?.focus();
+    for (let step = 0; step < 10; step += 1) {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
+    }
+    expect(document.activeElement).toBe(navButton(30));
+
+    screen.getByRole('button', { name: 'outside' }).focus();
+    act(() => {
+      scrollWindowTo(0);
+    });
+
+    expect(navButton(30)?.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('follows the focused repo, not its position, when a sync inserts repos before it', () => {
+    const stored = Array.from({ length: 30 }, (_, index) => storedRepo(index + 1));
+    const { rerender } = renderIn(
+      'en',
+      <RepoGrid
+        repos={buildRepoViews(stored)}
+        mode="cards"
+        currentId={null}
+        onOpen={vi.fn()}
+        now={NOW}
+      />,
+    );
+    navButton(0)?.focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(navButton(2));
+
+    rerender(
+      <RepoGrid
+        repos={buildRepoViews([storedRepo(101), storedRepo(102), ...stored])}
+        mode="cards"
+        currentId={null}
+        onOpen={vi.fn()}
+        now={NOW}
+      />,
+    );
+
+    expect(navButton(4)?.getAttribute('tabindex')).toBe('0');
+    expect(navButton(2)?.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('starts the tab order over at the first card when the query changes', () => {
+    const repos = views(30);
+    const { rerender } = renderIn(
+      'en',
+      <RepoGrid
+        repos={repos}
+        mode="cards"
+        currentId={null}
+        onOpen={vi.fn()}
+        now={NOW}
+        resetKey="q=a"
+      />,
+    );
+    navButton(0)?.focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
+    expect(navButton(3)?.getAttribute('tabindex')).toBe('0');
+
+    rerender(
+      <RepoGrid
+        repos={repos.slice(1)}
+        mode="cards"
+        currentId={null}
+        onOpen={vi.fn()}
+        now={NOW}
+        resetKey="q=ab"
+      />,
+    );
+
+    expect(navButton(0)?.getAttribute('tabindex')).toBe('0');
+  });
+
   it('opens a card with a click or Enter and marks the open card as current', () => {
     const onOpen = vi.fn();
     const repos = views(10);
@@ -133,10 +233,12 @@ describe('RepoGrid in card mode (D52)', () => {
     );
 
     expect(onOpen).toHaveBeenCalledWith(2);
-    const current = screen
-      .getAllByRole('article')
-      .filter((card) => card.hasAttribute('aria-current'));
-    expect(current.map((card) => card.textContent)).toEqual([expect.stringContaining('repo-3')]);
+    // Review M3: on the button that takes the focus, so the open state is heard on focus.
+    expect(navButton(2)?.getAttribute('aria-current')).toBe('true');
+    expect(navButton(1)?.hasAttribute('aria-current')).toBe(false);
+    expect(screen.getAllByRole('article').some((card) => card.hasAttribute('aria-current'))).toBe(
+      false,
+    );
   });
 });
 
@@ -154,8 +256,11 @@ describe('RepoGrid in compact mode (D52)', () => {
       scrollWindowTo(52 * 600);
     });
 
-    expect(Math.min(...positions())).toBeGreaterThan(550);
-    expect(items().length).toBeLessThanOrEqual(45);
+    // The first row is the one in the tab order, which always stays rendered (review H2).
+    expect(Math.min(...positions().filter((position) => position > 1))).toBeGreaterThan(550);
+    expect(items().length).toBeLessThanOrEqual(45 + 1);
+    const list = screen.getByRole('list', { name: en['grid.label'] });
+    expect(list.querySelector('[tabindex="0"]')).not.toBeNull();
   });
 
   it('moves the focus between rows with up and down only', () => {

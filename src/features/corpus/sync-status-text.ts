@@ -3,6 +3,7 @@
 import { en, type MessageKey } from '@/shared/i18n/en';
 import type { Locale } from '@/shared/i18n/locale';
 import type { Translate } from '@/shared/i18n/translate';
+import { formatClockTime } from '@/shared/time/clock-time';
 import { formatRelativeTime } from '@/shared/time/relative-time';
 import type { SyncProgress } from './sync-progress';
 import type { SyncStatusData } from './use-sync-status';
@@ -20,16 +21,10 @@ function isMessageKey(value: string): value is MessageKey {
   return Object.hasOwn(en, value);
 }
 
-function clockTime(iso: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(
-    Date.parse(iso),
-  );
-}
-
 /** An error key from storage, shown safely: unknown keys and status-less HTTP errors are generic. */
 function errorText(key: string, retryAt: string | null, input: StatusTextInput): string {
   const known = isMessageKey(key) && key !== 'errors.github.http' ? key : 'errors.messaging.failed';
-  const time = retryAt === null ? '' : clockTime(retryAt, input.locale);
+  const time = retryAt === null ? '' : formatClockTime(retryAt, input.locale);
   const message = input.t(known, { time });
   const when = retryAt === null ? null : formatRelativeTime(retryAt, input.now, input.locale);
   return when === null ? message : `${message} ${input.t('sync.retry', { when })}`;
@@ -62,8 +57,8 @@ export function syncStatusText(input: StatusTextInput): string {
   if (progress?.phase === 'error' && progress.error !== null) {
     return errorText(progress.error, progress.retryAt, input);
   }
-  const finished = progress?.phase === 'idle' ? progress.updatedAt : null;
-  const last = latest([status?.starred.lastSuccessAt, status?.owned.lastSuccessAt, finished]);
+  // Only a success dates the sync: `idle` also follows a stop halfway (review M5).
+  const last = latest([status?.starred.lastSuccessAt, status?.owned.lastSuccessAt]);
   const when = last === null ? null : formatRelativeTime(last, now, locale);
   if (when !== null) {
     return t('sync.done', { when });

@@ -283,6 +283,18 @@ export const en = {
   'export.collection.links': 'links',
   'export.collection.savedRepos': 'saved repositories',
   'export.collection.importBatches': 'owner-page imports',
+  // Phase 2 UI review fixes (T2.18).
+  'empty.error.title': 'Your repositories could not be read',
+  'empty.error.body':
+    'This browser refused to read the local database. Reload the page to try again.',
+  'sync.announce.running': 'Syncing your repositories…',
+  'sync.announce.ended': 'The sync ended.',
+  'repos.shown': {
+    one: '1 repository shown',
+    other: '{count} repositories shown',
+  },
+  'settings.account.disconnectFailed':
+    'The token could not be removed from this browser. Try again.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

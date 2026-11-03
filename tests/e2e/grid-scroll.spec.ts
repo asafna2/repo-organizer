@@ -1,7 +1,9 @@
 // T2.20 (NFR-04, D52, R16): 10,000 repos from the mock server, scrolled from top to bottom as
 // index cards and as the compact list, with a switch between the modes. Only the visible items
 // and a buffer of rows are in the DOM, and no long task over 50 ms runs while scrolling (three
-// times that when CI is set, on shared runners).
+// times that when CI is set, on shared runners). Review M8: the timing check is soft (runner noise),
+// the DOM bounds are hard, each sample is taken after the virtualizer rendered the new range, and
+// the wait before scrolling ends when the main thread is quiet, not after a fixed time.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { expect, test } from './fixtures';
@@ -26,13 +28,47 @@ interface ScrollRun {
   readonly longTasks: readonly number[];
 }
 
+/** Waits until no long task ran for `quietMs` (the end-of-sync read and render are done). */
+async function waitForQuiet(page: Page, quietMs = 1000, timeoutMs = 30_000): Promise<void> {
+  await page.evaluate(
+    async ({ quiet, timeout }) => {
+      await new Promise<void>((resolve) => {
+        const start = performance.now();
+        let last = start;
+        const observer = new PerformanceObserver((list) => {
+          if (list.getEntries().length > 0) {
+            last = performance.now();
+          }
+        });
+        observer.observe({ type: 'longtask' });
+        const check = (): void => {
+          const now = performance.now();
+          if (now - last >= quiet || now - start >= timeout) {
+            observer.disconnect();
+            resolve();
+          } else {
+            setTimeout(check, 100);
+          }
+        };
+        check();
+      });
+    },
+    { quiet: quietMs, timeout: timeoutMs },
+  );
+}
+
 /** Scrolls the page from the top to the bottom, one window per animation frame. */
 function scrollThrough(page: Page): Promise<ScrollRun> {
   return page.evaluate(async () => {
-    const frame = () =>
-      new Promise((resolve) => {
+    // The virtualizer renders the new range in a task after the frame (useFlushSync: false).
+    const frame = async () => {
+      await new Promise((resolve) => {
         requestAnimationFrame(resolve);
       });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    };
     let longTasks: readonly number[] = [];
     const observer = new PerformanceObserver((list) => {
       longTasks = [...longTasks, ...list.getEntries().map((entry) => entry.duration)];
@@ -82,15 +118,18 @@ test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and 
   await page.setViewportSize({ width: 1280, height: 800 });
   await connectMockToken(page, extensionId);
   await waitForRepos(page, COUNT, 240_000);
-  await expect(page.getByRole('status').first()).toHaveText(/^Synced /, { timeout: 60_000 });
+  await expect(page.locator('header').getByText(/^Synced /)).toBeVisible({ timeout: 60_000 });
   // The library reads the table once more when the sync stops; let that settle first.
-  await page.waitForTimeout(1500);
+  await waitForQuiet(page);
+  const starredPages = github?.requests().filter((line) => line === 'GET /user/starred');
+  expect(starredPages?.length).toBeGreaterThanOrEqual(COUNT / 100);
 
   const cards = await scrollThrough(page);
   expect(cards.reachedEnd).toBe(true);
   expect(cards.lastIndex).toBe(COUNT - 1);
+  await expect(page.locator(`[data-nav-index="${String(COUNT - 1)}"]`)).toBeAttached();
   expect(cards.maxItems).toBeLessThanOrEqual(MAX_CARDS);
-  expect(cards.longTasks.filter((duration) => duration > LONG_TASK_LIMIT_MS)).toEqual([]);
+  expect.soft(cards.longTasks.filter((duration) => duration > LONG_TASK_LIMIT_MS)).toEqual([]);
 
   await page.getByRole('button', { name: en['view.compact'] }).click();
   await expect(page.getByRole('button', { name: en['view.compact'] })).toHaveAttribute(
@@ -100,8 +139,9 @@ test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and 
   const rows = await scrollThrough(page);
   expect(rows.reachedEnd).toBe(true);
   expect(rows.lastIndex).toBe(COUNT - 1);
+  await expect(page.locator(`[data-nav-index="${String(COUNT - 1)}"]`)).toBeAttached();
   expect(rows.maxItems).toBeLessThanOrEqual(MAX_ROWS);
-  expect(rows.longTasks.filter((duration) => duration > LONG_TASK_LIMIT_MS)).toEqual([]);
+  expect.soft(rows.longTasks.filter((duration) => duration > LONG_TASK_LIMIT_MS)).toEqual([]);
 
   await page.getByRole('button', { name: en['view.cards'] }).click();
   await expect(page.getByRole('list', { name: en['grid.label'] })).toBeVisible();

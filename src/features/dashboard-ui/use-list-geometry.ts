@@ -1,6 +1,8 @@
 // Measurements the virtual lists need: the width of the list (the grid's columns follow it, D52)
 // and where the list starts in the document (the window virtualizer's scroll margin). jsdom and
-// old engines without ResizeObserver fall back to the window's resize event.
+// old engines without ResizeObserver fall back to the window's resize event. The root element is
+// observed too: a banner or a wrapped header above the list moves it without resizing it, and
+// the page then changes height (review L9).
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
 function observeSize(element: Element, onResize: () => void): () => void {
@@ -12,6 +14,7 @@ function observeSize(element: Element, onResize: () => void): () => void {
   }
   const observer = new ResizeObserver(onResize);
   observer.observe(element);
+  observer.observe(document.documentElement);
   window.addEventListener('resize', onResize);
   return () => {
     observer.disconnect();

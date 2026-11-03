@@ -61,6 +61,33 @@ describe('useSettings', () => {
     });
   });
 
+  // Review L4: the first read must not overwrite a newer change that arrived before it.
+  it('keeps a change saved by another page before the first read finished', async () => {
+    let finishRead: (value: Record<string, unknown>) => void = () => undefined;
+    const firstRead = new Promise<Record<string, unknown>>((resolve) => {
+      finishRead = resolve;
+    });
+    const store = createSettingsStore({
+      storage: { get: () => firstRead, set: () => Promise.resolve() },
+    });
+    const { result } = renderHook(() => useSettings(store));
+
+    await act(async () => {
+      await fakeBrowser.storage.local.set({
+        [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, theme: 'dark' },
+      });
+    });
+    await act(async () => {
+      finishRead({ [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, theme: 'light' } });
+      await firstRead;
+    });
+
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings.theme).toBe('dark');
+  });
+
   it('shows an error and returns to the stored settings when a save fails', async () => {
     const store = createSettingsStore({
       storage: { get: () => Promise.resolve({}), set: () => Promise.reject(new Error('full')) },
