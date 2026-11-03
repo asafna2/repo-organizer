@@ -58,7 +58,7 @@ export interface ReconcileDeps {
   /**
    * The tables the probes read: the plan and the purge hold them in their read-write
    * transactions (review M7). The user data tables of the probes by default (userDataTables),
-   * the folder tables included.
+   * the folder and follow-up tables included.
    */
   readonly userTables?: readonly Table[];
 }
