@@ -2,8 +2,11 @@
 // square box on a 44px target. It stays out of the tab order, so the list keeps its one tab stop
 // (the roving focus, review H2); from the keyboard, Space on the focused item selects it. A click
 // toggles, and a Shift click selects the range (use-bulk-selection.ts). On the highlight the box
-// takes the highlight's ink from the part it sits in.
-import type { ReactElement } from 'react';
+// takes the highlight's ink from the part it sits in. It is a role="checkbox" element and not a
+// form control (NFR-04): the virtual list mounts and drops dozens of them a frame while it
+// scrolls, and the browser tracks every form control it adds; when it has the focus (a click
+// gives it), Space toggles it as a checkbox does.
+import type { KeyboardEvent, ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
 
@@ -23,30 +26,34 @@ export function SelectBox({
   className = '',
 }: SelectBoxProps): ReactElement {
   const { t } = useT();
+  const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>): void => {
+    if (event.key === ' ' || event.key === 'Spacebar') {
+      event.preventDefault();
+      event.stopPropagation();
+      onSelect(event.shiftKey);
+    }
+  };
   return (
     <span
-      className={`relative z-10 flex size-11 flex-none items-center justify-center ${className}`}
+      role="checkbox"
+      tabIndex={-1}
+      aria-checked={selected}
+      aria-label={t('bulk.select.repo', { name })}
+      onMouseDown={(event) => {
+        // A Shift click selects a range, not the text between the two clicks.
+        if (event.shiftKey) {
+          event.preventDefault();
+        }
+      }}
+      onClick={(event) => {
+        onSelect(event.shiftKey);
+      }}
+      onKeyDown={onKeyDown}
+      className={`group relative z-10 flex size-11 flex-none cursor-pointer items-center justify-center outline-none ${className}`}
     >
-      <input
-        type="checkbox"
-        tabIndex={-1}
-        checked={selected}
-        readOnly
-        aria-label={t('bulk.select.repo', { name })}
-        onMouseDown={(event) => {
-          // A Shift click selects a range, not the text between the two clicks.
-          if (event.shiftKey) {
-            event.preventDefault();
-          }
-        }}
-        onClick={(event) => {
-          onSelect(event.shiftKey);
-        }}
-        className="peer absolute inset-0 size-full cursor-pointer appearance-none"
-      />
       <span
         aria-hidden="true"
-        className="pointer-events-none flex size-[18px] items-center justify-center border-2 border-current peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2"
+        className="flex size-[18px] items-center justify-center border-2 border-current group-focus-visible:outline-2 group-focus-visible:outline-offset-2"
       >
         {selected ? <CheckIcon className="size-3.5" /> : null}
       </span>

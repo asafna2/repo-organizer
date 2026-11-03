@@ -30,8 +30,9 @@ interface RowItemProps {
 
 const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
   const { repo, index, onOpen, onFocusItem, onSelect } = props;
-  // A selected row takes the highlight on the row and on its button (D50, states.css).
-  const hl = onSelect === undefined ? undefined : 'selected';
+  // A selected row takes the highlight on the row and on its button (D50, states.css); only a
+  // selected one carries the marks, so the other rows never meet the state rules (NFR-04).
+  const hl = props.selected ? 'selected' : undefined;
   return (
     <li
       aria-setsize={props.total}
