@@ -30,6 +30,8 @@ const V2_TABLES = [
 
 const V3_TABLES = [...V2_TABLES, 'folderItems', 'folders', 'listsSnapshot'].toSorted();
 
+const V4_TABLES = [...V3_TABLES, 'followUps'].toSorted();
+
 const SYNC_META = { updatedAt: '2026-11-03T09:30:00.000Z', deletedAt: null, deviceId: 'device-1' };
 
 function indexPaths(table: Table): readonly string[] {
@@ -38,12 +40,12 @@ function indexPaths(table: Table): readonly string[] {
     .toSorted();
 }
 
-describe('createDb (Dexie v3 on fake-indexeddb)', () => {
-  it('opens version 3 with the tables of PRD 3.4', async () => {
+describe('createDb (Dexie v4 on fake-indexeddb)', () => {
+  it('opens version 4 with the tables of PRD 3.4', async () => {
     await db.open();
 
-    expect(db.verno).toBe(3);
-    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V3_TABLES);
+    expect(db.verno).toBe(4);
+    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V4_TABLES);
     expect(db.repos.schema.primKey.keyPath).toBe('id');
     expect(db.repos.schema.indexes.map((index) => index.keyPath).toSorted()).toEqual([
       'fullName',
@@ -283,7 +285,7 @@ describe('version 3 (Phase 4 folders and the Lists snapshot)', () => {
     }
     v2.close();
 
-    const v3 = createDb(name);
+    const v3 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 3));
     try {
       await v3.open();
       expect(v3.verno).toBe(3);
@@ -296,6 +298,85 @@ describe('version 3 (Phase 4 folders and the Lists snapshot)', () => {
       expect(await v3.listsSnapshot.count()).toBe(0);
     } finally {
       await v3.delete();
+    }
+  });
+});
+
+describe('version 4 (Phase 5 follow-up dates)', () => {
+  const followUp = (
+    repoId: number,
+    nextFireAt: string | null,
+    deletedAt: string | null = null,
+  ) => ({
+    repoId,
+    dueAt: '2026-11-04T07:00:00.000Z',
+    snoozedUntil: null,
+    nextFireAt,
+    reason: null,
+    status: nextFireAt === null ? ('done' as const) : ('open' as const),
+    lastNotifiedAt: null,
+    ...SYNC_META,
+    deletedAt,
+  });
+
+  it('keys follow-ups by repository and indexes nextFireAt (PRD 3.4)', async () => {
+    await db.open();
+
+    expect(db.followUps.schema.primKey.keyPath).toBe('repoId');
+    expect(indexPaths(db.followUps)).toEqual(['nextFireAt']);
+  });
+
+  it('keeps done follow-ups and tombstones (a null nextFireAt) out of the index (A29)', async () => {
+    await db.followUps.bulkPut([
+      followUp(3, '2026-11-05T07:00:00.000Z'),
+      followUp(1, null),
+      followUp(2, '2026-11-04T07:00:00.000Z'),
+      followUp(4, null, SYNC_META.updatedAt),
+    ]);
+
+    expect(await db.followUps.count()).toBe(4);
+    expect(await db.followUps.orderBy('nextFireAt').primaryKeys()).toEqual([2, 3]);
+    expect(
+      await db.followUps.where('nextFireAt').belowOrEqual('2026-11-04T23:00:00.000Z').primaryKeys(),
+    ).toEqual([2]);
+  });
+
+  it('migrates a version 3 database and keeps every table and row of it', async () => {
+    const name = `test-migrate-v3-${crypto.randomUUID()}`;
+    const v3 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 3));
+    const rows = {
+      repos: [sampleRepo()],
+      meta: [{ key: 'deviceId', value: 'device-1' }],
+      notes: [{ repoId: 1001, body: 'הערה', ...SYNC_META }],
+      folders: [
+        {
+          id: 'folder-1',
+          parentId: null,
+          name: 'Research',
+          description: null,
+          position: 1024,
+          githubList: null,
+          ...SYNC_META,
+        },
+      ],
+      folderItems: [{ folderId: 'folder-1', repoId: 1001, ...SYNC_META }],
+    };
+    for (const [table, records] of Object.entries(rows)) {
+      await v3.table(table).bulkPut(records);
+    }
+    v3.close();
+
+    const v4 = createDb(name);
+    try {
+      await v4.open();
+      expect(v4.verno).toBe(4);
+      expect(v4.tables.map((table) => table.name).toSorted()).toEqual(V4_TABLES);
+      for (const [table, records] of Object.entries(rows)) {
+        expect(await v4.table(table).toArray()).toEqual(records);
+      }
+      expect(await v4.followUps.count()).toBe(0);
+    } finally {
+      await v4.delete();
     }
   });
 });

@@ -243,6 +243,29 @@ export interface ListSnapshot {
   readonly fetchedAt: IsoDateTime;
 }
 
+// Phase 5: follow-up dates (FR-08, PRD 3.3, 3.6).
+
+export type FollowUpStatus = 'open' | 'done';
+
+/**
+ * A row of `followUps` (key `repoId`; index `nextFireAt`): when to come back to a repository.
+ * While it is open, `nextFireAt` is `snoozedUntil ?? dueAt`; a done follow-up and a tombstone
+ * have a null `nextFireAt`, which IndexedDB leaves out of the index (A29), so the reminder scan
+ * never sees them. Instants are stored in the canonical `toISOString()` form, so the index order
+ * is the time order.
+ */
+export interface FollowUp extends SyncMeta {
+  readonly repoId: number;
+  readonly dueAt: IsoDateTime;
+  readonly snoozedUntil: IsoDateTime | null;
+  readonly nextFireAt: IsoDateTime | null;
+  /** Why to come back, at most 280 characters; null when none was given. */
+  readonly reason: string | null;
+  readonly status: FollowUpStatus;
+  /** When a browser notification last showed it; a new `nextFireAt` after it notifies again. */
+  readonly lastNotifiedAt: IsoDateTime | null;
+}
+
 /** A repository that the user data of an export file refers to (PRD 3.3). */
 export interface RepoRef {
   readonly id: number;
