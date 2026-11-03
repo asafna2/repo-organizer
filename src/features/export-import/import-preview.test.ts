@@ -37,11 +37,14 @@ describe('import-preview (T3.12)', () => {
         tags: { ...NONE, added: 1, updated: 1 },
         repoTags: { ...NONE, added: 2 },
         notes: { ...NONE, unchanged: 1 },
+        folders: NONE,
+        folderItems: NONE,
         links: { ...NONE, added: 1 },
         savedRepos: { ...NONE, added: 1 },
         importBatches: { ...NONE, added: 1 },
       },
       unknownRepos: 1,
+      treeRepairs: 0,
     });
   });
 

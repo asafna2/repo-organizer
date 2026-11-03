@@ -254,8 +254,9 @@ export interface RepoRef {
 /**
  * The JSON export file (FR-05, PRD 3.3), schema version 2: every user record, tombstones
  * included, in a deterministic order. Never included: the token, settings, the undo log, the
- * Lists outbox and GitHub metadata beyond `repoRefs`. `followUps`, `folders` and `folderItems`
- * stay empty until Phases 5 and 4 add those records; this version refuses a file that has some.
+ * Lists outbox, the Lists snapshot and GitHub metadata beyond `repoRefs`. Folders and their
+ * memberships arrive in Phase 4 with the tree (FR-18); `followUps` stays empty until Phase 5 adds
+ * those records, and this version refuses a file that has some.
  */
 export interface ExportFile {
   readonly format: 'repo-organizer-export';
@@ -267,8 +268,8 @@ export interface ExportFile {
   readonly repoTags: readonly RepoTag[];
   readonly notes: readonly Note[];
   readonly followUps: readonly never[];
-  readonly folders: readonly never[];
-  readonly folderItems: readonly never[];
+  readonly folders: readonly Folder[];
+  readonly folderItems: readonly FolderItem[];
   readonly links: readonly Link[];
   readonly savedRepos: readonly SavedRepo[];
   readonly importBatches: readonly ImportBatch[];

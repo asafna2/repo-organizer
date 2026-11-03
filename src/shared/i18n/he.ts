@@ -121,4 +121,6 @@ export const he: Messages = {
   'errors.folders.intoItself': 'אי אפשר להעביר תיקייה לתוך עצמה או לתוך אחת מתת-התיקיות שלה.',
   'errors.folders.parentNotFound': 'התיקייה שאליה רצית להכניס אותה כבר לא קיימת.',
   'errors.folders.notFound': 'התיקייה הזו כבר לא קיימת.',
+  'errors.import.invalidTree':
+    'הקובץ לא יובא: תיקייה {number} (מזהה {id}) שוברת את עץ התיקיות (לולאה, יותר מ-4 רמות, תיקיית אב חסרה או שתי תת-תיקיות באותו שם). שום דבר לא השתנה.',
 };

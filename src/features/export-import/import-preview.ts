@@ -46,6 +46,8 @@ export interface ImportPreview {
   readonly collections: Readonly<Record<UserDataCollection, CollectionPreview>>;
   /** Repositories the file's live records refer to that are not in the corpus yet. */
   readonly unknownRepos: number;
+  /** Merge: folders whose place or name the tree repair changes after the merge (FR-18). */
+  readonly treeRepairs: number;
 }
 
 export interface ImportPlan {
@@ -162,6 +164,7 @@ export function planImport(
       ...{ mode, sourceVersion, exportedAt: file.exportedAt, appVersion: file.appVersion },
       collections: planned.counts,
       unknownRepos: referenced.filter((id) => !knownRepoIds.has(id)).length,
+      treeRepairs: 0,
     },
     writes: planned.writes,
     clearFirst: mode === 'replace',

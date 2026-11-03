@@ -1,3 +1,5 @@
+import { createFolderItemStore } from '../../src/features/folders/folder-item-store';
+import { createFolderStore } from '../../src/features/folders/folder-store';
 import { createLinkStore } from '../../src/features/links/link-store';
 import { createNoteStore } from '../../src/features/notes/note-store';
 import { createSavedStore } from '../../src/features/saved/saved-store';
@@ -7,8 +9,7 @@ import type { RepoOrganizerDb } from '../../src/shared/db/db';
 import { importBatchRecordSchema } from '../../src/shared/db/user-schema';
 import type { Result } from '../../src/shared/result';
 import { storedRepo } from '../fixtures/corpus';
-import { folderFixture } from '../fixtures/folders';
-import { testStoreDeps } from './user-data';
+import { testStoreDeps, type TestStoreDeps } from './user-data';
 
 // Shared helpers for the export, backup and import tests.
 
@@ -39,8 +40,10 @@ function idOf(result: Result<{ readonly id: string }, unknown>): string {
 
 /**
  * User data of every kind through the stores, with tombstones: tags on 101 and 102 (and a removed
- * one on 103), a Hebrew note on 101 and a deleted one on 104, two links on 101 and one on a
- * folder, a saved repository 105, an import batch, and `repos` rows for 101 to 103.
+ * one on 103), a Hebrew note on 101 and a deleted one on 104, two links on 101 and one on the
+ * folder Research, whose subfolder Papers holds 101 while Research holds 102, a deleted folder Old
+ * whose membership of 103 ended with it, a saved repository 105, an import batch, and `repos`
+ * rows for 101 to 103.
  */
 export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): Promise<void> {
   const deps = testStoreDeps(db, prefix);
@@ -60,8 +63,7 @@ export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): 
   await notes.save(104, '');
   await links.add({ repoId: 101 }, { url: 'drive.google.com/file/d/abc', title: 'Spec' });
   await links.add({ repoId: 101 }, { url: 'chatgpt.com/c/123' });
-  await db.folders.put(folderFixture('folder-1'));
-  await links.add({ folderId: 'folder-1' }, { url: 'example.com/folder' });
+  await seedFolders(db, deps);
   await createSavedStore(db, deps).save({
     repoId: 105,
     nodeId: 'R_example_105',
@@ -83,12 +85,28 @@ export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): 
   );
 }
 
-/** The six user data tables, each sorted by its key, for deep comparisons. */
+/** Research > Papers and a deleted Old, with memberships and a link on Research. */
+async function seedFolders(db: RepoOrganizerDb, deps: TestStoreDeps): Promise<void> {
+  const folders = createFolderStore(db, deps);
+  const items = createFolderItemStore(db, deps);
+  const research = idOf(await folders.create({ name: 'Research' }));
+  const papers = idOf(await folders.create({ name: 'Papers', parentId: research }));
+  const old = idOf(await folders.create({ name: 'Old' }));
+  await items.add(papers, 101);
+  await items.add(research, 102);
+  await items.add(old, 103);
+  await folders.remove(old);
+  await createLinkStore(db, deps).add({ folderId: research }, { url: 'example.com/folder' });
+}
+
+/** The eight user data tables, each sorted by its key, for deep comparisons. */
 export async function userTables(db: RepoOrganizerDb) {
   return {
     tags: await db.tags.toArray(),
     repoTags: await db.repoTags.toArray(),
     notes: await db.notes.toArray(),
+    folders: await db.folders.toArray(),
+    folderItems: await db.folderItems.toArray(),
     links: await db.links.toArray(),
     savedRepos: await db.savedRepos.toArray(),
     importBatches: await db.importBatches.toArray(),

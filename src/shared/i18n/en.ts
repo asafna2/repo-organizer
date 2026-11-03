@@ -135,6 +135,8 @@ export const en = {
   'errors.folders.intoItself': 'A folder cannot move into itself or into one of its subfolders.',
   'errors.folders.parentNotFound': 'The folder to put it in no longer exists.',
   'errors.folders.notFound': 'This folder no longer exists.',
+  'errors.import.invalidTree':
+    'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

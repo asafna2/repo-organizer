@@ -227,16 +227,14 @@ describe('export-file-schema: files that are refused', () => {
     });
   });
 
-  it('refuses folders, folder items and follow-ups, which this version cannot import yet', () => {
-    for (const collection of ['folders', 'folderItems', 'followUps'] as const) {
-      const value = { ...exportFileFixture(), [collection]: [{ id: 'x' }] };
+  it('refuses follow-ups, which this version cannot import yet (P5)', () => {
+    const value = { ...exportFileFixture(), followUps: [{ id: 'x' }] };
 
-      expect(failure(validateExportFile(value))).toEqual({
-        code: 'unsupported-content',
-        collection,
-        messageKey: 'errors.import.unsupportedContent',
-      });
-    }
+    expect(failure(validateExportFile(value))).toEqual({
+      code: 'unsupported-content',
+      collection: 'followUps',
+      messageKey: 'errors.import.unsupportedContent',
+    });
   });
 });
 
@@ -256,12 +254,12 @@ describe('importErrorParams', () => {
   it('gives the version, the size limit and the collection of the other errors', () => {
     const future = failure(validateExportFile({ ...exportFileFixture(), schemaVersion: 3 }));
     const large = failure(parseExportFile('{}', { maxMb: 0.000001 }));
-    const unsupported = failure(validateExportFile({ ...exportFileFixture(), folders: [{}] }));
+    const unsupported = failure(validateExportFile({ ...exportFileFixture(), followUps: [{}] }));
     const unnamed = failure(validateExportFile({ ...exportFileFixture(), links: [{}] }));
 
     expect(importErrorParams(future, t)).toEqual({ version: 3 });
     expect(importErrorParams(large, t)).toEqual({ max: 0.000001 });
-    expect(importErrorParams(unsupported, t)).toEqual({ collection: 'folders' });
+    expect(importErrorParams(unsupported, t)).toEqual({ collection: 'follow-up dates' });
     expect(importErrorParams(unnamed, t)).toEqual({ collection: 'links', number: 1, id: '-' });
     expect(importErrorParams(failure(parseExportFile('x')), t)).toEqual({});
   });

@@ -2,6 +2,7 @@
 // shows and, for a record, where the record is: its collection, its position and its id. Never
 // its content: a URL, a note or a repository name may be private, and an import that fails is
 // often reported or logged.
+import type { TreeIssueKind } from '@/features/folders/folder-tree';
 import type { LinkUrlIssue } from '@/features/links/link-schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate, TranslateParams } from '@/shared/i18n/translate';
@@ -73,6 +74,12 @@ export type ImportFileError =
   | {
       readonly code: 'unsupported-content';
       readonly collection: ExportCollection;
+      readonly messageKey: MessageKey;
+    }
+  | {
+      readonly code: 'invalid-tree';
+      readonly record: ImportRecordRef;
+      readonly issue: TreeIssueKind;
       readonly messageKey: MessageKey;
     };
 
