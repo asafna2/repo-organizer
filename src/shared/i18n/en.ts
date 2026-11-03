@@ -1,5 +1,6 @@
 // The English catalog is the source of truth for message keys: every other catalog must have
 // exactly these keys (see `Messages`). Wording follows the design canvas (Main.dc.html).
+import { bulkMessages } from './bulk-messages';
 import type { CatalogShape, MessageCatalog } from './types';
 
 export const en = {
@@ -698,6 +699,8 @@ export const en = {
     'GitHub could not be reached, so it is not known whether this change went through. The next sync will show it.',
   'errors.bulk.repoMoved':
     'GitHub could not find this repository under its name. It may have been renamed or moved.',
+  // Phase 6 UI: the bulk bar, the preview, the undo history and the auto-tag review.
+  ...bulkMessages,
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

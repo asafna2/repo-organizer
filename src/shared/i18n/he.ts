@@ -1,3 +1,4 @@
+import { bulkMessagesHe } from './bulk-messages.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -680,4 +681,6 @@ export const he: Messages = {
   'errors.bulk.outcomeUnknown':
     'לא הייתה גישה ל-GitHub, ולכן לא ידוע אם השינוי הזה בוצע. הסנכרון הבא יראה זאת.',
   'errors.bulk.repoMoved': 'GitHub לא מצא את הריפו הזה בשם שלו. ייתכן ששמו השתנה או שהוא הועבר.',
+  // Phase 6 UI (see bulk-messages.ts).
+  ...bulkMessagesHe,
 };
