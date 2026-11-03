@@ -10,6 +10,8 @@ import { LOCALES, type Locale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
 import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
 import { AccountSection } from './AccountSection';
+import { Diagnostics } from './Diagnostics';
+import { InjectionSettings } from './InjectionSettings';
 import { PrivacyStatement } from './PrivacyStatement';
 import type { Settings, SettingsPatch } from './settings-schema';
 
@@ -102,6 +104,8 @@ export function SettingsPage({ settings, onChange, onNavigate }: SettingsPagePro
       <AccountSection onNavigate={onNavigate} />
       <TagManager />
       <ExportImportPanel />
+      <InjectionSettings />
+      <Diagnostics />
       <PrivacyStatement />
     </main>
   );
