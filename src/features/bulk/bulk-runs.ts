@@ -8,25 +8,6 @@ import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { BulkPlan } from './bulk-types';
 import { createUndoLog, entryItems, type UndoLogDeps } from './undo-log';
 import type { BulkOutcome } from './UndoStatus';
-import type { StarRunResult } from './use-star-run';
-
-/** What the status says after a run on GitHub. */
-export function outcomeOfRun(result: StarRunResult, t: Translate): BulkOutcome {
-  if (!result.success) {
-    return { kind: 'error', message: t(result.error.messageKey) };
-  }
-  const report = result.data;
-  if (!('done' in report)) {
-    return { kind: 'undone', restored: report.restarred.length, stale: report.stale.length };
-  }
-  return report.entryId === null
-    ? { kind: 'nothing' }
-    : {
-        kind: 'applied',
-        entryId: report.entryId,
-        label: { action: 'unstar', count: report.done.length, name: null, target: null },
-      };
-}
 
 /** Undoes a local entry and says what came back (the status, the tag manager). */
 export async function undoLocal(

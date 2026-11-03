@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -22,11 +23,12 @@ import {
 } from '@/features/dashboard-ui/library-services';
 import { uiSyncMeta } from '@/features/dashboard-ui/user-stores';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import type { UndoLabel } from '@/shared/db/undo-types';
+import type { UndoEntry, UndoLabel } from '@/shared/db/undo-types';
 import { useT } from '@/shared/i18n/use-t';
 import type { SyncMetaSource } from '@/shared/sync-meta/sync-meta';
-import { namesOf, outcomeOfRun, restarNames, undoLocal } from './bulk-runs';
+import { namesOf, restarNames, undoLocal } from './bulk-runs';
 import type { BulkPlan } from './bulk-types';
+import { outcomeOfRun } from './star-run-outcome';
 import { StarRunDialog } from './StarRunDialog';
 import type { BulkOutcome } from './UndoStatus';
 import { runUnstar, undoUnstar, type UnstarDeps } from './unstar-runner';
@@ -69,12 +71,28 @@ function useServices(props: BulkRunProviderProps): Services {
   );
 }
 
+/** The undo entry as it is now; null when it is gone or cannot be read. */
+async function entryNow(db: RepoOrganizerDb, entryId: string | null): Promise<UndoEntry | null> {
+  try {
+    return entryId === null ? null : ((await db.undoLog.get(entryId)) ?? null);
+  } catch {
+    return null;
+  }
+}
+
+/** The entry of an unstar run: the one its report names. */
+function unstarEntryId(result: StarRunResult): string | null {
+  return result.success && 'done' in result.data ? result.data.entryId : null;
+}
+
 /** Starts the runs on GitHub; the outcome of each goes to the status when its dialog closes. */
 function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const runner = useStarRun();
   const { start, reset, name } = runner;
   const { db } = services;
+  // The run's entry as it was when the run ended: the status keeps Undo while it is there (M1).
+  const ended = useRef<UndoEntry | null>(null);
   const deps = useCallback(
     (signal: AbortSignal, onProgress: (done: number, total: number) => void): UnstarDeps => {
       const { meta, client, canWriteStars, wait } = services;
@@ -84,25 +102,29 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   );
   const unstar = useCallback(
     (plan: BulkPlan) => {
-      start('unstar', namesOf(plan), (signal, onProgress) =>
-        runUnstar(db, plan, deps(signal, onProgress)),
-      );
+      start('unstar', namesOf(plan), async (signal, onProgress) => {
+        const result = await runUnstar(db, plan, deps(signal, onProgress));
+        ended.current = await entryNow(db, unstarEntryId(result));
+        return result;
+      });
     },
     [start, db, deps],
   );
   const restar = useCallback(
     async (entryId: string) => {
       // The dialog opens at once; the names of the entry follow (review M2).
-      start('restar', new Map(), (signal, onProgress) =>
-        undoUnstar(db, entryId, deps(signal, onProgress)),
-      );
+      start('restar', new Map(), async (signal, onProgress) => {
+        const result = await undoUnstar(db, entryId, deps(signal, onProgress));
+        ended.current = await entryNow(db, entryId);
+        return result;
+      });
       name(await restarNames(db, entryId));
     },
     [start, name, db, deps],
   );
   const finish = (_mode: StarRunMode, result: StarRunResult): void => {
     reset();
-    setStatus(outcomeOfRun(result, t));
+    setStatus(outcomeOfRun(result, { t, locale, entry: ended.current }));
   };
   return { runner, unstar, restar, finish };
 }

@@ -56,7 +56,13 @@ export function useStarRun() {
       void run(abort.signal, progress)
         .catch((): StarRunResult => err(STORAGE_FAILED))
         .then((result) => {
-          setState({ phase: 'done', mode, result, names });
+          // The names may have come after the start (name()): keep them.
+          setState((current) => ({
+            phase: 'done',
+            mode,
+            result,
+            names: current.phase === 'idle' ? names : current.names,
+          }));
         });
     },
     [],

@@ -68,8 +68,39 @@ function Content(props: { readonly outcome: BulkOutcome; readonly onUndo: UndoHa
     case 'error':
       return <span className="font-bold text-danger">{outcome.message}</span>;
     case 'ran':
-      return null;
+      return <RanContent outcome={outcome} onUndo={props.onUndo} />;
   }
+}
+
+/** A run on GitHub that did not go through as asked: its lines, and Undo while it can (M1). */
+function RanContent(props: {
+  readonly outcome: Extract<BulkOutcome, { kind: 'ran' }>;
+  readonly onUndo: UndoHandler;
+}): ReactElement {
+  const { t } = useT();
+  const { lines, undo } = props.outcome;
+  return (
+    <>
+      <span className="flex flex-col">
+        {lines.map((line, index) => (
+          <span key={index} className={line.danger ? 'font-bold text-danger' : undefined}>
+            {line.text}
+          </span>
+        ))}
+      </span>
+      {undo === null ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            void props.onUndo(undo.entryId, undo.label);
+          }}
+          className={BUTTON}
+        >
+          {t('bulk.undo')}
+        </button>
+      )}
+    </>
+  );
 }
 
 export function UndoStatus(props: {
