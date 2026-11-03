@@ -220,4 +220,32 @@ describe('build checks', () => {
 
     expect(check()).toEqual(['edge-mv3: background.js calls console.log']);
   });
+
+  // Security review M1: E2E builds point the API at a local mock server; a release bundle that
+  // names a loopback URL could send the token there in cleartext.
+  it('report a loopback URL in a release bundle', () => {
+    write('chrome-mv3', 'background.js', 'const base="http://127.0.0.1:43117";');
+    write('edge-mv3', 'chunks/a-AbC123.js', 'fetch(`http://localhost:4010/user`)');
+    write('firefox-mv3', 'chunks/b-AbC123.js', "const url = 'http://[::1]:8080/';");
+
+    expect(check()).toEqual([
+      'chrome-mv3: background.js names the loopback URL http://127.0.0.1; ' +
+        'release builds talk to https://api.github.com only',
+      'edge-mv3: chunks/a-AbC123.js names the loopback URL http://localhost; ' +
+        'release builds talk to https://api.github.com only',
+      'firefox-mv3: chunks/b-AbC123.js names the loopback URL http://[::1]; ' +
+        'release builds talk to https://api.github.com only',
+    ]);
+  });
+
+  it('leave the bare word localhost alone, as in the regular expressions of Dexie', () => {
+    write('chrome-mv3', 'chunks/dexie-AbC123.js', 'const re=/^(localhost|127\\.0\\.0\\.1)$/;');
+    write(
+      'edge-mv3',
+      'chunks/c-AbC123.js',
+      '"http://localhost.example.test/" + "https://localhost"',
+    );
+
+    expect(check()).toEqual([]);
+  });
 });

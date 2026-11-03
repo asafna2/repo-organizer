@@ -132,6 +132,11 @@ export function resolveApiBase(raw: unknown): string {
   return parsed.data;
 }
 
+/** The API base for a build mode: WXT_GITHUB_API_BASE in E2E, development and test builds only. */
+export function apiBaseForMode(mode: unknown, raw: unknown): string {
+  throw new Error(`not implemented: ${typeof mode} ${typeof raw}`);
+}
+
 function configuredApiBase(): string {
   const raw: unknown = import.meta.env.WXT_GITHUB_API_BASE;
   return resolveApiBase(raw);

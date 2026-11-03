@@ -22,6 +22,7 @@ import {
 import {
   DEFAULT_API_BASE,
   GITHUB_API_VERSION,
+  apiBaseForMode,
   createGitHubClient,
   resolveApiBase,
 } from './http-client';
@@ -62,6 +63,34 @@ describe('resolveApiBase', () => {
     vi.stubEnv('WXT_GITHUB_API_BASE', 'http://localhost:4010/');
 
     expect(createGitHubClient({ token: TEST_TOKEN }).baseUrl).toBe('http://localhost:4010');
+  });
+});
+
+// Security review M1: only E2E, development and test builds may point the client elsewhere, so a
+// release build can never send the token to a local port, whatever its environment held.
+describe('apiBaseForMode', () => {
+  it.each(['e2e', 'development', 'test'])('uses WXT_GITHUB_API_BASE in a %s build', (mode) => {
+    expect(apiBaseForMode(mode, 'http://127.0.0.1:43117/')).toBe('http://127.0.0.1:43117');
+    expect(apiBaseForMode(mode, undefined)).toBe(DEFAULT_API_BASE);
+  });
+
+  it.each(['production', 'staging', '', undefined, 3])(
+    'ignores WXT_GITHUB_API_BASE in a %j build and uses GitHub',
+    (mode) => {
+      expect(apiBaseForMode(mode, 'http://localhost:4010')).toBe(DEFAULT_API_BASE);
+      expect(apiBaseForMode(mode, 'not a url')).toBe(DEFAULT_API_BASE);
+    },
+  );
+
+  it('still rejects an invalid base in the modes that read it', () => {
+    expect(() => apiBaseForMode('e2e', 'http://api.example.test')).toThrow(RangeError);
+  });
+
+  it('builds a production client for GitHub even when the variable is set', () => {
+    vi.stubEnv('MODE', 'production');
+    vi.stubEnv('WXT_GITHUB_API_BASE', 'http://localhost:4010/');
+
+    expect(createGitHubClient({ token: TEST_TOKEN }).baseUrl).toBe(DEFAULT_API_BASE);
   });
 });
 
