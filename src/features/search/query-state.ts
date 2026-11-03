@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   DEFAULT_FILTERS,
   SOURCE_FILTERS,
+  TAG_MODES,
   TRI_STATES,
   type RepoFilters,
   type SourceFilter,
@@ -29,7 +30,12 @@ export const QUERY_LIMITS = {
   languages: 20,
   /** Characters of one language name; a longer name is dropped. */
   languageLength: 50,
+  /** Tag ids in the filter (Phase 3); later ones are dropped. */
+  tags: 20,
 } as const;
+
+// A tag id as the stores make it (crypto.randomUUID) or an import brings it: URL-safe, short.
+const TAG_ID = /^[\w-]{1,64}$/u;
 
 /** The dashboard's main route, used when the hash names none or an invalid one. */
 export const DEFAULT_ROUTE = '/';
@@ -74,6 +80,12 @@ function parseSources(raw: string): readonly SourceFilter[] {
   return SOURCE_FILTERS.filter((source) => named.has(source));
 }
 
+/** Valid tag ids, each once, in the order given, at most 20 of them. */
+function parseTagIds(raw: string): readonly string[] {
+  const valid = splitList(raw).filter((id) => TAG_ID.test(id));
+  return [...new Set(valid)].slice(0, QUERY_LIMITS.tags);
+}
+
 const triStateParam = z.enum(TRI_STATES);
 
 const paramsSchema = z.object({
@@ -86,6 +98,12 @@ const paramsSchema = z.object({
   archived: triStateParam.catch(DEFAULT_FILTERS.archived),
   private: triStateParam.catch(DEFAULT_FILTERS.private),
   gone: triStateParam.catch(DEFAULT_FILTERS.gone),
+  tags: z.string().transform(parseTagIds).catch(DEFAULT_FILTERS.tags),
+  tagmode: z.enum(TAG_MODES).catch(DEFAULT_FILTERS.tagMode),
+  untagged: z
+    .literal('1')
+    .transform(() => true)
+    .catch(DEFAULT_FILTERS.untagged),
 });
 
 type ParamName = keyof z.input<typeof paramsSchema>;
@@ -101,6 +119,10 @@ const PARAM_NAMES: readonly ParamName[] = [
   'archived',
   'private',
   'gone',
+  // Phase 3: appended, so the hashes of Phase 2 keep their form.
+  'tags',
+  'tagmode',
+  'untagged',
 ];
 
 const routeSchema = z.string().regex(ROUTE).catch(DEFAULT_ROUTE);
@@ -112,11 +134,12 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
   // Cannot throw: every field has a fallback (`catch`), and `raw` is always an object.
   const parsed = paramsSchema.parse(raw);
   const { q, sort, dir, source, lang, fork, archived, private: isPrivate, gone } = parsed;
+  const { tags, tagmode: tagMode, untagged } = parsed;
   return {
     text: q,
     filters: {
-      ...DEFAULT_FILTERS,
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
+      ...{ tags, tagMode, untagged },
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };
@@ -141,6 +164,9 @@ function changedValues(query: RepoQuery): Readonly<Partial<Record<ParamName, str
     ...differs('archived'),
     ...differs('private'),
     ...differs('gone'),
+    ...(filters.tags.length === 0 ? {} : { tags: filters.tags.join(LIST_SEPARATOR) }),
+    ...(filters.tagMode === DEFAULT_FILTERS.tagMode ? {} : { tagmode: filters.tagMode }),
+    ...(filters.untagged ? { untagged: '1' } : {}),
   };
 }
 

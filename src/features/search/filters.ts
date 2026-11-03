@@ -1,7 +1,7 @@
-// The Phase 2 filters of FR-09: fork, archived, private, gone, language and source (starred or
-// owned). Filters that need user data (untagged, overdue, folder, the saved source and owners)
-// arrive with that data in later phases. Booleans are not indexed (A29), so every filter runs in
-// memory on RepoView, as one predicate compiled per query.
+// The filters of FR-09: fork, archived, private, gone, language, source (starred, owned or, from
+// Phase 3, saved in the extension) and tags (any or all of the chosen tags, or untagged). Filters
+// that need later data (overdue, folder, owners) arrive in later phases. Booleans are not indexed
+// (A29), so every filter runs in memory on RepoView, as one predicate compiled per query.
 import type { Tag } from '@/shared/db/types';
 import type { RepoView } from './repo-view';
 
@@ -9,20 +9,17 @@ import type { RepoView } from './repo-view';
 export const TRI_STATES = ['any', 'only', 'exclude'] as const;
 export type TriState = (typeof TRI_STATES)[number];
 
-/** The GitHub lists a repository comes from. The saved source (FR-19) joins in Phase 3. */
+/** Where a repository comes from: a GitHub list, or saved in the extension (FR-19). */
 export const SOURCE_FILTERS = ['starred', 'owned', 'saved'] as const;
 export type SourceFilter = (typeof SOURCE_FILTERS)[number];
 
+/** `any`: at least one of the chosen tags; `all`: every one of them. */
 export const TAG_MODES = ['any', 'all'] as const;
 export type TagMode = (typeof TAG_MODES)[number];
 
 export interface TagFacet {
   readonly tag: Tag;
   readonly count: number;
-}
-
-export function tagFacets(views: readonly RepoView[]): readonly TagFacet[] {
-  throw new Error(`not implemented: ${String(views.length)}`);
 }
 
 export interface RepoFilters {
@@ -35,8 +32,10 @@ export interface RepoFilters {
   readonly languages: readonly string[];
   /** Any of these sources; empty means any source. */
   readonly sources: readonly SourceFilter[];
+  /** Tag ids (they survive a rename); empty means no tag filter. */
   readonly tags: readonly string[];
   readonly tagMode: TagMode;
+  /** Only repositories without any tag (the "untagged" filter of FR-09). */
   readonly untagged: boolean;
 }
 
@@ -71,9 +70,21 @@ function languagePredicate(languages: readonly string[]): (language: string | nu
   return (language) => language !== null && wanted.has(language.toLowerCase());
 }
 
+function tagPredicate(filters: RepoFilters): RepoPredicate {
+  const { tags, tagMode, untagged } = filters;
+  const tagsMatch: RepoPredicate =
+    tags.length === 0
+      ? () => true
+      : tagMode === 'all'
+        ? (view) => tags.every((id) => view.tagIds.includes(id))
+        : (view) => tags.some((id) => view.tagIds.includes(id));
+  return untagged ? (view) => view.tagIds.length === 0 && tagsMatch(view) : tagsMatch;
+}
+
 /** Compiles the filters once, so a query over 10,000 views does no setup per view. */
 export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
   const languageMatches = languagePredicate(filters.languages);
+  const tagsMatch = tagPredicate(filters);
   const { sources } = filters;
   return (view) =>
     matchesTriState(view.isFork, filters.fork) &&
@@ -81,7 +92,8 @@ export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
     matchesTriState(view.isPrivate, filters.private) &&
     matchesTriState(view.status === 'gone', filters.gone) &&
     languageMatches(view.language) &&
-    (sources.length === 0 || sources.some((source) => view.sources[source]));
+    (sources.length === 0 || sources.some((source) => view.sources[source])) &&
+    tagsMatch(view);
 }
 
 /** Whether one view passes every filter. */
@@ -108,4 +120,23 @@ export function languageFacets(views: readonly RepoView[]): readonly LanguageFac
   return [...groups]
     .map(([language, uses]) => ({ language, count: uses.length }))
     .toSorted((a, b) => b.count - a.count || (a.language < b.language ? -1 : 1));
+}
+
+/**
+ * How many of the views have each tag, most used first and then by normalized name (then id),
+ * for the tag filter. Tags on none of the views are left out.
+ */
+export function tagFacets(views: readonly RepoView[]): readonly TagFacet[] {
+  const groups = Map.groupBy(
+    views.flatMap((view) => view.tags),
+    (tag) => tag.id,
+  );
+  return [...groups.values()]
+    .flatMap((uses) => (uses[0] === undefined ? [] : [{ tag: uses[0], count: uses.length }]))
+    .toSorted(
+      (a, b) =>
+        b.count - a.count ||
+        (a.tag.normalized < b.tag.normalized ? -1 : a.tag.normalized > b.tag.normalized ? 1 : 0) ||
+        (a.tag.id < b.tag.id ? -1 : 1),
+    );
 }

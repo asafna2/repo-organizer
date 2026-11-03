@@ -1,7 +1,10 @@
 // RepoView (PRD 3.3): a repository joined in memory with what the user added to it. It is built
-// here, never stored, and search, filters and sort are pure functions over it. Phase 2 has no
-// user data yet; Phase 3 adds the tags, the note, the links and the saved state (FR-17, FR-19),
-// and their text joins `searchText`.
+// here, never stored, and search, filters and sort are pure functions over it. Phase 3 joins the
+// live tags, the note, the links (FR-17) and the saved state (FR-19); tombstones never join.
+// `searchText` holds the full name, description, topics, note, tag names, link titles and link
+// hostnames, never a link's path or query (T3.20). The user data argument is optional, so Phase
+// 2 callers that pass repositories only keep working. Build the views again when data changes:
+// indexing 10,000 repositories is a one-off cost outside the 50 ms query budget (NFR-04).
 import type {
   IsoDateTime,
   Link,
@@ -12,9 +15,12 @@ import type {
   SavedRepo,
   Tag,
 } from '@/shared/db/types';
+import { isLive } from '@/shared/sync-meta/sync-meta';
+import { linkHost } from '@/features/links/link-schema';
 import { normalizeSearchText } from './search';
 
 export interface RepoViewSources extends RepoSources {
+  /** Saved in the extension without a star (FR-19): a live SavedRepo. */
   readonly saved: boolean;
 }
 
@@ -24,20 +30,27 @@ export interface RepoView extends Repo {
   readonly name: string;
   /** `name` in lower case, compared by the name sort (GitHub names are ASCII). */
   readonly nameKey: string;
-  /** What text search matches: the full name, the description and the topics, normalized. */
+  /** What text search matches, normalized (see the file comment). */
   readonly searchText: string;
+  /** When it was saved in the extension; null when it is not saved. */
   readonly savedAt: IsoDateTime | null;
+  /** Its live tags, by normalized name. */
   readonly tags: readonly Tag[];
+  /** The ids of `tags`, in the same order (the tag filter). */
   readonly tagIds: readonly string[];
+  /** The body of its live note, or null. */
   readonly note: string | null;
+  /** Its live links (T3.19): the chip shows when it is above 0. Folder links do not count. */
   readonly linkCount: number;
 }
 
+/** What search keeps of a link: its title and its hostname. */
 export interface LinkText {
   readonly title: string;
   readonly host: string;
 }
 
+/** The user data of every repository, indexed by repository id (see `indexUserData`). */
 export interface RepoUserData {
   readonly tagsByRepo: ReadonlyMap<number, readonly Tag[]>;
   readonly noteByRepo: ReadonlyMap<number, string>;
@@ -45,6 +58,7 @@ export interface RepoUserData {
   readonly savedAtByRepo: ReadonlyMap<number, IsoDateTime>;
 }
 
+/** The records of the user data tables, as the stores list them; tombstones may be included. */
 export interface UserDataRecords {
   readonly tags?: readonly Tag[];
   readonly repoTags?: readonly RepoTag[];
@@ -60,8 +74,49 @@ export const EMPTY_USER_DATA: RepoUserData = {
   savedAtByRepo: new Map(),
 };
 
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function indexTags(
+  tags: readonly Tag[],
+  repoTags: readonly RepoTag[],
+): ReadonlyMap<number, readonly Tag[]> {
+  const liveTags = new Map(tags.filter(isLive).map((tag) => [tag.id, tag]));
+  const joined = repoTags.flatMap((record) => {
+    const tag = isLive(record) ? liveTags.get(record.tagId) : undefined;
+    return tag === undefined ? [] : [{ repoId: record.repoId, tag }];
+  });
+  const byRepo = Map.groupBy(joined, (entry) => entry.repoId);
+  return new Map(
+    [...byRepo].map(([repoId, entries]) => [
+      repoId,
+      entries
+        .map((entry) => entry.tag)
+        .toSorted((a, b) => compareText(a.normalized, b.normalized) || compareText(a.id, b.id)),
+    ]),
+  );
+}
+
+function indexLinks(links: readonly Link[]): ReadonlyMap<number, readonly LinkText[]> {
+  const owned = links.flatMap((link) =>
+    link.repoId === null || !isLive(link)
+      ? []
+      : [{ repoId: link.repoId, text: { title: link.title, host: linkHost(link.url) } }],
+  );
+  const byRepo = Map.groupBy(owned, (entry) => entry.repoId);
+  return new Map([...byRepo].map(([repoId, entries]) => [repoId, entries.map((e) => e.text)]));
+}
+
+/** Indexes the live records by repository; tombstones and taggings of deleted tags are left out. */
 export function indexUserData(records: UserDataRecords): RepoUserData {
-  throw new Error(`not implemented: ${typeof records}`);
+  const { tags = [], repoTags = [], notes = [], links = [], savedRepos = [] } = records;
+  return {
+    tagsByRepo: indexTags(tags, repoTags),
+    noteByRepo: new Map(notes.filter(isLive).map((note) => [note.repoId, note.body])),
+    linksByRepo: indexLinks(links),
+    savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
+  };
 }
 
 // Query tokens never contain whitespace, so a line break keeps a token from matching across
@@ -73,20 +128,39 @@ function repoName(fullName: string): string {
   return slash === -1 ? fullName : fullName.slice(slash + 1);
 }
 
+function searchFields(
+  repo: Repo,
+  note: string | null,
+  tags: readonly Tag[],
+  links: readonly LinkText[],
+): readonly string[] {
+  return [
+    repo.fullName,
+    repo.description ?? '',
+    ...repo.topics,
+    ...(note === null ? [] : [note]),
+    ...tags.map((tag) => tag.name),
+    ...links.flatMap((link) => [link.title, link.host]),
+  ];
+}
+
 export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): RepoView {
   const name = repoName(repo.fullName);
-  const fields = [repo.fullName, repo.description ?? '', ...repo.topics];
+  const tags = data.tagsByRepo.get(repo.id) ?? [];
+  const note = data.noteByRepo.get(repo.id) ?? null;
+  const links = data.linksByRepo.get(repo.id) ?? [];
+  const savedAt = data.savedAtByRepo.get(repo.id) ?? null;
   return {
     ...repo,
-    sources: { ...repo.sources, saved: data.savedAtByRepo.size < 0 },
+    sources: { ...repo.sources, saved: savedAt !== null },
     name,
     nameKey: name.toLowerCase(),
-    searchText: normalizeSearchText(fields.join(FIELD_SEPARATOR)),
-    savedAt: null,
-    tags: [],
-    tagIds: [],
-    note: null,
-    linkCount: 0,
+    searchText: normalizeSearchText(searchFields(repo, note, tags, links).join(FIELD_SEPARATOR)),
+    savedAt,
+    tags,
+    tagIds: tags.map((tag) => tag.id),
+    note,
+    linkCount: links.length,
   };
 }
 
