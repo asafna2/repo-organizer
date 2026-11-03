@@ -42,6 +42,8 @@ describe('import-preview (T3.12)', () => {
         importBatches: { ...NONE, added: 1 },
       },
       unknownRepos: 1,
+      mergedTags: 0,
+      duplicateLinks: 0,
     });
   });
 

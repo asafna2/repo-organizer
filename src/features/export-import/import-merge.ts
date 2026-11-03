@@ -1,15 +1,23 @@
 // Last write wins for an import in merge mode (PRD 3.7, T3.12), the rule Gist sync uses later:
 // per record key, the version with the later `updatedAt` wins, and on a tie the higher
 // `deviceId`. Times are compared as instants, since files may write them with another
-// precision. Imported records keep their stamps: a merge never makes a record newer than it is.
-// Tags are one tag per name (the `&normalized` index, tombstones included), so an incoming tag
-// first moves onto the local tag with its name; its repositories follow through `idMap`.
+// precision. Imported records keep their stamps: a merge never makes a record newer than it is;
+// only the records a merge rule changes (import-tags.ts, import-links.ts) get a stamp of this
+// device. Tags are matched by id first and by name only for ids this device does not have
+// (review M1): `unifyTags` gives that mapping.
 import type { SyncMeta, Tag } from '@/shared/db/types';
+import { planTagMerge } from './import-tags';
 
 export interface MergeCounts {
   readonly added: number;
   readonly updated: number;
   readonly unchanged: number;
+}
+
+/** What a merge does to one collection, as the preview shows it. */
+export interface CollectionCounts extends MergeCounts {
+  /** Local records the merge removes. */
+  readonly removed: number;
 }
 
 export interface KeyedMerge<T> extends MergeCounts {
@@ -68,11 +76,35 @@ export function mergeByKey<T extends SyncMeta>(
   };
 }
 
+/**
+ * The counts of a planned write: puts over keys this device has are updates, others additions;
+ * the file's records whose key gets no put (or that were dropped, a null key) change nothing.
+ */
+export function countPlan(
+  localKeys: ReadonlySet<string>,
+  putKeys: readonly string[],
+  incomingKeys: readonly (string | null)[],
+  removed: number,
+): CollectionCounts {
+  const puts: ReadonlySet<string> = new Set(putKeys);
+  const updated = [...puts].filter((key) => localKeys.has(key)).length;
+  return {
+    added: puts.size - updated,
+    updated,
+    unchanged: incomingKeys.filter((key) => key === null || !puts.has(key)).length,
+    removed,
+  };
+}
+
+/**
+ * The file's tags under the ids they go to by the rules of import-tags.ts (id first, then the
+ * name for ids this device does not have); dropped ones are left out.
+ */
 export function unifyTags(local: readonly Tag[], incoming: readonly Tag[]): TagUnification {
-  const localByName = new Map(local.map((tag) => [tag.normalized, tag]));
-  const moved = incoming.map((tag) => {
-    const id = localByName.get(tag.normalized)?.id ?? tag.id;
-    return { from: tag.id, tag: id === tag.id ? tag : { ...tag, id } };
+  const { idMap } = planTagMerge({ tags: local, repoTags: [] }, { tags: incoming, repoTags: [] });
+  const moved = incoming.flatMap((tag) => {
+    const id = idMap.get(tag.id) ?? null;
+    return id === null ? [] : [{ from: tag.id, tag: id === tag.id ? tag : { ...tag, id } }];
   });
   return {
     tags: moved.map((entry) => entry.tag),
