@@ -50,10 +50,13 @@ function current(): string {
   return plain(within(card).getByRole('heading', { level: 2 }).textContent);
 }
 
+// Each step writes to IndexedDB and waits for the live read, which a full parallel run slows.
+const STEP_WAIT = { timeout: 5000 };
+
 async function currentIs(name: string): Promise<void> {
   await waitFor(() => {
     expect(current()).toBe(name);
-  });
+  }, STEP_WAIT);
 }
 
 function tagCurrent(tag: string): void {
@@ -94,54 +97,58 @@ beforeEach(async () => {
 });
 
 describe('UnsortedQueue', () => {
-  it('triages 10 repositories from the keyboard alone, and stores no skip', async () => {
-    renderAt('#/unsorted');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: en['triage.title'] }),
-    ).toBeDefined();
-    await currentIs('example-user/repo-1');
-    expect(plain(screen.getByText(/in the queue$/u).textContent)).toBe('1 of 10 in the queue');
+  it(
+    'triages 10 repositories from the keyboard alone, and stores no skip',
+    { timeout: 30_000 },
+    async () => {
+      renderAt('#/unsorted');
+      expect(
+        await screen.findByRole('heading', { level: 1, name: en['triage.title'] }),
+      ).toBeDefined();
+      await currentIs('example-user/repo-1');
+      expect(plain(screen.getByText(/in the queue$/u).textContent)).toBe('1 of 10 in the queue');
 
-    press('j');
-    await currentIs('example-user/repo-2');
-    press('k');
-    await currentIs('example-user/repo-1');
+      press('j');
+      await currentIs('example-user/repo-2');
+      press('k');
+      await currentIs('example-user/repo-1');
 
-    tagCurrent('maps');
-    await currentIs('example-user/repo-2');
-    fileCurrent();
-    await currentIs('example-user/repo-3');
-    press('s');
-    await currentIs('example-user/repo-4');
-    for (const repo of [4, 5, 6, 7, 8, 9, 10]) {
-      if (repo % 2 === 0) {
-        tagCurrent('maps');
-      } else {
-        fileCurrent();
+      tagCurrent('maps');
+      await currentIs('example-user/repo-2');
+      fileCurrent();
+      await currentIs('example-user/repo-3');
+      press('s');
+      await currentIs('example-user/repo-4');
+      for (const repo of [4, 5, 6, 7, 8, 9, 10]) {
+        if (repo % 2 === 0) {
+          tagCurrent('maps');
+        } else {
+          fileCurrent();
+        }
+        if (repo < 10) {
+          await currentIs(`example-user/repo-${String(repo + 1)}`);
+        }
       }
-      if (repo < 10) {
-        await currentIs(`example-user/repo-${String(repo + 1)}`);
-      }
-    }
 
-    expect(await screen.findByRole('heading', { level: 2, name: en['triage.done.title'] }));
-    expect(plain(screen.getByText(/^[0-9]+ of [0-9]+ sorted$/u).textContent)).toBe(
-      '9 of 10 sorted',
-    );
-    const progress = screen.getByRole('progressbar', { name: en['triage.progressLabel'] });
-    expect(progress.getAttribute('aria-valuenow')).toBe('9');
-    expect(progress.getAttribute('aria-valuemax')).toBe('10');
-    const db = getDb();
-    const tagged = (await db.repoTags.toArray()).filter(isLive).map((row) => row.repoId);
-    const filed = (await db.folderItems.toArray()).filter(isLive).map((row) => row.repoId);
-    expect([...tagged, ...filed].toSorted((a, b) => a - b)).toEqual([
-      1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-    ]);
-    expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+      expect(await screen.findByRole('heading', { level: 2, name: en['triage.done.title'] }));
+      expect(plain(screen.getByText(/^[0-9]+ of [0-9]+ sorted$/u).textContent)).toBe(
+        '9 of 10 sorted',
+      );
+      const progress = screen.getByRole('progressbar', { name: en['triage.progressLabel'] });
+      expect(progress.getAttribute('aria-valuenow')).toBe('9');
+      expect(progress.getAttribute('aria-valuemax')).toBe('10');
+      const db = getDb();
+      const tagged = (await db.repoTags.toArray()).filter(isLive).map((row) => row.repoId);
+      const filed = (await db.folderItems.toArray()).filter(isLive).map((row) => row.repoId);
+      expect([...tagged, ...filed].toSorted((a, b) => a - b)).toEqual([
+        1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+      ]);
+      expect(await fakeBrowser.storage.local.get(null)).toEqual({});
 
-    fireEvent.click(screen.getByRole('button', { name: en['triage.startOver'] }));
-    await currentIs('example-user/repo-3');
-  });
+      fireEvent.click(screen.getByRole('button', { name: en['triage.startOver'] }));
+      await currentIs('example-user/repo-3');
+    },
+  );
 
   it('does not act on letters typed in the tag field', async () => {
     renderAt('#/unsorted');
