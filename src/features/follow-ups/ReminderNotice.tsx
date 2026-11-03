@@ -5,9 +5,11 @@
 // thing the click does (requestNotificationPermission before any other await). The outcome of a
 // request is said in a status region that is on the page from the start, and a grant, which takes
 // the button away, moves the focus to the heading the parent gives, never to <body> (review M2).
+// A grant made in one notice reaches the other notices of the page (grant-channel.ts, L5).
 import { useEffect, useState, type ReactElement, type RefObject } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
+import { announceNotificationsGranted, onNotificationsGranted } from './grant-channel';
 import {
   hasNotificationPermission,
   requestNotificationPermission,
@@ -56,25 +58,35 @@ function NoticeBody(props: {
   );
 }
 
+/** The permission as the page knows it: read once, then told by any notice's grant (L5). */
+function usePermission(permissions: PermissionsApi | undefined) {
+  const [state, setState] = useState<Permission>('unknown');
+  useEffect(() => {
+    let live = true;
+    void hasNotificationPermission(permissions).then((granted) => {
+      if (live) {
+        setState((known) => (known === 'unknown' ? (granted ? 'granted' : 'missing') : known));
+      }
+    });
+    const stop = onNotificationsGranted(() => {
+      setState('granted');
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [permissions]);
+  return [state, setState] as const;
+}
+
 export function ReminderNotice({
   permissions,
   focusAfterGrant,
 }: ReminderNoticeProps): ReactElement {
   const { t } = useT();
-  const [state, setState] = useState<Permission>('unknown');
+  const [state, setState] = usePermission(permissions);
   const [error, setError] = useState<MessageKey | null>(null);
   const [outcome, setOutcome] = useState<MessageKey | null>(null);
-  useEffect(() => {
-    let live = true;
-    void hasNotificationPermission(permissions).then((granted) => {
-      if (live) {
-        setState(granted ? 'granted' : 'missing');
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, [permissions]);
   const enable = async (): Promise<void> => {
     const result = await requestNotificationPermission(permissions);
     setError(result.success ? null : result.error.messageKey);
@@ -82,6 +94,7 @@ export function ReminderNotice({
       setState(result.data ? 'granted' : 'declined');
       setOutcome(result.data ? 'followUps.reminders.on' : 'followUps.reminders.declined');
       if (result.data) {
+        announceNotificationsGranted();
         focusAfterGrant?.current?.focus();
       }
     }

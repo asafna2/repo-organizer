@@ -103,11 +103,14 @@ function useDueActions(now: number, heading: RefObject<HTMLHeadingElement | null
   return { announcement, error, handlers, nameOf };
 }
 
-function ItemName(props: { readonly item: DueItem; readonly label: string } & OpenProps) {
+/** The repository's name; its `id` describes the row's actions (review L5). */
+function ItemName(
+  props: { readonly item: DueItem; readonly label: string; readonly id: string } & OpenProps,
+) {
   const { item } = props;
   if (item.view === null) {
     return (
-      <bdi dir="auto" className="font-mono text-[15px] font-bold">
+      <bdi id={props.id} dir="auto" className="font-mono text-[15px] font-bold">
         {props.label}
       </bdi>
     );
@@ -121,7 +124,7 @@ function ItemName(props: { readonly item: DueItem; readonly label: string } & Op
       }}
       className="cursor-pointer self-start text-start underline-offset-3 hover:underline"
     >
-      <bdi dir="ltr" className="font-mono text-[15px]">
+      <bdi id={props.id} dir="ltr" className="font-mono text-[15px]">
         <span className="text-ink2">{ownerPrefix(item.view)}</span>
         <span className="font-bold">{item.view.name}</span>
       </bdi>
@@ -143,11 +146,12 @@ function DueRow(
   } & OpenProps,
 ): ReactElement {
   const { t } = useT();
+  const nameId = useId();
   const { item, now, actions } = props;
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 border-[1.5px] border-frame bg-card px-4 py-3">
       <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
-        <ItemName {...props} />
+        <ItemName {...props} id={nameId} />
         {item.followUp.reason === null ? null : (
           <p dir="auto" className="text-sm text-ink2">
             {item.followUp.reason}
@@ -159,12 +163,14 @@ function DueRow(
         <SnoozeMenu
           now={now}
           fireAt={item.fireAt}
+          describedBy={nameId}
           onSnooze={(until) => {
             actions.snooze(item, until);
           }}
         />
         <button
           type="button"
+          aria-describedby={nameId}
           onClick={() => {
             actions.done(item);
           }}

@@ -154,7 +154,7 @@ describe('DueView', () => {
     const overdue = group(en['due.group.overdue']);
 
     for (const name of ['example-user/repo-1', 'Repository 99']) {
-      const description = new RegExp(`^${name}$`, 'u');
+      const description = (text: string) => plain(text) === name;
       expect(
         within(overdue).getByRole('button', { name: en['followUps.snooze'], description }),
       ).toBeDefined();
