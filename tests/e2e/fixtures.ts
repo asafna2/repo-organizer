@@ -27,9 +27,13 @@ export const test = base.extend<ExtensionFixtures>({
     await provide(context);
     await context.close();
   },
-  // The background service worker runs at chrome-extension://<id>/background.js.
+  // The background service worker runs at chrome-extension://<id>/background.js. The wait starts
+  // before the list is read, so a worker that registers in between is not missed; when the worker
+  // is already listed, the wait is dropped (it rejects once the context closes).
   extensionId: async ({ context }, provide) => {
-    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const registration = context.waitForEvent('serviceworker');
+    registration.catch(() => undefined);
+    const worker = context.serviceWorkers()[0] ?? (await registration);
     await provide(new URL(worker.url()).host);
   },
 });

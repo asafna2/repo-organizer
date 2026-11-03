@@ -14,6 +14,20 @@ function languageToggle(page: Page, catalog: Messages): Locator {
   return page.getByRole('button', { name, exact: true });
 }
 
+/** Clicks the visible label of a theme option, as a user does; its radio is visually hidden. */
+async function chooseTheme(
+  page: Page,
+  catalog: Messages,
+  theme: 'light' | 'dark' | 'system',
+): Promise<void> {
+  const name = catalog[`theme.${theme}`];
+  await page
+    .getByRole('group', { name: catalog['theme.legend'] })
+    .getByText(name, { exact: true })
+    .click();
+  await expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
+}
+
 async function openDashboard(page: Page, extensionId: string): Promise<void> {
   await page.goto(extensionPage(extensionId, '/dashboard.html'));
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -53,13 +67,13 @@ test('writes the chosen theme as data-theme and follows the system at runtime', 
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
-  await page.getByRole('radio', { name: he['theme.light'] }).check({ force: true });
+  await chooseTheme(page, he, 'light');
   await expect(root).toHaveAttribute('data-theme', 'light');
 
-  await page.getByRole('radio', { name: he['theme.dark'] }).check({ force: true });
+  await chooseTheme(page, he, 'dark');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
-  await page.getByRole('radio', { name: he['theme.system'] }).check({ force: true });
+  await chooseTheme(page, he, 'system');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
   await page.emulateMedia({ colorScheme: 'light' });
@@ -74,6 +88,13 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
   let requests: readonly string[] = [];
   context.on('request', (request) => {
     requests = [...requests, request.url()];
+  });
+  // Chrome reports a CSP violation (D54) as a console error.
+  let errors: readonly string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors = [...errors, message.text()];
+    }
   });
 
   await openDashboard(page, extensionId);
@@ -103,6 +124,7 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
     [],
   );
   expect(requests.some((url) => url.endsWith('.woff2'))).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 test('paints the highlight for the selected card and the due-today chip only', async ({
@@ -121,8 +143,7 @@ test('paints the highlight for the selected card and the due-today chip only', a
     if ((await page.locator('html').getAttribute('lang')) !== locale) {
       await languageToggle(page, locale === 'en' ? he : en).click();
     }
-    const labels = locale === 'en' ? en : he;
-    await page.getByRole('radio', { name: labels[`theme.${theme}`] }).check({ force: true });
+    await chooseTheme(page, locale === 'en' ? en : he, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     expect(await backgroundOf(page, '[data-selected="true"] [data-hl="selected"]')).toBe(
