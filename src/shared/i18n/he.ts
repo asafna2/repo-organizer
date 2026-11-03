@@ -516,4 +516,16 @@ export const he: Messages = {
   'triage.startOver': 'להתחיל מחדש',
   'triage.skipped': 'דילגת על {name} לסשן הזה.',
   'triage.filed': '{name} נוסף לתיקייה {folder}.',
+  'owners.title': 'ארגונים',
+  'owners.auto': 'אוטומטי, לפי הבעלים',
+  'owners.more': {
+    one: 'עוד בעלים אחד',
+    two: 'עוד שני בעלים',
+    other: 'עוד {count} בעלים',
+  },
+  'owners.less': 'פחות',
+  'owners.kicker': 'בעלים',
+  'owners.sub': 'קבוצה אוטומטית: כל מה שיש לך מהבעלים האלה, מסומן בכוכב, שלך או שמור בתוסף.',
+  'owners.link': 'הדף של {login} ב-GitHub',
+  'folders.links': 'קישורים לתיקייה',
 };

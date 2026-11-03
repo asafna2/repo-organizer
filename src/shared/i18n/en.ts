@@ -538,6 +538,18 @@ export const en = {
   'triage.startOver': 'Start over',
   'triage.skipped': 'Skipped {name} for this session.',
   'triage.filed': 'Put {name} in {folder}.',
+  'owners.title': 'Owners',
+  'owners.auto': 'automatic, by owner',
+  'owners.more': {
+    one: '1 more owner',
+    other: '{count} more owners',
+  },
+  'owners.less': 'Show fewer',
+  'owners.kicker': 'Owner',
+  'owners.sub':
+    'An automatic group: everything you have from this owner, starred, your own or saved in the extension.',
+  'owners.link': '{login} on GitHub',
+  'folders.links': 'Folder links',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
