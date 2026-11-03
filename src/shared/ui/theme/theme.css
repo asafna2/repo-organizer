@@ -1,0 +1,164 @@
+/*
+ * D50, D51: the Catalog tokens as CSS variables, switched by data-theme on the root element.
+ * The values repeat tokens.ts; theme-css.test.ts keeps both in step.
+ *
+ * No flash of the wrong theme (T1.17): extension pages run no inline script, and the theme
+ * setting is not stored before T2.19, so every page opens with the default setting, "system".
+ * Until React writes data-theme, the rule for a root without data-theme (in the media query
+ * below) follows prefers-color-scheme, which is exactly what "system" resolves to. When T2.19
+ * stores an explicit choice, it should add a synchronous localStorage mirror of the setting,
+ * read by a small external script loaded in <head>.
+ */
+:root {
+  color-scheme: light;
+  --ro-bg: #ffffff;
+  --ro-card: #ffffff;
+  --ro-ink: #0e0e0e;
+  --ro-ink2: #4d4d4d;
+  --ro-ink3: #666666;
+  --ro-frame: #0e0e0e;
+  --ro-line: #dadada;
+  --ro-soft: #f3f3f3;
+  --ro-card-border: #0e0e0e;
+  --ro-inv-bg: #0e0e0e;
+  --ro-inv-ink: #ffffff;
+  --ro-danger-fill: #d42a18;
+  --ro-on-danger: #ffffff;
+  --ro-danger-text: #c0261a;
+  /* Offset shadows fall toward the inline end. */
+  --ro-shadow-x: 4px;
+}
+
+[dir='rtl'] {
+  --ro-shadow-x: -4px;
+}
+
+[dir='ltr'] {
+  --ro-shadow-x: 4px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ro-bg: #111111;
+  --ro-card: #171717;
+  --ro-ink: #f2f2f2;
+  --ro-ink2: #b5b5b5;
+  --ro-ink3: #9a9a9a;
+  --ro-frame: #e6e6e6;
+  --ro-line: #2e2e2e;
+  --ro-soft: #1c1c1c;
+  --ro-card-border: #606060;
+  --ro-inv-bg: #f2f2f2;
+  --ro-inv-ink: #0e0e0e;
+  --ro-danger-fill: #d42a18;
+  --ro-on-danger: #ffffff;
+  --ro-danger-text: #ff7b6b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --ro-bg: #111111;
+    --ro-card: #171717;
+    --ro-ink: #f2f2f2;
+    --ro-ink2: #b5b5b5;
+    --ro-ink3: #9a9a9a;
+    --ro-frame: #e6e6e6;
+    --ro-line: #2e2e2e;
+    --ro-soft: #1c1c1c;
+    --ro-card-border: #606060;
+    --ro-inv-bg: #f2f2f2;
+    --ro-inv-ink: #0e0e0e;
+    --ro-danger-fill: #d42a18;
+    --ro-on-danger: #ffffff;
+    --ro-danger-text: #ff7b6b;
+  }
+}
+
+/*
+ * Tailwind: only the Catalog colors and radii exist (no default palette, no rounded corners
+ * except the 2px sticker radius), and the semantic colors read the variables above.
+ */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --color-sticker-ink: #0e0e0e;
+  --color-sticker-rose: #ffb3c1;
+  --color-sticker-lilac: #c9b8ff;
+  --color-sticker-mint: #9ee8dc;
+  --color-sticker-butter: #ffe08a;
+  --color-sticker-orchid: #f3b8f5;
+  --color-sticker-peach: #ffc59e;
+  --color-sticker-leaf: #b5eba2;
+  --color-sticker-sky: #afcbff;
+  --radius-sticker: 2px;
+  --font-display: 'Secular One', 'Heebo', sans-serif;
+  --font-sans: 'Heebo', 'Segoe UI', Arial, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-bg: var(--ro-bg);
+  --color-card: var(--ro-card);
+  --color-ink: var(--ro-ink);
+  --color-ink2: var(--ro-ink2);
+  --color-ink3: var(--ro-ink3);
+  --color-frame: var(--ro-frame);
+  --color-line: var(--ro-line);
+  --color-soft: var(--ro-soft);
+  --color-card-border: var(--ro-card-border);
+}
+
+/* Pairs whose fill and text differ: the inverted surface and the danger state. */
+@utility bg-inv {
+  background-color: var(--ro-inv-bg);
+}
+
+@utility text-inv {
+  color: var(--ro-inv-ink);
+}
+
+@utility border-inv {
+  border-color: var(--ro-inv-bg);
+}
+
+@utility bg-danger {
+  background-color: var(--ro-danger-fill);
+}
+
+@utility text-on-danger {
+  color: var(--ro-on-danger);
+}
+
+@utility text-danger {
+  color: var(--ro-danger-text);
+}
+
+/* dark: follows data-theme, and the system while data-theme is not set yet. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--ro-bg);
+    color: var(--ro-ink);
+  }
+
+  body {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ro-frame);
+    outline-offset: 2px;
+  }
+}

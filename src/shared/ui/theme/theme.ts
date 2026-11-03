@@ -15,13 +15,16 @@ export const PREFERS_DARK_QUERY = '(prefers-color-scheme: dark)';
 export const THEME_ATTRIBUTE = 'data-theme';
 
 export function isThemeSetting(value: unknown): value is ThemeSetting {
-  throw new Error(`not implemented: ${String(value)}`);
+  return typeof value === 'string' && (THEME_SETTINGS as readonly string[]).includes(value);
 }
 
 export function resolveTheme(setting: ThemeSetting, prefersDark: boolean): ResolvedTheme {
-  throw new Error(`not implemented: ${setting} ${String(prefersDark)}`);
+  if (setting === 'system') {
+    return prefersDark ? 'dark' : 'light';
+  }
+  return setting;
 }
 
 export function applyTheme(theme: ResolvedTheme, root: Element): void {
-  throw new Error(`not implemented: ${theme} ${root.tagName}`);
+  root.setAttribute(THEME_ATTRIBUTE, theme);
 }

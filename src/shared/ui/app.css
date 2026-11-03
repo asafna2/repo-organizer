@@ -1,5 +1,10 @@
 /*
  * The stylesheet of every extension page: the dashboard now, the popup in P7 (D50, D51).
- * Tailwind looks for class names in src/ only, not in the PRD, the spikes or the tests output.
+ * Tailwind looks for class names in src/ only, not in the PRD or the spikes, and skips test
+ * files: their sample strings (for example in the highlight scanner) must not become CSS.
  */
 @import 'tailwindcss' source('../..');
+@source not '../../**/*.test.ts';
+@source not '../../**/*.test.tsx';
+@import './theme/theme.css';
+@import './theme/states.css';
