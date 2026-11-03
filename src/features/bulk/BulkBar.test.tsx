@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BULK_NOW,
   BulkPane,
   barButton,
   bulkStatus,
@@ -11,6 +12,8 @@ import {
 } from '../../../tests/support/bulk-ui';
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
 import { createUserStores } from '@/features/dashboard-ui/user-stores';
+import { localDateValue } from '@/features/follow-ups/due-calc';
+import { systemTimeZone } from '@/shared/time/zoned-time';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
@@ -169,6 +172,21 @@ describe('the other bulk actions', () => {
       expect(bulkStatusText()).toContain('Set a follow-up on 2 repositories');
     });
     expect(await db.followUps.count()).toBe(2);
+  });
+
+  it('hints today as the earliest custom date, as the follow-up picker does', async () => {
+    // Phase 5 review L6: a hint for the calendar only; an earlier date is still taken (due at once).
+    const views = await seedViews(db, 1);
+    renderIn('en', <BulkPane db={db} views={views} />);
+    selectRepo(1);
+
+    fireEvent.click(barButton(en['bulk.action.followUp']));
+
+    const date = within(dialogNamed('Follow-up of 1 repository')).getByLabelText(
+      en['followUps.picker.date'],
+    );
+    expect(date.getAttribute('min')).toBe(localDateValue(BULK_NOW, systemTimeZone()));
+    expect(date.closest('form')?.noValidate).toBe(true);
   });
 
   it('says when there is nothing to apply, and offers no apply', async () => {
