@@ -186,6 +186,102 @@ describe('LinksSection', () => {
     });
   });
 
+  // Review M3: a keyboard user keeps the focus through moves and removals.
+  it('keeps the focus on the move button of the moved link', async () => {
+    await seed(
+      { url: 'https://example.com/a', title: 'A' },
+      { url: 'https://example.com/b', title: 'B' },
+      { url: 'https://example.com/c', title: 'C' },
+    );
+    renderSection();
+    await screen.findAllByRole('link');
+    const down = screen.getByRole('button', { name: /Move .?A.? down/u });
+    down.focus();
+    fireEvent.click(down);
+
+    await waitFor(async () => {
+      expect(await titlesOf(1)).toEqual(['B', 'A', 'C']);
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /Move .?A.? down/u }));
+    });
+  });
+
+  it('moves the focus to the other direction once a link reaches an end', async () => {
+    await seed(
+      { url: 'https://example.com/a', title: 'A' },
+      { url: 'https://example.com/b', title: 'B' },
+    );
+    renderSection();
+    await screen.findAllByRole('link');
+    const down = screen.getByRole('button', { name: /Move .?A.? down/u });
+    down.focus();
+    fireEvent.click(down);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /Move .?A.? up/u }));
+    });
+  });
+
+  it('moves the focus to the next link after a removal, then to the heading', async () => {
+    await seed(
+      { url: 'https://example.com/a', title: 'A' },
+      { url: 'https://example.com/b', title: 'B' },
+    );
+    renderSection();
+    await screen.findAllByRole('link');
+    const removeA = screen.getByRole('button', { name: /Remove the link .?A/u });
+    removeA.focus();
+    fireEvent.click(removeA);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: /B/u }));
+    });
+    const removeB = screen.getByRole('button', { name: /Remove the link .?B/u });
+    removeB.focus();
+    fireEvent.click(removeB);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: en['details.links'] }),
+      );
+    });
+  });
+
+  // Review L7: two quick presses move the link twice.
+  it('moves a link twice when Move down is pressed twice before the list updates', async () => {
+    await seed(
+      { url: 'https://example.com/a', title: 'A' },
+      { url: 'https://example.com/b', title: 'B' },
+      { url: 'https://example.com/c', title: 'C' },
+    );
+    renderSection();
+    await screen.findAllByRole('link');
+    const down = screen.getByRole('button', { name: /Move .?A.? down/u });
+    fireEvent.click(down);
+    fireEvent.click(down);
+
+    await waitFor(async () => {
+      expect(await titlesOf(1)).toEqual(['B', 'C', 'A']);
+    });
+  });
+
+  // Review L6: a second Enter while the first add is saving adds nothing and says nothing.
+  it('adds a link once when Enter is pressed twice', async () => {
+    renderSection();
+    fireEvent.change(urlField(), { target: { value: 'example.com/once' } });
+    fireEvent.submit(urlField());
+    fireEvent.submit(urlField());
+
+    await waitFor(async () => {
+      expect(await titlesOf(1)).toEqual(['example.com']);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('works right to left in Hebrew, with a Hebrew title in its own direction', async () => {
     await seed({ url: 'https://docs.google.com/doc', title: 'דוח המחקר' });
     renderSection('he');
