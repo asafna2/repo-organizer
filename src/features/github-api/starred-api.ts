@@ -58,3 +58,12 @@ export async function isRepoStarred(
   const response = await client.getStatus(path, [204, 404], signalOnly(options));
   return map(response, (answer) => answer.data === 204);
 }
+
+/** Stars `owner/name` for the user (T3.25). */
+export function starRepo(
+  client: GitHubClient,
+  fullName: string,
+  options: PageRequestOptions = {},
+): Promise<Result<void, GitHubApiError>> {
+  throw new Error(`not implemented: ${client.baseUrl} ${fullName} ${typeof options}`);
+}
