@@ -61,6 +61,8 @@ describe('adding a tag in bulk', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await liveTaggings()).toBe(2);
+    // The status says what was done; the way to the history is the bulk area's own link.
+    expect(screen.getAllByRole('link', { name: en['bulk.undo.history'] })).toHaveLength(1);
 
     fireEvent.click(within(bulkStatus()).getByRole('button', { name: en['bulk.undo'] }));
     await waitFor(() => {
@@ -183,6 +185,18 @@ describe('the other bulk actions', () => {
     ).toBeDefined();
     expect(within(preview).getByText(en['bulk.preview.nothing'])).toBeDefined();
     expect(within(preview).queryByRole('button', { name: /^Apply/u })).toBeNull();
+  });
+});
+
+describe('the way to the undo history', () => {
+  it('links to the undo history from the library, with or without a selection', async () => {
+    const views = await seedViews(db, 2);
+    renderIn('en', <BulkPane db={db} views={views} />);
+
+    const link = screen.getByRole('link', { name: en['bulk.undo.history'] });
+    expect(link.getAttribute('href')).toBe('#/history');
+    selectRepo(1);
+    expect(screen.getByRole('link', { name: en['bulk.undo.history'] })).toBe(link);
   });
 });
 
