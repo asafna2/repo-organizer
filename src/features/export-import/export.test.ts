@@ -46,7 +46,6 @@ describe('export: the file (T3.11)', () => {
       schemaVersion: 2,
       exportedAt: '2026-11-03T10:01:00.000Z',
       appVersion: APP_VERSION,
-      followUps: [],
     });
     expect(file.folders.map((folder) => [folder.name, folder.parentId, folder.deletedAt])).toEqual([
       ['Research', null, null],
@@ -75,6 +74,27 @@ describe('export: the file (T3.11)', () => {
     expect(file.savedRepos.map((saved) => saved.repoId)).toEqual([105]);
     expect(file.importBatches.map((batch) => batch.id)).toEqual(['seed-batch']);
     expect(validateExportFile(file)).toEqual({ success: true, data: { file, sourceVersion: 2 } });
+  });
+
+  it('writes the follow-ups, done ones and tombstones included, by repository (T5.08)', async () => {
+    await seedExportableData(testDb());
+
+    const file = await successOf(exportUserData(testDb(), OPTIONS));
+
+    expect(
+      file.followUps.map((item) => [item.repoId, item.status, item.nextFireAt, item.reason]),
+    ).toEqual([
+      [101, 'open', '2026-11-04T10:00:00.000Z', 'לבדוק את ה-release'],
+      [102, 'open', '2026-11-05T10:00:00.000Z', null],
+      [103, 'done', null, null],
+      [104, 'open', null, null],
+    ]);
+    expect(file.followUps.map((item) => item.deletedAt !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 
   it('holds no token, no settings and nothing but the file fields', async () => {
@@ -126,6 +146,7 @@ describe('export: deterministic order', () => {
         tags: await testDb().tags.toArray(),
         repoTags: await testDb().repoTags.toArray(),
         notes: await testDb().notes.toArray(),
+        followUps: await testDb().followUps.toArray(),
         folders: await testDb().folders.toArray(),
         folderItems: await testDb().folderItems.toArray(),
         links: await testDb().links.toArray(),

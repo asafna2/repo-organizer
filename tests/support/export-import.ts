@@ -1,4 +1,5 @@
 import { createFolderItemStore } from '../../src/features/folders/folder-item-store';
+import { createFollowUpStore } from '../../src/features/follow-ups/follow-up-store';
 import { createFolderStore } from '../../src/features/folders/folder-store';
 import { createLinkStore } from '../../src/features/links/link-store';
 import { createNoteStore } from '../../src/features/notes/note-store';
@@ -42,8 +43,9 @@ function idOf(result: Result<{ readonly id: string }, unknown>): string {
  * User data of every kind through the stores, with tombstones: tags on 101 and 102 (and a removed
  * one on 103), a Hebrew note on 101 and a deleted one on 104, two links on 101 and one on the
  * folder Research, whose subfolder Papers holds 101 while Research holds 102, a deleted folder Old
- * whose membership of 103 ended with it, a saved repository 105, an import batch, and `repos`
- * rows for 101 to 103.
+ * whose membership of 103 ended with it, a saved repository 105, an import batch, follow-ups (open
+ * on 101 with a reason, snoozed on 102, done on 103, deleted on 104), and `repos` rows for 101 to
+ * 103.
  */
 export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): Promise<void> {
   const deps = testStoreDeps(db, prefix);
@@ -64,6 +66,7 @@ export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): 
   await links.add({ repoId: 101 }, { url: 'drive.google.com/file/d/abc', title: 'Spec' });
   await links.add({ repoId: 101 }, { url: 'chatgpt.com/c/123' });
   await seedFolders(db, deps);
+  await seedFollowUps(db, deps);
   await createSavedStore(db, deps).save({
     repoId: 105,
     nodeId: 'R_example_105',
@@ -85,6 +88,20 @@ export async function seedExportableData(db: RepoOrganizerDb, prefix = 'seed'): 
   );
 }
 
+/** Open, snoozed, done and deleted follow-ups on 101 to 104. */
+async function seedFollowUps(db: RepoOrganizerDb, deps: TestStoreDeps): Promise<void> {
+  const followUps = createFollowUpStore(db, deps);
+  const day = 24 * 3_600_000;
+  const now = deps.clock.now();
+  await followUps.set(101, { dueAt: now + day, reason: 'לבדוק את ה-release' });
+  await followUps.set(102, { dueAt: now - day });
+  await followUps.snooze(102, now + 2 * day);
+  await followUps.set(103, { dueAt: now - 2 * day });
+  await followUps.complete(103);
+  await followUps.set(104, { dueAt: now + 3 * day, reason: 'private' });
+  await followUps.remove(104);
+}
+
 /** Research > Papers and a deleted Old, with memberships and a link on Research. */
 async function seedFolders(db: RepoOrganizerDb, deps: TestStoreDeps): Promise<void> {
   const folders = createFolderStore(db, deps);
@@ -99,12 +116,13 @@ async function seedFolders(db: RepoOrganizerDb, deps: TestStoreDeps): Promise<vo
   await createLinkStore(db, deps).add({ folderId: research }, { url: 'example.com/folder' });
 }
 
-/** The eight user data tables, each sorted by its key, for deep comparisons. */
+/** The nine user data tables, each sorted by its key, for deep comparisons. */
 export async function userTables(db: RepoOrganizerDb) {
   return {
     tags: await db.tags.toArray(),
     repoTags: await db.repoTags.toArray(),
     notes: await db.notes.toArray(),
+    followUps: await db.followUps.toArray(),
     folders: await db.folders.toArray(),
     folderItems: await db.folderItems.toArray(),
     links: await db.links.toArray(),

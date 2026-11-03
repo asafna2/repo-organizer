@@ -276,6 +276,29 @@ export interface ListSnapshot {
   readonly fetchedAt: IsoDateTime;
 }
 
+// Phase 5: follow-up dates (FR-08, PRD 3.3, 3.6).
+
+export type FollowUpStatus = 'open' | 'done';
+
+/**
+ * A row of `followUps` (key `repoId`; index `nextFireAt`): when to come back to a repository.
+ * While it is open, `nextFireAt` is `snoozedUntil ?? dueAt`; a done follow-up and a tombstone
+ * have a null `nextFireAt`, which IndexedDB leaves out of the index (A29), so the reminder scan
+ * never sees them. Instants are stored in the canonical `toISOString()` form, so the index order
+ * is the time order.
+ */
+export interface FollowUp extends SyncMeta {
+  readonly repoId: number;
+  readonly dueAt: IsoDateTime;
+  readonly snoozedUntil: IsoDateTime | null;
+  readonly nextFireAt: IsoDateTime | null;
+  /** Why to come back, at most 280 characters; null when none was given. */
+  readonly reason: string | null;
+  readonly status: FollowUpStatus;
+  /** When a browser notification last showed it; a new `nextFireAt` after it notifies again. */
+  readonly lastNotifiedAt: IsoDateTime | null;
+}
+
 /** A repository that the user data of an export file refers to (PRD 3.3). */
 export interface RepoRef {
   readonly id: number;
@@ -288,8 +311,8 @@ export interface RepoRef {
  * The JSON export file (FR-05, PRD 3.3), schema version 2: every user record, tombstones
  * included, in a deterministic order. Never included: the token, settings, the undo log, the
  * Lists outbox, the Lists snapshot and GitHub metadata beyond `repoRefs`. Folders and their
- * memberships arrive in Phase 4 with the tree (FR-18); `followUps` stays empty until Phase 5 adds
- * those records, and this version refuses a file that has some.
+ * memberships arrive in Phase 4 with the tree (FR-18), and follow-up dates in Phase 5 (FR-08): the
+ * field was in the file from version 1, empty until then, so no new version is needed.
  */
 export interface ExportFile {
   readonly format: 'repo-organizer-export';
@@ -300,7 +323,7 @@ export interface ExportFile {
   readonly tags: readonly Tag[];
   readonly repoTags: readonly RepoTag[];
   readonly notes: readonly Note[];
-  readonly followUps: readonly never[];
+  readonly followUps: readonly FollowUp[];
   readonly folders: readonly Folder[];
   readonly folderItems: readonly FolderItem[];
   readonly links: readonly Link[];

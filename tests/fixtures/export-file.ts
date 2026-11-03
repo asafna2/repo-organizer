@@ -1,4 +1,4 @@
-import type { ExportFile, Link } from '../../src/shared/db/types';
+import type { ExportFile, FollowUp, Link } from '../../src/shared/db/types';
 import { folderFixture, folderItemFixture } from './folders';
 
 // Synthetic export files for the export and import tests (owner `example-org` only).
@@ -17,6 +17,21 @@ export function linkFixture(overrides: Partial<Link> = {}): Link {
     title: 'Spec',
     position: 1024,
     createdAt: FILE_STAMP,
+    ...FILE_META,
+    ...overrides,
+  };
+}
+
+/** An open follow-up on 101, snoozed past its due date, with a Hebrew reason. */
+export function fileFollowUp(overrides: Partial<FollowUp> = {}): FollowUp {
+  return {
+    repoId: 101,
+    dueAt: '2026-11-02T07:00:00.000Z',
+    snoozedUntil: '2026-11-04T07:00:00.000Z',
+    nextFireAt: '2026-11-04T07:00:00.000Z',
+    reason: 'לבדוק את ה-release הבא',
+    status: 'open',
+    lastNotifiedAt: '2026-11-02T07:00:00.000Z',
     ...FILE_META,
     ...overrides,
   };
@@ -42,7 +57,7 @@ export function exportFileFixture(overrides: Partial<ExportFile> = {}): ExportFi
       { repoId: 102, tagId: 'tag-b', origin: 'manual', ...FILE_META, deletedAt: FILE_STAMP },
     ],
     notes: [{ repoId: 101, body: 'הערה בעברית about the spec', ...FILE_META }],
-    followUps: [],
+    followUps: [fileFollowUp()],
     folders: [],
     folderItems: [],
     links: [linkFixture()],
@@ -114,6 +129,7 @@ export function emptyExportFile(overrides: Partial<ExportFile> = {}): ExportFile
     tags: [],
     repoTags: [],
     notes: [],
+    followUps: [],
     links: [],
     savedRepos: [],
     importBatches: [],

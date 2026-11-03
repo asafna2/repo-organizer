@@ -1,5 +1,6 @@
-// T2.15, FR-09: the sort of Phase 2 (starred date, last update, name, stars) and its direction.
-// Choosing a key starts it in its natural direction; the button reverses it.
+// T2.15, FR-09: the sort of Phase 2 (starred date, last update, name, stars), the follow-up date
+// of Phase 5, and its direction. Choosing a key starts it in its natural direction; the button
+// reverses it.
 import { useId, type ReactElement } from 'react';
 import { SORT_KEYS, defaultDirection, type RepoSort, type SortKey } from '@/features/search/sort';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -16,6 +17,7 @@ const LABELS: Readonly<Record<SortKey, MessageKey>> = {
   pushed: 'sort.pushed',
   name: 'sort.name',
   stars: 'sort.stars',
+  due: 'sort.due',
 };
 
 function sortKey(value: string): SortKey | null {

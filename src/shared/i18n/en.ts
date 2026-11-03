@@ -454,6 +454,25 @@ export const en = {
     'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
   'errors.lists.noAccess':
     'This token cannot read your GitHub Lists, so none were imported. Importing Lists needs a classic token with the user scope.',
+  // Phase 5, part A: follow-up dates and reminders (FR-08, T5.04-T5.06). The store's typed errors
+  // carry the `errors.followUps.*` keys; the notifications fill `{name}` with `owner/name`.
+  'errors.followUps.notFound': 'This repository has no follow-up date.',
+  'errors.followUps.notOpen': 'This follow-up is already done.',
+  'errors.followUps.invalidDate': 'This is not a valid date.',
+  'errors.followUps.inThePast': 'Pick a time in the future.',
+  'errors.followUps.reasonTooLong': 'A follow-up reason can have up to {max} characters.',
+  'errors.followUps.permission':
+    'Notifications could not be turned on in this browser. Due follow-ups still show on the extension icon.',
+  'followUps.notification.title': 'Follow-up: {name}',
+  'followUps.notification.message': 'Time to come back to this repository.',
+  'followUps.notification.summaryTitle': {
+    one: '1 follow-up is due',
+    other: '{count} follow-ups are due',
+  },
+  'followUps.notification.summaryMessage': '{names} and more are waiting in the follow-up view.',
+  'followUps.notification.unknownRepo': 'Repository {id}',
+  // Phase 5 merge: the follow-up date sort joins the sort menu, which names every sort key.
+  'sort.due': 'Follow-up date',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
