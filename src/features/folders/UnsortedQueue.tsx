@@ -135,13 +135,11 @@ function QueueDone({
   );
 }
 
-export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): ReactElement {
+/** Skipping and filing the current repository, each announced. */
+function useQueueActions(queue: TriageQueue) {
   const { t } = useT();
   const { stores } = useLibraryServices();
   const { tree } = useFolderInfo();
-  const queue = useTriageQueue(views);
-  const tagArea = useRef<HTMLDivElement>(null);
-  const folderArea = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState('');
   const { current } = queue;
   const skip = (): void => {
@@ -160,6 +158,16 @@ export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): React
       });
     }
   };
+  return { announcement, skip, file };
+}
+
+export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): ReactElement {
+  const { t } = useT();
+  const queue = useTriageQueue(views);
+  const tagArea = useRef<HTMLDivElement>(null);
+  const folderArea = useRef<HTMLDivElement>(null);
+  const { announcement, skip, file } = useQueueActions(queue);
+  const { current } = queue;
   useTriageKeys(queue, tagArea, folderArea, skip);
   return (
     <main className="mx-auto flex w-full max-w-[960px] flex-col gap-[22px] px-5 pt-8 pb-14">
@@ -175,13 +183,8 @@ export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): React
         <>
           <TriageCard
             key={current.id}
-            {...{
-              now,
-              onFile: file,
-              repo: current,
-              position: queue.position,
-              length: queue.length,
-            }}
+            {...{ now, repo: current, position: queue.position, length: queue.length }}
+            onFile={file}
             tagArea={tagArea}
             folderArea={folderArea}
           />
