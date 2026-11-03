@@ -8,7 +8,12 @@ export interface MockDataset {
   readonly privateOwned?: number;
   /** `/user` sends the classic `public_repo` scope, so the token may star (T3.25). */
   readonly starWrite?: boolean;
+  /** T7.25: public repositories of the organization TEAM_OWNER (forks and archived among them). */
+  readonly team?: number;
 }
+
+/** T7.25: an organization the user neither stars nor owns, for the owner-page import. */
+export const TEAM_OWNER = 'example-team';
 
 export const WORDS = [
   'atlas',
@@ -95,6 +100,23 @@ export function ownedRepoJson(index: number, dataset: MockDataset) {
     fork: index % 4 === 1,
     archived: false,
     isPrivate: index < (dataset.privateOwned ?? 0),
+    stars: index,
+    pushed: NEWEST - index * 60 * MINUTE,
+  });
+}
+
+/** T7.25: public repo `index` of TEAM_OWNER; every fifth from 3 is a fork, from 4 archived. */
+export function teamRepoJson(index: number) {
+  const word = WORDS[index % WORDS.length] ?? 'atlas';
+  return repoJson({
+    id: 400_000 + index,
+    owner: TEAM_OWNER,
+    name: `${word}-kit-${String(index).padStart(2, '0')}`,
+    description: `Team ${word} board ${String(index)}`,
+    language: 'Python',
+    fork: index % 5 === 3,
+    archived: index % 5 === 4,
+    isPrivate: false,
     stars: index,
     pushed: NEWEST - index * 60 * MINUTE,
   });

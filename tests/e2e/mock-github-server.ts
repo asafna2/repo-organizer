@@ -7,10 +7,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { E2E_API_BASE } from '../../scripts/build-mode.ts';
 import {
   SAVABLE_REPOS,
+  TEAM_OWNER,
   ownedRepoJson,
   rateLimitJson,
   savableNodeJson,
   starredItemJson,
+  teamRepoJson,
   type MockDataset,
 } from './mock-data';
 
@@ -28,7 +30,8 @@ export interface MockGitHub {
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   // Phase 3: POST for GraphQL (saved repositories, T3.24, T3.26) and PUT for a star (T3.25).
-  'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+  // T7.25: DELETE for the unstar of an owner import's undo.
+  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'access-control-allow-headers':
     'Authorization, Accept, Content-Type, X-GitHub-Api-Version, If-None-Match',
   'access-control-allow-private-network': 'true',
@@ -143,9 +146,26 @@ function route(dataset: MockDataset, url: URL, response: ServerResponse): void {
     );
   } else if (path.startsWith('/user/starred/')) {
     send(response, 204, null);
-  } else {
+  } else if (!teamRoute(dataset, url, response)) {
     send(response, 404, { message: 'Not Found' });
   }
+}
+
+/** T7.25: the owner TEAM_OWNER as `GET /users/{owner}` and its public repositories; else false. */
+function teamRoute(dataset: MockDataset, url: URL, response: ServerResponse): boolean {
+  if (url.pathname === `/users/${TEAM_OWNER}`) {
+    send(response, 200, { login: TEAM_OWNER, id: 503, type: 'Organization' });
+    return true;
+  }
+  if (url.pathname === `/orgs/${TEAM_OWNER}/repos`) {
+    sendPage(
+      response,
+      url,
+      Array.from({ length: dataset.team ?? 0 }, (_, i) => teamRepoJson(i)),
+    );
+    return true;
+  }
+  return false;
 }
 
 function handler(dataset: MockDataset, seen: (line: string) => void) {
