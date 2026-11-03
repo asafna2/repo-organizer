@@ -12,7 +12,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { TokenEnvName } from './core.ts';
-import { dig, isRecord, messageOf, redact, SpikeError, TEST_REPO_ENV, TOKEN_ENV_NAMES, UsageError } from './core.ts';
+import {
+  dig, isRecord, messageOf, out, redact, sequential, SpikeError, TEST_REPO_ENV, TOKEN_ENV_NAMES, UsageError,
+} from './core.ts';
 
 export * from './core.ts';
 
@@ -288,6 +290,39 @@ export function createClient(envName: TokenEnvName | null, access: Access): Clie
     return toGqlResult(await request(envName, access, call, { body: { query, variables } }));
   };
   return { envName, rest, graphql };
+}
+
+// ---------- one account for every token (LOW-9) ----------
+
+const VIEWER_ID = 'query { viewer { id } }';
+
+async function viewerId(client: Client): Promise<string | null> {
+  try {
+    const res = await client.graphql(VIEWER_ID);
+    const id = dig(res.data, 'viewer', 'id');
+    return res.ok && typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+// Read only. Compares the viewer id of every token; the ids are never printed or saved.
+// Different accounts always stop. strict (mutating spikes) also stops when an id cannot
+// be read; otherwise that is only reported.
+export async function requireSameAccount(clients: readonly Client[], strict: boolean): Promise<void> {
+  const unique = clients.filter((client, index) => clients.findIndex((other) => other.envName === client.envName) === index);
+  const ids = await sequential(unique, viewerId);
+  const known = new Set(ids.filter((id): id is string => id !== null));
+  const unknown = unique.filter((_, index) => ids[index] === null).map((client) => client.envName ?? 'anonymous');
+  if (known.size > 1) {
+    throw new SpikeError('The tokens belong to different GitHub accounts (ids are not shown). Use tokens of one account. Nothing was changed.');
+  }
+  if (unknown.length > 0 && strict) {
+    throw new SpikeError(`Could not read the account of ${unknown.join(', ')}, so the tokens may belong to different accounts. Nothing was changed.`);
+  }
+  out(unknown.length === 0
+    ? `Account check: all ${unique.length} tokens belong to the same account.`
+    : `Account check: could not confirm the account of ${unknown.join(', ')}; continuing (read only).`);
 }
 
 export function describeFailure(res: HttpResult | GqlResult): string {

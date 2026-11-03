@@ -3,11 +3,15 @@
 // and every created list id is tracked so a finally block can delete it.
 
 import type { Client, GqlResult, IdSet, RepoRef } from './gh.ts';
-import { describeFailure, dig, messageOf, sequential, SpikeError } from './gh.ts';
+import { describeFailure, dig, messageOf, sequential, sleep, SpikeError, TEST_REPO_ENV } from './gh.ts';
 
 export const LIST_PREFIX = 'zz-spike-';
 const MAX_LIST_NAME = 32;
-const MAX_LISTS = 32;
+export const MAX_LISTS = 32;
+const MAX_LISTS_READ = 500;
+const MAX_ITEMS_READ = 20_000;
+// Pause before reading back a Lists change (reads can lag right after a mutation).
+export const SETTLE_MS = 1500;
 export const CLEANUP_HINT = 'Run: node --env-file=.env spikes/cleanup.ts --preview, then --confirm.';
 
 export type Outcome = { readonly status: 'ok' | 'failed' | 'skipped'; readonly detail: string | null };
@@ -116,6 +120,12 @@ function toListInfos(nodes: unknown): readonly ListInfo[] {
   });
 }
 
+// A partial answer would make "the repo is in none of your lists" look true, so a
+// read that hits its cap throws instead of returning what it has.
+function capHit(what: string, cap: number): SpikeError {
+  return new SpikeError(`Stopped reading ${what} at ${cap} entries; a partial result is not used. Nothing was changed by this read.`);
+}
+
 export async function fetchLists(client: Client, after: string | null = null, done: readonly ListInfo[] = []): Promise<readonly ListInfo[]> {
   const res = await client.graphql(LISTS_PAGE, { after });
   const connection = dig(res.data, 'viewer', 'lists');
@@ -124,7 +134,9 @@ export async function fetchLists(client: Client, after: string | null = null, do
   }
   const all = [...done, ...toListInfos(dig(connection, 'nodes'))];
   const next = nextCursor(connection);
-  return next !== null && all.length < 500 ? fetchLists(client, next, all) : all;
+  if (next === null) return all;
+  if (all.length >= MAX_LISTS_READ) throw capHit('your lists', MAX_LISTS_READ);
+  return fetchLists(client, next, all);
 }
 
 export async function listItemIds(client: Client, listId: string, after: string | null = null, done: readonly string[] = []): Promise<readonly string[]> {
@@ -137,11 +149,48 @@ export async function listItemIds(client: Client, listId: string, after: string 
   const ids = Array.isArray(nodes) ? nodes.map((node: unknown) => dig(node, 'id')).filter((id): id is string => typeof id === 'string') : [];
   const all = [...done, ...ids];
   const next = nextCursor(connection);
-  return next !== null && all.length < 20_000 ? listItemIds(client, listId, next, all) : all;
+  if (next === null) return all;
+  if (all.length >= MAX_ITEMS_READ) throw capHit('the items of a list', MAX_ITEMS_READ);
+  return listItemIds(client, listId, next, all);
 }
 
 export async function listHasItem(client: Client, listId: string, itemId: string): Promise<boolean> {
   return (await listItemIds(client, listId)).includes(itemId);
+}
+
+const NOT_VISIBLE = 'the lists query answered, but without the private test list (sees private list: no)';
+
+async function looksFor(client: Client, listId: string): Promise<boolean | string> {
+  try {
+    return (await fetchLists(client)).some((list) => list.id === listId);
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+// HIGH-1: a token without Lists access can answer viewer.lists with no error but
+// leave out private lists, so a token "can read lists" only when it sees a private
+// list created for the test. One retry after retryMs, as Lists can lag after a create.
+export async function seesList(client: Client, listId: string, retryMs: number = SETTLE_MS * 2): Promise<Outcome> {
+  const first = await looksFor(client, listId);
+  if (first === true) return OK;
+  if (typeof first === 'string') return failed(first);
+  await sleep(retryMs);
+  const second = await looksFor(client, listId);
+  if (second === true) return OK;
+  return failed(typeof second === 'string' ? second : NOT_VISIBLE);
+}
+
+// S2 and S3: the membership precondition is only complete when the lists token sees
+// private lists, so it must see the private test list just created; otherwise stop.
+export async function requireSeesList(client: Client, listId: string, retryMs?: number): Promise<void> {
+  const seen = await seesList(client, listId, retryMs);
+  if (seen.status !== 'ok') {
+    throw new SpikeError(
+      `${client.envName} does not see the new private test list (${seen.detail ?? ''}), so the check that ` +
+        `${TEST_REPO_ENV} is in none of your lists was incomplete. Stopping before any change to the test repo.`,
+    );
+  }
 }
 
 // GitHub allows at most 32 lists [report section 1]; a full account would make creates fail
@@ -158,6 +207,29 @@ export async function listsContaining(client: Client, repoId: string): Promise<r
   const lists = (await fetchLists(client)).filter((list) => !list.name.startsWith(LIST_PREFIX));
   const hits = await sequential(lists, async (list) => ((await listHasItem(client, list.id, repoId)) ? [list.id] : []));
   return hits.flat();
+}
+
+// Preconditions of S2 and S3 (the .env.example rule), all read only: the test repo is
+// not starred, is in none of your lists, and enough list slots are free. The result is
+// always empty; S3 still sends it in every listIds as a second layer.
+export async function requireCleanTestRepo(client: Client, target: RepoState, spike: string, slots: number): Promise<readonly string[]> {
+  if (target.viewerHasStarred) {
+    throw new SpikeError(`${TEST_REPO_ENV} is already starred. ${spike} needs a repo you have not starred. Nothing was changed.`);
+  }
+  const existing = await listsContaining(client, target.id);
+  if (existing.length > 0) {
+    throw new SpikeError(`${TEST_REPO_ENV} is already in one of your lists. Pick another repo. Nothing was changed.`);
+  }
+  await requireFreeSlots(client, slots);
+  return existing;
+}
+
+export type Membership = { readonly inA: boolean; readonly inB: boolean };
+
+// S2: after sending [B] alone, replace-all means the repo left A. Decisive only if the
+// repo was in A before (inAAfterAdd) and is in B now; otherwise unknown (null).
+export function listIdsReplaceAll(inAAfterAdd: boolean, afterB: Membership): boolean | null {
+  return afterB.inB && inAAfterAdd ? !afterB.inA : null;
 }
 
 // ---------- list mutations ----------
