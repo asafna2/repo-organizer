@@ -1,0 +1,82 @@
+// Phase 7 messages about one repository of the library (PRD 3.2, FR-17, FR-19): the links of the
+// repository on the sender's page (T7.16), saving it in the extension or not (T7.24), and the
+// popup's read of the active tab (T7.17). URLs from a page are raw text here: the background
+// validates them with the one link schema (links/link-schema.ts), whatever the UI did.
+import { z } from 'zod';
+import { USER_DATA_LIMITS, fullNameSchema, recordIdSchema } from '@/shared/db/user-schema';
+import type { MessageDefinition } from './protocol';
+
+/** Raw text, before normalization adds a scheme; the stored URL is at most 2,048 characters. */
+const RAW_URL_MAX = 4096;
+
+export const linkViewSchema = z.strictObject({
+  id: recordIdSchema,
+  url: z.string().max(USER_DATA_LIMITS.linkUrl),
+  title: z.string().max(USER_DATA_LIMITS.linkTitle),
+  position: z.number(),
+});
+export type LinkView = z.output<typeof linkViewSchema>;
+
+export const capturedTabSchema = z.strictObject({
+  url: z.string().max(USER_DATA_LIMITS.linkUrl),
+  title: z.string().max(USER_DATA_LIMITS.linkTitle),
+  /** `pending`: from the context menu (capture.pending); `tab`: the active tab. */
+  source: z.enum(['pending', 'tab']),
+});
+export type CapturedTab = z.output<typeof capturedTabSchema>;
+
+const CONTENT = ['github-content'] as const;
+
+export const libraryMessages = {
+  /** The live links of the repository on the sender's page, in display order. */
+  'links/listByOwner': {
+    request: z.strictObject({ fullName: fullNameSchema }),
+    response: z.strictObject({
+      links: z.array(linkViewSchema).max(USER_DATA_LIMITS.linksPerOwner).readonly(),
+    }),
+    senders: CONTENT,
+  },
+  'links/add': {
+    request: z.strictObject({
+      fullName: fullNameSchema,
+      url: z.string().max(RAW_URL_MAX),
+      title: z.string().max(RAW_URL_MAX).optional(),
+    }),
+    response: z.strictObject({ link: linkViewSchema }),
+    senders: CONTENT,
+  },
+  'links/update': {
+    request: z.strictObject({
+      fullName: fullNameSchema,
+      id: recordIdSchema,
+      title: z.string().max(RAW_URL_MAX),
+    }),
+    response: z.strictObject({ link: linkViewSchema }),
+    senders: CONTENT,
+  },
+  'links/remove': {
+    request: z.strictObject({ fullName: fullNameSchema, id: recordIdSchema }),
+    response: z.strictObject({ removed: z.boolean() }),
+    senders: CONTENT,
+  },
+  /** Saves the repository of the sender's page in the extension (FR-19). */
+  'saved/add': {
+    request: z.strictObject({ fullName: fullNameSchema }),
+    response: z.strictObject({
+      status: z.enum(['saved', 'exists']),
+      repoId: z.number().int().positive(),
+    }),
+    senders: CONTENT,
+  },
+  'saved/remove': {
+    request: z.strictObject({ fullName: fullNameSchema }),
+    response: z.strictObject({ removed: z.boolean() }),
+    senders: CONTENT,
+  },
+  /** The popup and `#/capture`: the pending context menu capture, else the active tab. */
+  'capture/activeTab': {
+    request: z.strictObject({}),
+    response: capturedTabSchema,
+    senders: ['extension-page'],
+  },
+} as const satisfies Readonly<Record<string, MessageDefinition>>;

@@ -11,6 +11,7 @@ import { repoRecordSchema, syncStateSchema } from '@/shared/db/schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
 import { injectMessages } from './protocol-inject';
+import { libraryMessages } from './protocol-library';
 
 /** The most repositories one `repos/list` answer carries. */
 export const REPOS_PAGE_LIMIT = 500;
@@ -97,8 +98,10 @@ export const messageDefinitions = {
     response: listsImportResultSchema,
     senders: ['extension-page'],
   },
-  // Phase 7: the github.com content script (protocol-inject.ts).
+  // Phase 7: the github.com content script (protocol-inject.ts), and the links, saved state and
+  // tab capture of one repository (protocol-library.ts).
   ...injectMessages,
+  ...libraryMessages,
 } as const satisfies Protocol;
 
 export type MessageDefinitions = typeof messageDefinitions;
