@@ -5,11 +5,18 @@ import { defineConfig } from 'wxt';
 // this for P10 (3.9); it moved to P1 so the Firefox build passes web-ext lint in CI.
 const FIREFOX_ADDON_ID = 'repo-organizer@example.invalid';
 
-// D54, PRD 3.10: fonts ship in the package and load from the extension only; scripts/check-build.ts
-// checks this exact string in every build. During `wxt` (serve) the dev server also serves the
-// fonts: WXT adds its origin to script-src by itself, but not to font-src.
-const EXTENSION_PAGES_CSP = "script-src 'self'; object-src 'self'; font-src 'self'";
-const DEV_EXTENSION_PAGES_CSP = `${EXTENSION_PAGES_CSP} http://localhost:*`;
+// D54, PRD 3.10: extension pages load scripts, styles, images, fonts and connections from the
+// extension only, with no <base> and no form submissions. scripts/manifest-expectations.ts pins
+// this exact string, and `pnpm check:build` compares it with every build.
+const EXTENSION_PAGES_CSP =
+  "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; " +
+  "form-action 'none'; font-src 'self'";
+// During `wxt` (serve) the pages also load from the dev server. WXT adds its origin to script-src
+// by itself, but not to font-src (the last directive above: the fonts), style-src (Vite injects
+// the CSS as <style> elements) or connect-src (the HMR socket). Builds never ship this.
+const DEV_EXTENSION_PAGES_CSP =
+  `${EXTENSION_PAGES_CSP} http://localhost:*; style-src 'self' 'unsafe-inline'; ` +
+  "connect-src 'self' http://localhost:* ws://localhost:*";
 
 // PRD 3.9 and D1: one code base for Chrome, Edge and Firefox, Manifest V3 everywhere (A24).
 export default defineConfig({
