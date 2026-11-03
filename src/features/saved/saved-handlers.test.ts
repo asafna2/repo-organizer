@@ -1,5 +1,5 @@
-// T7.24, FR-19: the panel of a repository page saves that repository in the extension, or ends
-// its saved state; a request for another repository than the page is refused.
+// T7.24, FR-19: the panel of a repository page saves that repository in the extension; a request
+// for another repository than the page is refused.
 import { describe, expect, it } from 'vitest';
 import type { GraphQLClient } from '@/features/github-api/graphql-client';
 import type { RepoOrganizerDb } from '@/shared/db/db';
@@ -85,8 +85,9 @@ describe('saved/add', () => {
   });
 });
 
+// Security review M3: a github.com page cannot end a saved state; its panel opens the dashboard.
 describe('saved/remove', () => {
-  it('ends the saved state of the repository of the page', async () => {
+  it('is not a message any more, so the saved state stays', async () => {
     const db = getDb();
     await createSavedStore(db, testStoreDeps(db)).save({
       repoId: 7,
@@ -96,28 +97,7 @@ describe('saved/remove', () => {
 
     expect(
       await ask(router(db), githubSender(`/${SAVED_7}`), 'saved/remove', { fullName: SAVED_7 }),
-    ).toEqual({ success: true, data: { removed: true } });
-    expect(await createSavedStore(db).get(7)).toBeNull();
-  });
-
-  it('answers false for a repository that is not saved, and refuses another page', async () => {
-    const db = getDb();
-    await createSavedStore(db, testStoreDeps(db)).save({
-      repoId: 7,
-      nodeId: null,
-      fullName: SAVED_7,
-    });
-
-    expect(
-      await ask(router(db), githubSender('/example-org/none'), 'saved/remove', {
-        fullName: 'example-org/none',
-      }),
-    ).toEqual({ success: true, data: { removed: false } });
-    expect(
-      await ask(router(db), githubSender('/example-org/none'), 'saved/remove', {
-        fullName: SAVED_7,
-      }),
-    ).toEqual({ success: false, error: 'errors.inject.otherPage' });
+    ).toEqual({ success: false, error: 'errors.messaging.invalid' });
     expect(await createSavedStore(db).get(7)).not.toBeNull();
   });
 });

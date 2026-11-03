@@ -11,7 +11,13 @@ import { TEST_API, linkHeaders } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { testClient } from '../../../tests/support/github-client';
-import { FOREIGN_SENDER, appRouter, ask, githubSender } from '../../../tests/support/inject';
+import {
+  DASHBOARD_SENDER,
+  FOREIGN_SENDER,
+  appRouter,
+  ask,
+  githubSender,
+} from '../../../tests/support/inject';
 import { testStoreDeps } from '../../../tests/support/user-data';
 import { createOwnerHandlers } from './owner-handlers';
 
@@ -99,6 +105,22 @@ describe('owner/listRepos', () => {
     expect(await ask(router(getDb()), sender, 'owner/listRepos', { login, page: 1 })).toEqual({
       success: false,
       error: 'errors.ownerImport.notOwnerPage',
+    });
+  });
+
+  // T7.23 decision: the injected button only opens the dashboard; the picker lives there, so an
+  // extension page lists any owner, and the owner-page check binds the content script alone.
+  it('lists an owner for the dashboard, with no page to compare', async () => {
+    serveOrg(3);
+
+    expect(
+      await ask(router(getDb()), DASHBOARD_SENDER, 'owner/listRepos', {
+        login: 'example-org',
+        page: 1,
+      }),
+    ).toMatchObject({
+      success: true,
+      data: { ownerType: 'Organization', hasNext: false, rows: [{ id: 1 }, { id: 2 }, { id: 3 }] },
     });
   });
 

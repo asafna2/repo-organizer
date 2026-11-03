@@ -50,7 +50,8 @@ const listsImportResultSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-export const messageDefinitions = {
+/** The dashboard's own messages (Phases 2 to 4). */
+const coreMessages = {
   /** Dashboard: run a corpus sync now ("Sync now", PRD 3.5). */
   'sync/start': {
     request: z.strictObject({ mode: z.enum(['full', 'incremental']) }),
@@ -99,11 +100,25 @@ export const messageDefinitions = {
     response: listsImportResultSchema,
     senders: ['extension-page'],
   },
-  // Phase 7: the github.com content script (protocol-inject.ts), and the links, saved state and
-  // tab capture of one repository (protocol-library.ts).
+} as const satisfies Protocol;
+
+/**
+ * The parts of the protocol. Phase 7: the github.com content script (protocol-inject.ts), the
+ * links, saved state and tab capture of one repository (protocol-library.ts), and the
+ * repositories of an owner page (FR-19, protocol-owners.ts). Security review L9: no two parts
+ * define the same type (a test checks it), so no spread silently replaces another's senders.
+ */
+export const PROTOCOL_PARTS = {
+  core: coreMessages,
+  inject: injectMessages,
+  library: libraryMessages,
+  owners: ownerMessages,
+} as const;
+
+export const messageDefinitions = {
+  ...coreMessages,
   ...injectMessages,
   ...libraryMessages,
-  // FR-19: the repositories of an owner page (protocol-owners.ts).
   ...ownerMessages,
 } as const satisfies Protocol;
 

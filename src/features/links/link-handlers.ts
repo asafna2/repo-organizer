@@ -20,6 +20,8 @@ export interface LinkHandlerDeps {
   /** The shared database by default. */
   readonly db?: RepoOrganizerDb;
   readonly storeDeps?: UserStoreDeps;
+  /** Opens a URL in a new tab; `browser.tabs.create` by default. */
+  readonly openTab?: (url: string) => Promise<void>;
 }
 
 function view(link: Link): LinkView {

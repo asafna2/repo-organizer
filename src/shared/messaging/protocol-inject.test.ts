@@ -59,6 +59,33 @@ describe('the inject messages (Phase 7)', () => {
     ).toBe(true);
   });
 
+  // Security review L3: a page learns whether it is hidden itself, never which other pages are,
+  // and a hide names the page the content script rendered.
+  it('tell a page only whether it is hidden, and take the key of the page to hide', () => {
+    const context = injectMessages['inject/context'].response;
+    const view = {
+      viewerLogin: 'example-user',
+      locale: 'en',
+      enabled: true,
+      surfaces: { 'stars-tab': true, 'repos-tab': true, 'repo-page': true, 'owner-page': true },
+      hiddenHere: false,
+    };
+    const hide = injectMessages['inject/hidePage'];
+
+    expect(context.safeParse(view).success).toBe(true);
+    expect(context.safeParse({ ...view, hiddenPages: ['owner:example-org'] }).success).toBe(false);
+    expect(hide.request.safeParse({ hidden: true, pageKey: 'stars:example-user' }).success).toBe(
+      true,
+    );
+    expect(hide.request.safeParse({ hidden: true }).success).toBe(false);
+    expect(hide.request.safeParse({ hidden: true, pageKey: 'https://x.test' }).success).toBe(false);
+    expect(hide.response.safeParse({ hiddenHere: true }).success).toBe(true);
+    expect(
+      hide.response.safeParse({ hiddenHere: true, hiddenPages: ['repo:example-org/toolkit'] })
+        .success,
+    ).toBe(false);
+  });
+
   it('take a diagnostic report without any URL', () => {
     const { request } = injectMessages['inject/diagnostic'];
 

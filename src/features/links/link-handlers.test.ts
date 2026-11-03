@@ -1,7 +1,9 @@
 // T7.16, FR-17: the panel of a repository page reads and changes the links of that repository
 // only. The background validates every URL with the one link schema, so a forbidden scheme is
-// refused even when the UI is bypassed, and a foreign sender gets nothing.
-import { describe, expect, it } from 'vitest';
+// refused even when the UI is bypassed, and a foreign sender gets nothing. Security review M1: a
+// link's URL never enters github.com's renderer: the panel gets the host and the title, and the
+// background opens the link itself (links/open). M3: removing a link happens in the dashboard.
+import { describe, expect, it, vi } from 'vitest';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import {
@@ -20,36 +22,43 @@ const getDb = setupTestDb();
 const PAGE = githubSender('/example-org/toolkit');
 const TOOLKIT = 'example-org/toolkit';
 
-function router(db: RepoOrganizerDb) {
+function router(db: RepoOrganizerDb, openTab = vi.fn(() => Promise.resolve())) {
   const { meta, newId } = testStoreDeps(db, 'link');
-  return appRouter(createLinkHandlers({ db, storeDeps: { meta, newId } }));
+  return appRouter(createLinkHandlers({ db, storeDeps: { meta, newId }, openTab }));
 }
 
 async function seedLinks(db: RepoOrganizerDb) {
   await seedRepos(db);
   const links = createLinkStore(db, testStoreDeps(db, 'seed'));
-  await links.add({ repoId: 10 }, { url: 'https://drive.example.test/doc', title: 'Plan' });
+  await links.add(
+    { repoId: 10 },
+    { url: 'https://drive.example.test/doc?id=s3cret', title: 'Plan' },
+  );
   await links.add({ repoId: 1 }, { url: 'https://other.example.test/' });
 }
 
 describe('links/listByOwner', () => {
-  it('lists the links of the repository on the page', async () => {
+  it('lists the host and title of each link of the repository on the page, never its URL', async () => {
     const db = getDb();
     await seedLinks(db);
 
-    expect(await ask(router(db), PAGE, 'links/listByOwner', { fullName: TOOLKIT })).toEqual({
+    const answer = await ask(router(db), PAGE, 'links/listByOwner', { fullName: TOOLKIT });
+
+    expect(answer).toEqual({
       success: true,
       data: {
         links: [
           {
             id: 'seed-1',
-            url: 'https://drive.example.test/doc',
+            host: 'drive.example.test',
             title: 'Plan',
             position: expect.any(Number) as number,
           },
         ],
       },
     });
+    expect(JSON.stringify(answer)).not.toContain('s3cret');
+    expect(JSON.stringify(answer)).not.toContain('https://');
   });
 
   it.each([
@@ -68,8 +77,45 @@ describe('links/listByOwner', () => {
   });
 });
 
-describe('links/add, links/update and links/remove', () => {
-  it('adds, retitles and removes a link of the repository on the page', async () => {
+describe('links/open', () => {
+  it('opens the stored URL of a link of the repository on the page in a new tab', async () => {
+    const db = getDb();
+    await seedLinks(db);
+    const openTab = vi.fn(() => Promise.resolve());
+
+    expect(
+      await ask(router(db, openTab), PAGE, 'links/open', { fullName: TOOLKIT, id: 'seed-1' }),
+    ).toEqual({ success: true, data: { opened: true } });
+    expect(openTab).toHaveBeenCalledWith('https://drive.example.test/doc?id=s3cret');
+  });
+
+  it.each([
+    ['a link of another repository', PAGE, TOOLKIT, 'seed-2', 'errors.links.notFound'],
+    ['an unknown link', PAGE, TOOLKIT, 'no-such-link', 'errors.links.notFound'],
+    [
+      'another repository than the page',
+      PAGE,
+      'example-user/repo-1',
+      'seed-2',
+      'errors.inject.otherPage',
+    ],
+    ['a foreign sender', FOREIGN_SENDER, TOOLKIT, 'seed-1', 'errors.messaging.forbidden'],
+    ['an extension page', DASHBOARD_SENDER, TOOLKIT, 'seed-1', 'errors.messaging.forbidden'],
+  ])('refuses %s and opens nothing', async (_label, sender, fullName, id, error) => {
+    const db = getDb();
+    await seedLinks(db);
+    const openTab = vi.fn(() => Promise.resolve());
+
+    expect(await ask(router(db, openTab), sender, 'links/open', { fullName, id })).toEqual({
+      success: false,
+      error,
+    });
+    expect(openTab).not.toHaveBeenCalled();
+  });
+});
+
+describe('links/add and links/update', () => {
+  it('adds and retitles a link of the repository on the page, answering its host', async () => {
     const db = getDb();
     await seedRepos(db);
     const routed = router(db);
@@ -80,20 +126,27 @@ describe('links/add, links/update and links/remove', () => {
     });
     expect(added).toMatchObject({
       success: true,
-      data: {
-        link: { url: 'https://research.example.test/report', title: 'research.example.test' },
-      },
+      data: { link: { host: 'research.example.test', title: 'research.example.test' } },
     });
+    expect(JSON.stringify(added)).not.toContain('/report');
     const id = (added as { data: { link: { id: string } } }).data.link.id;
 
     expect(
       await ask(routed, PAGE, 'links/update', { fullName: TOOLKIT, id, title: 'Report' }),
     ).toMatchObject({ success: true, data: { link: { id, title: 'Report' } } });
-    expect(await ask(routed, PAGE, 'links/remove', { fullName: TOOLKIT, id })).toEqual({
-      success: true,
-      data: { removed: true },
-    });
-    expect(await createLinkStore(db).listByOwner({ repoId: 10 })).toEqual([]);
+    expect(await createLinkStore(db).listByOwner({ repoId: 10 })).toMatchObject([
+      { url: 'https://research.example.test/report', title: 'Report' },
+    ]);
+  });
+
+  it('removes no link from a github.com page (security review M3)', async () => {
+    const db = getDb();
+    await seedLinks(db);
+
+    expect(
+      await ask(router(db), PAGE, 'links/remove', { fullName: TOOLKIT, id: 'seed-1' }),
+    ).toEqual({ success: false, error: 'errors.messaging.invalid' });
+    expect(await createLinkStore(db).listByOwner({ repoId: 10 })).toHaveLength(1);
   });
 
   it.each([
@@ -122,11 +175,9 @@ describe('links/add, links/update and links/remove', () => {
     expect(
       await ask(router(db), PAGE, 'links/update', { fullName: TOOLKIT, id: other, title: 'x' }),
     ).toEqual({ success: false, error: 'errors.links.notFound' });
-    expect(await ask(router(db), PAGE, 'links/remove', { fullName: TOOLKIT, id: other })).toEqual({
-      success: false,
-      error: 'errors.links.notFound',
-    });
-    expect(await createLinkStore(db).listByOwner({ repoId: 1 })).toHaveLength(1);
+    expect(await createLinkStore(db).listByOwner({ repoId: 1 })).toMatchObject([
+      { title: 'other.example.test' },
+    ]);
   });
 
   it('refuses links for a repository outside the library', async () => {

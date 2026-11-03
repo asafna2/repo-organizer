@@ -53,7 +53,14 @@ async function seedLibrary(db: RepoOrganizerDb) {
 
 function router(db: RepoOrganizerDb, openDashboard = vi.fn(() => Promise.resolve())) {
   const { meta, newId } = testStoreDeps(db, 'h');
-  return appRouter(createAnnotationHandlers({ db, storeDeps: { meta, newId }, openDashboard }));
+  return appRouter(
+    createAnnotationHandlers({
+      db,
+      storeDeps: { meta, newId },
+      openDashboard,
+      viewerLogin: () => Promise.resolve('example-user'),
+    }),
+  );
 }
 
 describe('annotations/byFullNames', () => {
@@ -122,6 +129,49 @@ describe('annotations/byFullNames', () => {
     expect(text).not.toContain('drive.example.test');
     expect(text).not.toContain('Secret plan');
     expect(text).not.toContain('chat.example.test');
+  });
+
+  // Security review M1, defense in depth: badges belong to the viewer's own stars and
+  // repositories tabs; a repository page may ask about its own name only.
+  it('answers the viewer repositories tab and a repository page about itself', async () => {
+    const db = getDb();
+    await seedLibrary(db);
+
+    expect(
+      await ask(
+        router(db),
+        githubSender('/example-user?tab=repositories'),
+        'annotations/byFullNames',
+        {
+          fullNames: ['example-user/repo-2'],
+        },
+      ),
+    ).toMatchObject({ success: true, data: { items: [{ repoId: 2 }] } });
+    expect(
+      await ask(router(db), TOOLKIT_PAGE, 'annotations/byFullNames', {
+        fullNames: ['Example-Org/Toolkit'],
+      }),
+    ).toMatchObject({ success: true, data: { items: [{ repoId: 10 }] } });
+  });
+
+  it.each([
+    ['an owner page', githubSender('/example-org'), ['example-org/toolkit']],
+    ['the stars tab of another user', githubSender('/someone-else?tab=stars'), ['x/y']],
+    ['a repository page asking about another', TOOLKIT_PAGE, ['example-user/repo-1']],
+    [
+      'a repository page asking about itself and another',
+      TOOLKIT_PAGE,
+      ['example-org/toolkit', 'example-user/repo-1'],
+    ],
+    ['a page without a surface', githubSender('/settings/profile'), ['example-user/repo-1']],
+  ])('refuses %s', async (_label, sender, fullNames) => {
+    const db = getDb();
+    await seedLibrary(db);
+
+    expect(await ask(router(db), sender, 'annotations/byFullNames', { fullNames })).toEqual({
+      success: false,
+      error: 'errors.inject.otherPage',
+    });
   });
 
   it.each([
@@ -237,6 +287,18 @@ describe('annotations/get and annotations/update', () => {
     expect(await db.notes.get(2)).toBeUndefined();
   });
 
+  // Security review M3: deleting a note from github.com is refused; the panel opens the dashboard.
+  it.each(['', '   \n '])('refuses to clear the note from a github.com page (%j)', async (note) => {
+    const db = getDb();
+    await seedLibrary(db);
+    const page = githubSender('/example-user/repo-1');
+
+    expect(
+      await ask(router(db), page, 'annotations/update', { fullName: 'example-user/repo-1', note }),
+    ).toEqual({ success: false, error: 'errors.inject.useDashboard' });
+    expect((await db.notes.get(1))?.body).toBe(`${'n'.repeat(150)} end`);
+  });
+
   it('refuses an update that changes nothing', async () => {
     const db = getDb();
 
@@ -314,25 +376,64 @@ describe('dashboard/open', () => {
     const db = getDb();
     const open = vi.fn(() => Promise.resolve());
 
-    expect(await ask(router(db, open), STARS, 'dashboard/open', { route: '#/repos' })).toEqual({
-      success: true,
-      data: { opened: true },
-    });
+    expect(
+      await ask(router(db, open), DASHBOARD_SENDER, 'dashboard/open', { route: '#/repos' }),
+    ).toEqual({ success: true, data: { opened: true } });
     expect(await ask(router(db, open), STARS, 'dashboard/open', {})).toMatchObject({
       success: true,
     });
     expect(open.mock.calls).toEqual([['#/repos'], [undefined]]);
   });
 
+  // Security review L4: a github.com page may open only the routes its UI needs.
+  it.each([
+    '#/',
+    '#/due',
+    '#/settings',
+    '#/owner-import/example-org',
+    '#/owner-import/Example-Org-2',
+    '#/repo/example-org/toolkit',
+    '#/repo/example-org/next.js',
+  ])('opens the route %s for a github.com page', async (route) => {
+    const open = vi.fn(() => Promise.resolve());
+
+    expect(await ask(router(getDb(), open), STARS, 'dashboard/open', { route })).toEqual({
+      success: true,
+      data: { opened: true },
+    });
+    expect(open).toHaveBeenCalledWith(route);
+  });
+
+  it.each([
+    '#/repos',
+    '#/capture',
+    '#/settings/token',
+    '#/owner-import/',
+    '#/owner-import/-bad-',
+    '#/owner-import/example-org/x',
+    '#/repo/example-org',
+    '#/repo/example-org/..',
+    '#/repo/settings/toolkit',
+    'https://example.test',
+    '#/x y',
+  ])('refuses the route %s for a github.com page', async (route) => {
+    const open = vi.fn(() => Promise.resolve());
+
+    expect(await ask(router(getDb(), open), STARS, 'dashboard/open', { route })).toEqual({
+      success: false,
+      error: 'errors.messaging.forbidden',
+    });
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it.each(['https://example.test', '#/../x?y', 'javascript:alert(1)', '#/x y'])(
-    'refuses the route %s',
+    'refuses the route %s for an extension page',
     async (route) => {
       const open = vi.fn(() => Promise.resolve());
 
-      expect(await ask(router(getDb(), open), STARS, 'dashboard/open', { route })).toEqual({
-        success: false,
-        error: 'errors.messaging.invalid',
-      });
+      expect(
+        await ask(router(getDb(), open), DASHBOARD_SENDER, 'dashboard/open', { route }),
+      ).toEqual({ success: false, error: 'errors.messaging.invalid' });
       expect(open).not.toHaveBeenCalled();
     },
   );

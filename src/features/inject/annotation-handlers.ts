@@ -25,6 +25,8 @@ export interface AnnotationHandlerDeps {
   readonly db?: RepoOrganizerDb;
   readonly storeDeps?: UserStoreDeps;
   readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
+  /** The login of the stored auth.profile, or null. */
+  readonly viewerLogin?: () => Promise<string | null>;
 }
 
 type Defs = MessageDefinitions;

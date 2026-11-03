@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PROTOCOL_PARTS,
   classifySender,
   envelopeSchema,
   messageDefinitions,
@@ -42,20 +43,55 @@ describe('messageDefinitions', () => {
     }
   });
 
-  it('accepts the content script only on the messages that name it (Phase 7)', () => {
+  // Security review L9: a new type the content script may send is a reviewed change of this list,
+  // not something a prefix lets through. M1, M3: no link URL leaves through links/listByOwner, and
+  // no message deletes from github.com (links/remove and saved/remove are gone; a page opens the
+  // dashboard for that).
+  it('accepts the content script on exactly the reviewed message types (Phase 7)', () => {
     const fromContent = Object.entries(messageDefinitions)
       .filter(([, definition]) =>
         (definition.senders as readonly string[]).includes('github-content'),
       )
-      .map(([type]) => type);
+      .map(([type]) => type)
+      .toSorted();
 
-    expect(
-      fromContent.every((type) =>
-        /^(annotations|tags|folders|dashboard|inject|links|owner|saved)\//.test(type),
-      ),
-    ).toBe(true);
-    expect(fromContent).not.toContain('capture/activeTab');
-    expect(fromContent).not.toContain('sync/start');
+    expect(fromContent).toEqual([
+      'annotations/byFullNames',
+      'annotations/get',
+      'annotations/update',
+      'dashboard/open',
+      'folders/list',
+      'inject/context',
+      'inject/diagnostic',
+      'inject/hidePage',
+      'links/add',
+      'links/listByOwner',
+      'links/open',
+      'links/update',
+      'owner/listRepos',
+      'saved/add',
+      'tags/create',
+      'tags/search',
+    ]);
+    expect(Object.hasOwn(messageDefinitions, 'links/remove')).toBe(false);
+    expect(Object.hasOwn(messageDefinitions, 'saved/remove')).toBe(false);
+  });
+
+  it('accepts owner/listRepos from extension pages too, for the dashboard import (T7.23)', () => {
+    expect(messageDefinitions['owner/listRepos'].senders).toEqual([
+      'github-content',
+      'extension-page',
+    ]);
+  });
+
+  // Security review L9: a type defined in two parts would silently take the senders of the later.
+  it('keeps the parts of the protocol apart, and the protocol is exactly their union', () => {
+    const parts = Object.values(PROTOCOL_PARTS).map((part) => Object.keys(part));
+    const all = parts.flat();
+
+    expect(Object.keys(PROTOCOL_PARTS)).toEqual(['core', 'inject', 'library', 'owners']);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.toSorted()).toEqual(Object.keys(messageDefinitions).toSorted());
   });
 
   it('validates payloads strictly', () => {
@@ -161,6 +197,34 @@ describe('classifySender', () => {
       'another extension with a github.com origin',
       { id: 'other-extension', origin: 'https://github.com', url: 'https://github.com/x/y' },
       null,
+    ],
+  ])('classifies %s', (_label, sender, expected) => {
+    expect(classifySender(sender, policy)).toBe(expected);
+  });
+
+  // Security review L5: the parsed protocol must be https (a blob: URL of github.com has the
+  // github.com origin), and an extension page's reported origin must be this extension's.
+  it.each<[string, SenderInfo, string | null]>([
+    ['a blob URL of github.com', { id: ID, url: 'blob:https://github.com/0f1e2d3c' }, null],
+    [
+      'a blob URL with the github.com origin reported',
+      { id: ID, origin: 'https://github.com', url: 'blob:https://github.com/0f1e2d3c' },
+      null,
+    ],
+    [
+      'an extension page whose origin is another extension',
+      { id: ID, url: `${ORIGIN}dashboard.html`, origin: 'chrome-extension://other-extension' },
+      null,
+    ],
+    [
+      'an extension page whose origin is github.com',
+      { id: ID, url: `${ORIGIN}dashboard.html`, origin: 'https://github.com' },
+      null,
+    ],
+    [
+      'an extension page that reports its own origin',
+      { id: ID, url: `${ORIGIN}dashboard.html`, origin: ORIGIN.slice(0, -1) },
+      'extension-page',
     ],
   ])('classifies %s', (_label, sender, expected) => {
     expect(classifySender(sender, policy)).toBe(expected);
