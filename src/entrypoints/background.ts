@@ -3,6 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { createSyncHandlers } from '@/features/corpus/sync-handlers';
 import { createSyncScheduler } from '@/features/corpus/sync-scheduler';
+import { createListsHandlers } from '@/features/github-lists/lists-handlers';
 import { getDb } from '@/shared/db/db';
 import { createMessageRouter, listenForMessages } from '@/shared/messaging/router';
 import { openDashboard } from '@/shared/navigation/open-dashboard';
@@ -18,11 +19,15 @@ export default defineBackground(() => {
   });
 
   // T2.12: the sync alarms, onStartup and onInstalled, and the dashboard's sync messages.
+  // T4.10: the dashboard's one-time read import of GitHub Lists.
   const scheduler = createSyncScheduler();
   scheduler.register();
   listenForMessages(
     createMessageRouter({
-      handlers: createSyncHandlers({ scheduler, repos: createRepoStore(getDb()) }),
+      handlers: {
+        ...createSyncHandlers({ scheduler, repos: createRepoStore(getDb()) }),
+        ...createListsHandlers(),
+      },
     }),
   );
 });
