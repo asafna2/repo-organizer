@@ -1,9 +1,14 @@
-// T5.07: the follow-up edits of the dashboard (stub until the implementation).
+// T5.07, PRD 3.6: the follow-up edits of the dashboard. Each runs on the store and, once it was
+// written, refreshes the reminders (the badge and the next alarm), so they follow at once instead
+// of at the next 15-minute check. A refused edit writes nothing and refreshes nothing. A refresh
+// that fails is logged and leaves the edit as it is: the next check sets the badge again.
+import { useMemo } from 'react';
+import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import type { FollowUp } from '@/shared/db/types';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import type { Result } from '@/shared/result';
 import type { FollowUpError, FollowUpInput, FollowUpStore } from './follow-up-store';
-import type { ReminderRefresh } from './follow-up-services';
+import { useFollowUpServices, type ReminderRefresh } from './follow-up-services';
 
 export interface FollowUpActions {
   readonly set: (repoId: number, input: FollowUpInput) => Promise<Result<FollowUp, FollowUpError>>;
@@ -17,5 +22,31 @@ export function createFollowUpActions(
   reminders: ReminderRefresh,
   log: Logger = sharedLogger,
 ): FollowUpActions {
-  throw new Error(`not implemented: ${typeof store} ${typeof reminders} ${typeof log}`);
+  const refreshed = async <T>(edit: Promise<Result<T, FollowUpError>>) => {
+    const result = await edit;
+    if (result.success) {
+      try {
+        await reminders.refresh();
+      } catch {
+        log.warn('The reminders could not be refreshed after a follow-up edit.');
+      }
+    }
+    return result;
+  };
+  return {
+    set: (repoId, input) => refreshed(store.set(repoId, input)),
+    snooze: (repoId, until) => refreshed(store.snooze(repoId, until)),
+    complete: (repoId) => refreshed(store.complete(repoId)),
+    remove: (repoId) => refreshed(store.remove(repoId)),
+  };
+}
+
+/** The edits with the page's follow-up store and reminders. */
+export function useFollowUpActions(): FollowUpActions {
+  const { stores } = useLibraryServices();
+  const { reminders } = useFollowUpServices();
+  return useMemo(
+    () => createFollowUpActions(stores.followUps, reminders),
+    [stores.followUps, reminders],
+  );
 }

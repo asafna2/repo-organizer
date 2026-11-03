@@ -1,6 +1,16 @@
-// T5.07: the follow-up date picker (stub until the implementation).
-import type { ReactElement } from 'react';
+// T5.07 (Main.dc.html, PRD Phase 5 step 2): when to come back to a repository. An optional reason,
+// the four quick picks (tomorrow, in 3 days, in a week, in a month, each at 09:00 local time) and
+// another date with an optional time (09:00 without one), all in the page's time zone. A date in
+// the past is kept: the follow-up is then due at once. A written date refreshes the reminders and
+// is handed to `onSet`; a refused one is an alert with the reason.
+import { useId, useState, type ReactElement } from 'react';
 import type { FollowUp } from '@/shared/db/types';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useT } from '@/shared/i18n/use-t';
+import { customDueAt, QUICK_PICKS, quickPickAt, type QuickPick } from './due-calc';
+import { useFollowUpActions } from './follow-up-actions';
+import { FOLLOW_UP_REASON_MAX } from './follow-up-schema';
+import { useFollowUpServices } from './follow-up-services';
 
 export interface FollowUpPickerProps {
   readonly repoId: number;
@@ -11,6 +21,168 @@ export interface FollowUpPickerProps {
   readonly onSet?: (followUp: FollowUp) => void;
 }
 
+export const PICK_LABELS: Readonly<Record<QuickPick, MessageKey>> = {
+  tomorrow: 'followUps.pick.tomorrow',
+  in3Days: 'followUps.pick.in3Days',
+  inWeek: 'followUps.pick.inWeek',
+  inMonth: 'followUps.pick.inMonth',
+};
+
+export const PICK_BUTTON =
+  'min-h-11 cursor-pointer border-2 border-frame bg-bg px-2.5 font-medium text-ink';
+const FIELD = 'min-h-11 min-w-0 border-2 border-frame bg-bg px-3 text-ink';
+const LABEL = 'text-[12.5px] font-bold text-ink2';
+const SET =
+  'min-h-11 flex-none cursor-pointer border-2 border-inv bg-inv px-4 font-bold text-inv self-end';
+
+function CustomDate(props: { readonly onDate: (date: string, time: string) => void }) {
+  const { t } = useT();
+  const id = useId();
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onDate(date, time);
+      }}
+      className="flex flex-col gap-2"
+    >
+      <fieldset className="flex flex-wrap items-end gap-2">
+        <legend className="mb-1.5 font-bold">{t('followUps.picker.custom')}</legend>
+        <span className="flex flex-[1_1_150px] flex-col gap-1">
+          <label htmlFor={`${id}-date`} className={LABEL}>
+            {t('followUps.picker.date')}
+          </label>
+          <input
+            id={`${id}-date`}
+            type="date"
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value);
+            }}
+            className={FIELD}
+          />
+        </span>
+        <span className="flex flex-[1_1_120px] flex-col gap-1">
+          <label htmlFor={`${id}-time`} className={LABEL}>
+            {t('followUps.picker.time')}
+          </label>
+          <input
+            id={`${id}-time`}
+            type="time"
+            value={time}
+            onChange={(event) => {
+              setTime(event.target.value);
+            }}
+            className={FIELD}
+          />
+        </span>
+        <button type="submit" className={SET}>
+          {t('followUps.picker.set')}
+        </button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** The four quick picks as buttons, in a labelled group. */
+export function QuickPicks(props: {
+  readonly label: string;
+  readonly onPick: (pick: QuickPick) => void;
+}): ReactElement {
+  const { t } = useT();
+  return (
+    <div role="group" aria-label={props.label} className="grid grid-cols-2 gap-2">
+      {QUICK_PICKS.map((pick) => (
+        <button
+          key={pick}
+          type="button"
+          onClick={() => {
+            props.onPick(pick);
+          }}
+          className={PICK_BUTTON}
+        >
+          {t(PICK_LABELS[pick])}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ReasonField(props: {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}): ReactElement {
+  const { t } = useT();
+  const id = useId();
+  return (
+    <span className="flex flex-col gap-1">
+      <label htmlFor={id} className={LABEL}>
+        {t('followUps.picker.reason')}
+      </label>
+      <input
+        id={id}
+        type="text"
+        dir="auto"
+        maxLength={FOLLOW_UP_REASON_MAX}
+        value={props.value}
+        placeholder={t('followUps.picker.reasonPlaceholder')}
+        onChange={(event) => {
+          props.onChange(event.target.value);
+        }}
+        className={FIELD}
+      />
+    </span>
+  );
+}
+
+/** Writes a date with the reason; a refusal becomes the message of the alert. */
+function usePickerWrite(props: FollowUpPickerProps, reason: string) {
+  const { repoId, onSet } = props;
+  const { t } = useT();
+  const { timeZone } = useFollowUpServices();
+  const actions = useFollowUpActions();
+  const [error, setError] = useState<string | null>(null);
+  const write = (dueAt: number): void => {
+    void actions.set(repoId, { dueAt, reason }).then((result) => {
+      setError(result.success ? null : t(result.error.messageKey, { max: FOLLOW_UP_REASON_MAX }));
+      if (result.success) {
+        onSet?.(result.data);
+      }
+    });
+  };
+  const custom = (date: string, time: string): void => {
+    const dueAt = customDueAt({ date, ...(time === '' ? {} : { time }) }, timeZone);
+    if (dueAt.success) {
+      write(dueAt.data);
+    } else {
+      setError(t(dueAt.error.messageKey));
+    }
+  };
+  return { error, timeZone, write, custom };
+}
+
 export function FollowUpPicker(props: FollowUpPickerProps): ReactElement {
-  throw new Error(`not implemented: ${String(props.repoId)}`);
+  const { now } = props;
+  const { t } = useT();
+  const [reason, setReason] = useState(props.reason ?? '');
+  const { error, timeZone, write, custom } = usePickerWrite(props, reason);
+  return (
+    <div className="flex flex-col gap-3">
+      <ReasonField value={reason} onChange={setReason} />
+      <QuickPicks
+        label={t('followUps.picker.quick')}
+        onPick={(pick) => {
+          write(quickPickAt(pick, now, timeZone));
+        }}
+      />
+      <CustomDate onDate={custom} />
+      {error === null ? null : (
+        <p role="alert" className="text-[13.5px] font-bold text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
