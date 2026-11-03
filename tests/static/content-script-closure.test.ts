@@ -66,4 +66,17 @@ describe('the import closure of the content script', () => {
 
     expect(closure.packages).toEqual(['zod']);
   });
+
+  // The injected UI sends through inject/content-send.ts: the dashboard part of the protocol
+  // carries the database schemas, whose meta entries name the token store's key entry.
+  it('reaches neither the database schemas nor the whole protocol', () => {
+    const files = importClosure(CONTENT_ENTRY).files;
+
+    expect(files).toContain('src/features/inject/content-send.ts');
+    expect(files).not.toContain('src/shared/db/schema.ts');
+    expect(files).not.toContain('src/shared/messaging/protocol.ts');
+    expect(importClosure('src/shared/messaging/client.ts').files).toContain(
+      'src/shared/db/schema.ts',
+    );
+  });
 });
