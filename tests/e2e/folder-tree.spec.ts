@@ -117,10 +117,9 @@ test('makes, opens, closes, renames, moves and deletes folders in the tree', asy
   await crumbs.getByRole('button', { name: 'Archive' }).click();
   await title(page, 'Archive');
   await actions(page).getByRole('button', { name: en['folders.delete'] }).click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: en['folders.delete.confirm'] })
-    .click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm.getByRole('button', { name: en['folders.cancel'] })).toBeFocused();
+  await confirm.getByRole('button', { name: en['folders.delete.confirm'] }).click();
   await waitForRepos(page, COUNT);
   await expect(folderItem(page, 'Archive')).toHaveCount(0);
   await expect(folderItem(page, 'Preprints')).toHaveAttribute('aria-level', '1');
