@@ -15,6 +15,8 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
   'bulk.bar.label': 'פעולות על הבחירה',
   'bulk.hint': 'כל פעולה מוצגת קודם בתצוגה מקדימה, ואפשר לבטל אותה אחר כך.',
   'bulk.keys': 'רווח בוחר את הריפו שבפוקוס, Shift ורווח בוחרים טווח, ו-Escape מנקה.',
+  'bulk.selection.cleared': 'הבחירה נוקתה',
+  'bulk.selected.item': 'בבחירה',
   'bulk.action.tag': 'תיוג',
   'bulk.action.folder': 'תיקייה',
   'bulk.action.followUp': 'מעקב',

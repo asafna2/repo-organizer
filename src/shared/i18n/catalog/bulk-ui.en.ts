@@ -17,6 +17,9 @@ export const bulkUiEn = {
   'bulk.bar.label': 'Bulk actions',
   'bulk.hint': 'Every action shows a preview first, and you can undo it afterwards.',
   'bulk.keys': 'Space selects the focused repository, Shift+Space a range, Escape clears.',
+  // Review M4: what a screen reader hears of the selection.
+  'bulk.selection.cleared': 'Selection cleared',
+  'bulk.selected.item': 'Selected',
   // The actions of the bar and their pickers.
   'bulk.action.tag': 'Tag',
   'bulk.action.folder': 'Folder',
