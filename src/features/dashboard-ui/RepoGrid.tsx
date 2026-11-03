@@ -32,7 +32,7 @@ interface CardItemProps {
   readonly now: number;
   readonly onOpen: (id: number) => void;
   readonly onFocusItem: (id: number) => void;
-  /** Phase 6: in the bulk selection, and its select box (none without a selection). */
+  /** Phase 6: in the bulk selection, and its select box (only in selection mode, NFR-04). */
   readonly selected: boolean;
   readonly onSelect: ((id: number, range: boolean) => void) | undefined;
 }
@@ -140,7 +140,7 @@ function CardGrid(props: RepoGridProps): ReactElement {
                 label={t('card.open', { name: repo.fullName })}
                 onFocusItem={nav.focusItem}
                 selected={selection?.ids.has(repo.id) === true}
-                onSelect={selection?.onSelect}
+                onSelect={selection?.active === true ? selection.onSelect : undefined}
               />
             )),
         )}

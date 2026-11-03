@@ -23,7 +23,7 @@ interface RowItemProps {
   readonly now: number;
   readonly onOpen: (id: number) => void;
   readonly onFocusItem: (id: number) => void;
-  /** Phase 6: in the bulk selection, and its select box (none without a selection). */
+  /** Phase 6: in the bulk selection, and its select box (only in selection mode, NFR-04). */
   readonly selected: boolean;
   readonly onSelect: ((id: number, range: boolean) => void) | undefined;
 }
@@ -79,8 +79,8 @@ function ListHeader({ withSelect }: { readonly withSelect: boolean }): ReactElem
       aria-hidden="true"
       className="flex min-h-10 border-b border-line bg-soft text-[12.5px] font-extrabold text-ink2"
     >
-      {/* Phase 6: the column of the select boxes. */}
-      {withSelect ? <span className="w-11 flex-none" /> : null}
+      {/* Phase 6: the column of the select boxes, in selection mode. */}
+      {withSelect ? <span data-select-column="" className="w-11 flex-none" /> : null}
       <div className={`${ROW_COLUMNS} px-3`}>
         <span>{t('row.repo')}</span>
         <span className="hidden md:block">{t('row.language')}</span>
@@ -116,7 +116,7 @@ export function CompactList(props: RepoGridProps): ReactElement {
 
   return (
     <div className="border-[1.5px] border-card-border">
-      <ListHeader withSelect={selection !== undefined} />
+      <ListHeader withSelect={selection?.active === true} />
       <ul
         ref={listRef}
         aria-label={t('grid.label')}
@@ -147,7 +147,7 @@ export function CompactList(props: RepoGridProps): ReactElement {
                   tabbable={row.index === nav.focusIndex}
                   onFocusItem={nav.focusItem}
                   selected={selection?.ids.has(repo.id) === true}
-                  onSelect={selection?.onSelect}
+                  onSelect={selection?.active === true ? selection.onSelect : undefined}
                 />,
               ];
         })}

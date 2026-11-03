@@ -8,6 +8,11 @@ import type { KeyboardEvent } from 'react';
 
 export interface GridSelection {
   readonly ids: ReadonlySet<number>;
+  /**
+   * Selection mode: the cards and rows show their select boxes only then (NFR-04), so a list
+   * that is only scrolled mounts none. The selection keys work in and out of it.
+   */
+  readonly active: boolean;
   /** A click on the select box of `id`; `range` when Shift was held. */
   readonly onSelect: (id: number, range: boolean) => void;
   /** A key on a list item: true when it was a selection key and was handled. */

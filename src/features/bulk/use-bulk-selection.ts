@@ -3,7 +3,10 @@
 // go) and a switch of the view mode. Repositories that leave the list shown (a filter, a search, a
 // folder change, an apply that moves them out) leave the selection for good (`keepVisible`), so an
 // action never reaches a repository the user cannot see. The handlers keep their identity while
-// the list stays, so the memoized cards and rows do not render again for every click.
+// the list stays, so the memoized cards and rows do not render again for every click. NFR-04:
+// the select boxes show in selection mode only, which the toggle and any selection start (Space
+// on the focused item, a box, select all); it stays after Clear and ends with the toggle, which
+// clears the selection too.
 import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
 import {
   EMPTY_SELECTION,
@@ -25,6 +28,10 @@ export interface BulkSelection {
   readonly allSelected: boolean;
   readonly selectAll: () => void;
   readonly clear: () => void;
+  /** Selection mode: the cards and rows show their select boxes. */
+  readonly selecting: boolean;
+  /** The "Select" toggle: starts selection mode, or ends it and clears the selection. */
+  readonly toggleSelecting: () => void;
   /** What the grid and the list take. */
   readonly grid: GridSelection;
 }
@@ -71,8 +78,12 @@ function useSelectionKeys(
 export function useBulkSelection(shown: readonly { readonly id: number }[]): BulkSelection {
   const orderedIds = useMemo(() => shown.map((item) => item.id), [shown]);
   const [selection, setSelection] = usePrunedSelection(orderedIds);
+  const [mode, setMode] = useState(false);
+  const selecting = mode || selection.ids.size > 0;
+  // Every selection starts selection mode.
   const update = useCallback(
     (next: (current: Selection) => Selection) => {
+      setMode(true);
       setSelection((current) => next(keepVisible(current, orderedIds)));
     },
     [orderedIds, setSelection],
@@ -90,8 +101,8 @@ export function useBulkSelection(shown: readonly { readonly id: number }[]): Bul
   }, [setSelection]);
   const onKey = useSelectionKeys(selection, onSelect, clear);
   const grid = useMemo(
-    () => ({ ids: selection.ids, onSelect, onKey }),
-    [selection, onSelect, onKey],
+    () => ({ ids: selection.ids, active: selecting, onSelect, onKey }),
+    [selection, selecting, onSelect, onKey],
   );
   const selectedIds = useMemo(
     () => selectedInOrder(selection, orderedIds),
@@ -105,6 +116,13 @@ export function useBulkSelection(shown: readonly { readonly id: number }[]): Bul
       update((current) => selectAll(current, orderedIds));
     },
     clear,
+    selecting,
+    toggleSelecting: () => {
+      setMode(!selecting);
+      if (selecting) {
+        clear();
+      }
+    },
     grid,
   };
 }

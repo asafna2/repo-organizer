@@ -1,7 +1,9 @@
 // The bulk area of the library column (FR-10, T6.08, Main.dc.html), between the controls and the
-// grid: "select all shown" while the list shows anything, with the lasting link to the undo
-// history (D21) at the end of its row; the bulk bar with its actions while something is selected;
-// and the status of the last action with its Undo, which stays when the selection is cleared.
+// grid: the "Select" toggle of selection mode (NFR-04: the cards and rows show their select boxes
+// only then) and "select all shown" while the list shows anything, with the lasting link to the
+// undo history (D21) at the end of their row; the bulk bar with its actions while something is
+// selected; and the status of the last action with its Undo, which stays when the selection is
+// cleared.
 import { useMemo, useState, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -18,6 +20,25 @@ export interface BulkAreaProps {
   /** The repositories the list shows, in its order. */
   readonly shown: readonly RepoView[];
   readonly now: number;
+}
+
+/**
+ * Selection mode, pressed while it is on (inverted like the view toggle: the highlight is kept
+ * for its three states, D50). Turning it off clears the selection.
+ */
+function SelectModeToggle({ bulk }: { readonly bulk: BulkSelection }): ReactElement {
+  const { t } = useT();
+  return (
+    <button
+      type="button"
+      data-bulk-mode=""
+      aria-pressed={bulk.selecting}
+      onClick={bulk.toggleSelecting}
+      className="inline-flex min-h-11 cursor-pointer items-center border-2 border-frame bg-bg px-3.5 font-bold text-ink aria-pressed:bg-inv aria-pressed:text-inv"
+    >
+      {t('bulk.mode')}
+    </button>
+  );
 }
 
 /** Selects every repository shown, or clears when all of them are selected. */
@@ -72,7 +93,12 @@ export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-x-4">
-        {shown.length === 0 ? null : <SelectAll bulk={bulk} />}
+        {shown.length === 0 ? null : (
+          <>
+            <SelectModeToggle bulk={bulk} />
+            <SelectAll bulk={bulk} />
+          </>
+        )}
         <HistoryLink />
       </div>
       {bulk.count === 0 ? null : (
