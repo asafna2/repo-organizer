@@ -238,6 +238,23 @@ describe('build checks', () => {
     ]);
   });
 
+  // Review L1: URL parsing turns these spellings into a loopback host as well.
+  it.each([
+    'http://127.1:4010/user',
+    'http://0x7f000001/',
+    'http://2130706433/',
+    'http://127.0.0.2:4010',
+    'http://[0:0:0:0:0:0:0:1]:8080/',
+    'http://api.localhost:4010',
+    'http://0.0.0.0:8080',
+  ])('report the loopback spelling %s in a release bundle', (url) => {
+    write('chrome-mv3', 'background.js', `const base=${JSON.stringify(url)};`);
+
+    expect(check()).toEqual([
+      expect.stringMatching(/^chrome-mv3: background\.js names the loopback URL http:\/\//),
+    ]);
+  });
+
   it('leave the bare word localhost alone, as in the regular expressions of Dexie', () => {
     write('chrome-mv3', 'chunks/dexie-AbC123.js', 'const re=/^(localhost|127\\.0\\.0\\.1)$/;');
     write(
