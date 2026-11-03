@@ -3,8 +3,11 @@
 // give one summary. Without the optional permission, or where the API is missing (Chromium
 // exposes it only while the permission is granted), nothing is shown and the badge alone tells.
 // An item the browser refused to show is left out of `notified`, so the next check tries again.
-// The text is in the interface language and names a repository by `owner/name` only. Snooze
-// buttons wait for the capability check of T10.04 (A17): Firefox refuses them.
+// The text is in the interface language and names a repository by `owner/name` only. A reason
+// may be private (tombstones drop it), and notifications show on lock screens, so it is shown
+// only for a repository the library knows to be public; a private one, or one only saved or
+// unknown, gets the default message (review L10). Snooze buttons wait for the capability check
+// of T10.04 (A17): Firefox refuses them.
 import { browser, type Browser } from 'wxt/browser';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { FollowUp } from '@/shared/db/types';
@@ -57,6 +60,13 @@ interface Context {
 interface Texts {
   readonly t: Translate;
   readonly nameOf: (repoId: number) => string;
+  /** Whether the library knows the repository and it is not private. */
+  readonly isPublic: (repoId: number) => boolean;
+}
+
+interface RepoLabel {
+  readonly name: string;
+  readonly isPublic: boolean;
 }
 
 type CreateOptions = Browser.notifications.NotificationCreateOptions;
@@ -70,17 +80,22 @@ export function isFollowUpNotification(id: string): boolean {
   return id.startsWith(FOLLOW_UP_NOTIFICATION_PREFIX);
 }
 
-/** `owner/name` of each repository: from the corpus, else from its saved record. */
-async function repoNames(
+/**
+ * `owner/name` of each repository, from the corpus, else from its saved record, and whether it is
+ * public: only a corpus record tells, so a saved-only repository does not count as public.
+ */
+async function repoLabels(
   db: RepoOrganizerDb,
   ids: readonly number[],
-): Promise<ReadonlyMap<number, string>> {
+): Promise<ReadonlyMap<number, RepoLabel>> {
   const keys = [...ids];
   const [repos, saved] = await Promise.all([db.repos.bulkGet(keys), db.savedRepos.bulkGet(keys)]);
   return new Map(
     ids.flatMap((id, index) => {
-      const name = repos[index]?.fullName ?? saved[index]?.fullName;
-      return name === undefined ? [] : [[id, name] as const];
+      const repo = repos[index];
+      const name = repo?.fullName ?? saved[index]?.fullName;
+      const isPublic = repo !== undefined && !repo.isPrivate;
+      return name === undefined ? [] : [[id, { name, isPublic }] as const];
     }),
   );
 }
@@ -104,15 +119,16 @@ async function showItems(
   ctx: Context,
   api: NotificationsApi,
   items: readonly FollowUp[],
-  { t, nameOf }: Texts,
+  { t, nameOf, isPublic }: Texts,
 ): Promise<NotifyOutcome> {
   const shown = await Promise.all(
     items.map(async (item) => {
+      const reason = isPublic(item.repoId) ? item.reason : null;
       const options: CreateOptions = {
         type: 'basic',
         iconUrl: ctx.iconUrl,
         title: t('followUps.notification.title', { name: nameOf(item.repoId) }),
-        message: item.reason ?? t('followUps.notification.message'),
+        message: reason ?? t('followUps.notification.message'),
       };
       const id = followUpNotificationId(item.repoId);
       return (await show(ctx, api, id, options)) ? [item.repoId] : [];
@@ -146,15 +162,19 @@ async function notify(ctx: Context, items: readonly FollowUp[]): Promise<NotifyO
     return { kind: 'badge-only' };
   }
   const t = createTranslator(await ctx.locale());
-  const names = await repoNames(
+  const labels = await repoLabels(
     ctx.db,
     items.map((item) => item.repoId),
   );
-  const nameOf = (repoId: number) =>
-    names.get(repoId) ?? t('followUps.notification.unknownRepo', { id: String(repoId) });
+  const texts: Texts = {
+    t,
+    nameOf: (repoId) =>
+      labels.get(repoId)?.name ?? t('followUps.notification.unknownRepo', { id: String(repoId) }),
+    isPublic: (repoId) => labels.get(repoId)?.isPublic === true,
+  };
   return items.length > SUMMARY_THRESHOLD
-    ? showSummary(ctx, api, items, { t, nameOf })
-    : showItems(ctx, api, items, { t, nameOf });
+    ? showSummary(ctx, api, items, texts)
+    : showItems(ctx, api, items, texts);
 }
 
 /** The browser's notifications API, or undefined where it is missing (no permission). */
