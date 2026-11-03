@@ -219,4 +219,11 @@ export const he: Messages = {
   // Phase 2 UI review fixes (see en.ts).
   'empty.error.title': 'לא ניתן היה לקרוא את הריפוזיטוריז',
   'empty.error.body': 'הדפדפן לא הצליח לקרוא את מסד הנתונים המקומי. כדאי לטעון את הדף מחדש.',
+  'sync.announce.running': 'מסנכרן את הריפוזיטוריז…',
+  'sync.announce.ended': 'הסנכרון הסתיים.',
+  'repos.shown': {
+    one: 'מוצג ריפו אחד',
+    two: 'מוצגים שני ריפוזיטוריז',
+    other: 'מוצגים {count} ריפוזיטוריז',
+  },
 };

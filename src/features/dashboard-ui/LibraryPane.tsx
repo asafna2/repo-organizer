@@ -6,6 +6,7 @@ import type { LanguageFacet } from '@/features/search/filters';
 import { DEFAULT_QUERY, isDefaultQuery, type RepoQuery } from '@/features/search/query-state';
 import type { RepoView } from '@/features/search/repo-view';
 import type { ListMode } from '@/features/settings/settings-schema';
+import { useT } from '@/shared/i18n/use-t';
 import { EmptyState } from './EmptyState';
 import { FilterBar } from './FilterBar';
 import { LibraryHead } from './LibraryHead';
@@ -32,6 +33,20 @@ export interface LibraryPaneProps {
   readonly banner: ReactNode;
   /** The stored repositories could not be read (review L11). */
   readonly readFailed?: boolean;
+}
+
+/**
+ * Review M4: the number of results, announced after a search, filter or sort changes, and kept
+ * while a sync adds repositories under the same query (that would speak for every page).
+ */
+function useResultAnnouncement(query: RepoQuery, count: number | null): string {
+  const { t } = useT();
+  const key = JSON.stringify(query);
+  const [announced, setAnnounced] = useState({ key, text: '' });
+  if (announced.key !== key) {
+    setAnnounced({ key, text: count === null ? '' : t('repos.shown', { count }) });
+  }
+  return announced.text;
 }
 
 function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: () => void }) {
@@ -65,10 +80,17 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
     setSearchKey((key) => key + 1);
     setQuery(DEFAULT_QUERY);
   };
+  const announcement = useResultAnnouncement(
+    query,
+    props.views === null ? null : props.shown.length,
+  );
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}
       <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <FilterBar
         filters={query.filters}
         languages={props.facets}

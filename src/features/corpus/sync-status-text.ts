@@ -62,8 +62,8 @@ export function syncStatusText(input: StatusTextInput): string {
   if (progress?.phase === 'error' && progress.error !== null) {
     return errorText(progress.error, progress.retryAt, input);
   }
-  const finished = progress?.phase === 'idle' ? progress.updatedAt : null;
-  const last = latest([status?.starred.lastSuccessAt, status?.owned.lastSuccessAt, finished]);
+  // Only a success dates the sync: `idle` also follows a stop halfway (review M5).
+  const last = latest([status?.starred.lastSuccessAt, status?.owned.lastSuccessAt]);
   const when = last === null ? null : formatRelativeTime(last, now, locale);
   if (when !== null) {
     return t('sync.done', { when });

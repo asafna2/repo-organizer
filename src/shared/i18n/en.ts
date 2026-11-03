@@ -225,6 +225,12 @@ export const en = {
   'empty.error.title': 'Your repositories could not be read',
   'empty.error.body':
     'This browser refused to read the local database. Reload the page to try again.',
+  'sync.announce.running': 'Syncing your repositories…',
+  'sync.announce.ended': 'The sync ended.',
+  'repos.shown': {
+    one: '1 repository shown',
+    other: '{count} repositories shown',
+  },
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

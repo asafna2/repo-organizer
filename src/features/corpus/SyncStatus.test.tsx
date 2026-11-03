@@ -32,7 +32,8 @@ function progress(overrides: Partial<SyncProgress> = {}): SyncProgress {
 
 /** The visible line of the status, which is not a live region (review M4). */
 function statusText(): string {
-  const group = screen.getByRole('group', { name: en['sync.label'] });
+  const names = [en['sync.label'], he['sync.label']];
+  const group = screen.getByRole('group', { name: (name) => names.includes(name) });
   return plain(group.querySelector('p')?.textContent);
 }
 

@@ -1,12 +1,14 @@
 // T2.15 (PRD 3.11, Main.dc.html header): the sync status, the free share of the hourly API
 // budget (`GET /rate_limit`, resources.core) and the "Sync now" button, which turns into "Stop"
-// while a sync runs. The text is a live status region, so screen readers hear the progress.
+// while a sync runs. Review M4: the visible line is not a live region, since it changes with each
+// page and each minute; a separate live region announces only the start, the end and failures.
 import type { ReactElement } from 'react';
 import { loadStoredClient } from '@/features/auth/stored-client';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { freePercent } from '@/features/github-api/rate-budget';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon, StopIcon, SyncIcon } from '@/shared/ui/icons';
+import { useSyncAnnouncement } from './sync-announcement';
 import { syncStatusText } from './sync-status-text';
 import { useRateBudget } from './use-rate-budget';
 import { useSyncStatus, type SyncStatusState } from './use-sync-status';
@@ -35,13 +37,19 @@ export function SyncStatus({
   const running = progress?.phase === 'running' || status?.running === true;
   const refreshKey = running ? 'running' : (progress?.updatedAt ?? 'none');
   const budget = useRateBudget(getClient, refreshKey);
-  const text = syncStatusText({ progress, status, error, now, t, locale });
+  const input = { progress, status, error, now, t, locale };
+  const announcement = useSyncAnnouncement(input);
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13.5px]">
+    <div
+      role="group"
+      aria-label={t('sync.label')}
+      className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[13.5px]"
+    >
       {running ? null : <CheckIcon />}
-      <p role="status" className="font-bold">
-        {text}
+      <p className="font-bold">{syncStatusText(input)}</p>
+      <p role="status" className="sr-only">
+        {announcement}
       </p>
       {budget === null ? null : (
         <p className="text-ink2">{t('budget.free', { percent: freePercent(budget) })}</p>
