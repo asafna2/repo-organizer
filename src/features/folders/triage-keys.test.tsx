@@ -55,6 +55,13 @@ describe('triageAction', () => {
     expect(triageAction({ ...plain, key: 'ח', code: 'KeyJ', editable: true })).toBeNull();
     expect(triageAction({ ...plain, key: 'ח', code: 'KeyJ', ctrlKey: true })).toBeNull();
   });
+
+  // A Latin layout keeps its own letters, as the `d` key of Phase 5 does: on Dvorak the J key
+  // types h, which is no action, and the C key types j.
+  it('matches a Latin layout by its letters only', () => {
+    expect(triageAction({ ...plain, key: 'h', code: 'KeyJ' })).toBeNull();
+    expect(triageAction({ ...plain, key: 'j', code: 'KeyC' })).toBe('next');
+  });
 });
 
 describe('isEditableTarget', () => {
