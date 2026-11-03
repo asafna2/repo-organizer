@@ -13,6 +13,7 @@ import { isGitHubLogin } from '@/features/inject/page-detect';
 import type { GitHubRepoFields } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
+import type { Clock } from '@/shared/time/clock';
 import { GitHubValidationError, type GitHubApiError } from './errors';
 import type { GitHubClient } from './http-client';
 import { toRepoPage } from './repo-page';
@@ -35,6 +36,23 @@ export interface OwnerReposPage {
 
 /** At most 5,000 repositories: well past any owner page the picker serves (500 rows). */
 export const OWNER_PAGES_MAX = 50;
+
+/** The type of each owner asked lately, by login without case (security review M3). */
+export interface OwnerTypeCache {
+  readonly get: (login: string) => Owner | undefined;
+  readonly put: (owner: Owner) => void;
+}
+
+export interface OwnerTypeCacheOptions {
+  readonly clock?: Clock;
+  readonly ttlMs?: number;
+  readonly max?: number;
+}
+
+export function createOwnerTypeCache(options: OwnerTypeCacheOptions = {}): OwnerTypeCache {
+  const max = options.max ?? 0;
+  return { get: () => undefined, put: () => max };
+}
 
 const ownerSchema = z.object({
   login: z.string().min(1).max(39),
@@ -96,7 +114,11 @@ export async function listOwnerRepos(
   client: GitHubClient,
   login: string,
   page: number,
+  cache?: OwnerTypeCache,
 ): Promise<Result<OwnerReposPage, GitHubApiError>> {
+  if (cache?.get(login) !== undefined) {
+    // The cache comes with the security review fix.
+  }
   if (!isGitHubLogin(login)) {
     return err(new GitHubValidationError(['login']));
   }

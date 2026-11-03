@@ -124,6 +124,23 @@ describe('owner/listRepos', () => {
     });
   });
 
+  it('asks the owner type once for the pages of one owner (security review M3)', async () => {
+    serveOrg(120);
+    let owners = 0;
+    server.use(
+      http.get(`${TEST_API}/users/example-org`, () => {
+        owners += 1;
+        return HttpResponse.json({ login: 'example-org', id: 7, type: 'Organization' });
+      }),
+    );
+    const routed = router(getDb());
+
+    await ask(routed, ORG_PAGE, 'owner/listRepos', { login: 'example-org', page: 1 });
+    await ask(routed, ORG_PAGE, 'owner/listRepos', { login: 'example-org', page: 2 });
+
+    expect(owners).toBe(1);
+  });
+
   it('refuses a foreign sender and an invalid login before any request', async () => {
     expect(
       await ask(router(getDb()), FOREIGN_SENDER, 'owner/listRepos', {

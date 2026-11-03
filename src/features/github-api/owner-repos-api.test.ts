@@ -7,9 +7,15 @@ import { describe, expect, it } from 'vitest';
 import { restRepoJson } from '../../../tests/fixtures/corpus';
 import { TEST_API, linkHeaders } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
+import { manualClock } from '@/shared/time/clock';
 import { failureOf, successOf, testClient } from '../../../tests/support/github-client';
 import { GitHubHttpError, GitHubValidationError } from './errors';
-import { collectOwnerRepos, listOwnerRepos, ownerReposPath } from './owner-repos-api';
+import {
+  collectOwnerRepos,
+  createOwnerTypeCache,
+  listOwnerRepos,
+  ownerReposPath,
+} from './owner-repos-api';
 
 function serveOwner(login: string, type: 'User' | 'Organization', total: number) {
   let lists: readonly string[] = [];
@@ -161,6 +167,75 @@ describe('listOwnerRepos', () => {
     expect(await failureOf(listOwnerRepos(testClient(), 'example-org', 51))).toBeInstanceOf(
       GitHubValidationError,
     );
+  });
+});
+
+// Security review L6: the second request is built from a login that passed GitHub's rule and
+// names the asked owner; M3: the owner type is asked once per login while the cache holds it, so
+// a page of the picker costs one request, not two.
+describe('the owner of a listing', () => {
+  function serveOrgAs(answered: string) {
+    let owners = 0;
+    let listed: readonly string[] = [];
+    server.use(
+      http.get(`${TEST_API}/users/:login`, ({ params }) => {
+        owners += 1;
+        return HttpResponse.json({ login: answered, id: 7, type: 'Organization', from: params });
+      }),
+      http.get(`${TEST_API}/orgs/:org/repos`, ({ params }) => {
+        listed = [...listed, String(params.org)];
+        return HttpResponse.json([]);
+      }),
+    );
+    return { owners: () => owners, listed: () => listed };
+  }
+
+  it.each(['someone-else', 'example-org/../x', '-example-org'])(
+    'refuses an owner that GitHub names %j, before any list request',
+    async (answered) => {
+      const served = serveOrgAs(answered);
+
+      expect(await failureOf(listOwnerRepos(testClient(), 'example-org', 1))).toBeInstanceOf(
+        GitHubValidationError,
+      );
+      expect(served.listed()).toEqual([]);
+    },
+  );
+
+  it('lists by GitHub spelling of the same login', async () => {
+    const served = serveOrgAs('Example-Org');
+
+    const page = await successOf(listOwnerRepos(testClient(), 'example-org', 1));
+
+    expect(page.owner).toEqual({ login: 'Example-Org', type: 'Organization' });
+    expect(served.listed()).toEqual(['Example-Org']);
+  });
+
+  it('asks the type of an owner once while the cache holds it, and again after an hour', async () => {
+    const served = serveOrgAs('example-org');
+    const clock = manualClock(Date.parse('2026-11-03T10:00:00Z'));
+    const cache = createOwnerTypeCache({ clock });
+    const client = testClient();
+
+    await successOf(listOwnerRepos(client, 'example-org', 1, cache));
+    await successOf(listOwnerRepos(client, 'Example-Org', 2, cache));
+    expect(served.owners()).toBe(1);
+
+    clock.advance(60 * 60_000 + 1);
+    await successOf(listOwnerRepos(client, 'example-org', 1, cache));
+    expect(served.owners()).toBe(2);
+    expect(served.listed()).toHaveLength(3);
+  });
+
+  it('keeps at most the newest owners it is given room for', () => {
+    const cache = createOwnerTypeCache({ max: 2 });
+    cache.put({ login: 'one', type: 'User' });
+    cache.put({ login: 'two', type: 'User' });
+    cache.put({ login: 'three', type: 'Organization' });
+
+    expect(cache.get('ONE')).toBeUndefined();
+    expect(cache.get('Two')).toEqual({ login: 'two', type: 'User' });
+    expect(cache.get('three')).toEqual({ login: 'three', type: 'Organization' });
   });
 });
 
