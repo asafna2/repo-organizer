@@ -2,7 +2,7 @@
 // undo history is the bulk area's own link), what an undo put back (and what it left because it
 // was edited since), or why an action or an undo failed. It is a persistent status region, so a
 // screen reader hears each outcome, and it stays after the selection is cleared.
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import type { UndoLabel } from '@/shared/db/undo-types';
 import { useT } from '@/shared/i18n/use-t';
 import { undoLabelText } from './plan-text';
@@ -35,6 +35,28 @@ const BUTTON = 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-3 font-bo
 /** Undoes an entry: a local undo settles when it is written; a run on GitHub when it starts. */
 export type UndoHandler = (entryId: string, label: UndoLabel) => Promise<void> | void;
 
+/** Undo, disabled until its undo settled, so a double click undoes once (review L2). */
+function UndoButton(props: { readonly undo: UndoRef; readonly onUndo: UndoHandler }) {
+  const { t } = useT();
+  const [pending, setPending] = useState(false);
+  const { entryId, label } = props.undo;
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => {
+        setPending(true);
+        void Promise.resolve(props.onUndo(entryId, label)).finally(() => {
+          setPending(false);
+        });
+      }}
+      className={`${BUTTON} disabled:cursor-default disabled:opacity-60`}
+    >
+      {t('bulk.undo')}
+    </button>
+  );
+}
+
 function Content(props: { readonly outcome: BulkOutcome; readonly onUndo: UndoHandler }) {
   const { t } = useT();
   const { outcome } = props;
@@ -43,15 +65,7 @@ function Content(props: { readonly outcome: BulkOutcome; readonly onUndo: UndoHa
       return (
         <>
           <span className="font-bold">{undoLabelText(outcome.label, t)}</span>
-          <button
-            type="button"
-            onClick={() => {
-              void props.onUndo(outcome.entryId, outcome.label);
-            }}
-            className={BUTTON}
-          >
-            {t('bulk.undo')}
-          </button>
+          <UndoButton undo={outcome} onUndo={props.onUndo} />
         </>
       );
     case 'nothing':
@@ -77,7 +91,6 @@ function RanContent(props: {
   readonly outcome: Extract<BulkOutcome, { kind: 'ran' }>;
   readonly onUndo: UndoHandler;
 }): ReactElement {
-  const { t } = useT();
   const { lines, undo } = props.outcome;
   return (
     <>
@@ -88,17 +101,7 @@ function RanContent(props: {
           </span>
         ))}
       </span>
-      {undo === null ? null : (
-        <button
-          type="button"
-          onClick={() => {
-            void props.onUndo(undo.entryId, undo.label);
-          }}
-          className={BUTTON}
-        >
-          {t('bulk.undo')}
-        </button>
-      )}
+      {undo === null ? null : <UndoButton undo={undo} onUndo={props.onUndo} />}
     </>
   );
 }

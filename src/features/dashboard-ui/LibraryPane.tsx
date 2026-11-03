@@ -106,7 +106,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
     viewKeyOf(props),
     props.views === null ? null : props.shown.length,
   );
-  const bulk = useBulkSelection(props.shown);
+  const bulk = useBulkSelection(props.shown, props.viewKey);
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}

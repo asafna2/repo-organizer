@@ -30,7 +30,10 @@ export function SelectBox({
     if (event.key === ' ' || event.key === 'Spacebar') {
       event.preventDefault();
       event.stopPropagation();
-      onSelect(event.shiftKey);
+      // Review L10: a held Space toggles once.
+      if (!event.repeat) {
+        onSelect(event.shiftKey);
+      }
     }
   };
   return (

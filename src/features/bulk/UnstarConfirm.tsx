@@ -19,6 +19,25 @@ export interface UnstarConfirmProps {
   readonly onClose: () => void;
 }
 
+/**
+ * PRD 3.8: about 450 star writes an hour (GitHub's secondary limit is about 500). Above it the
+ * run may stop at GitHub's hourly limit; the shared write bucket arrives with P7 (review L1).
+ */
+export const UNSTAR_HOURLY_LIMIT = 450;
+
+/** How long the run takes at one request a second, and GitHub's hourly limit above 450 (L1). */
+function Estimate({ count }: { readonly count: number }): ReactElement {
+  const { t } = useT();
+  return (
+    <>
+      <p className="text-sm text-ink2">{t('bulk.unstar.estimate', { count })}</p>
+      {count > UNSTAR_HOURLY_LIMIT ? (
+        <p className="text-sm font-bold">{t('bulk.unstar.hourly')}</p>
+      ) : null}
+    </>
+  );
+}
+
 const CHOICE =
   'flex min-h-11 cursor-pointer items-center gap-2.5 border-b border-line px-3 py-2 last:border-b-0 has-checked:bg-inv has-checked:font-bold has-checked:text-inv';
 
@@ -86,7 +105,7 @@ export function UnstarConfirm({ targets, onConfirm, onClose }: UnstarConfirmProp
           }}
         />
       </fieldset>
-      <p className="text-sm text-ink2">{t('bulk.unstar.estimate', { count })}</p>
+      <Estimate count={count} />
     </BulkPreviewDialog>
   );
 }

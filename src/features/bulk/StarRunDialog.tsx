@@ -75,13 +75,12 @@ export function StarRunReport(props: StarRunReportProps): ReactElement {
     stoppedBy?.retryAt === undefined ? {} : { time: formatClockTime(stoppedBy.retryAt, locale) };
   return (
     <div className="flex flex-col gap-2">
-      {'done' in report ? (
-        <p className="font-bold">{t('bulk.report.done', { count: report.done.length })}</p>
-      ) : (
-        <p className="font-bold">
-          {t('bulk.report.restarred', { count: report.restarred.length })}
-        </p>
-      )}
+      {/* Review L9: the end of a run is announced. */}
+      <p role="status" className="font-bold">
+        {'done' in report
+          ? t('bulk.report.done', { count: report.done.length })
+          : t('bulk.report.restarred', { count: report.restarred.length })}
+      </p>
       <UnrecordedRepos
         {...{ mode, keepSaved, nameOf }}
         ids={report.unrecorded}

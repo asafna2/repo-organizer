@@ -40,15 +40,21 @@ export interface BulkSelection {
 
 /**
  * The selection, pruned to the list in render (React's "adjust state on a prop change"). The
- * pruning reads the whole list, so it runs only when the selection or the list changes.
+ * pruning reads the whole list, so it runs only when the selection or the list changes. Another
+ * view of the route (a folder after another, `viewKey`) starts a new selection, as the grid's
+ * focus does (review L11).
  */
-function usePrunedSelection(orderedIds: readonly number[]) {
+function usePrunedSelection(orderedIds: readonly number[], viewKey: string) {
   const [raw, setRaw] = useState<Selection>(EMPTY_SELECTION);
+  const [key, setKey] = useState(viewKey);
   const pruned = useMemo(() => keepVisible(raw, orderedIds), [raw, orderedIds]);
-  if (pruned !== raw) {
+  if (key !== viewKey) {
+    setKey(viewKey);
+    setRaw(EMPTY_SELECTION);
+  } else if (pruned !== raw) {
     setRaw(pruned);
   }
-  return [pruned, setRaw] as const;
+  return [key === viewKey ? pruned : EMPTY_SELECTION, setRaw] as const;
 }
 
 /** Space, Shift+Space and Escape on the list item that holds the roving focus. */
@@ -65,6 +71,10 @@ function useSelectionKeys(
       // Escape with nothing selected is not the list's key: a pane or a dialog may want it.
       if (key === null || id === undefined || (key === 'clear' && selection.ids.size === 0)) {
         return false;
+      }
+      // Review L10: a held Space toggles once, not on every repeat.
+      if (event.repeat) {
+        return stop(event);
       }
       if (key === 'clear') {
         onClear();
@@ -86,18 +96,18 @@ function useGrid(parts: Omit<GridSelection, 'describedBy'>, describedBy: string)
   );
 }
 
-export function useBulkSelection(shown: readonly { readonly id: number }[]): BulkSelection {
-  const orderedIds = useMemo(() => shown.map((item) => item.id), [shown]);
-  const [selection, setSelection] = usePrunedSelection(orderedIds);
-  const [mode, setMode] = useState(false);
-  const selecting = mode || selection.ids.size > 0;
-  // Every selection starts selection mode.
+/** A change of the selection, which starts selection mode, and a click or key on one item. */
+function useSelect(
+  orderedIds: readonly number[],
+  setSelection: (next: (current: Selection) => Selection) => void,
+  setMode: (mode: boolean) => void,
+) {
   const update = useCallback(
     (next: (current: Selection) => Selection) => {
       setMode(true);
       setSelection((current) => next(keepVisible(current, orderedIds)));
     },
-    [orderedIds, setSelection],
+    [orderedIds, setSelection, setMode],
   );
   const onSelect = useCallback(
     (id: number, range: boolean) => {
@@ -107,6 +117,18 @@ export function useBulkSelection(shown: readonly { readonly id: number }[]): Bul
     },
     [update, orderedIds],
   );
+  return { update, onSelect };
+}
+
+export function useBulkSelection(
+  shown: readonly { readonly id: number }[],
+  viewKey = '',
+): BulkSelection {
+  const orderedIds = useMemo(() => shown.map((item) => item.id), [shown]);
+  const [selection, setSelection] = usePrunedSelection(orderedIds, viewKey);
+  const [mode, setMode] = useState(false);
+  const selecting = mode || selection.ids.size > 0;
+  const { update, onSelect } = useSelect(orderedIds, setSelection, setMode);
   const clear = useCallback(() => {
     setSelection(clearSelection());
   }, [setSelection]);

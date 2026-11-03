@@ -3,7 +3,7 @@
 // does, the repositories already as asked with the reason, and the plan's warnings
 // (`t(BULK_WARNING_KEYS[code], { count })`). A plan that changes nothing offers no apply. The
 // unstar confirmation adds its choices as children and its own apply label.
-import type { ReactElement, ReactNode } from 'react';
+import { useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { PRIMARY, SECONDARY } from '@/features/folders/folder-ui';
 import { useT } from '@/shared/i18n/use-t';
@@ -79,7 +79,12 @@ function Warnings({ warnings }: { readonly warnings: readonly BulkWarning[] }) {
   );
 }
 
-function Actions(props: BulkPreviewDialogProps): ReactElement {
+function Actions({
+  cancelRef,
+  ...props
+}: BulkPreviewDialogProps & {
+  readonly cancelRef: RefObject<HTMLButtonElement | null>;
+}): ReactElement {
   const { t } = useT();
   const { plan } = props;
   return (
@@ -94,7 +99,7 @@ function Actions(props: BulkPreviewDialogProps): ReactElement {
           {props.applyLabel ?? t('bulk.preview.apply', { count: plan.changeCount })}
         </button>
       )}
-      <button type="button" onClick={props.onClose} className={SECONDARY}>
+      <button type="button" ref={cancelRef} onClick={props.onClose} className={SECONDARY}>
         {t('bulk.cancel')}
       </button>
     </div>
@@ -104,8 +109,14 @@ function Actions(props: BulkPreviewDialogProps): ReactElement {
 export function BulkPreviewDialog(props: BulkPreviewDialogProps): ReactElement {
   const { t } = useT();
   const { plan, error = null } = props;
+  // Review L5: the preview opens on Cancel, so a second Enter does not apply it unread.
+  const cancel = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog title={props.title ?? t('bulk.preview.title')} onClose={props.onClose}>
+    <Dialog
+      title={props.title ?? t('bulk.preview.title')}
+      onClose={props.onClose}
+      initialFocus={cancel}
+    >
       <p className="font-bold">{t('bulk.preview.changes', { count: plan.changeCount })}</p>
       {plan.noOpCount === 0 ? null : (
         <p className="text-ink2">{t('bulk.preview.noOps', { count: plan.noOpCount })}</p>
@@ -121,7 +132,7 @@ export function BulkPreviewDialog(props: BulkPreviewDialogProps): ReactElement {
           {error}
         </p>
       )}
-      <Actions {...props} />
+      <Actions {...props} cancelRef={cancel} />
     </Dialog>
   );
 }
