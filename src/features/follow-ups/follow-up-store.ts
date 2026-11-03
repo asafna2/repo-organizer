@@ -60,11 +60,20 @@ export interface FollowUpStore {
   readonly countDue: (now: number) => Promise<number>;
   /** The nearest `nextFireAt` after `now`, in epoch ms, or null. */
   readonly nextFireAfter: (now: number) => Promise<number | null>;
-  /** Sets `lastNotifiedAt` of the open follow-ups among `repoIds`, keeping their stamps. */
+  /**
+   * Sets `lastNotifiedAt` of the shown follow-ups that are still open at the fire time shown,
+   * keeping their stamps. One edited meanwhile keeps its mark, so its new time notifies (L2).
+   */
   readonly markNotified: (
-    repoIds: readonly number[],
+    shown: readonly ShownReminder[],
     at: number,
   ) => Promise<Result<void, FollowUpError>>;
+}
+
+/** A reminder that was shown: the repository and the fire time it was shown for. */
+export interface ShownReminder {
+  readonly repoId: number;
+  readonly nextFireAt: IsoDateTime;
 }
 
 const NOT_FOUND: FollowUpError = { code: 'not-found', messageKey: 'errors.followUps.notFound' };
@@ -204,19 +213,23 @@ function removeFollowUp(
 
 function markNotified(
   ctx: UserStoreContext,
-  repoIds: readonly number[],
+  shown: readonly ShownReminder[],
   at: number,
 ): Promise<Result<void, FollowUpError>> {
   const lastNotifiedAt = instantOf(at);
   if (lastNotifiedAt === null) {
     return Promise.resolve(err(INVALID_DATE));
   }
+  const shownAt = new Map(shown.map((item) => [item.repoId, Date.parse(item.nextFireAt)]));
+  const unchanged = (record: FollowUp) =>
+    record.nextFireAt !== null && Date.parse(record.nextFireAt) === shownAt.get(record.repoId);
   const { db } = ctx;
   return guardedWrite(ctx, 'followUps.markNotified', () =>
     db.transaction('rw', db.followUps, async () => {
-      const records = await db.followUps.bulkGet([...repoIds]);
+      const records = await db.followUps.bulkGet([...shownAt.keys()]);
       const marked = records
         .filter(isOpen)
+        .filter(unchanged)
         .map((record) => followUpRecordSchema.parse({ ...record, lastNotifiedAt }));
       await db.followUps.bulkPut(marked);
       return ok(undefined);
@@ -280,6 +293,6 @@ export function createFollowUpStore(
       (await dueBy(db, now)).filter((record) => notNotifiedSince(record, now)),
     countDue: async (now) => (await dueBy(db, now)).length,
     nextFireAfter: (now) => nextFireAfter(db, now),
-    markNotified: (repoIds, at) => markNotified(ctx, repoIds, at),
+    markNotified: (shown, at) => markNotified(ctx, shown, at),
   };
 }

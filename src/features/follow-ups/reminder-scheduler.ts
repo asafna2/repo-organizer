@@ -11,8 +11,9 @@ import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { openDashboard } from '@/shared/navigation/open-dashboard';
 import { systemClock, type Clock } from '@/shared/time/clock';
+import type { FollowUp } from '@/shared/db/types';
 import { showDueBadge, type BadgeApi } from './badge';
-import { createFollowUpStore, type FollowUpStore } from './follow-up-store';
+import { createFollowUpStore, type FollowUpStore, type ShownReminder } from './follow-up-store';
 import { NOTIFICATIONS_PERMISSION } from './notification-permission';
 import {
   createNotifier,
@@ -156,11 +157,23 @@ async function ensureAlarms(ctx: Context): Promise<void> {
   await scheduleNext(ctx, ctx.clock.now());
 }
 
+/** The shown items with the fire time they were shown for (review L2). */
+function shownReminders(
+  due: readonly FollowUp[],
+  notified: readonly number[],
+): readonly ShownReminder[] {
+  const shown: ReadonlySet<number> = new Set(notified);
+  return due.flatMap(({ repoId, nextFireAt }) =>
+    nextFireAt !== null && shown.has(repoId) ? [{ repoId, nextFireAt }] : [],
+  );
+}
+
 async function runCheck(ctx: Context): Promise<CheckOutcome> {
   const now = ctx.clock.now();
-  const notify = await ctx.notifier.notify(await ctx.store.dueForNotification(now));
+  const items = await ctx.store.dueForNotification(now);
+  const notify = await ctx.notifier.notify(items);
   if ((notify.kind === 'items' || notify.kind === 'summary') && notify.notified.length > 0) {
-    const marked = await ctx.store.markNotified(notify.notified, now);
+    const marked = await ctx.store.markNotified(shownReminders(items, notify.notified), now);
     if (!marked.success) {
       ctx.log.warn('Shown reminders could not be marked as notified.');
     }
