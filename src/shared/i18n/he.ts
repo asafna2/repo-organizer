@@ -17,6 +17,7 @@ import { followUpsHe } from './catalog/follow-ups.he';
 import { bulkHe } from './catalog/bulk.he';
 import { injectHe } from './catalog/inject.he';
 import { injectUiHe } from './catalog/inject-ui.he';
+import { captureUiHe } from './catalog/capture-ui.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -38,4 +39,5 @@ export const he: Messages = {
   ...bulkHe,
   ...injectHe,
   ...injectUiHe,
+  ...captureUiHe,
 };
