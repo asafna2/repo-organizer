@@ -129,6 +129,24 @@ export interface SenderPolicy {
 }
 
 export const GITHUB_PAGE_PREFIX = 'https://github.com/';
+export const GITHUB_ORIGIN = 'https://github.com';
+
+/**
+ * Phase 7: a content script on github.com. The URL must parse to the github.com origin (no port,
+ * no credentials), the origin the browser reports must agree where it gives one, and only the top
+ * frame counts. The page URL is a consistency check for per-repo requests, not a secret.
+ */
+function isGitHubTopFrame(sender: SenderInfo, url: string): boolean {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  return (
+    parsed !== null &&
+    parsed.origin === GITHUB_ORIGIN &&
+    parsed.username === '' &&
+    parsed.password === '' &&
+    (sender.origin === undefined || sender.origin === GITHUB_ORIGIN) &&
+    (sender.frameId === undefined || sender.frameId === 0)
+  );
+}
 
 export const envelopeSchema = z.strictObject({
   type: z.string().min(1).max(64),
@@ -136,8 +154,8 @@ export const envelopeSchema = z.strictObject({
 });
 
 /**
- * PRD 3.2: a sender must carry this extension's id, and a URL of an extension page or of
- * https://github.com/ (a content script). Anything else is foreign and gets null.
+ * PRD 3.2: a sender must carry this extension's id, and a URL of an extension page or of the top
+ * frame of https://github.com (a content script). Anything else is foreign and gets null.
  */
 export function classifySender(sender: SenderInfo, policy: SenderPolicy): SenderKind | null {
   const { url } = sender;
@@ -147,5 +165,5 @@ export function classifySender(sender: SenderInfo, policy: SenderPolicy): Sender
   if (policy.extensionOrigin.endsWith('/') && url.startsWith(policy.extensionOrigin)) {
     return 'extension-page';
   }
-  return url.startsWith(GITHUB_PAGE_PREFIX) ? 'github-content' : null;
+  return isGitHubTopFrame(sender, url) ? 'github-content' : null;
 }
