@@ -61,7 +61,7 @@ export const messageDefinitions = {
     }),
     response: z.strictObject({
       total: z.number().int().nonnegative(),
-      items: z.array(repoRecordSchema).max(REPOS_PAGE_LIMIT),
+      items: z.array(repoRecordSchema).max(REPOS_PAGE_LIMIT).readonly(),
     }),
     senders: ['extension-page'],
   },
