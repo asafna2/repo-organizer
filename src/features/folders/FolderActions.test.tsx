@@ -205,7 +205,15 @@ describe('rename, move and delete (T4.17)', () => {
     await title('Research');
 
     fireEvent.click(within(actions()).getByRole('button', { name: en['folders.delete'] }));
-    const dialog = screen.getByRole('dialog', { name: /^Delete .?Research.?[?]$/u });
+    // Review M3: an alert dialog that says what deleting does, with Cancel focused first, so a
+    // second Enter on the Delete action cannot confirm at once.
+    const dialog = screen.getByRole('alertdialog', {
+      name: /^Delete .?Research.?[?]$/u,
+      description: en['folders.delete.body'],
+    });
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: en['folders.cancel'] }),
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: en['folders.delete.confirm'] }));
 
     await waitFor(() => {
