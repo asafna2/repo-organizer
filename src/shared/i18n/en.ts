@@ -19,6 +19,8 @@ import { foldersEn } from './catalog/folders.en';
 import { ownersEn } from './catalog/owners.en';
 import { githubListsEn } from './catalog/github-lists.en';
 import { followUpsEn } from './catalog/follow-ups.en';
+import { bulkEn } from './catalog/bulk.en';
+import { injectEn } from './catalog/inject.en';
 import type { CatalogShape, MessageCatalog } from './types';
 
 export const en = {
@@ -37,6 +39,8 @@ export const en = {
   ...ownersEn,
   ...githubListsEn,
   ...followUpsEn,
+  ...bulkEn,
+  ...injectEn,
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

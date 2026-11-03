@@ -32,6 +32,10 @@ const V3_TABLES = [...V2_TABLES, 'folderItems', 'folders', 'listsSnapshot'].toSo
 
 const V4_TABLES = [...V3_TABLES, 'followUps'].toSorted();
 
+const V5_TABLES = [...V4_TABLES, 'undoLog'].toSorted();
+
+const V6_TABLES = [...V5_TABLES, 'noteVersions'].toSorted();
+
 const SYNC_META = { updatedAt: '2026-11-03T09:30:00.000Z', deletedAt: null, deviceId: 'device-1' };
 
 function indexPaths(table: Table): readonly string[] {
@@ -40,12 +44,12 @@ function indexPaths(table: Table): readonly string[] {
     .toSorted();
 }
 
-describe('createDb (Dexie v4 on fake-indexeddb)', () => {
-  it('opens version 4 with the tables of PRD 3.4', async () => {
+describe('createDb (Dexie v6 on fake-indexeddb)', () => {
+  it('opens version 6 with the tables of PRD 3.4', async () => {
     await db.open();
 
-    expect(db.verno).toBe(4);
-    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V4_TABLES);
+    expect(db.verno).toBe(6);
+    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V6_TABLES);
     expect(db.repos.schema.primKey.keyPath).toBe('id');
     expect(db.repos.schema.indexes.map((index) => index.keyPath).toSorted()).toEqual([
       'fullName',

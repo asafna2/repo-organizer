@@ -10,4 +10,6 @@ export const notesEn = {
   'note.saving': 'Saving…',
   'note.announce.saved': 'Note saved.',
   'errors.notes.read': 'The note could not be read in this browser. Reload the page to try again.',
+  // Phase 7 security review M3: the dashboard keeps the note as it was before edits on github.com.
+  'errors.notes.noPreviousVersion': 'There is no earlier version of this note to bring back.',
 } as const satisfies MessageCatalog;

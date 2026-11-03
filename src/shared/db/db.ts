@@ -13,12 +13,14 @@ import type {
   ListSnapshot,
   MetaEntry,
   Note,
+  NoteVersion,
   Repo,
   RepoTag,
   SavedRepo,
   SyncState,
   Tag,
 } from './types';
+import type { UndoEntry } from './undo-types';
 
 export class RepoOrganizerDb extends Dexie {
   // Dexie creates the table properties itself; `declare` keeps class fields from shadowing them.
@@ -39,6 +41,10 @@ export class RepoOrganizerDb extends Dexie {
   declare readonly listsSnapshot: EntityTable<ListSnapshot, 'listId'>;
   // Version 4 (Phase 5): follow-up dates.
   declare readonly followUps: EntityTable<FollowUp, 'repoId'>;
+  // Version 5 (Phase 6): the undo log of bulk actions (device state, not user data).
+  declare readonly undoLog: EntityTable<UndoEntry, 'id'>;
+  // Version 6 (Phase 7, security review M3): notes from before edits on github.com (device state).
+  declare readonly noteVersions: EntityTable<NoteVersion, 'repoId'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);

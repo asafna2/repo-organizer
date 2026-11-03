@@ -55,7 +55,24 @@ describe('the manifest of wxt.config.ts', () => {
       const manifest = await releaseManifest(browser);
 
       expect(manifest.optional_permissions).toEqual(['notifications']);
-      expect(manifest.permissions).toEqual(['storage', 'unlimitedStorage', 'alarms']);
+    }
+  });
+
+  // P7 (FR-17, D12, D40): activeTab and contextMenus for the tab capture; never tabs, and no new
+  // host: link targets are never fetched.
+  it('asks for activeTab and contextMenus, never tabs or a new host (P7)', async () => {
+    for (const browser of ['chrome', 'edge', 'firefox']) {
+      const manifest = await releaseManifest(browser);
+
+      expect(manifest.permissions).toEqual([
+        'storage',
+        'unlimitedStorage',
+        'alarms',
+        'activeTab',
+        'contextMenus',
+      ]);
+      expect(manifest.permissions).not.toContain('tabs');
+      expect(manifest.host_permissions).toEqual(['https://api.github.com/*']);
     }
   });
 });

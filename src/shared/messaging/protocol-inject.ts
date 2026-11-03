@@ -1,0 +1,205 @@
+// The Phase 7 messages of the github.com content script (PRD 3.2): annotations of repositories,
+// the tag vocabulary, the folder tree, opening the dashboard, and the injection's own context,
+// per-page hide and diagnostics. Every payload is a strict object with size limits; answers carry
+// only what the injected UI shows: link counts but never link URLs or titles (T7.15), a note
+// preview on list pages, the full note only for the repository of the page.
+import { z } from 'zod';
+import {
+  USER_DATA_LIMITS,
+  fullNameSchema,
+  isoDateTimeSchema,
+  recordIdSchema,
+  repoIdSchema,
+  tagColorSchema,
+} from '@/shared/db/user-schema';
+import { LOCALES } from '@/shared/i18n/locale';
+import type { MessageDefinition } from './protocol';
+
+/** PRD 3.2: at most 200 names per `annotations/byFullNames`. */
+export const ANNOTATION_NAMES_MAX = 200;
+/** The beginning of a note that list badges show. */
+export const NOTE_PREVIEW_MAX = 140;
+export const TAG_SEARCH_MAX = 20;
+export const FOLDER_LIST_MAX = 2000;
+export const TAGS_PER_REPO_MAX = 50;
+
+export const INJECT_SURFACES = ['stars-tab', 'repos-tab', 'repo-page', 'owner-page'] as const;
+export type InjectSurface = (typeof INJECT_SURFACES)[number];
+/** At most this many pages stay hidden; the oldest leaves first. */
+export const HIDDEN_PAGES_MAX = 200;
+const PAGE_KEY = /^(?:stars|repos|owner):[a-z\d-]{1,39}$|^repo:[a-z\d-]{1,39}\/[\w.-]{1,100}$/u;
+
+export const pageKeySchema = z.string().max(150).regex(PAGE_KEY);
+
+export const injectSettingsSchema = z.strictObject({
+  enabled: z.boolean(),
+  surfaces: z.strictObject({
+    'stars-tab': z.boolean(),
+    'repos-tab': z.boolean(),
+    'repo-page': z.boolean(),
+    'owner-page': z.boolean(),
+  }),
+  hiddenPages: z.array(pageKeySchema).max(HIDDEN_PAGES_MAX).readonly(),
+});
+export type InjectSettings = z.output<typeof injectSettingsSchema>;
+
+/**
+ * What the content script learns of the settings (security review L3): the switches, and whether
+ * the sender's own page is hidden, never the keys of the other hidden pages.
+ */
+const injectSwitchesShape = {
+  enabled: z.boolean(),
+  surfaces: injectSettingsSchema.shape.surfaces,
+  hiddenHere: z.boolean(),
+} as const;
+
+export const tagChipSchema = z.strictObject({
+  id: recordIdSchema,
+  name: z.string().min(1).max(USER_DATA_LIMITS.tagName),
+  color: tagColorSchema.nullable(),
+});
+export type TagChip = z.output<typeof tagChipSchema>;
+
+const sourcesSchema = z.strictObject({
+  starred: z.boolean(),
+  owned: z.boolean(),
+  saved: z.boolean(),
+});
+
+/** What a badge shows for one repository of a list page. */
+export const annotationSummarySchema = z.strictObject({
+  /** As the request spelled it, so the page can match its card. */
+  fullName: fullNameSchema,
+  repoId: repoIdSchema,
+  sources: sourcesSchema,
+  starredAt: isoDateTimeSchema.nullable(),
+  tags: z.array(tagChipSchema).max(TAGS_PER_REPO_MAX).readonly(),
+  notePreview: z.string().max(NOTE_PREVIEW_MAX).nullable(),
+  /** When an open follow-up is next due (snoozed or not); null without one. */
+  dueAt: isoDateTimeSchema.nullable(),
+  /** T7.15: how many links, never which. */
+  linkCount: z.number().int().min(0).max(USER_DATA_LIMITS.linksPerOwner),
+});
+export type AnnotationSummary = z.output<typeof annotationSummarySchema>;
+
+/** What the panel of a repository page shows and edits: the summary and the whole note. */
+export const annotationDetailSchema = annotationSummarySchema.extend({
+  note: z.string().max(USER_DATA_LIMITS.noteBody).nullable(),
+});
+export type AnnotationDetail = z.output<typeof annotationDetailSchema>;
+
+export const folderNodeSchema = z.strictObject({
+  id: recordIdSchema,
+  parentId: recordIdSchema.nullable(),
+  name: z.string().min(1).max(200),
+  position: z.number(),
+});
+export type FolderNode = z.output<typeof folderNodeSchema>;
+
+/** A route an extension page may open; github.com pages get a fixed list (inject/content-routes.ts). */
+export const DASHBOARD_ROUTE = /^#\/[a-z\d/_-]{0,64}$/iu;
+/** `#/repo/` and a 39-character login, a slash and a 100-character repository name. */
+const ROUTE_MAX = 160;
+
+const diagnosticReasonSchema = z.enum(['missing-anchor', 'missing-color-mode']);
+const diagnosticAnchorSchema = z.enum(['repo-cards', 'repo-title', 'main', 'html-color-mode']);
+
+export const injectDiagnosticSchema = z.strictObject({
+  surface: z.enum([...INJECT_SURFACES, 'any']),
+  reason: diagnosticReasonSchema,
+  anchor: diagnosticAnchorSchema,
+});
+export type InjectDiagnosticReport = z.output<typeof injectDiagnosticSchema>;
+
+const CONTENT = ['github-content'] as const;
+
+export const injectMessages = {
+  /** Badges of a list page: the repositories among `fullNames` that are in the library. */
+  'annotations/byFullNames': {
+    request: z.strictObject({
+      fullNames: z.array(fullNameSchema).min(1).max(ANNOTATION_NAMES_MAX).readonly(),
+    }),
+    response: z.strictObject({
+      items: z.array(annotationSummarySchema).max(ANNOTATION_NAMES_MAX).readonly(),
+    }),
+    senders: CONTENT,
+  },
+  /** The panel of a repository page; only for the repository of the sender's page. */
+  'annotations/get': {
+    request: z.strictObject({ fullName: fullNameSchema }),
+    response: z.strictObject({ annotation: annotationDetailSchema.nullable() }),
+    senders: CONTENT,
+  },
+  /** Edits the note or the tags of the repository of the sender's page. */
+  'annotations/update': {
+    request: z
+      .strictObject({
+        fullName: fullNameSchema,
+        note: z.string().max(USER_DATA_LIMITS.noteBody).optional(),
+        tagIds: z.array(recordIdSchema).max(TAGS_PER_REPO_MAX).readonly().optional(),
+      })
+      .refine((change) => change.note !== undefined || change.tagIds !== undefined),
+    response: z.strictObject({ annotation: annotationDetailSchema }),
+    senders: CONTENT,
+    cost: ['write'],
+  },
+  'tags/search': {
+    request: z.strictObject({
+      query: z.string().max(USER_DATA_LIMITS.tagName),
+      limit: z.number().int().min(1).max(TAG_SEARCH_MAX).optional(),
+    }),
+    response: z.strictObject({ tags: z.array(tagChipSchema).max(TAG_SEARCH_MAX).readonly() }),
+    senders: CONTENT,
+  },
+  'tags/create': {
+    request: z.strictObject({ name: z.string().min(1).max(USER_DATA_LIMITS.tagName) }),
+    response: z.strictObject({ tag: tagChipSchema }),
+    senders: CONTENT,
+    cost: ['write'],
+  },
+  /** The live folders, for a folder picker in the page (FR-18, FR-19). */
+  'folders/list': {
+    request: z.strictObject({}),
+    response: z.strictObject({
+      folders: z.array(folderNodeSchema).max(FOLDER_LIST_MAX).readonly(),
+    }),
+    senders: CONTENT,
+  },
+  /**
+   * Opens or focuses the dashboard, at a route such as `#/due`. The handler checks the route by
+   * sender: extension pages any `DASHBOARD_ROUTE`, github.com pages a fixed list (review L4).
+   */
+  'dashboard/open': {
+    request: z.strictObject({ route: z.string().max(ROUTE_MAX).optional() }),
+    response: z.strictObject({ opened: z.boolean() }),
+    senders: ['github-content', 'extension-page'],
+    cost: ['open'],
+  },
+  /** The injection's context: the token's login, the language, the switches of the sender's page. */
+  'inject/context': {
+    request: z.strictObject({}),
+    response: z.strictObject({
+      viewerLogin: z.string().min(1).max(100).nullable(),
+      locale: z.enum(LOCALES),
+      ...injectSwitchesShape,
+    }),
+    senders: CONTENT,
+  },
+  /**
+   * "Hide" (or show again) everything injected on the sender's page. `pageKey` is the page the
+   * content script rendered; a page that changed since is refused (security review L3).
+   */
+  'inject/hidePage': {
+    request: z.strictObject({ hidden: z.boolean(), pageKey: pageKeySchema }),
+    response: z.strictObject({ hiddenHere: z.boolean() }),
+    senders: CONTENT,
+    cost: ['write'],
+  },
+  /** A missing anchor or color mode, for the Diagnostics screen; never with a URL. */
+  'inject/diagnostic': {
+    request: injectDiagnosticSchema,
+    response: z.strictObject({ recorded: z.boolean() }),
+    senders: CONTENT,
+    cost: ['report'],
+  },
+} as const satisfies Readonly<Record<string, MessageDefinition>>;

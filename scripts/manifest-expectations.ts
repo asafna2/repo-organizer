@@ -16,6 +16,8 @@ export const EXTENSION_PAGES_CSP =
   "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; " +
   "form-action 'none'; connect-src 'self' https://api.github.com; font-src 'self'";
 
+// Security review L7: `externally_connectable` must stay absent. With `matches` for github.com it
+// would give the page's own scripts a direct channel to the background.
 export const PINNED_MANIFEST_KEYS = [
   'permissions',
   'host_permissions',
@@ -23,6 +25,7 @@ export const PINNED_MANIFEST_KEYS = [
   'optional_host_permissions',
   'web_accessible_resources',
   'content_scripts',
+  'externally_connectable',
 ] as const;
 
 export type PinnedManifestKey = (typeof PINNED_MANIFEST_KEYS)[number];
@@ -41,14 +44,37 @@ const PHASE_2: ManifestExpectation = {
   optional_host_permissions: [],
   web_accessible_resources: [],
   content_scripts: [],
+  externally_connectable: [],
 };
 
 // Phase 5 (PRD 3.6, A26): notifications is optional, asked for only when the user turns reminders
 // on; without it the due count shows on the badge alone.
 const PHASE_5: ManifestExpectation = { ...PHASE_2, optional_permissions: ['notifications'] };
 
+// Phase 7 (PRD 3.1, 3.9, D26, D53): one content script on github.com only, and never on the
+// settings, login, session and password reset pages (security review L7). The injected UI uses
+// GitHub's font and Shadow DOM styles, so there are still no page resources. FR-17 (D12, D40):
+// activeTab and contextMenus save the clicked tab as a link; never tabs, and no new host.
+const PHASE_7: ManifestExpectation = {
+  ...PHASE_5,
+  permissions: [...PHASE_5.permissions, 'activeTab', 'contextMenus'],
+  content_scripts: [
+    {
+      matches: ['https://github.com/*'],
+      exclude_matches: [
+        'https://github.com/settings/*',
+        'https://github.com/login*',
+        'https://github.com/session',
+        'https://github.com/sessions/*',
+        'https://github.com/password_reset*',
+      ],
+      js: ['content-scripts/github.js'],
+    },
+  ],
+};
+
 export const MANIFEST_EXPECTATIONS: Readonly<Record<BuildTarget, ManifestExpectation>> = {
-  'chrome-mv3': PHASE_5,
-  'edge-mv3': PHASE_5,
-  'firefox-mv3': PHASE_5,
+  'chrome-mv3': PHASE_7,
+  'edge-mv3': PHASE_7,
+  'firefox-mv3': PHASE_7,
 };
