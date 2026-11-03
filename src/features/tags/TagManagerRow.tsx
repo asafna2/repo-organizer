@@ -64,7 +64,8 @@ function ColorSelect({
   tag,
   store,
   onProblem,
-}: RowProps['row'] & {
+}: {
+  readonly tag: Tag;
   readonly store: TagStore;
   readonly onProblem: (problem: Problem) => void;
 }): ReactElement {
@@ -195,7 +196,7 @@ export function TagManagerRow({ row, store }: RowProps): ReactElement {
         <TagBadge tag={tag} />
         <span className="text-sm text-ink2">{t('tags.manager.count', { count })}</span>
         <span className="ms-auto flex flex-wrap items-center gap-2">
-          <ColorSelect tag={tag} count={count} store={store} onProblem={actions.setProblem} />
+          <ColorSelect tag={tag} store={store} onProblem={actions.setProblem} />
           <IconButton
             label={t('tags.manager.rename', { name: tag.name })}
             onClick={() => {
