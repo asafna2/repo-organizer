@@ -1,7 +1,7 @@
 // The main column of the library (Main.dc.html): the head, the filter bar, the search, sort and
 // view controls, then the grid, the compact list or an empty state. Later phases put the bulk
 // bar (P6) between the controls and the grid.
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import type { LanguageFacet } from '@/features/search/filters';
 import { DEFAULT_QUERY, isDefaultQuery, type RepoQuery } from '@/features/search/query-state';
 import type { RepoView } from '@/features/search/repo-view';
@@ -32,16 +32,13 @@ export interface LibraryPaneProps {
   readonly banner: ReactNode;
 }
 
-function Results(props: LibraryPaneProps): ReactElement {
-  const { views, shown, setQuery } = props;
-  const clear = () => {
-    setQuery(DEFAULT_QUERY);
-  };
+function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: () => void }) {
+  const { views, shown } = props;
   if (views === null) {
-    return <EmptyState kind="loading" onClear={clear} />;
+    return <EmptyState kind="loading" onClear={onClear} />;
   }
   if (views.length === 0 || shown.length === 0) {
-    return <EmptyState kind={views.length === 0 ? 'none' : 'no-results'} onClear={clear} />;
+    return <EmptyState kind={views.length === 0 ? 'none' : 'no-results'} onClear={onClear} />;
   }
   return (
     <RepoGrid
@@ -57,6 +54,12 @@ function Results(props: LibraryPaneProps): ReactElement {
 
 export function LibraryPane(props: LibraryPaneProps): ReactElement {
   const { query, setQuery } = props;
+  // Clearing remounts the search field, which drops text typed but not yet reported (review M1).
+  const [searchKey, setSearchKey] = useState(0);
+  const clear = () => {
+    setSearchKey((key) => key + 1);
+    setQuery(DEFAULT_QUERY);
+  };
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}
@@ -68,12 +71,11 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         onChange={(filters) => {
           setQuery({ ...query, filters });
         }}
-        onClear={() => {
-          setQuery(DEFAULT_QUERY);
-        }}
+        onClear={clear}
       />
       <div className="flex flex-wrap items-stretch gap-2.5">
         <SearchBox
+          key={searchKey}
           value={query.text}
           onChange={(text) => {
             setQuery({ ...query, text }, { replace: true });
@@ -87,7 +89,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         />
         <ViewModeToggle mode={props.listMode} onChange={props.onListModeChange} />
       </div>
-      <Results {...props} />
+      <Results {...props} onClear={clear} />
     </section>
   );
 }
