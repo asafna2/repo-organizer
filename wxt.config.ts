@@ -47,6 +47,9 @@ export default defineConfig({
       // later.
       permissions: ['storage', 'unlimitedStorage', 'alarms'],
       host_permissions: ['https://api.github.com/*'],
+      // PRD 3.6, A26, P5: the reminders ask for notifications only when the user turns them on;
+      // without it the due count shows on the badge alone.
+      optional_permissions: ['notifications'],
       // No popup until P7 (D12): the icon click reaches the background, which opens the dashboard.
       action: {
         default_title: '__MSG_actionTitle__',
