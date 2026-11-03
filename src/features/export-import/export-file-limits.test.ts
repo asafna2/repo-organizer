@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FILE_META,
   exportFileFixture,
+  fileFollowUp,
   folderFileFixture,
   linkFixture,
 } from '../../../tests/fixtures/export-file';
@@ -97,6 +98,35 @@ describe('export-file-schema: stamps from the future (review M3)', () => {
     }
   });
 
+  it('refuses a follow-up stamped more than a day after the import (P5)', () => {
+    const tombstone = { reason: null, snoozedUntil: null, nextFireAt: null, deletedAt: late };
+    const cases = [
+      [[fileFollowUp({ updatedAt: late })], { collection: 'followUps', index: 0, id: '101' }],
+      [
+        [fileFollowUp(), fileFollowUp({ repoId: 102, ...tombstone })],
+        { collection: 'followUps', index: 1, id: '102' },
+      ],
+    ] as const;
+
+    for (const [followUps, record] of cases) {
+      const text = json({ ...file, followUps });
+
+      expect(failure(parseExportFile(text, { now: IMPORT_NOW }))).toEqual({
+        code: 'future-stamp',
+        record,
+        messageKey: 'errors.import.futureStamp',
+      });
+    }
+  });
+
+  it('takes follow-up dates far after the import: a fire time is not a stamp (P5)', () => {
+    const nextYear = '2027-11-03T07:00:00.000Z';
+    const later = fileFollowUp({ dueAt: nextYear, snoozedUntil: nextYear, nextFireAt: nextYear });
+    const text = json({ ...file, followUps: [later] });
+
+    expect(parseExportFile(text, { now: IMPORT_NOW }).success).toBe(true);
+  });
+
   it('refuses a file exported more than a day after the import time', () => {
     const text = json({ ...file, exportedAt: late });
 
@@ -149,6 +179,7 @@ describe('export-file-schema: collection sizes (review M5)', () => {
     ['tags', 5000],
     ['repoTags', 200_000],
     ['notes', 50_000],
+    ['followUps', 50_000],
     ['links', 100_000],
     ['savedRepos', 50_000],
     ['importBatches', 1000],
