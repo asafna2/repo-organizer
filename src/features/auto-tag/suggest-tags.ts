@@ -1,15 +1,21 @@
 // Tag suggestions from topics and languages (FR-11, T6.09, D20). A term is offered when at least
 // `minRepos` repositories carry it (5 by default), and a round offers at most 30 terms, the most
 // used first: the guard against the noise BGSM #9 showed with hundreds of topics (R11). A term
-// that is the key of a live tag maps to that tag, so accepting it never makes a second spelling,
-// and is offered only for the repositories that lack it; a term every repository already has is
-// dropped. A term that is not a valid tag name (topics may have 50 characters, tags 40) is
+// that is the key of a live tag, separators folded (review L4: `react-native` is the tag `React
+// Native`), maps to that tag, so accepting it never makes a second spelling, and is offered only
+// for the repositories that lack it; a term every repository already has is dropped. A term that is not a valid tag name (topics may have 50 characters, tags 40) is
 // skipped. Nothing is applied here: the review (T6.10) sends what the user accepts through the
 // bulk plan, its preview and the undo log.
 import { parseTagName } from '@/features/tags/tag-normalize';
 import type { Tag } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
-import { countTerms, type TermCount, type TermKind, type TermSource } from './topic-frequency';
+import {
+  countTerms,
+  foldKey,
+  type TermCount,
+  type TermKind,
+  type TermSource,
+} from './topic-frequency';
 
 export interface SuggestSource extends TermSource {
   /** The repository's live tags. */
@@ -17,10 +23,10 @@ export interface SuggestSource extends TermSource {
 }
 
 export interface TagSuggestion {
-  /** The tag's name: the live tag's own when the term maps to one. */
+  /** The tag's name and key: the live tag's own when the term maps to one. */
   readonly name: string;
   readonly normalized: string;
-  /** The live tag the term maps to; null when accepting it creates (or revives) a tag. */
+  /** The live tag the term maps to (separators folded); null when accepting it creates a tag. */
   readonly existingTagId: string | null;
   readonly kinds: readonly TermKind[];
   /** How many repositories carry the term: at least `minRepos`. */
@@ -56,7 +62,7 @@ function toSuggestion(
   if (!parsed.success) {
     return null;
   }
-  const existing = liveTags.get(parsed.data.normalized) ?? null;
+  const existing = liveTags.get(count.term) ?? null;
   const repoIds =
     existing === null
       ? count.repoIds
@@ -65,7 +71,7 @@ function toSuggestion(
     ? null
     : {
         name: existing?.name ?? parsed.data.name,
-        normalized: parsed.data.normalized,
+        normalized: existing?.normalized ?? parsed.data.normalized,
         existingTagId: existing?.id ?? null,
         kinds: count.kinds,
         matchCount: count.repoIds.length,
@@ -80,7 +86,7 @@ export function suggestTags(
   options: SuggestOptions = {},
 ): readonly TagSuggestion[] {
   const { min, max } = limitsOf(options);
-  const liveTags = new Map(tags.filter(isLive).map((tag) => [tag.normalized, tag]));
+  const liveTags = new Map(tags.filter(isLive).map((tag) => [foldKey(tag.normalized), tag]));
   const tagsByRepo = new Map(repos.map((repo) => [repo.id, new Set(repo.tagIds)]));
   return countTerms(repos)
     .filter((count) => count.repoIds.length >= min)

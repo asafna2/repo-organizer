@@ -1,8 +1,17 @@
 // How many repositories carry each topic or language (FR-11, T6.09): the input of the tag
-// suggestions. A term is the tag key of a topic or language (tags/tag-normalize.ts), so the
-// language `TypeScript` and the topic `typescript` are one term, shown in the language's spelling;
-// a repository counts once per term. Pure: the repositories are only read.
+// suggestions. A term is the tag key of a topic or language (tags/tag-normalize.ts) with its
+// separators folded (review L4), so the language `TypeScript` and the topic `typescript` are one
+// term, as are the language `Vim Script` and the topic `vim-script`, shown in the language's
+// spelling; a repository counts once per term. Pure: the repositories are only read.
 import { cleanTagName, normalizeTagName } from '@/features/tags/tag-normalize';
+
+/**
+ * The key that terms and tags are matched on (review L4): the tag key with every run of hyphens,
+ * underscores and spaces as one space, so `react-native` meets the tag `React Native`.
+ */
+export function foldKey(normalized: string): string {
+  return normalized.replace(/[-_\s]+/gu, ' ').trim();
+}
 
 export interface TermSource {
   readonly id: number;
@@ -13,7 +22,7 @@ export interface TermSource {
 export type TermKind = 'language' | 'topic';
 
 export interface TermCount {
-  /** The tag key of the term. */
+  /** The folded tag key of the term (foldKey). */
   readonly term: string;
   /** How to show it: the language's spelling when a language has it, else the first topic's. */
   readonly label: string;
@@ -35,7 +44,7 @@ function mentionsOf(repo: TermSource): readonly Mention[] {
     repo.language === null ? [] : [{ value: repo.language, kind: 'language' as const }];
   const topics = repo.topics.map((value) => ({ value, kind: 'topic' as const }));
   return [...language, ...topics].flatMap(({ value, kind }) => {
-    const term = normalizeTagName(value);
+    const term = foldKey(normalizeTagName(value));
     return term === '' ? [] : [{ term, label: cleanTagName(value), kind, repoId: repo.id }];
   });
 }

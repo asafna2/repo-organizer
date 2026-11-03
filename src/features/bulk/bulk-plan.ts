@@ -6,6 +6,8 @@
 // date that is not an instant, a reason over 280 characters, and an unstar without the Starring
 // write permission. The apply (bulk-apply.ts) and the unstar runner check every change again in
 // their own transaction, so a plan that went stale never changes anything twice.
+import { AUTO_TAG_LIMITS } from '@/features/auto-tag/suggest-tags';
+import { foldKey } from '@/features/auto-tag/topic-frequency';
 import { FOLLOW_UP_REASON_MAX } from '@/features/follow-ups/follow-up-schema';
 import { instantOf } from '@/features/follow-ups/follow-up-store';
 import { parseTagName } from '@/features/tags/tag-normalize';
@@ -66,8 +68,17 @@ function stepOf(action: StepAction, targets: readonly PlanTarget[], noOpOf: NoOp
   };
 }
 
-function resolveTag(ref: TagRef, context: PlanContext): Result<ResolvedTag, PlanError> {
+/**
+ * The tag of a reference. `fold` (auto-tag, review L4) matches live tags with separators folded,
+ * as the suggestions do, so an accepted `react_native` is the tag `React Native`.
+ */
+function resolveTag(
+  ref: TagRef,
+  context: PlanContext,
+  fold = false,
+): Result<ResolvedTag, PlanError> {
   const live = context.tags.filter(isLive);
+  const keyOf = (normalized: string) => (fold ? foldKey(normalized) : normalized);
   if ('id' in ref) {
     const found = live.find((tag) => tag.id === ref.id);
     return found === undefined
@@ -79,7 +90,7 @@ function resolveTag(ref: TagRef, context: PlanContext): Result<ResolvedTag, Plan
     const messageKey = parsed.error === 'empty' ? 'errors.tags.empty' : 'errors.tags.tooLong';
     return err({ code: 'invalid-tag-name', messageKey });
   }
-  const found = live.find((tag) => tag.normalized === parsed.data.normalized);
+  const found = live.find((tag) => keyOf(tag.normalized) === keyOf(parsed.data.normalized));
   return ok(
     found === undefined
       ? { kind: 'new', ...parsed.data }
@@ -183,6 +194,28 @@ function sourceNoOp(kind: 'save' | 'unsave' | 'unstar'): NoOpOf {
   };
 }
 
+interface ResolvedAssignment {
+  readonly tag: ResolvedTag;
+  readonly repoIds: readonly number[];
+}
+
+function tagKey(tag: ResolvedTag): string {
+  return tag.kind === 'existing' ? `id:${tag.id}` : `new:${foldKey(tag.normalized)}`;
+}
+
+/**
+ * Assignments that come to one tag become one, in the order they first come, so a new tag is
+ * created and counted once; at most 30 tags (D20, review L4).
+ */
+function mergeAssignments(resolved: readonly ResolvedAssignment[]): readonly ResolvedAssignment[] {
+  const groups = [...Map.groupBy(resolved, (item) => tagKey(item.tag)).values()];
+  return groups.slice(0, AUTO_TAG_LIMITS.maxSuggestions).flatMap((group) => {
+    const [first] = group;
+    const repoIds = [...new Set(group.flatMap((item) => item.repoIds))];
+    return first === undefined ? [] : [{ tag: first.tag, repoIds }];
+  });
+}
+
 function planAutoTag(
   assignments: readonly AutoTagAssignment[],
   targets: readonly PlanTarget[],
@@ -191,24 +224,28 @@ function planAutoTag(
   if (assignments.length === 0) {
     return err(EMPTY);
   }
-  return assignments.reduce<Result<Planned, PlanError>>(
-    (planned, assignment) => {
-      if (!planned.success) {
-        return planned;
+  const resolved = assignments.reduce<Result<readonly ResolvedAssignment[], PlanError>>(
+    (done, assignment) => {
+      if (!done.success) {
+        return done;
       }
-      const tag = resolveTag(assignment.tag, context);
-      if (!tag.success) {
-        return tag;
-      }
-      const wanted: ReadonlySet<number> = new Set(assignment.repoIds);
-      const own = targets.filter((target) => wanted.has(target.id));
-      return ok({
-        steps: [...planned.data.steps, addTagStep(tag.data, 'suggested', own)],
-        name: null,
-      });
+      const tag = resolveTag(assignment.tag, context, true);
+      return tag.success ? ok([...done.data, { tag: tag.data, repoIds: assignment.repoIds }]) : tag;
     },
-    ok({ steps: [], name: null }),
+    ok([]),
   );
+  if (!resolved.success) {
+    return resolved;
+  }
+  const steps = mergeAssignments(resolved.data).map(({ tag, repoIds }) => {
+    const wanted: ReadonlySet<number> = new Set(repoIds);
+    return addTagStep(
+      tag,
+      'suggested',
+      targets.filter((target) => wanted.has(target.id)),
+    );
+  });
+  return ok({ steps, name: null });
 }
 
 function planSteps(
