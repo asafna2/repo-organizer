@@ -59,6 +59,10 @@ export const en = {
   'errors.messaging.unsupported': 'This action is not available yet.',
   'errors.messaging.unavailable': 'The extension’s background worker did not answer. Try again.',
   'errors.messaging.failed': 'Something went wrong. Try again.',
+  // Phase 2, part B: the corpus sync (T2.10, T2.12).
+  'errors.sync.storage':
+    'The repositories could not be saved in this browser. Sync tries again later; nothing was lost.',
+  'errors.sync.noToken': 'Connect a GitHub token first, then sync.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

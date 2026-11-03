@@ -55,4 +55,8 @@ export const he: Messages = {
   'errors.messaging.unsupported': 'הפעולה הזו עוד לא זמינה.',
   'errors.messaging.unavailable': 'רכיב הרקע של התוסף לא ענה. כדאי לנסות שוב.',
   'errors.messaging.failed': 'משהו השתבש. כדאי לנסות שוב.',
+  // Phase 2, part B: the corpus sync (see en.ts).
+  'errors.sync.storage':
+    'לא הצלחנו לשמור את הריפוזיטוריז בדפדפן הזה. הסנכרון ינסה שוב מאוחר יותר, ושום דבר לא אבד.',
+  'errors.sync.noToken': 'קודם צריך לחבר טוקן של GitHub, ואז לסנכרן.',
 };

@@ -1,0 +1,270 @@
+// The parts of a corpus sync run that the full and the incremental walks share (PRD 3.5): the
+// dependencies, the outcomes, fetching one page, and writing it with its checkpoint in one Dexie
+// transaction. Logs carry codes and counts only, never names, URLs or tokens.
+import {
+  GitHubHttpError,
+  GitHubNetworkError,
+  GitHubRateLimitError,
+  GitHubSecondaryRateLimitError,
+  type GitHubApiError,
+} from '@/features/github-api/errors';
+import type { GitHubClient } from '@/features/github-api/http-client';
+import type { PageRequestOptions, RepoPage } from '@/features/github-api/repo-page';
+import { STARRED_FIRST_PAGE, fetchStarredPage } from '@/features/github-api/starred-api';
+import { USER_REPOS_FIRST_PAGE, fetchUserReposPage } from '@/features/github-api/user-repos-api';
+import type { RepoOrganizerDb } from '@/shared/db/db';
+import type { IsoDateTime, SyncMode, SyncState } from '@/shared/db/types';
+import type { MessageKey } from '@/shared/i18n/en';
+import { logger as sharedLogger, type Logger } from '@/shared/logger';
+import { map, tryCatchAsync, type Result } from '@/shared/result';
+import { systemClock, type Clock } from '@/shared/time/clock';
+import {
+  fromOwned,
+  fromStarred,
+  mergeRepos,
+  type CorpusSource,
+  type IncomingRepo,
+} from './merge-repos';
+import { createRepoStore, laterOf, type RepoStore } from './repo-store';
+import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
+
+/** PRD 3.5: a checkpoint that has not moved for this long is abandoned and a new run starts. */
+export const CHECKPOINT_MAX_AGE_MS = 60 * 60_000;
+/** A network error or a 5xx page is retried by the next `sync:resume` alarm, a minute later. */
+export const RETRY_SOON_MS = 60_000;
+/** Full runs walk the sources in this order. */
+export const CORPUS_SOURCES: readonly CorpusSource[] = ['starred', 'owned'];
+
+export const FIRST_PAGE: Readonly<Record<CorpusSource, string>> = {
+  starred: STARRED_FIRST_PAGE,
+  owned: USER_REPOS_FIRST_PAGE,
+};
+
+export interface PageProgress {
+  readonly source: CorpusSource;
+  readonly mode: SyncMode;
+  readonly runId: string;
+  /** Pages written by this call so far. */
+  readonly pages: number;
+  /** Repositories written by this call so far. */
+  readonly items: number;
+}
+
+export interface CorpusSyncDeps {
+  readonly db: RepoOrganizerDb;
+  readonly client: GitHubClient;
+  readonly clock?: Clock;
+  readonly newRunId?: () => string;
+  readonly logger?: Logger;
+  /** Cancels the run before its next page; the run is abandoned without marking removals. */
+  readonly signal?: AbortSignal;
+  /** Called after each written page: progress for the dashboard, and the lock lease renewal. */
+  readonly onPage?: (progress: PageProgress) => Promise<void>;
+}
+
+/** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
+export interface SyncFailure {
+  readonly code: string;
+  readonly messageKey: MessageKey;
+}
+
+/** The local database refused a write (quota, a closed database). The page is fetched again. */
+export class CorpusStorageError extends Error {
+  override readonly name = 'CorpusStorageError';
+  readonly code = 'storage';
+  readonly messageKey = 'errors.sync.storage';
+
+  constructor() {
+    super('The local database could not be updated.');
+  }
+}
+
+export type SourceOutcome =
+  | {
+      readonly status: 'completed';
+      readonly source: CorpusSource;
+      readonly mode: SyncMode;
+      readonly pages: number;
+      readonly items: number;
+    }
+  | { readonly status: 'cancelled'; readonly source: CorpusSource; readonly mode: SyncMode }
+  | {
+      readonly status: 'failed';
+      readonly source: CorpusSource;
+      readonly mode: SyncMode;
+      readonly error: SyncFailure;
+      /** When to resume (epoch ms): rate limit reset, retry-after, or a minute; null: never. */
+      readonly retryAt: number | null;
+    };
+
+export interface CorpusSyncResult {
+  /** `idle`: there was nothing to do (a resume without an unfinished run). */
+  readonly status: 'completed' | 'failed' | 'cancelled' | 'idle';
+  readonly outcomes: readonly SourceOutcome[];
+  readonly retryAt: number | null;
+  readonly error: SyncFailure | null;
+}
+
+/** A full run that has not completed: it has a run id and the URL of its next page. */
+export type UnfinishedRun = SyncState & {
+  readonly mode: 'full';
+  readonly runId: string;
+  readonly nextUrl: string;
+};
+
+export function isUnfinished(state: SyncState): state is UnfinishedRun {
+  return state.mode === 'full' && state.runId !== null && state.nextUrl !== null;
+}
+
+export function isCheckpointFresh(state: SyncState, now: number): boolean {
+  return (
+    state.checkpointAt !== null && now - Date.parse(state.checkpointAt) <= CHECKPOINT_MAX_AGE_MS
+  );
+}
+
+/** When a failed run should be tried again, or null when only the user or a schedule can. */
+export function retryAtOf(error: SyncFailure, now: number): number | null {
+  if (error instanceof GitHubRateLimitError) {
+    return Math.max(error.resetAt, now);
+  }
+  if (error instanceof GitHubSecondaryRateLimitError) {
+    return now + error.retryAfterMs;
+  }
+  const transient =
+    error instanceof GitHubNetworkError ||
+    (error instanceof GitHubHttpError && error.status >= 500);
+  return transient ? now + RETRY_SOON_MS : null;
+}
+
+export interface Run {
+  readonly db: RepoOrganizerDb;
+  readonly client: GitHubClient;
+  readonly clock: Clock;
+  readonly newRunId: () => string;
+  readonly log: Logger;
+  readonly signal: AbortSignal | null;
+  readonly onPage: (progress: PageProgress) => Promise<void>;
+  readonly states: SyncStateStore;
+  readonly repos: RepoStore;
+}
+
+export function toRun(deps: CorpusSyncDeps): Run {
+  const log = deps.logger ?? sharedLogger;
+  return {
+    db: deps.db,
+    client: deps.client,
+    clock: deps.clock ?? systemClock,
+    newRunId: deps.newRunId ?? (() => crypto.randomUUID()),
+    log,
+    signal: deps.signal ?? null,
+    onPage: deps.onPage ?? (() => Promise.resolve()),
+    states: createSyncStateStore(deps.db, log),
+    repos: createRepoStore(deps.db, log),
+  };
+}
+
+export function nowIso(run: Run): IsoDateTime {
+  return new Date(run.clock.now()).toISOString();
+}
+
+export { laterOf };
+
+/** The fields of a state that belong to one run; cleared when the run ends. */
+export const CLEARED_RUN = {
+  phase: 'idle',
+  mode: null,
+  runId: null,
+  nextUrl: null,
+  checkpointAt: null,
+} as const;
+
+export type PageResult = Result<RepoPage<IncomingRepo>, GitHubApiError>;
+
+export async function fetchPage(run: Run, source: CorpusSource, url: string): Promise<PageResult> {
+  const options: PageRequestOptions = {
+    logger: run.log,
+    ...(run.signal === null ? {} : { signal: run.signal }),
+  };
+  if (source === 'starred') {
+    const page = await fetchStarredPage(run.client, url, options);
+    return map(page, (data) => ({ ...data, items: fromStarred(data.items) }));
+  }
+  const page = await fetchUserReposPage(run.client, url, options);
+  return map(page, (data) => ({ ...data, items: fromOwned(data.items) }));
+}
+
+/**
+ * Merges and writes a page and, for a full run, its checkpoint, in one transaction: either both
+ * land or neither does. Only Dexie calls run inside it (a fetch would end the transaction).
+ */
+export function writePage(
+  run: Run,
+  source: CorpusSource,
+  runId: string,
+  items: readonly IncomingRepo[],
+  checkpoint: SyncState | null,
+): Promise<Result<void, CorpusStorageError>> {
+  return tryCatchAsync(
+    () =>
+      run.db.transaction('rw', run.db.repos, run.db.syncState, async () => {
+        const stored = await run.repos.findByIds(items.map((item) => item.fields.id));
+        await run.repos.putMany(mergeRepos(stored, items, { source, runId }));
+        if (checkpoint !== null) {
+          await run.states.save(checkpoint);
+        }
+      }),
+    () => new CorpusStorageError(),
+  );
+}
+
+export function isAborted(run: Run, error?: GitHubApiError): boolean {
+  return run.signal?.aborted === true || (error instanceof GitHubNetworkError && error.aborted);
+}
+
+export async function failRun(
+  run: Run,
+  source: CorpusSource,
+  mode: SyncMode,
+  state: SyncState,
+  error: SyncFailure,
+): Promise<SourceOutcome> {
+  run.log.warn('A corpus sync stopped.', { source, mode, code: error.code });
+  const lastError = { code: error.code, message: error.messageKey, at: nowIso(run) };
+  await run.states.save({ ...state, phase: 'error', lastError });
+  return { status: 'failed', source, mode, error, retryAt: retryAtOf(error, run.clock.now()) };
+}
+
+/** Cancel abandons every unfinished run, so `sync:resume` does not pick one up again. */
+export async function cancelRun(
+  run: Run,
+  source: CorpusSource,
+  mode: SyncMode,
+): Promise<SourceOutcome> {
+  const states = await run.states.loadMany(CORPUS_SOURCES);
+  await Promise.all(states.map((state) => run.states.save({ ...state, ...CLEARED_RUN })));
+  run.log.info('A corpus sync was cancelled.', { source, mode });
+  return { status: 'cancelled', source, mode };
+}
+
+export function summarize(outcomes: readonly SourceOutcome[]): CorpusSyncResult {
+  const last = outcomes.at(-1);
+  if (last === undefined) {
+    return { status: 'idle', outcomes, retryAt: null, error: null };
+  }
+  return last.status === 'failed'
+    ? { status: 'failed', outcomes, retryAt: last.retryAt, error: last.error }
+    : { status: last.status, outcomes, retryAt: null, error: null };
+}
+
+/** A thrown error (the database closed under the run) becomes a failed result, never a throw. */
+export async function guarded(
+  run: Run,
+  body: () => Promise<CorpusSyncResult>,
+): Promise<CorpusSyncResult> {
+  try {
+    return await body();
+  } catch {
+    run.log.error('A corpus sync failed on the local database.');
+    return { status: 'failed', outcomes: [], retryAt: null, error: new CorpusStorageError() };
+  }
+}
