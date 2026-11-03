@@ -86,8 +86,15 @@ function stopKeyOf(error: GitHubApiError): MessageKey | null {
     : null;
 }
 
-/** When a failure that is no stop lets the run try again; null for one repository's failure. */
-async function retryAtOf(deps: ImportRunDeps, error: GitHubApiError): Promise<number | null> {
+/**
+ * When a failure that is no stop lets a run (stars or undo) try again: a rate limit at the end of
+ * the pause it put on the bucket, a network failure a minute later; null for a failure of one
+ * repository.
+ */
+export async function retryAtOf(
+  deps: Pick<ImportRunDeps, 'clock' | 'throttle'>,
+  error: GitHubApiError,
+): Promise<number | null> {
   const now = deps.clock.now();
   if (error instanceof GitHubRateLimitError) {
     return Math.max(error.resetAt, now);
