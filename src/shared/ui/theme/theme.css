@@ -146,15 +146,21 @@
   }
 }
 
+/*
+ * Chrome injects a stylesheet into extension pages that sets the font family and size of body
+ * (the platform UI font at 75%). This rule stays outside any layer so it wins over that sheet;
+ * inside @layer base it would lose, and Heebo would never be used.
+ */
+body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
 @layer base {
   html {
     background-color: var(--ro-bg);
     color: var(--ro-ink);
-  }
-
-  body {
-    font-size: 15px;
-    line-height: 1.5;
   }
 
   :focus-visible {
