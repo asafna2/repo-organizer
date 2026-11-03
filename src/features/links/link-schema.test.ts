@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import type { Link } from '@/shared/db/types';
+import {
+  LINK_TITLE_MAX,
+  LINK_URL_MAX,
+  linkHost,
+  linkInputSchema,
+  linkRecordSchema,
+  normalizeLinkTitle,
+  normalizeLinkUrl,
+} from './link-schema';
+
+const refused = (issue: string) => ({ success: false, error: issue });
+
+describe('normalizeLinkUrl: normalization', () => {
+  it.each([
+    ['example.com/x', 'https://example.com/x'],
+    ['  https://Example.COM/Path?q=1#part  ', 'https://example.com/Path?q=1#part'],
+    ['HTTP://EXAMPLE.COM', 'http://example.com/'],
+    ['drive.google.com/file/d/abc/view', 'https://drive.google.com/file/d/abc/view'],
+    ['localhost:3000/docs', 'https://localhost:3000/docs'],
+    ['//example.com/x', 'https://example.com/x'],
+  ])('%s becomes %s', (input, normalized) => {
+    expect(normalizeLinkUrl(input)).toEqual({ success: true, data: normalized });
+  });
+});
+
+describe('normalizeLinkUrl: refused input (R21)', () => {
+  it.each([
+    'javascript:alert(1)',
+    'JAVASCRIPT:alert(1)',
+    '   javascript:alert(1)',
+    '\n\tJaVaScRiPt:alert(1)',
+    'data:text/html,<p>x</p>',
+    'DATA:text/html;base64,PHA+',
+    'file:///etc/hosts',
+    'chrome://settings',
+    'blob:https://example.com/0f0e',
+    'about:blank',
+    '  ABOUT:blank',
+    'chrome-extension://abcdef/page.html',
+    'mailto:someone@example.com',
+  ])('refuses the scheme of %s', (input) => {
+    expect(normalizeLinkUrl(input)).toEqual(refused('scheme'));
+  });
+
+  it('refuses a scheme split by a tab, which the URL parser would join', () => {
+    expect(normalizeLinkUrl('java\tscript:alert(1)').success).toBe(false);
+  });
+
+  it('refuses a user name or a password in the URL', () => {
+    expect(normalizeLinkUrl('https://user:secret@example.com/')).toEqual(refused('credentials'));
+    expect(normalizeLinkUrl('https://user@example.com/')).toEqual(refused('credentials'));
+  });
+
+  it('refuses empty and unreadable input', () => {
+    expect(normalizeLinkUrl('')).toEqual(refused('empty'));
+    expect(normalizeLinkUrl('  \t ')).toEqual(refused('empty'));
+    expect(normalizeLinkUrl('https://')).toEqual(refused('invalid'));
+    expect(normalizeLinkUrl('http://exa mple.com')).toEqual(refused('invalid'));
+  });
+
+  it(`accepts ${String(LINK_URL_MAX)} characters after normalization and refuses more`, () => {
+    const base = 'https://example.com/';
+    const longest = `${base}${'a'.repeat(LINK_URL_MAX - base.length)}`;
+
+    expect(LINK_URL_MAX).toBe(2048);
+    expect(normalizeLinkUrl(longest)).toEqual({ success: true, data: longest });
+    expect(normalizeLinkUrl(`${longest}a`)).toEqual(refused('too-long'));
+  });
+});
+
+describe('normalizeLinkTitle', () => {
+  it('trims the title and keeps single spaces', () => {
+    expect(normalizeLinkTitle('  Market   research\n2026 ', 'https://example.com/')).toEqual({
+      success: true,
+      data: 'Market research 2026',
+    });
+  });
+
+  it('uses the hostname for an empty or missing title', () => {
+    const url = 'https://drive.google.com/file/d/abc';
+
+    expect(normalizeLinkTitle('', url)).toEqual({ success: true, data: 'drive.google.com' });
+    expect(normalizeLinkTitle(undefined, url)).toEqual({ success: true, data: 'drive.google.com' });
+  });
+
+  it(`accepts ${String(LINK_TITLE_MAX)} characters and refuses more`, () => {
+    expect(normalizeLinkTitle('ת'.repeat(200), 'https://example.com/').success).toBe(true);
+    expect(normalizeLinkTitle('x'.repeat(201), 'https://example.com/')).toEqual(
+      refused('title-too-long'),
+    );
+  });
+});
+
+describe('linkHost', () => {
+  it('is the hostname only, never the path or the query', () => {
+    expect(linkHost('https://docs.example.com/secret/path?token=abc')).toBe('docs.example.com');
+    expect(linkHost('not a url')).toBe('');
+  });
+});
+
+describe('linkInputSchema (the Zod boundary for UI, import and messages)', () => {
+  it('normalizes the URL and the title', () => {
+    expect(linkInputSchema.parse({ url: 'example.com/doc', title: ' ' })).toEqual({
+      url: 'https://example.com/doc',
+      title: 'example.com',
+    });
+  });
+
+  it('refuses a forbidden scheme with the issue as the message', () => {
+    const parsed = linkInputSchema.safeParse({ url: ' JavaScript:alert(1)' });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe('scheme');
+  });
+});
+
+describe('linkRecordSchema', () => {
+  const record: Link = {
+    id: 'link-1',
+    repoId: 1001,
+    folderId: null,
+    url: 'https://example.com/',
+    title: 'example.com',
+    position: 1024,
+    createdAt: '2026-11-03T10:00:00.000Z',
+    updatedAt: '2026-11-03T10:00:00.000Z',
+    deletedAt: null,
+    deviceId: 'device-test',
+  };
+
+  it('accepts a link owned by a repository or by a folder', () => {
+    expect(linkRecordSchema.parse(record)).toEqual(record);
+    expect(
+      linkRecordSchema.safeParse({ ...record, repoId: null, folderId: 'folder-1' }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['two owners', { folderId: 'folder-1' }],
+    ['no owner', { repoId: null }],
+    ['a URL that is not normalized', { url: 'example.com' }],
+    ['a forbidden scheme', { url: 'javascript:alert(1)' }],
+    ['an empty title', { title: '' }],
+    ['a title over 200 characters', { title: 'x'.repeat(201) }],
+  ])('refuses %s', (_label, patch) => {
+    expect(linkRecordSchema.safeParse({ ...record, ...patch }).success).toBe(false);
+  });
+});
