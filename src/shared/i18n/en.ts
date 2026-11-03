@@ -493,7 +493,6 @@ export const en = {
   'folders.rename': 'Rename',
   'folders.rename.name': 'New name',
   'folders.rename.save': 'Save',
-  'folders.renamed': 'The folder is now called {name}.',
   'folders.move': 'Move to…',
   'folders.move.title': 'Move {name}',
   'folders.move.body':
@@ -502,13 +501,11 @@ export const en = {
   'folders.move.top': 'Top level',
   'folders.move.none': 'There is no other place this folder can go.',
   'folders.move.submit': 'Move',
-  'folders.moved': 'Moved {name}.',
   'folders.delete': 'Delete',
   'folders.delete.title': 'Delete {name}?',
   'folders.delete.body':
     'Its subfolders move up one level, and its links are removed. Its repositories stay in your library; they only leave this folder.',
   'folders.delete.confirm': 'Delete the folder',
-  'folders.deleted': 'Deleted {name}. Its repositories are still in your library.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

@@ -471,7 +471,6 @@ export const he: Messages = {
   'folders.rename': 'שינוי שם',
   'folders.rename.name': 'שם חדש',
   'folders.rename.save': 'שמירה',
-  'folders.renamed': 'השם של התיקייה עכשיו {name}.',
   'folders.move': 'העברה אל…',
   'folders.move.title': 'העברה של {name}',
   'folders.move.body':
@@ -480,11 +479,9 @@ export const he: Messages = {
   'folders.move.top': 'הרמה העליונה',
   'folders.move.none': 'אין מקום אחר שהתיקייה הזו יכולה לעבור אליו.',
   'folders.move.submit': 'העברה',
-  'folders.moved': 'התיקייה {name} הועברה.',
   'folders.delete': 'מחיקה',
   'folders.delete.title': 'למחוק את {name}?',
   'folders.delete.body':
     'תת-התיקיות שלה עולות רמה אחת, והקישורים שלה נמחקים. הריפוזיטוריז שבה נשארים בספרייה; הם רק יוצאים מהתיקייה הזו.',
   'folders.delete.confirm': 'מחיקת התיקייה',
-  'folders.deleted': 'התיקייה {name} נמחקה. הריפוזיטוריז שהיו בה עדיין בספרייה.',
 };

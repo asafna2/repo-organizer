@@ -205,7 +205,7 @@ describe('rename, move and delete (T4.17)', () => {
     await title('Research');
 
     fireEvent.click(within(actions()).getByRole('button', { name: en['folders.delete'] }));
-    const dialog = screen.getByRole('dialog', { name: /^Delete .?Research.??$/u });
+    const dialog = screen.getByRole('dialog', { name: /^Delete .?Research.?[?]$/u });
     fireEvent.click(within(dialog).getByRole('button', { name: en['folders.delete.confirm'] }));
 
     await waitFor(() => {

@@ -1,13 +1,17 @@
 // T4.07, FR-06, FR-18 (Main.dc.html): the folder route `#/folders/:id`. It is the library's main
 // column for one folder: its repositories and those of its subfolders (D43; the screen passes
 // the views of the folder filter), with search, filters and sort inside the folder. The head
-// gives the kicker, the folder's name, the number of repositories shown and what the folder is.
-// A folder that does not exist (deleted here or on another page) says so, with a way back.
+// gives the kicker with the path from the top level (T4.16), the folder's name, the number of
+// repositories shown, what the folder is and its actions (T4.16, T4.17). A folder that does not
+// exist (deleted here or on another page) says so, with a way back.
 import type { ReactElement } from 'react';
 import { LibraryPane, type LibraryPaneProps } from '@/features/dashboard-ui/LibraryPane';
 import { useT } from '@/shared/i18n/use-t';
+import { FolderActions } from './FolderActions';
+import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { useFolderInfo } from './folder-context';
-import type { FolderNode } from './folder-tree';
+import { folderRoute } from './folder-routes';
+import { folderPath, type FolderNode } from './folder-tree';
 import { SECONDARY } from './folder-ui';
 
 export interface FolderViewProps extends Omit<LibraryPaneProps, 'head'> {
@@ -43,9 +47,16 @@ function MissingFolder(props: { readonly loading: boolean; readonly onBack: () =
   );
 }
 
-export function FolderHead(props: { readonly node: FolderNode; readonly count: number }) {
+interface FolderHeadProps {
+  readonly node: FolderNode;
+  readonly count: number;
+  readonly onNavigate: (route: string) => void;
+}
+
+export function FolderHead(props: FolderHeadProps): ReactElement {
   const { t } = useT();
-  const { node, count } = props;
+  const { tree } = useFolderInfo();
+  const { node, count, onNavigate } = props;
   const kids = node.children.length;
   return (
     <div className="flex flex-col gap-2.5">
@@ -53,6 +64,12 @@ export function FolderHead(props: { readonly node: FolderNode; readonly count: n
         <span className="text-[13px] font-extrabold tracking-[0.08em] uppercase">
           {t('folders.kicker')}
         </span>
+        <FolderBreadcrumbs
+          path={folderPath(tree, node.folder.id)}
+          onOpen={(id) => {
+            onNavigate(folderRoute(id));
+          }}
+        />
       </div>
       <div className="flex flex-wrap items-end gap-x-[18px] gap-y-1.5">
         <h1
@@ -75,6 +92,7 @@ export function FolderHead(props: { readonly node: FolderNode; readonly count: n
           {node.folder.description}
         </p>
       )}
+      <FolderActions node={node} onNavigate={onNavigate} />
     </div>
   );
 }
@@ -92,5 +110,14 @@ export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): 
       />
     );
   }
-  return <LibraryPane {...pane} head={<FolderHead node={node} count={pane.shown.length} />} />;
+  // Keyed by folder: an open form or dialog never carries over to another folder.
+  const head = (
+    <FolderHead
+      key={node.folder.id}
+      node={node}
+      count={pane.shown.length}
+      onNavigate={onNavigate}
+    />
+  );
+  return <LibraryPane {...pane} head={head} />;
 }

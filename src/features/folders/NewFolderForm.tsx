@@ -20,7 +20,11 @@ export interface NewFolderFormProps {
   readonly onCreated?: (folder: Folder) => void;
 }
 
-function useNewFolder(props: NewFolderFormProps, opener: RefObject<HTMLButtonElement | null>) {
+/** The state of a new-folder form; the folder head's "New subfolder" shares it (T4.16). */
+export function useNewFolder(
+  props: NewFolderFormProps,
+  opener: RefObject<HTMLButtonElement | null>,
+) {
   const { t } = useT();
   const { stores } = useLibraryServices();
   const [open, setOpen] = useState(false);
