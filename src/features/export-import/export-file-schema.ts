@@ -2,7 +2,8 @@
 // writes: version 1 was never released and is folded into it, and a v1 file imports with empty
 // links, saved repositories and import batches. A file is checked whole before anything is
 // written, in this order: its size (before JSON.parse); its format and version (a future version
-// is refused, never half-read); its top-level fields; folders and follow-ups, which this build
+// is refused, never half-read); the number of records of each collection (review M5, before any
+// record is read); its top-level fields; folders and follow-ups, which this build
 // cannot store yet (P4, P5); every link URL (one forbidden scheme or credentials rejects the whole
 // file); every record against the schema its store writes with; then duplicate keys and tags on
 // repositories whose tag is missing; and, for a file from outside, stamps more than a day after
@@ -27,6 +28,7 @@ import { systemClock } from '@/shared/time/clock';
 import { findIntegrityError } from './export-file-integrity';
 import { findFutureStamp } from './export-file-stamps';
 import {
+  EXPORT_COLLECTIONS,
   NOT_EXPORT,
   NOT_JSON,
   forbiddenLink,
@@ -34,6 +36,7 @@ import {
   invalidRecord,
   malformed,
   tooLarge,
+  tooMany,
   unsupportedContent,
   type ExportCollection,
   type ImportFileError,
@@ -75,27 +78,46 @@ export const repoRefSchema: z.ZodType<RepoRef> = z
   })
   .readonly();
 
-const records = z.array(z.unknown()).readonly();
+/**
+ * Review M5: the most records of each collection a file may hold, from the product limits (10,000
+ * repositories per design budget, several times over; 50 links per owner; 500 items per owner
+ * import). A larger collection is refused as `too-many` before any record is read.
+ */
+export const MAX_FILE_RECORDS: Readonly<Record<ExportCollection, number>> = {
+  repoRefs: 50_000,
+  tags: 5000,
+  repoTags: 200_000,
+  notes: 50_000,
+  followUps: 50_000,
+  folders: 5000,
+  folderItems: 200_000,
+  links: 100_000,
+  savedRepos: 50_000,
+  importBatches: 1000,
+};
+
+const records = (collection: ExportCollection) =>
+  z.array(z.unknown()).max(MAX_FILE_RECORDS[collection]).readonly();
 
 const v1EnvelopeSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   schemaVersion: z.literal(1),
   exportedAt: isoDateTimeSchema,
   appVersion: z.string().min(1).max(64),
-  repoRefs: records,
-  tags: records,
-  repoTags: records,
-  notes: records,
-  followUps: records,
-  folders: records,
-  folderItems: records,
+  repoRefs: records('repoRefs'),
+  tags: records('tags'),
+  repoTags: records('repoTags'),
+  notes: records('notes'),
+  followUps: records('followUps'),
+  folders: records('folders'),
+  folderItems: records('folderItems'),
 });
 
 const v2EnvelopeSchema = v1EnvelopeSchema.extend({
   schemaVersion: z.literal(2),
-  links: records,
-  savedRepos: records,
-  importBatches: records,
+  links: records('links'),
+  savedRepos: records('savedRepos'),
+  importBatches: records('importBatches'),
 });
 
 type Envelope = z.output<typeof v2EnvelopeSchema>;
@@ -133,19 +155,57 @@ export function recordIdOf(collection: ExportCollection, raw: unknown): string |
   return plainId(byRepo ? keys.repoId : keys.id);
 }
 
+/** The first record of a collection that failed its schema; thrown to end the pass early. */
+class RecordFailure extends Error {
+  constructor(
+    readonly index: number,
+    readonly issues: z.ZodError,
+  ) {
+    super('A record of the file failed its schema.');
+  }
+}
+
+/**
+ * Every record parsed with `schema`, in one pass that stops at the first failure (review M5): a
+ * hostile file of millions of bad records costs one failed check, not one ZodError each.
+ */
 function parseRecords<T>(
   collection: ExportCollection,
   schema: z.ZodType<T>,
   items: readonly unknown[],
 ): Result<readonly T[], ImportFileError> {
-  const results = items.map((item) => schema.safeParse(item));
-  const failedAt = results.findIndex((result) => !result.success);
-  const failed = results[failedAt];
-  if (failed !== undefined && !failed.success) {
-    const record = { collection, index: failedAt, id: recordIdOf(collection, items[failedAt]) };
-    return err(invalidRecord(record, fieldPaths(failed.error)));
+  try {
+    return ok(
+      items.map((item, index) => {
+        const result = schema.safeParse(item);
+        if (!result.success) {
+          throw new RecordFailure(index, result.error);
+        }
+        return result.data;
+      }),
+    );
+  } catch (thrown) {
+    if (!(thrown instanceof RecordFailure)) {
+      throw thrown;
+    }
+    const record = {
+      collection,
+      index: thrown.index,
+      id: recordIdOf(collection, items[thrown.index]),
+    };
+    return err(invalidRecord(record, fieldPaths(thrown.issues)));
   }
-  return ok(results.flatMap((result) => (result.success ? [result.data] : [])));
+}
+
+/** The first collection with more records than MAX_FILE_RECORDS allows, as an error; else null. */
+function findTooMany(value: unknown): ImportFileError | null {
+  const parsed = rawKeysSchema.safeParse(value);
+  const raw: Readonly<Record<string, unknown>> = parsed.success ? parsed.data : {};
+  const found = EXPORT_COLLECTIONS.find((collection) => {
+    const items = raw[collection];
+    return Array.isArray(items) && items.length > MAX_FILE_RECORDS[collection];
+  });
+  return found === undefined ? null : tooMany(found, MAX_FILE_RECORDS[found]);
 }
 
 /** The first link whose URL has a forbidden scheme or credentials, as an error; else null. */
@@ -246,6 +306,10 @@ export function validateExportFile(
   const version = readVersion(value);
   if (!version.success) {
     return version;
+  }
+  const crowded = findTooMany(value);
+  if (crowded !== null) {
+    return err(crowded);
   }
   const envelope = readEnvelope(value, version.data);
   if (!envelope.success) {

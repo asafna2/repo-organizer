@@ -80,6 +80,13 @@ export type ImportFileError =
       readonly code: 'future-stamp';
       readonly record: ImportRecordRef | null;
       readonly messageKey: MessageKey;
+    }
+  // Review M5: a collection with more than `max` records (MAX_FILE_RECORDS).
+  | {
+      readonly code: 'too-many';
+      readonly collection: ExportCollection;
+      readonly max: number;
+      readonly messageKey: MessageKey;
     };
 
 export const NOT_JSON: ImportFileError = { code: 'not-json', messageKey: 'errors.import.notJson' };
@@ -125,6 +132,10 @@ export function futureStamp(record: ImportRecordRef | null): ImportFileError {
   return { code: 'future-stamp', record, messageKey };
 }
 
+export function tooMany(collection: ExportCollection, max: number): ImportFileError {
+  return { code: 'too-many', collection, max, messageKey: 'errors.import.tooMany' };
+}
+
 /** An import or an undo that could not finish. Either way nothing was changed. */
 export type ImportError =
   | ImportFileError
@@ -164,6 +175,8 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
       return recordParams(error.record, t);
     case 'future-stamp':
       return error.record === null ? {} : recordParams(error.record, t);
+    case 'too-many':
+      return { collection: t(COLLECTION_LABELS[error.collection]), max: error.max };
     default:
       return {};
   }

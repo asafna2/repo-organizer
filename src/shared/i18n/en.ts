@@ -288,6 +288,8 @@ export const en = {
     'The file was not imported: item {number} of the {collection} (id {id}) is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
   'errors.import.futureExport':
     'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
+  'errors.import.tooMany':
+    'The file was not imported: it has more than {max} {collection}, more than this extension keeps. Nothing was changed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
