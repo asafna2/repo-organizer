@@ -1,15 +1,64 @@
-// T2.19: the settings of an extension page, kept in step with storage.local.
+// T2.19: the settings of an extension page, kept in step with storage.local. The first render uses
+// the mirrored theme (theme-boot.js already wrote it to data-theme), so React does not flash the
+// default theme while the stored settings load. A change applies at once and is then saved; when
+// the save fails, the page shows the error and returns to what is stored.
+import { useCallback, useEffect, useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
-import type { Settings, SettingsPatch } from './settings-schema';
-import type { SettingsStore } from './settings-store';
+import { readThemeMirror } from '@/shared/ui/theme/theme-mirror';
+import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from './settings-schema';
+import { createSettingsStore, type SettingsStore } from './settings-store';
 
 export interface SettingsState {
   readonly settings: Settings;
+  /** False until the stored settings have been read once. */
   readonly ready: boolean;
+  /** The i18n key of the last failed save, or null. */
   readonly error: MessageKey | null;
   readonly update: (patch: SettingsPatch) => void;
 }
 
+function initialSettings(): Settings {
+  return { ...DEFAULT_SETTINGS, theme: readThemeMirror() ?? DEFAULT_SETTINGS.theme };
+}
+
 export function useSettings(store?: SettingsStore): SettingsState {
-  throw new Error(`not implemented: ${typeof store}`);
+  const [active] = useState(() => store ?? createSettingsStore());
+  const [settings, setSettings] = useState<Settings>(initialSettings);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const stop = active.watch((next) => {
+      if (live) {
+        setSettings(next);
+      }
+    });
+    void active.load().then((loaded) => {
+      if (live) {
+        setSettings(loaded);
+        setReady(true);
+      }
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [active]);
+
+  const update = useCallback(
+    (patch: SettingsPatch) => {
+      setSettings((current) => ({ ...current, ...patch }));
+      setError(null);
+      void active.save(patch).then(async (result) => {
+        if (!result.success) {
+          setError(result.error);
+          setSettings(await active.load());
+        }
+      });
+    },
+    [active],
+  );
+
+  return { settings, ready, error, update };
 }

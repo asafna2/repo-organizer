@@ -2,12 +2,11 @@
  * D50, D51: the Catalog tokens as CSS variables, switched by data-theme on the root element.
  * The values repeat tokens.ts; theme-css.test.ts keeps both in step.
  *
- * No flash of the wrong theme (T1.17): extension pages run no inline script, and the theme
- * setting is not stored before T2.19, so every page opens with the default setting, "system".
- * Until React writes data-theme, the rule for a root without data-theme (in the media query
- * below) follows prefers-color-scheme, which is exactly what "system" resolves to. When T2.19
- * stores an explicit choice, it should add a synchronous localStorage mirror of the setting,
- * read by a small external script loaded in <head>.
+ * No flash of the wrong theme (T1.17, T2.19): extension pages run no inline script. A saved theme
+ * setting is mirrored synchronously to localStorage (theme-mirror.ts), and the external script
+ * theme-boot.js in <head> writes data-theme from it before the first paint. Without a mirror,
+ * the rule for a root without data-theme (in the media query below) follows
+ * prefers-color-scheme, which is exactly what the default setting, "system", resolves to.
  */
 :root {
   color-scheme: light;
