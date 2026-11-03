@@ -122,7 +122,7 @@ describe('the folders of the details pane', () => {
     );
     const details = await screen.findByRole('complementary', { name: en['details.label'] });
     const section = within(details).getByRole('region', { name: en['details.folders'] });
-    const item = within(section).getByRole('treeitem', { name: /Research/u });
+    const item = await within(section).findByRole('treeitem', { name: /Research/u });
 
     fireEvent.click(item);
     await waitFor(async () => {

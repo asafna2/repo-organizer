@@ -7,6 +7,7 @@
 // sticks to the top of the viewport, and in a narrower one it is a drawer over the list instead of
 // wrapping below it. Review M3: it takes the focus when a repo opens, and Escape closes it.
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
 import { StarAction } from '@/features/saved/StarAction';
@@ -172,6 +173,9 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
         <StarAction key={repo.id} repo={repo} />
         <GitHubLink href={repo.htmlUrl} />
         <UserDataSections repo={repo} />
+        <div className={SECTION}>
+          <RepoFoldersSection key={repo.id} repo={repo} />
+        </div>
       </div>
     </aside>
   );
