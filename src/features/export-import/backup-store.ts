@@ -24,7 +24,7 @@ export interface BackupStore {
   readonly list: () => Promise<readonly Backup[]>;
   readonly get: (id: string) => Promise<Backup | null>;
   readonly latest: () => Promise<Backup | null>;
-  /** The kept backups, newest first, without their files (scaffold). */
+  /** The kept backups, newest first, without reading their files (review L7). */
   readonly summaries: () => Promise<readonly BackupSummary[]>;
 }
 
@@ -45,8 +45,9 @@ export async function putBackup(
   input: BackupInput,
   clock: Clock,
 ): Promise<Backup> {
-  const newest = await db.backups.orderBy('createdAt').last();
-  const createdAt = nextStamp(clock.now(), [newest?.createdAt]);
+  // The newest time from the index only: a backup file can be up to 32 MB (review L7).
+  const newest = await db.backups.orderBy('createdAt').lastKey();
+  const createdAt = nextStamp(clock.now(), [typeof newest === 'string' ? newest : null]);
   backupFieldsSchema.parse({ id: input.id, createdAt, reason: input.reason });
   const backup: Backup = { id: input.id, createdAt, reason: input.reason, file: input.file };
   await db.backups.put(backup);
@@ -55,11 +56,22 @@ export async function putBackup(
   return backup;
 }
 
+/** Ids and times from the `createdAt` index and the primary keys, newest first; no file is read. */
+async function readSummaries(db: RepoOrganizerDb): Promise<readonly BackupSummary[]> {
+  const times = await db.backups.orderBy('createdAt').keys();
+  const ids = await db.backups.orderBy('createdAt').primaryKeys();
+  const summaries = ids.flatMap((id, index) => {
+    const createdAt = times[index];
+    return typeof createdAt === 'string' ? [{ id, createdAt }] : [];
+  });
+  return summaries.toReversed();
+}
+
 export function createBackupStore(db: RepoOrganizerDb): BackupStore {
   return {
     list: () => db.backups.orderBy('createdAt').reverse().toArray(),
     get: async (id) => (await db.backups.get(id)) ?? null,
     latest: async () => (await db.backups.orderBy('createdAt').last()) ?? null,
-    summaries: () => Promise.resolve([]),
+    summaries: () => readSummaries(db),
   };
 }

@@ -46,7 +46,7 @@ export const EXPORT_FORMAT = 'repo-organizer-export';
 export const EXPORT_SCHEMA_VERSION = 2;
 /** The largest file import reads, in MB of text. */
 export const MAX_IMPORT_MB = 32;
-const CHARS_PER_MB = 1024 * 1024;
+export const CHARS_PER_MB = 1024 * 1024;
 
 export interface ParsedExportFile {
   /** The file in version 2, migrated when it was older. */
@@ -329,12 +329,19 @@ export function validateExportFile(
   return refused === null ? ok({ file: file.data, sourceVersion: version.data }) : err(refused);
 }
 
-/** The size check of a picked file, in bytes (scaffold). */
+/**
+ * Review L4: the size check of a picked file by `File.size` (bytes), which the UI must run before
+ * `file.text()`, so that a huge file is never read into memory. A UTF-8 file has at least as many
+ * bytes as characters, so this check is never looser than the one on the text.
+ */
 export function importFileSizeError(bytes: number, maxMb = MAX_IMPORT_MB): ImportFileError | null {
-  return bytes < 0 ? tooLarge(maxMb) : null;
+  return bytes > maxMb * CHARS_PER_MB ? tooLarge(maxMb) : null;
 }
 
-/** Reads the text of an import file: the size first, then JSON, then the export file checks. */
+/**
+ * Reads the text of an import file: the size first, then JSON, then the export file checks. The
+ * UI checks the picked file with importFileSizeError before it reads the text.
+ */
 export function parseExportFile(
   text: string,
   options: ParseOptions = {},
