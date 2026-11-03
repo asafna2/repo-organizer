@@ -5,6 +5,7 @@
 // memory on RepoView, as one predicate compiled per query.
 import { isUnsorted } from '@/features/folders/unsorted';
 import type { Tag } from '@/shared/db/types';
+import { duePredicate, type DueFilter, type FilterContext } from './due-filter';
 import type { RepoView } from './repo-view';
 
 /** `only`: just the repositories that have the property; `exclude`: just those that lack it. */
@@ -47,6 +48,8 @@ export interface RepoFilters {
   readonly owner: string | null;
   /** Phase 4: only repositories in no GitHub List at the last read import (T4.10). */
   readonly notInList: boolean;
+  /** Phase 5: the follow-up dates (FR-08, FR-09 overdue); `any` keeps every repository. */
+  readonly due: DueFilter;
 }
 
 export const DEFAULT_FILTERS: RepoFilters = {
@@ -63,6 +66,7 @@ export const DEFAULT_FILTERS: RepoFilters = {
   unsorted: false,
   owner: null,
   notInList: false,
+  due: 'any',
 };
 
 export type RepoPredicate = (view: RepoView) => boolean;
@@ -108,7 +112,11 @@ function organizationPredicate(filters: RepoFilters): RepoPredicate {
 }
 
 /** Compiles the filters once, so a query over 10,000 views does no setup per view. */
-export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
+export function createFilterPredicate(
+  filters: RepoFilters,
+  context: FilterContext = {},
+): RepoPredicate {
+  const dueMatches = duePredicate(filters.due, context);
   const languageMatches = languagePredicate(filters.languages);
   const tagsMatch = tagPredicate(filters);
   const organized = organizationPredicate(filters);
@@ -121,20 +129,26 @@ export function createFilterPredicate(filters: RepoFilters): RepoPredicate {
     languageMatches(view.language) &&
     (sources.length === 0 || sources.some((source) => view.sources[source])) &&
     tagsMatch(view) &&
-    organized(view);
+    organized(view) &&
+    dueMatches(view);
 }
 
 /** Whether one view passes every filter. */
-export function matchesFilters(view: RepoView, filters: RepoFilters): boolean {
-  return createFilterPredicate(filters)(view);
+export function matchesFilters(
+  view: RepoView,
+  filters: RepoFilters,
+  context: FilterContext = {},
+): boolean {
+  return createFilterPredicate(filters, context)(view);
 }
 
 /** The views that pass every filter, in their order. The input is never changed. */
 export function applyFilters(
   views: readonly RepoView[],
   filters: RepoFilters,
+  context: FilterContext = {},
 ): readonly RepoView[] {
-  return views.filter(createFilterPredicate(filters));
+  return views.filter(createFilterPredicate(filters, context));
 }
 
 /**

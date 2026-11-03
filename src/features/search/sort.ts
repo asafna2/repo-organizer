@@ -4,7 +4,7 @@
 // tie falls back to the id, so the order is stable and the same on every device.
 import type { RepoView } from './repo-view';
 
-export const SORT_KEYS = ['starred', 'pushed', 'name', 'stars'] as const;
+export const SORT_KEYS = ['starred', 'pushed', 'name', 'stars', 'due'] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export const SORT_DIRECTIONS = ['asc', 'desc'] as const;
@@ -35,6 +35,9 @@ function timeOf(iso: string | null): number | null {
 function numericValue(view: RepoView, key: NumericKey): number | null {
   if (key === 'stars') {
     return view.stargazersCount;
+  }
+  if (key === 'due') {
+    return null;
   }
   return timeOf(key === 'starred' ? view.starredAt : view.pushedAt);
 }

@@ -7,7 +7,8 @@ import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folder
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { countUnsorted } from '@/features/folders/unsorted';
 import { ownerGroups } from '@/features/owners/owner-groups';
-import type { Folder, FolderItem, Link, Repo, RepoTag, Tag } from '@/shared/db/types';
+import type { Folder, FolderItem, FollowUp, Link, Repo, RepoTag, Tag } from '@/shared/db/types';
+import { dueCounts } from './due-filter';
 import { DEFAULT_FILTERS, folderCounts } from './filters';
 import { DEFAULT_QUERY, type RepoQuery } from './query-state';
 import { buildRepoViews, indexUserData } from './repo-view';
@@ -124,6 +125,22 @@ const folderItems: readonly FolderItem[] = Array.from({ length: COUNT }, (_, ind
   ...(index % 7 === 0 ? [folderItemFixture(mids[index % mids.length] ?? 'f-0', index + 1)] : []),
 ]).flat();
 
+// Phase 5: an open follow-up on a quarter of the repositories, from 60 days ago to 60 days ahead.
+const NOW = Date.parse('2026-11-03T10:00:00.000Z');
+const CONTEXT = { now: NOW, timeZone: 'Asia/Jerusalem' };
+
+function followUpOf(index: number): readonly FollowUp[] {
+  if (index % 4 !== 1) {
+    return [];
+  }
+  const fireAt = new Date(NOW + ((index % 121) - 60) * 24 * HOUR_MS).toISOString();
+  const followUp: FollowUp = {
+    ...{ repoId: index + 1, dueAt: fireAt, snoozedUntil: null, nextFireAt: fireAt },
+    ...{ reason: null, status: 'open', lastNotifiedAt: null, ...META },
+  };
+  return [followUp];
+}
+
 const perRepo = Array.from({ length: COUNT }, (_, index) => userDataOf(index));
 const userData = indexUserData({
   tags,
@@ -133,6 +150,7 @@ const userData = indexUserData({
   savedRepos: perRepo.flatMap((data) => data.savedRepos),
   folders,
   folderItems,
+  followUps: Array.from({ length: COUNT }, (_, index) => followUpOf(index)).flat(),
 });
 
 const views = buildRepoViews(
@@ -212,18 +230,31 @@ const cases: readonly [string, RepoQuery][] = [
     'one owner of many (Phase 4)',
     { ...DEFAULT_QUERY, filters: { ...DEFAULT_FILTERS, owner: 'EXAMPLE-ORG-7' } },
   ],
+  [
+    'the overdue follow-ups, by follow-up date (Phase 5)',
+    {
+      ...DEFAULT_QUERY,
+      filters: { ...DEFAULT_FILTERS, due: 'overdue' },
+      sort: { key: 'due', direction: 'asc' },
+    },
+  ],
+  [
+    'the next 7 days of follow-ups (Phase 5)',
+    { ...DEFAULT_QUERY, filters: { ...DEFAULT_FILTERS, due: 'week' } },
+  ],
 ];
 
 const counters: readonly [string, () => number][] = [
   ['the unique repositories of each of the 200 folders', () => folderCounts(views).size],
   ['the unsorted queue', () => countUnsorted(views)],
   ['the owner groups (Phase 4)', () => ownerGroups(views).shown.length],
+  ['the due groups (Phase 5)', () => dueCounts(views, CONTEXT).scheduled],
 ];
 
 describe(`queryRepos over ${String(COUNT)} repositories`, () => {
   it.for(cases)('runs %s within the budget', async ([, query], { annotate }) => {
-    const result = queryRepos(views, query);
-    const elapsed = medianMs(() => queryRepos(views, query));
+    const result = queryRepos(views, query, CONTEXT);
+    const elapsed = medianMs(() => queryRepos(views, query, CONTEXT));
     await annotate(`median ${elapsed.toFixed(1)} ms for ${String(result.length)} results`);
 
     expect(result.length).toBeGreaterThan(0);

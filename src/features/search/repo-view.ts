@@ -9,6 +9,7 @@
 import type {
   Folder,
   FolderItem,
+  FollowUp,
   IsoDateTime,
   Link,
   ListSnapshot,
@@ -54,6 +55,10 @@ export interface RepoView extends Repo {
   readonly folderScopeIds: readonly string[];
   /** The GitHub Lists that held it at the last read import, by id (T4.10). */
   readonly listIds: readonly string[];
+  /** Phase 5: its open follow-up (FR-08), or null; done and deleted ones do not join. */
+  readonly followUp: FollowUp | null;
+  /** `followUp.nextFireAt` in epoch ms (the due sort and filter), or null. */
+  readonly followUpAt: number | null;
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -91,6 +96,8 @@ export interface UserDataRecords {
   readonly folderItems?: readonly FolderItem[];
   /** GitHub-derived, not user data: the last read of the Lists (T4.10). */
   readonly listsSnapshot?: readonly ListSnapshot[];
+  /** Phase 5: follow-up dates. */
+  readonly followUps?: readonly FollowUp[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -251,6 +258,8 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     folderIds: folders?.direct ?? [],
     folderScopeIds: folders?.scope ?? [],
     listIds: listIdsFor(repo, data),
+    followUp: null,
+    followUpAt: null,
   };
 }
 
