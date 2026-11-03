@@ -4,6 +4,7 @@
 // a change on the dashboard shows here at once.
 import { liveQuery } from 'dexie';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import type { TagActions } from '@/features/bulk/tag-actions';
 import { createUserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { useT } from '@/shared/i18n/use-t';
@@ -15,6 +16,8 @@ import type { TagStore } from './tag-store';
 export interface TagManagerProps {
   readonly db?: RepoOrganizerDb;
   readonly tagStore?: TagStore;
+  /** T6.06: the undoable delete and merge; on the database, with the page's stamp source. */
+  readonly tagActions?: TagActions;
 }
 
 async function readRows(db: RepoOrganizerDb): Promise<readonly TagRowData[]> {

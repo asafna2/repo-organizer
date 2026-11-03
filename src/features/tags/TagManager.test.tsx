@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { plain, renderIn } from '../../../tests/support/ui';
-import { createUserStores, type UserStores } from '@/features/dashboard-ui/user-stores';
+import { createTagActions, type TagActions } from '@/features/bulk/tag-actions';
+import { createUserStores, uiSyncMeta, type UserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb } from '@/shared/db/db';
 import type { Tag } from '@/shared/db/types';
 import { en } from '@/shared/i18n/en';
@@ -181,15 +182,17 @@ describe('TagManager', () => {
   it('says so when a merge fails', async () => {
     await made('js', [1]);
     await made('javascript', [2]);
+    // T6.06: a merge goes through the undoable tag actions.
+    const actions = createTagActions(getDb(), { meta: uiSyncMeta(getDb()) });
     const failing = {
-      ...stores.tags,
-      merge: vi.fn<UserStores['tags']['merge']>(() =>
+      ...actions,
+      merge: vi.fn<TagActions['merge']>(() =>
         Promise.resolve(
           err({ code: 'storage' as const, messageKey: 'errors.userData.storage' as const }),
         ),
       ),
     };
-    renderIn('en', <TagManager db={getDb()} tagStore={failing} />);
+    renderIn('en', <TagManager db={getDb()} tagStore={stores.tags} tagActions={failing} />);
     fireEvent.click(await screen.findByRole('button', { name: /Rename .?js/u }));
     fireEvent.change(screen.getByRole('textbox', { name: /New name for .?js/u }), {
       target: { value: 'javascript' },
