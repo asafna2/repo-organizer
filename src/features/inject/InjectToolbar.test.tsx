@@ -1,0 +1,83 @@
+// T7.08 (GitHubInject #1, #5): the toolbar opens the dashboard, hides the page, and on an owner page
+// opens the dashboard's import route for that owner (T7.23). Every action needs a trusted event; a
+// synthetic click from the page does nothing. A busy answer shows quietly, with no retry.
+import { fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeSend, named, plain, renderInFrame } from '../../../tests/support/inject-ui';
+import { InjectShowButton, InjectToolbar } from './InjectToolbar';
+
+const IMPORT = { name: named('Import from example-org') };
+
+describe('InjectToolbar', () => {
+  it('says how many repositories of the page are in the library', () => {
+    renderInFrame(<InjectToolbar count={3} onHide={vi.fn()} />);
+
+    const toolbar = screen.getByRole('region', { name: 'Repo Organizer on this page' });
+    expect(plain(toolbar.textContent)).toContain('3 repos on this page are in your library');
+  });
+
+  it('opens the dashboard from a trusted click', async () => {
+    const send = fakeSend({ 'dashboard/open': { opened: true } });
+    renderInFrame(<InjectToolbar count={0} onHide={vi.fn()} />, { send });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open dashboard' }));
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('dashboard/open', { route: '#/' });
+    });
+    expect(screen.getByText('No repo on this page is in your library yet')).toBeTruthy();
+  });
+
+  it('opens the import route of the owner of an owner page', async () => {
+    const send = fakeSend({ 'dashboard/open': { opened: true } });
+    renderInFrame(<InjectToolbar owner="example-org" onHide={vi.fn()} />, { send });
+
+    fireEvent.click(screen.getByRole('button', IMPORT));
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('dashboard/open', { route: '#/owner-import/example-org' });
+    });
+  });
+
+  it('hides the page, and shows a busy answer quietly without trying again', async () => {
+    const onHide = vi.fn(() => Promise.resolve('errors.inject.busy' as const));
+    renderInFrame(<InjectToolbar count={1} onHide={onHide} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Repo Organizer on this page' }));
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('Too many changes from github.com');
+    });
+    expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing on a synthetic click from the page', async () => {
+    const send = fakeSend({ 'dashboard/open': { opened: true } });
+    const onHide = vi.fn(() => Promise.resolve(null));
+    renderInFrame(<InjectToolbar owner="example-org" onHide={onHide} />, { send, trusted: false });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open dashboard' }));
+    fireEvent.click(screen.getByRole('button', IMPORT));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Repo Organizer on this page' }));
+    await Promise.resolve();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(onHide).not.toHaveBeenCalled();
+  });
+});
+
+describe('InjectShowButton', () => {
+  it('shows the page again from a trusted click only', async () => {
+    const onShow = vi.fn(() => Promise.resolve(null));
+    const untrusted = renderInFrame(<InjectShowButton onShow={onShow} />, { trusted: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Show Repo Organizer' }));
+    await Promise.resolve();
+    expect(onShow).not.toHaveBeenCalled();
+    untrusted.unmount();
+
+    renderInFrame(<InjectShowButton onShow={onShow} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show Repo Organizer' }));
+
+    expect(onShow).toHaveBeenCalledTimes(1);
+  });
+});
