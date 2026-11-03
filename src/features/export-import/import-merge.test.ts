@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, Tag } from '@/shared/db/types';
-import { compareMeta, mergeByKey, unifyTags } from './import-merge';
+import { compareMeta, mergeByKey } from './import-merge';
+import { unifyTags } from './import-tags';
 
 function note(repoId: number, updatedAt: string, deviceId = 'device-a', body = 'text'): Note {
   return { repoId, body, updatedAt, deletedAt: null, deviceId };
