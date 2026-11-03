@@ -32,17 +32,28 @@ async function findDashboardTab(dashboardUrl: string): Promise<DashboardTab | un
   }
 }
 
+/** False when the tab closed between finding it and bringing it to the front. */
+async function bringToFront(tab: DashboardTab): Promise<boolean> {
+  try {
+    await browser.tabs.update(tab.tabId, { active: true });
+  } catch (error) {
+    logger.debug('The dashboard tab closed before it came to the front.', {
+      reason: reasonOf(error),
+    });
+    return false;
+  }
+  await browser.windows.update(tab.windowId, { focused: true });
+  return true;
+}
+
 /** D11, D12: brings an open dashboard tab to the front, or opens a new one. */
 export async function openDashboard(): Promise<void> {
   const url = browser.runtime.getURL(DASHBOARD_PATH);
   try {
     const existing = await findDashboardTab(url);
-    if (existing === undefined) {
+    if (existing === undefined || !(await bringToFront(existing))) {
       await browser.tabs.create({ url });
-      return;
     }
-    await browser.tabs.update(existing.tabId, { active: true });
-    await browser.windows.update(existing.windowId, { focused: true });
   } catch (error) {
     logger.error('Could not open the dashboard tab.', { reason: reasonOf(error) });
   }
