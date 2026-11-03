@@ -225,4 +225,29 @@ export const bulkMessages = {
   'history.none': 'Everything it changed was edited since, so nothing is left to undo.',
   'history.back': 'Back to the library',
   'history.tags': 'Deleting or merging a tag can be undone in the undo history.',
+  // The auto-tag review (T6.10, FR-11, D20): nothing is tagged without approval.
+  'autoTag.title': 'Suggested tags',
+  'autoTag.body':
+    'From the topics and languages of the selected repositories: each on at least {min} of them, at most {max} suggestions. Nothing is tagged until you accept a suggestion and apply it.',
+  'autoTag.empty':
+    'No suggestions: no topic or language is on at least {min} of the selected repositories.',
+  'autoTag.list': 'Suggestions',
+  'autoTag.adds': {
+    one: 'Adds the tag to 1 repository',
+    other: 'Adds the tag to {count} repositories',
+  },
+  'autoTag.kind.topic': 'topic',
+  'autoTag.kind.language': 'language',
+  'autoTag.name': 'Tag name for {term}',
+  'autoTag.map': 'Tag for {term}',
+  'autoTag.map.new': 'A new tag',
+  'autoTag.merge': 'Merge {term} into',
+  'autoTag.merge.none': 'Keep separate',
+  'autoTag.merged': 'Merged into {name}',
+  'autoTag.accept': 'Accept',
+  'autoTag.reject': 'Reject',
+  'autoTag.preview': {
+    one: 'Preview 1 accepted tag',
+    other: 'Preview {count} accepted tags',
+  },
 } as const satisfies MessageCatalog;
