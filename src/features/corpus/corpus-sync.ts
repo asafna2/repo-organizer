@@ -24,6 +24,7 @@ import {
   guarded,
   isAborted,
   isCheckpointFresh,
+  isSharedFailure,
   isUnfinished,
   laterOf,
   nowIso,
@@ -115,7 +116,13 @@ async function fullStep(
   if (!page.success) {
     return { kind: 'stop', outcome: await stopFull(run, source, start, state, page.error) };
   }
-  const next = { ...state, nextUrl: page.data.nextUrl, checkpointAt: nowIso(run) };
+  // A page that came back ends a series of secondary rate limits (review M4).
+  const next = {
+    ...state,
+    nextUrl: page.data.nextUrl,
+    checkpointAt: nowIso(run),
+    secondaryLimits: 0,
+  };
   const written = await writePage(run, source, start.runId, toPageWrite(page.data), next);
   if (!written.success) {
     return { kind: 'stop', outcome: await failRun(run, source, 'full', state, written.error) };
@@ -186,14 +193,20 @@ async function runFullSource(run: Run, source: CorpusSource): Promise<SourceOutc
   return walkFull(run, source, resumable ? stored : freshFullRun(run, stored, source));
 }
 
-/** Runs every source that has an unfinished full run, in order; stops at the first that fails. */
+/**
+ * Runs every source that has an unfinished full run, in order. A cancel, or a failure that every
+ * source would repeat, stops it; a failure of one source alone does not (review M5).
+ */
 async function drain(run: Run): Promise<readonly SourceOutcome[]> {
   let outcomes: readonly SourceOutcome[] = [];
   for (const source of CORPUS_SOURCES) {
     if (isUnfinished(await run.states.load(source))) {
       const outcome = await runFullSource(run, source);
       outcomes = [...outcomes, outcome];
-      if (outcome.status !== 'completed') {
+      if (
+        outcome.status === 'cancelled' ||
+        (outcome.status === 'failed' && isSharedFailure(outcome.error))
+      ) {
         return outcomes;
       }
     }
@@ -295,6 +308,7 @@ async function runIncremental(run: Run): Promise<SourceOutcome> {
     highWaterMark,
     lastSuccessAt: nowIso(run),
     lastError: null,
+    secondaryLimits: 0,
   });
   return {
     status: 'completed',

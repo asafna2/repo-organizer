@@ -10,6 +10,7 @@ import {
   type GitHubApiError,
 } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
+import { SECONDARY_BACKOFF_MS } from '@/features/github-api/rate-limit';
 import type { PageRequestOptions, RepoPage } from '@/features/github-api/repo-page';
 import { STARRED_FIRST_PAGE, fetchStarredPage } from '@/features/github-api/starred-api';
 import { USER_REPOS_FIRST_PAGE, fetchUserReposPage } from '@/features/github-api/user-repos-api';
@@ -131,19 +132,42 @@ export function isCheckpointFresh(state: SyncState, now: number): boolean {
   );
 }
 
-/** When a failed run should be tried again, or null when only the user or a schedule can. */
-export function retryAtOf(error: SyncFailure, now: number): number | null {
+/**
+ * When a failed run should be tried again, or null when only the user or a schedule can.
+ * `secondaryLimits` counts the secondary limits in a row, this one included (PRD 3.5, review M4):
+ * the wait is retry-after, but at least 1, 2 and then 4 minutes.
+ */
+export function retryAtOf(error: SyncFailure, now: number, secondaryLimits = 1): number | null {
   if (error instanceof GitHubRateLimitError) {
     return Math.max(error.resetAt, now);
   }
   if (error instanceof GitHubSecondaryRateLimitError) {
-    return now + error.retryAfterMs;
+    const step = Math.min(Math.max(secondaryLimits, 1), SECONDARY_BACKOFF_MS.length) - 1;
+    return now + Math.max(error.retryAfterMs, SECONDARY_BACKOFF_MS[step] ?? 0);
   }
   const transient =
     error instanceof GitHubNetworkError ||
     (error instanceof GitHubHttpError && error.status >= 500);
   return transient ? now + RETRY_SOON_MS : null;
 }
+
+/** Failures every source would repeat; a drain stops at them (review M5). */
+const SHARED_FAILURES: ReadonlySet<string> = new Set([
+  'auth',
+  'rate-limit',
+  'secondary-rate-limit',
+  'network',
+  'storage',
+  'internal',
+]);
+
+/** Whether the failure is not specific to one source, so the other sources should not run. */
+export function isSharedFailure(error: SyncFailure): boolean {
+  return SHARED_FAILURES.has(error.code);
+}
+
+/** After 1, 2 and 4 minutes of backoff, the run waits for the next scheduled sync (review M4). */
+const SLOW_DOWN: SyncFailure = { code: 'secondary-rate-limit', messageKey: 'errors.sync.slowDown' };
 
 export interface Run {
   readonly db: RepoOrganizerDb;
@@ -272,6 +296,11 @@ export function isAborted(run: Run, error?: GitHubApiError): boolean {
   return run.signal?.aborted === true || (error instanceof GitHubNetworkError && error.aborted);
 }
 
+/**
+ * Records the failure on the source. A full run keeps its checkpoint for a retry, unless the
+ * failure is the source's own and will not pass by itself (a 403 for one list, data of the wrong
+ * shape): then the run is abandoned, so it no longer holds up later syncs (review M5).
+ */
 export async function failRun(
   run: Run,
   source: CorpusSource,
@@ -279,10 +308,17 @@ export async function failRun(
   state: SyncState,
   error: SyncFailure,
 ): Promise<SourceOutcome> {
-  run.log.warn('A corpus sync stopped.', { source, mode, code: error.code });
-  const lastError = { code: error.code, message: error.messageKey, at: nowIso(run) };
-  await run.states.save({ ...state, phase: 'error', lastError });
-  return { status: 'failed', source, mode, error, retryAt: retryAtOf(error, run.clock.now()) };
+  const limited = error instanceof GitHubSecondaryRateLimitError;
+  const secondaryLimits = limited ? state.secondaryLimits + 1 : state.secondaryLimits;
+  const givesUp = limited && secondaryLimits > SECONDARY_BACKOFF_MS.length;
+  const failure = givesUp ? SLOW_DOWN : error;
+  const retryAt = givesUp ? null : retryAtOf(error, run.clock.now(), secondaryLimits);
+  run.log.warn('A corpus sync stopped.', { source, mode, code: failure.code, secondaryLimits });
+  const lastError = { code: failure.code, message: failure.messageKey, at: nowIso(run) };
+  const abandon = mode === 'full' && retryAt === null && !isSharedFailure(failure);
+  const kept = abandon ? { ...state, ...CLEARED_RUN } : state;
+  await run.states.save({ ...kept, phase: 'error', lastError, secondaryLimits });
+  return { status: 'failed', source, mode, error: failure, retryAt };
 }
 
 /** Cancel abandons every unfinished run, so `sync:resume` does not pick one up again. */
@@ -297,14 +333,25 @@ export async function cancelRun(
   return { status: 'cancelled', source, mode };
 }
 
+/**
+ * The result of a call: idle without outcomes, cancelled when a source was, failed when any source
+ * failed (the first failure, and the earliest retry), else completed.
+ */
 export function summarize(outcomes: readonly SourceOutcome[]): CorpusSyncResult {
-  const last = outcomes.at(-1);
-  if (last === undefined) {
+  if (outcomes.length === 0) {
     return { status: 'idle', outcomes, retryAt: null, error: null };
   }
-  return last.status === 'failed'
-    ? { status: 'failed', outcomes, retryAt: last.retryAt, error: last.error }
-    : { status: last.status, outcomes, retryAt: null, error: null };
+  if (outcomes.some((outcome) => outcome.status === 'cancelled')) {
+    return { status: 'cancelled', outcomes, retryAt: null, error: null };
+  }
+  const failed = outcomes.flatMap((outcome) => (outcome.status === 'failed' ? [outcome] : []));
+  const first = failed[0];
+  if (first === undefined) {
+    return { status: 'completed', outcomes, retryAt: null, error: null };
+  }
+  const retries = failed.flatMap((outcome) => (outcome.retryAt === null ? [] : [outcome.retryAt]));
+  const retryAt = retries.length === 0 ? null : Math.min(...retries);
+  return { status: 'failed', outcomes, retryAt, error: first.error };
 }
 
 /** A thrown error (the database closed under the run) becomes a failed result, never a throw. */

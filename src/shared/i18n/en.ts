@@ -63,6 +63,9 @@ export const en = {
   'errors.sync.storage':
     'The repositories could not be saved in this browser. Sync tries again later; nothing was lost.',
   'errors.sync.noToken': 'Connect a GitHub token first, then sync.',
+  // Phase 2 review fixes (T2.18).
+  'errors.sync.slowDown':
+    'GitHub asked to slow down several times. Sync waits for the next scheduled run.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

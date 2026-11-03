@@ -84,6 +84,8 @@ export interface SyncState {
    * tell which repositories it saw: a run with any removes nothing unchecked (review H1).
    */
   readonly skippedItems: number;
+  /** Secondary rate limits in a row; the resume waits 1, 2, then 4 minutes, then gives up (M4). */
+  readonly secondaryLimits: number;
 }
 
 /** Rows of the `meta` table (key `key`): the device id and schema bookkeeping. */

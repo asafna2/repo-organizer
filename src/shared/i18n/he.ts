@@ -59,4 +59,6 @@ export const he: Messages = {
   'errors.sync.storage':
     'לא הצלחנו לשמור את הריפוזיטוריז בדפדפן הזה. הסנכרון ינסה שוב מאוחר יותר, ושום דבר לא אבד.',
   'errors.sync.noToken': 'קודם צריך לחבר טוקן של GitHub, ואז לסנכרן.',
+  // Phase 2 review fixes (see en.ts).
+  'errors.sync.slowDown': 'GitHub ביקש להאט כמה פעמים ברצף. הסנכרון ימתין לריצה המתוזמנת הבאה.',
 };
