@@ -645,4 +645,6 @@ export const he: Messages = {
   'filters.due.later': 'בהמשך',
   'filters.due.none': 'בלי תאריך',
   'triage.key.followUp': 'מעקב',
+  'due.announce.snoozed': '{name} נדחה: {when}.',
+  'due.announce.done': '{name}: המעקב בוצע.',
 };

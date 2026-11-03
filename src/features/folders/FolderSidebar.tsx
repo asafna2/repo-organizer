@@ -1,8 +1,9 @@
 // T4.07 (Main.dc.html): the parts of the sidebar below the library views. "Views" holds the
 // unsorted queue with its count from every source (FR-07); "Folders" holds the folder tree with
 // the count of each folder, its subfolders included (D43, T4.18), and a form for a new top-level
-// folder. Removed repositories are never counted. The owners section (FR-20) follows them.
-import { useId, useMemo, type ReactElement } from 'react';
+// folder. Removed repositories are never counted. The owners section (FR-20) follows them. Phase 5
+// adds the follow-up view's entry to "Views" (T5.07).
+import { useId, useMemo, type ReactElement, type ReactNode } from 'react';
 import { OwnersSection } from '@/features/owners/OwnersSection';
 import { folderCounts, type RepoFilters } from '@/features/search/filters';
 import type { RepoView } from '@/features/search/repo-view';
@@ -26,12 +27,15 @@ export interface FolderSidebarProps {
   readonly onOpenFolder: (id: string) => void;
   readonly onShowUnsorted: () => void;
   readonly onSelectOwner: (login: string) => void;
+  /** Phase 5: the follow-up view's entry, after the unsorted one in "Views" (T5.07). */
+  readonly dueEntry?: ReactNode;
 }
 
 function ViewsSection(props: {
   readonly count: number;
   readonly pressed: boolean;
   readonly onShow: () => void;
+  readonly children?: ReactNode;
 }): ReactElement {
   const { t } = useT();
   return (
@@ -52,6 +56,7 @@ function ViewsSection(props: {
           {props.count}
         </span>
       </button>
+      {props.children}
     </nav>
   );
 }
@@ -101,7 +106,9 @@ export function FolderSidebar(props: FolderSidebarProps): ReactElement {
         count={unsorted}
         pressed={filters.unsorted && currentFolderId === null}
         onShow={props.onShowUnsorted}
-      />
+      >
+        {props.dueEntry}
+      </ViewsSection>
       <FoldersSection counts={counts} currentId={currentFolderId} onOpen={props.onOpenFolder} />
       <OwnersSection
         views={views}

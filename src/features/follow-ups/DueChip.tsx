@@ -8,8 +8,8 @@ import { memo, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { ClockIcon } from '@/shared/ui/icons';
-import { systemTimeZone } from '@/shared/time/zoned-time';
 import { describeDue, type DueState } from './due-label';
+import { useFollowUpServices } from './follow-up-services';
 
 export interface DueChipProps {
   readonly repo: RepoView;
@@ -31,18 +31,17 @@ export function dueStateAttributes(state: DueState) {
   return state === 'today' ? { 'data-due': 'today', 'data-hl': 'due-today' } : {};
 }
 
-export const DueChip = memo(function DueChip({
-  repo,
-  now,
-  timeZone,
-  compact = false,
-}: DueChipProps): ReactElement | null {
+export interface DueBadgeProps extends Omit<DueChipProps, 'repo'> {
+  /** The fire time, in epoch milliseconds. */
+  readonly fireAt: number;
+}
+
+/** The chip for a fire time (the follow-up view shows it without a RepoView too). */
+export function DueBadge({ fireAt, now, timeZone, compact = false }: DueBadgeProps): ReactElement {
   const { t, locale } = useT();
-  if (repo.followUpAt === null) {
-    return null;
-  }
-  const zone = timeZone ?? systemTimeZone();
-  const { state, text } = describeDue(repo.followUpAt, { now, timeZone: zone, t, locale });
+  const services = useFollowUpServices();
+  const zone = timeZone ?? services.timeZone;
+  const { state, text } = describeDue(fireAt, { now, timeZone: zone, t, locale });
   const size = compact ? 'h-6 px-1.5 text-[12.5px]' : 'h-[26px] px-2 text-[13px]';
   return (
     <span
@@ -57,4 +56,11 @@ export const DueChip = memo(function DueChip({
       <span className="sr-only">{t('followUps.chip', { when: text })}</span>
     </span>
   );
+}
+
+export const DueChip = memo(function DueChip({
+  repo,
+  ...props
+}: DueChipProps): ReactElement | null {
+  return repo.followUpAt === null ? null : <DueBadge fireAt={repo.followUpAt} {...props} />;
 });

@@ -5,6 +5,7 @@
 // of the sidebar leaves the others, as in Main.dc.html, and keeps the search text and the sort.
 import { useMemo } from 'react';
 import { folderRoute, libraryPageOf, type LibraryPage } from '@/features/folders/folder-routes';
+import { DUE_PAGE_ROUTE } from '@/features/follow-ups/due-route';
 import type { RepoFilters } from '@/features/search/filters';
 import { DEFAULT_ROUTE, type RepoQuery } from '@/features/search/query-state';
 import { scopeOf, withScope, type LibraryScope } from './library-scopes';
@@ -20,6 +21,8 @@ export interface LibraryRouteState extends Pick<HashStateApi, 'query' | 'setQuer
   readonly openFolder: (id: string) => void;
   readonly showUnsorted: () => void;
   readonly selectOwner: (login: string) => void;
+  /** Phase 5: opens the follow-up view (`#/due`, T5.07). */
+  readonly showDue: () => void;
 }
 
 function withoutViews(filters: RepoFilters): RepoFilters {
@@ -59,6 +62,9 @@ export function useLibraryRoute(): LibraryRouteState {
     },
     selectOwner: (login) => {
       library({ ...fresh, owner: login });
+    },
+    showDue: () => {
+      navigate(DUE_PAGE_ROUTE);
     },
   };
 }

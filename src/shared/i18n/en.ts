@@ -661,6 +661,8 @@ export const en = {
   'filters.due.later': 'Later',
   'filters.due.none': 'No date',
   'triage.key.followUp': 'Follow-up',
+  'due.announce.snoozed': '{name} snoozed: {when}.',
+  'due.announce.done': '{name}: follow-up done.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
