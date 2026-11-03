@@ -47,6 +47,7 @@ describe('import-preview (T3.12)', () => {
       mergedTags: 0,
       duplicateLinks: 0,
       treeRepairs: 0,
+      crowdedLinkOwners: 0,
     });
   });
 

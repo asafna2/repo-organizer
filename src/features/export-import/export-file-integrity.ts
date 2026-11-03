@@ -3,14 +3,15 @@
 // can never break that index), every tag on a repository has its tag in the file, and every live
 // membership and folder link has its folder in the file. A record is named by its id; a
 // duplicate name is reported by the id of the tag that repeats it. The live links of one owner
-// keep the store's rules (review M2): no URL twice, at most 50.
+// keep the store's rule (review M2): no URL twice. More than 50 live links on one owner pass
+// (Phase 4 review M5): a merge may make them (PRD 3.7), and the user's own export, a fresh
+// profile's import and the undo of an import must accept that data; the preview counts them.
 import type { ExportFile, FolderItem, Link } from '@/shared/db/types';
 import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import {
   duplicateRecord,
   invalidRecord,
-  tooManyLinks,
   type ExportCollection,
   type ImportFileError,
 } from './import-errors';
@@ -107,24 +108,23 @@ interface IndexedLink {
   readonly index: number;
 }
 
-/** Review M2: a URL twice among the live links of one owner, or more than 50 live links. */
+/** Review M2: a URL twice among the live links of one owner. */
 function findLinkRuleError(file: ExportFile): ImportFileError | null {
   const live: readonly IndexedLink[] = file.links
     .map((link, index) => ({ link, index }))
     .filter((entry) => isLive(entry.link));
   const twice = firstDuplicate(live.map(({ link }) => `${linkOwnerKey(link)} ${link.url}`));
   const repeated = live[twice];
-  if (repeated !== undefined) {
-    return duplicateRecord({ collection: 'links', index: repeated.index, id: repeated.link.id });
-  }
-  const max = USER_DATA_LIMITS.linksPerOwner;
-  const groups = [...Map.groupBy(live, (entry) => linkOwnerKey(entry.link)).values()];
-  const over = groups
-    .flatMap((group) => group.slice(max, max + 1))
-    .toSorted((a, b) => a.index - b.index)[0];
-  return over === undefined
+  return repeated === undefined
     ? null
-    : tooManyLinks({ collection: 'links', index: over.index, id: over.link.id }, max);
+    : duplicateRecord({ collection: 'links', index: repeated.index, id: repeated.link.id });
+}
+
+/** How many owners have more live links than a local add allows (Phase 4 review M5). */
+export function countCrowdedOwners(links: readonly Link[]): number {
+  const owners = Map.groupBy(links.filter(isLive), linkOwnerKey);
+  const max = USER_DATA_LIMITS.linksPerOwner;
+  return [...owners.values()].filter((group) => group.length > max).length;
 }
 
 /** The first integrity problem of the file, or null. */

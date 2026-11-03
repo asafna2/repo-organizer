@@ -436,8 +436,6 @@ export const en = {
     'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
   'errors.import.tooMany':
     'The file was not imported: it has more than {max} {collection}, more than this extension keeps. Nothing was changed.',
-  'errors.import.tooManyLinks':
-    'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
   'export.tooLargeForImport':
     'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
   // Phase 3 UI review fixes (2026-11-03).
