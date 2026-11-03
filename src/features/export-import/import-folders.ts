@@ -2,10 +2,12 @@
 // a live local folder under the same parent is that folder, as a tag is the tag of its name: it
 // takes the local id, and its memberships, links and subfolders follow it (top-down, so
 // subfolders then meet the local subfolders of the same name). Neither may be mapped to a GitHub
-// List (Phase 9), and a local folder the file also has by id merges by id instead. Then every
-// record merges by last write wins, and `repairTree` fixes what two valid trees can make
-// together: a cycle, a folder whose parent was deleted, level 5, or two siblings of one name. The
-// repaired folders come back unstamped; the import stamps them as changes of this device.
+// List (Phase 9), and a folder that both sides have by id merges by id instead: a local one is
+// never a twin, and a file folder whose id this device has (live or deleted) never looks for one
+// (Phase 4 review M8, like the tag rule of Phase 3 review M1). Then every record merges by last
+// write wins, and `repairTree` fixes what two valid trees can make together: a cycle, a folder
+// whose parent was deleted, level 5, or two siblings of one name. The repaired folders come back
+// unstamped; the import stamps them as changes of this device.
 import { folderNameKey } from '@/features/folders/folder-name';
 import { repairTree } from '@/features/folders/folder-tree';
 import type { Folder, FolderItem, Link } from '@/shared/db/types';
@@ -55,6 +57,7 @@ export function unifyFolders(
   incoming: readonly Folder[],
 ): FolderUnification {
   const incomingIds: ReadonlySet<string> = new Set(incoming.map((folder) => folder.id));
+  const localIds: ReadonlySet<string> = new Set(local.map((folder) => folder.id));
   const twins = new Map(
     local
       .filter((f) => isLive(f) && f.githubList === null && !incomingIds.has(f.id))
@@ -67,7 +70,7 @@ export function unifyFolders(
   const parentIn = (map: ReadonlyMap<string, string>, folder: Folder) =>
     folder.parentId === null ? null : (map.get(folder.parentId) ?? folder.parentId);
   const idMap = topDown.reduce<ReadonlyMap<string, string>>((map, folder) => {
-    const unifies = isLive(folder) && folder.githubList === null;
+    const unifies = isLive(folder) && folder.githubList === null && !localIds.has(folder.id);
     const twin = unifies ? twins.get(twinKey(parentIn(map, folder), folder.name)) : undefined;
     return new Map([...map, [folder.id, twin ?? folder.id]]);
   }, new Map());
