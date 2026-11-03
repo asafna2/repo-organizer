@@ -5,9 +5,16 @@
 // only (example-user, example-org); the fake token has no real token prefix.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { E2E_API_BASE } from '../../scripts/build-mode.ts';
-import { ownedRepoJson, rateLimitJson, starredItemJson, type MockDataset } from './mock-data';
+import {
+  SAVABLE_REPOS,
+  ownedRepoJson,
+  rateLimitJson,
+  savableNodeJson,
+  starredItemJson,
+  type MockDataset,
+} from './mock-data';
 
-export { ownedRepoJson, starredItemJson, type MockDataset } from './mock-data';
+export { SAVABLE_REPOS, ownedRepoJson, starredItemJson, type MockDataset } from './mock-data';
 
 export const MOCK_TOKEN = 'e2e_fake_token_for_the_mock_0001';
 
@@ -20,8 +27,10 @@ export interface MockGitHub {
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, OPTIONS',
-  'access-control-allow-headers': 'Authorization, Accept, X-GitHub-Api-Version, If-None-Match',
+  // Phase 3: POST for GraphQL (saved repositories, T3.24, T3.26) and PUT for a star (T3.25).
+  'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+  'access-control-allow-headers':
+    'Authorization, Accept, Content-Type, X-GitHub-Api-Version, If-None-Match',
   'access-control-allow-private-network': 'true',
   'access-control-expose-headers':
     'Link, ETag, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Reset, X-RateLimit-Resource, X-OAuth-Scopes, Retry-After',
@@ -77,10 +86,51 @@ function ownedFor(dataset: MockDataset, url: URL): readonly unknown[] {
   return all.filter((repo) => visibility === 'all' || repo.visibility === visibility);
 }
 
+const GRAPHQL_RATE = { cost: 1, remaining: 4999, resetAt: '2030-01-01T00:00:00Z' };
+
+/** Like GitHub: a known repository's node, or null with a NOT_FOUND error at its path. */
+function graphqlAnswer(body: string): unknown {
+  const parsed = JSON.parse(body) as { readonly variables?: Readonly<Record<string, unknown>> };
+  const variables = parsed.variables ?? {};
+  const known = SAVABLE_REPOS.map((name) => savableNodeJson(name));
+  const { ids } = variables;
+  const entries: readonly (readonly [string | number, unknown])[] = Array.isArray(ids)
+    ? ids.map((id, index) => [index, known.find((node) => node?.id === id) ?? null] as const)
+    : Object.keys(variables)
+        .filter((key) => /^o\d+$/u.test(key))
+        .map((key) => {
+          const index = key.slice(1);
+          const fullName = `${String(variables[key])}/${String(variables[`n${index}`])}`;
+          return [`r${index}`, savableNodeJson(fullName)] as const;
+        });
+  const errors = entries.flatMap(([at, node]) =>
+    node === null ? [{ type: 'NOT_FOUND', path: Array.isArray(ids) ? ['nodes', at] : [at] }] : [],
+  );
+  const data = Array.isArray(ids)
+    ? { rateLimit: GRAPHQL_RATE, nodes: entries.map(([, node]) => node) }
+    : { rateLimit: GRAPHQL_RATE, ...Object.fromEntries(entries) };
+  return errors.length === 0 ? { data } : { data, errors };
+}
+
+function readBody(request: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let text = '';
+    request.setEncoding('utf8');
+    request.on('data', (chunk: string) => {
+      text += chunk;
+    });
+    request.on('end', () => {
+      resolve(text);
+    });
+    request.on('error', reject);
+  });
+}
+
 function route(dataset: MockDataset, url: URL, response: ServerResponse): void {
   const path = url.pathname;
   if (path === '/user') {
-    send(response, 200, { login: 'example-user', id: 501 });
+    const scopes = dataset.starWrite === true ? { 'x-oauth-scopes': 'public_repo' } : {};
+    send(response, 200, { login: 'example-user', id: 501 }, scopes);
   } else if (path === '/rate_limit') {
     send(response, 200, rateLimitJson());
   } else if (path === '/user/repos') {
@@ -106,6 +156,10 @@ function handler(dataset: MockDataset, seen: (line: string) => void) {
       send(response, 204, null);
     } else if (request.headers.authorization !== `Bearer ${MOCK_TOKEN}`) {
       send(response, 401, { message: 'Bad credentials' });
+    } else if (request.method === 'POST' && url.pathname === '/graphql') {
+      void readBody(request).then((body) => {
+        send(response, 200, graphqlAnswer(body));
+      });
     } else {
       route(dataset, url, response);
     }
