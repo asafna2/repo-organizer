@@ -3,7 +3,7 @@
 // recolored or deleted from every repository after a second, explicit step. The list is live, so
 // a change on the dashboard shows here at once.
 import { liveQuery } from 'dexie';
-import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createUserStores } from '@/features/dashboard-ui/user-stores';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { useT } from '@/shared/i18n/use-t';
@@ -45,9 +45,14 @@ export function TagManager({ db = getDb(), tagStore }: TagManagerProps): ReactEl
   const headingId = useId();
   const store = useMemo(() => tagStore ?? createUserStores(db).tags, [db, tagStore]);
   const rows = useTagRows(db);
+  // Review M3: a deleted or merged tag's row goes away; the heading takes the focus.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const onGone = useCallback(() => {
+    heading.current?.focus();
+  }, []);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="font-display text-[26px]">
+      <h2 ref={heading} id={headingId} tabIndex={-1} className="font-display text-[26px]">
         {t('tags.manager.title')}
       </h2>
       {rows !== null && rows.length === 0 ? (
@@ -55,7 +60,7 @@ export function TagManager({ db = getDb(), tagStore }: TagManagerProps): ReactEl
       ) : (
         <ul className="flex flex-col border-t border-line">
           {(rows ?? []).map((row) => (
-            <TagManagerRow key={row.tag.id} row={row} store={store} />
+            <TagManagerRow key={row.tag.id} row={row} store={store} onGone={onGone} />
           ))}
         </ul>
       )}
