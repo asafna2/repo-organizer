@@ -25,6 +25,7 @@ import {
   type CorpusSource,
   type IncomingRepo,
 } from './merge-repos';
+import type { ReconcileDeps, UserDataProbe } from './reconcile';
 import { createRepoStore, laterOf, type RepoStore } from './repo-store';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
 
@@ -60,6 +61,10 @@ export interface CorpusSyncDeps {
   readonly signal?: AbortSignal;
   /** Called after each written page: progress for the dashboard, and the lock lease renewal. */
   readonly onPage?: (progress: PageProgress) => Promise<void>;
+  /** Reconcile: the star checks per run (20 by default). */
+  readonly verifyLimit?: number;
+  /** Reconcile: which gone repositories have user data and must be kept (none before P3). */
+  readonly hasUserData?: UserDataProbe;
 }
 
 /** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
@@ -146,20 +151,30 @@ export interface Run {
   readonly onPage: (progress: PageProgress) => Promise<void>;
   readonly states: SyncStateStore;
   readonly repos: RepoStore;
+  readonly reconcile: ReconcileDeps;
 }
 
 export function toRun(deps: CorpusSyncDeps): Run {
   const log = deps.logger ?? sharedLogger;
+  const clock = deps.clock ?? systemClock;
   return {
     db: deps.db,
     client: deps.client,
-    clock: deps.clock ?? systemClock,
+    clock,
     newRunId: deps.newRunId ?? (() => crypto.randomUUID()),
     log,
     signal: deps.signal ?? null,
     onPage: deps.onPage ?? (() => Promise.resolve()),
     states: createSyncStateStore(deps.db, log),
     repos: createRepoStore(deps.db, log),
+    reconcile: {
+      db: deps.db,
+      client: deps.client,
+      clock,
+      logger: log,
+      ...(deps.verifyLimit === undefined ? {} : { verifyLimit: deps.verifyLimit }),
+      ...(deps.hasUserData === undefined ? {} : { hasUserData: deps.hasUserData }),
+    },
   };
 }
 

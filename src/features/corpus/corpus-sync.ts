@@ -13,6 +13,7 @@ import { STARRED_FIRST_PAGE } from '@/features/github-api/starred-api';
 import type { IsoDateTime, SyncState } from '@/shared/db/types';
 import { ok } from '@/shared/result';
 import type { CorpusSource, IncomingRepo } from './merge-repos';
+import { purgeGoneRepos, reconcileSource } from './reconcile';
 import {
   CLEARED_RUN,
   CORPUS_SOURCES,
@@ -139,6 +140,8 @@ async function completeFull(
   state: SyncState,
   cursor: Cursor,
 ): Promise<SourceOutcome> {
+  // The run saw every page: only now may the repositories it did not see lose the source.
+  await reconcileSource(run.reconcile, source, start.runId);
   const newest =
     source === 'starred'
       ? laterOf(state.highWaterMark, await run.repos.newestStarredAt(start.runId))
@@ -195,6 +198,15 @@ async function drain(run: Run): Promise<readonly SourceOutcome[]> {
   return outcomes;
 }
 
+/** Drains the unfinished runs; when every source completed, deletes expired gone repositories. */
+async function drainAndPurge(run: Run): Promise<CorpusSyncResult> {
+  const result = summarize(await drain(run));
+  if (result.status === 'completed') {
+    await purgeGoneRepos(run.reconcile);
+  }
+  return result;
+}
+
 async function fullSync(run: Run): Promise<CorpusSyncResult> {
   for (const source of CORPUS_SOURCES) {
     const state = await run.states.load(source);
@@ -202,7 +214,7 @@ async function fullSync(run: Run): Promise<CorpusSyncResult> {
       await run.states.save(freshFullRun(run, state, source));
     }
   }
-  return summarize(await drain(run));
+  return drainAndPurge(run);
 }
 
 interface IncrementalCursor extends Cursor {
@@ -301,7 +313,7 @@ export function runFullSync(deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
 /** Continues the unfinished full runs only (the `sync:resume` alarm); `idle` when there are none. */
 export function resumeSync(deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
   const run = toRun(deps);
-  return guarded(run, async () => summarize(await drain(run)));
+  return guarded(run, () => drainAndPurge(run));
 }
 
 /**
@@ -313,7 +325,7 @@ export function runIncrementalSync(deps: CorpusSyncDeps): Promise<CorpusSyncResu
   return guarded(run, async () => {
     const states = await run.states.loadMany(CORPUS_SOURCES);
     if (states.some(isUnfinished)) {
-      return summarize(await drain(run));
+      return drainAndPurge(run);
     }
     if (states[0]?.lastFullAt === null) {
       return fullSync(run);
