@@ -11,6 +11,7 @@ import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
 import { RepoFollowUpSection } from '@/features/follow-ups/RepoFollowUpSection';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
+import { NoteRestore } from '@/features/notes/NoteRestore';
 import { StarAction } from '@/features/saved/StarAction';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagPicker } from '@/features/tags/TagPicker';
@@ -135,6 +136,8 @@ function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
       </section>
       <div className={SECTION}>
         <NoteEditor key={repo.id} repoId={repo.id} store={stores.notes} />
+        {/* Security review M3: the note from before edits on github.com, with its restore. */}
+        <NoteRestore key={`restore-${String(repo.id)}`} repoId={repo.id} db={stores.db} />
       </div>
       <div className={SECTION}>
         <LinksSection key={repo.id} repoId={repo.id} store={stores.links} />
