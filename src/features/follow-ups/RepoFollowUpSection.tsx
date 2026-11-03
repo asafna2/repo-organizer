@@ -119,6 +119,29 @@ function OpenFollowUp(props: {
   );
 }
 
+/** The open follow-up with Done, Snooze and Remove, and the line before the picker. */
+function OpenActions(props: {
+  readonly fireAt: number;
+  readonly reason: string | null;
+  readonly now: number;
+  readonly section: ReturnType<typeof useSectionActions>;
+}): ReactElement {
+  const { t } = useT();
+  const { fireAt, now, section } = props;
+  return (
+    <>
+      <OpenFollowUp fireAt={fireAt} reason={props.reason} now={now} onDone={section.done} />
+      <div className="flex flex-wrap items-start gap-2">
+        <SnoozeMenu now={now} onSnooze={section.snooze} />
+        <button type="button" onClick={section.remove} className={`${PICK_BUTTON} px-4`}>
+          {t('followUps.remove')}
+        </button>
+      </div>
+      <p className="font-bold">{t('followUps.section.change')}</p>
+    </>
+  );
+}
+
 export function RepoFollowUpSection({ repo, now }: RepoFollowUpSectionProps): ReactElement {
   const { t } = useT();
   const headingId = useId();
@@ -138,21 +161,7 @@ export function RepoFollowUpSection({ repo, now }: RepoFollowUpSectionProps): Re
       {followUp === null || followUpAt === null ? (
         <p className="text-sm text-ink2">{t('followUps.section.none')}</p>
       ) : (
-        <>
-          <OpenFollowUp
-            fireAt={followUpAt}
-            reason={followUp.reason}
-            now={now}
-            onDone={section.done}
-          />
-          <div className="flex flex-wrap items-start gap-2">
-            <SnoozeMenu now={now} onSnooze={section.snooze} />
-            <button type="button" onClick={section.remove} className={`${PICK_BUTTON} px-4`}>
-              {t('followUps.remove')}
-            </button>
-          </div>
-          <p className="font-bold">{t('followUps.section.change')}</p>
-        </>
+        <OpenActions fireAt={followUpAt} reason={followUp.reason} now={now} section={section} />
       )}
       <FollowUpPicker
         repoId={repo.id}
