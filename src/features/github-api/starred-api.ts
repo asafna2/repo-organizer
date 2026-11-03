@@ -76,3 +76,14 @@ export async function starRepo(
   const response = await client.getStatus(path, [204], { ...signalOnly(options), method: 'PUT' });
   return map(response, () => undefined);
 }
+
+function notImplemented(): never {
+  throw new Error('not implemented');
+}
+
+/** T6.07: removes the user's star from `owner/name`. */
+export const unstarRepo: (
+  client: GitHubClient,
+  fullName: string,
+  options?: PageRequestOptions,
+) => Promise<Result<void, GitHubApiError>> = notImplemented;
