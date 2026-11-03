@@ -7,6 +7,7 @@ import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { LibraryRoute } from './LibraryRoute';
+import { USER_DATA_READ_INTERVAL_MS } from './read-rhythm';
 import { createUserStores } from './user-stores';
 
 // T3.09, T3.18, T3.19: the library joins the live user data into its views. The details pane of
@@ -105,6 +106,35 @@ describe('LibraryRoute', () => {
     expect(
       plain(within(details).getByRole('link', { name: /drive\.google\.com/u }).textContent),
     ).toContain('Google Drive');
+  });
+
+  // Review M8: outside a sync too, the user data (and with it the 10,000 views) is read again at
+  // most once per USER_DATA_READ_INTERVAL_MS, so a note that autosaves while the user types does
+  // not rebuild the library every time.
+  it('reads the user data again at most once per interval outside a sync', async () => {
+    const notes = createUserStores(getDb()).notes;
+    renderRoute();
+    await screen.findAllByRole('article');
+    await new Promise((resolve) => {
+      setTimeout(resolve, USER_DATA_READ_INTERVAL_MS);
+    });
+    await notes.save(1, 'First draft');
+    await waitFor(() => {
+      expect(within(grid()).getByText('First draft')).toBeDefined();
+    });
+
+    await notes.save(1, 'Second draft');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+
+    expect(within(grid()).queryByText('Second draft')).toBeNull();
+    await waitFor(
+      () => {
+        expect(within(grid()).getByText('Second draft')).toBeDefined();
+      },
+      { timeout: USER_DATA_READ_INTERVAL_MS * 2 },
+    );
   });
 
   it('finds a repository by its note', async () => {
