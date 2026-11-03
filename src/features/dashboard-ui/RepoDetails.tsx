@@ -9,6 +9,7 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
+import { StarAction } from '@/features/saved/StarAction';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagPicker } from '@/features/tags/TagPicker';
 import { useT } from '@/shared/i18n/use-t';
@@ -168,6 +169,7 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
             ))}
           </p>
         )}
+        <StarAction key={repo.id} repo={repo} />
         <GitHubLink href={repo.htmlUrl} />
         <UserDataSections repo={repo} />
       </div>

@@ -59,11 +59,20 @@ export async function isRepoStarred(
   return map(response, (answer) => answer.data === 204);
 }
 
-/** Stars `owner/name` for the user (T3.25). */
-export function starRepo(
+/**
+ * Stars `owner/name` for the user (T3.25): `PUT /user/starred/{owner}/{repo}` with no body,
+ * answered by 204. It needs the optional Starring write permission; a refusal is a typed error.
+ */
+export async function starRepo(
   client: GitHubClient,
   fullName: string,
   options: PageRequestOptions = {},
 ): Promise<Result<void, GitHubApiError>> {
-  throw new Error(`not implemented: ${client.baseUrl} ${fullName} ${typeof options}`);
+  const [, owner, name] = FULL_NAME.exec(fullName) ?? [];
+  if (owner === undefined || name === undefined) {
+    return err(new GitHubValidationError(['fullName']));
+  }
+  const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  const response = await client.getStatus(path, [204], { ...signalOnly(options), method: 'PUT' });
+  return map(response, () => undefined);
 }

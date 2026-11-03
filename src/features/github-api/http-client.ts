@@ -61,6 +61,8 @@ export interface GitHubClientOptions {
 }
 
 export interface RequestOptions {
+  /** GET by default; PUT only for a write that answers with a status (starring, T3.25). */
+  readonly method?: 'GET' | 'PUT';
   /** The Accept header; GitHub's JSON media type by default. */
   readonly accept?: string;
   /** Sends `If-None-Match`; a 304 answer becomes `GitHubNotModifiedError`. */
@@ -179,7 +181,7 @@ function resolveUrl(baseUrl: string, pathOrUrl: string): string | null {
 
 function requestInit(token: string, options: RequestOptions, signal: AbortSignal): RequestInit {
   return {
-    method: 'GET',
+    method: options.method ?? 'GET',
     headers: {
       Accept: options.accept ?? GITHUB_JSON,
       Authorization: `Bearer ${token}`,
