@@ -482,6 +482,8 @@ export const en = {
   'errors.bulk.restarFailed': 'GitHub could not star this repository again (HTTP {status}).',
   'errors.bulk.undoGone':
     'This action can no longer be undone: it is more than 7 days old, or it was undone already.',
+  'errors.bulk.needsGitHub':
+    'This action changes your stars on GitHub, so it runs through GitHub, one repository a second.',
   'bulk.warning.createsTag': {
     one: 'A new tag will be created.',
     other: '{count} new tags will be created.',

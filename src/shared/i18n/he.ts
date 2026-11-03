@@ -458,6 +458,8 @@ export const he: Messages = {
   'errors.bulk.unstarFailed': 'GitHub לא הסיר את הכוכב מהריפו הזה (HTTP {status}).',
   'errors.bulk.restarFailed': 'GitHub לא סימן שוב את הריפו הזה בכוכב (HTTP {status}).',
   'errors.bulk.undoGone': 'כבר אי אפשר לבטל את הפעולה הזו: היא בת יותר מ-7 ימים, או שכבר בוטלה.',
+  'errors.bulk.needsGitHub':
+    'הפעולה הזו משנה את הכוכבים שלך ב-GitHub, ולכן היא רצה דרך GitHub, ריפו אחד בשנייה.',
   'bulk.warning.createsTag': {
     one: 'ייווצר תג חדש.',
     two: 'ייווצרו שני תגים חדשים.',
