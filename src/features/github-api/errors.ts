@@ -1,3 +1,6 @@
+// Typed failures of the GitHub client (PRD 3.5, "errors"). Each carries a stable `code`, the i18n
+// key the UI shows (`messageKey`) and the details needed to recover. Messages are static English
+// for logs: an error never holds the token, a request header, a URL or a response body.
 import type { MessageKey } from '@/shared/i18n/en';
 
 export type GitHubErrorCode =
@@ -14,72 +17,82 @@ export abstract class GitHubApiError extends Error {
   abstract readonly messageKey: MessageKey;
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
-}
-
+/** 401: the token is wrong, expired or revoked. Syncs stop; local data stays (PRD 3.5). */
 export class GitHubAuthError extends GitHubApiError {
+  override readonly name = 'GitHubAuthError';
   readonly code = 'auth';
   readonly messageKey = 'errors.github.auth';
+
   constructor() {
-    super();
-    notImplemented();
+    super('GitHub rejected the token (HTTP 401).');
   }
 }
 
+/** 403 or 429 with `x-ratelimit-remaining: 0`: wait until `resetAt` (epoch milliseconds). */
 export class GitHubRateLimitError extends GitHubApiError {
+  override readonly name = 'GitHubRateLimitError';
   readonly code = 'rate-limit';
   readonly messageKey = 'errors.github.rateLimit';
+
   constructor(readonly resetAt: number) {
-    super();
-    notImplemented();
+    super('The GitHub rate limit is used up until it resets.');
   }
 }
 
+/** A secondary rate limit: retry after `retryAfterMs`; `attempts` counts the tries so far. */
 export class GitHubSecondaryRateLimitError extends GitHubApiError {
+  override readonly name = 'GitHubSecondaryRateLimitError';
   readonly code = 'secondary-rate-limit';
   readonly messageKey = 'errors.github.secondaryRateLimit';
+
   constructor(
     readonly retryAfterMs: number,
     readonly attempts: number,
   ) {
-    super();
-    notImplemented();
+    super('GitHub asked to slow down (secondary rate limit).');
   }
 }
 
+/** 304 to a conditional request: the page has not changed since `etag`. */
 export class GitHubNotModifiedError extends GitHubApiError {
+  override readonly name = 'GitHubNotModifiedError';
   readonly code = 'not-modified';
   readonly messageKey = 'errors.github.notModified';
+
   constructor(readonly etag: string | null) {
-    super();
-    notImplemented();
+    super('GitHub reports no change since the last request (HTTP 304).');
   }
 }
 
+/** The request did not complete: offline, DNS or TLS failure, or `aborted` by the caller. */
 export class GitHubNetworkError extends GitHubApiError {
+  override readonly name = 'GitHubNetworkError';
   readonly code = 'network';
   readonly messageKey = 'errors.github.network';
+
   constructor(readonly aborted: boolean) {
-    super();
-    notImplemented();
+    super(aborted ? 'The GitHub request was aborted.' : 'GitHub could not be reached.');
   }
 }
 
+/** A response, or a URL to request, of an unexpected shape. `paths` names fields, not values. */
 export class GitHubValidationError extends GitHubApiError {
+  override readonly name = 'GitHubValidationError';
   readonly code = 'validation';
   readonly messageKey = 'errors.github.validation';
+
   constructor(readonly paths: readonly string[]) {
-    super();
-    notImplemented();
+    super('GitHub data failed validation.');
   }
 }
 
+/** Any other unexpected status: 403 without a rate limit (a missing permission), 404, 422, 5xx. */
 export class GitHubHttpError extends GitHubApiError {
+  override readonly name = 'GitHubHttpError';
   readonly code = 'http';
   readonly messageKey = 'errors.github.http';
+
   constructor(readonly status: number) {
-    super();
-    notImplemented();
+    super(`GitHub answered with HTTP ${String(status)}.`);
   }
 }
