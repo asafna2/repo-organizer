@@ -38,6 +38,17 @@ describe('DB_VERSIONS', () => {
     });
   });
 
+  it('adds the Phase 4 folder tables in version 3, without changing earlier versions', () => {
+    expect(DB_VERSIONS[2]).toEqual({
+      version: 3,
+      stores: {
+        folders: 'id',
+        folderItems: '[folderId+repoId], folderId, repoId',
+        listsSnapshot: 'listId',
+      },
+    });
+  });
+
   it('lists versions in strictly increasing order, so later phases only append', () => {
     const versions = DB_VERSIONS.map((entry) => entry.version);
 

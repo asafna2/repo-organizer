@@ -190,6 +190,59 @@ export interface ImportBatch extends SyncMeta {
   readonly undoneAt: IsoDateTime | null;
 }
 
+// Phase 4: folders (FR-06, FR-18) and the read snapshot of GitHub Lists (T4.10).
+
+/** The GitHub List a folder is mapped to (Phase 9 write-back); null until the user maps one. */
+export interface FolderGithubList {
+  readonly listId: string;
+  /** The list's own name on GitHub: at most 32 characters there (D44). */
+  readonly name: string;
+  readonly isPrivate: boolean;
+  readonly lastPushedAt: IsoDateTime | null;
+}
+
+/**
+ * A row of `folders` (key `id`; no index on `parentId`: the tree is built in memory). The tree
+ * rules of FR-18 hold for live folders: no cycle, at most 4 levels, and no two siblings whose
+ * names are equal after trim, NFC and case folding (folders/folder-tree.ts).
+ */
+export interface Folder extends SyncMeta {
+  readonly id: string;
+  /** null: a top-level folder (level 1). */
+  readonly parentId: string | null;
+  readonly name: string;
+  readonly description: string | null;
+  /** The order among its siblings, like a link's position; ties fall back to the id. */
+  readonly position: number;
+  readonly githubList: FolderGithubList | null;
+}
+
+/** A row of `folderItems` (key `[folderId+repoId]`; indexes `folderId`, `repoId`). */
+export interface FolderItem extends SyncMeta {
+  readonly folderId: string;
+  readonly repoId: number;
+}
+
+/** One repository of a GitHub List, as the read import saw it. */
+export interface ListSnapshotItem {
+  readonly nodeId: string;
+  /** GraphQL `databaseId`, the REST id; null when GitHub did not give one. */
+  readonly repoId: number | null;
+}
+
+/**
+ * A row of `listsSnapshot` (key `listId`): one GitHub List as the last read import (T4.10) saw
+ * it. GitHub-derived, like `repos`: it is never exported and has no SyncMeta.
+ */
+export interface ListSnapshot {
+  readonly listId: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly isPrivate: boolean;
+  readonly items: readonly ListSnapshotItem[];
+  readonly fetchedAt: IsoDateTime;
+}
+
 /** A repository that the user data of an export file refers to (PRD 3.3). */
 export interface RepoRef {
   readonly id: number;

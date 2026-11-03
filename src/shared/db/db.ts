@@ -5,8 +5,11 @@ import Dexie, { type EntityTable, type Table } from 'dexie';
 import { DB_NAME, DB_VERSIONS, type DbVersion } from './schema';
 import type {
   Backup,
+  Folder,
+  FolderItem,
   ImportBatch,
   Link,
+  ListSnapshot,
   MetaEntry,
   Note,
   Repo,
@@ -29,6 +32,10 @@ export class RepoOrganizerDb extends Dexie {
   declare readonly links: EntityTable<Link, 'id'>;
   declare readonly savedRepos: EntityTable<SavedRepo, 'repoId'>;
   declare readonly importBatches: EntityTable<ImportBatch, 'id'>;
+  // Version 3 (Phase 4): folders and the read snapshot of GitHub Lists.
+  declare readonly folders: EntityTable<Folder, 'id'>;
+  declare readonly folderItems: Table<FolderItem, [string, number]>;
+  declare readonly listsSnapshot: EntityTable<ListSnapshot, 'listId'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);
