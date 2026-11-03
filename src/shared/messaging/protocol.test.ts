@@ -32,17 +32,30 @@ describe('envelopeSchema', () => {
 });
 
 describe('messageDefinitions', () => {
-  it('lists the dashboard messages, accepted from extension pages only', () => {
-    expect(Object.keys(messageDefinitions).toSorted()).toEqual([
-      'lists/import',
-      'repos/list',
-      'sync/cancel',
-      'sync/start',
-      'sync/status',
-    ]);
-    for (const definition of Object.values(messageDefinitions)) {
-      expect(definition.senders).toEqual(['extension-page']);
+  it('accepts the dashboard messages from extension pages only', () => {
+    const dashboard = ['lists/import', 'repos/list', 'sync/cancel', 'sync/start', 'sync/status'];
+    for (const type of dashboard) {
+      expect(Object.hasOwn(messageDefinitions, type)).toBe(true);
+      expect(Object.getOwnPropertyDescriptor(messageDefinitions, type)?.value).toMatchObject({
+        senders: ['extension-page'],
+      });
     }
+  });
+
+  it('accepts the content script only on the messages that name it (Phase 7)', () => {
+    const fromContent = Object.entries(messageDefinitions)
+      .filter(([, definition]) =>
+        (definition.senders as readonly string[]).includes('github-content'),
+      )
+      .map(([type]) => type);
+
+    expect(
+      fromContent.every((type) =>
+        /^(annotations|tags|folders|dashboard|inject|links|owner|saved)\//.test(type),
+      ),
+    ).toBe(true);
+    expect(fromContent).not.toContain('capture/activeTab');
+    expect(fromContent).not.toContain('sync/start');
   });
 
   it('validates payloads strictly', () => {

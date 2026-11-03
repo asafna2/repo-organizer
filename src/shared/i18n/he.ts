@@ -451,4 +451,19 @@ export const he: Messages = {
   'followUps.notification.unknownRepo': 'ריפו {id}',
   // Phase 5 merge: the follow-up date sort (see en.ts).
   'sort.due': 'תאריך מעקב',
+  // Phase 7, logic half: injections on github.com, tab capture and owner-page import (see en.ts).
+  'errors.inject.otherPage': 'הבקשה הזו לא מתייחסת לריפו שבדף.',
+  'errors.inject.notInLibrary': 'הריפו הזה עוד לא בספרייה שלך. יש לשמור אותו קודם.',
+  'errors.capture.noTab': 'אין לשונית פתוחה לשמירה.',
+  'errors.capture.scheme': 'אפשר לשמור כקישור רק דפי אינטרנט (http או https).',
+  'errors.capture.invalid': 'אי אפשר לשמור את הכתובת הזו כקישור.',
+  'contextMenu.saveLink': 'שמירה כקישור לריפו…',
+  'errors.ownerImport.notOwnerPage': 'יש לפתוח את הדף של המשתמש או הארגון כדי להוסיף ממנו.',
+  'errors.ownerImport.notFound': 'אין ב-GitHub משתמש או ארגון בשם הזה.',
+  'errors.ownerImport.notListed':
+    'חלק מהריפוזיטוריז שנבחרו אינם ריפוזיטוריז ציבוריים של הבעלים האלה. שום דבר לא השתנה.',
+  'errors.ownerImport.batchNotFound': 'הייבוא הזה כבר לא קיים.',
+  'errors.ownerImport.pending': 'אפשר לבטל רק אחרי שכל הכוכבים של הייבוא הזה נכתבו.',
+  'errors.ownerImport.undone': 'הייבוא הזה כבר בוטל.',
+  'errors.ownerImport.otherDevice': 'הייבוא הזה נעשה במכשיר אחר; אפשר לבטל אותו שם.',
 };

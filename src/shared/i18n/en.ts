@@ -473,6 +473,23 @@ export const en = {
   'followUps.notification.unknownRepo': 'Repository {id}',
   // Phase 5 merge: the follow-up date sort joins the sort menu, which names every sort key.
   'sort.due': 'Follow-up date',
+  // Phase 7, logic half: injections on github.com, tab capture and owner-page import. Errors of
+  // the content script's requests (errors.inject.*), of capture (errors.capture.*) and of the
+  // owner-page import (errors.ownerImport.*), and the context menu item (T7.18).
+  'errors.inject.otherPage': 'This request is not for the repository on this page.',
+  'errors.inject.notInLibrary': 'This repository is not in your library yet. Save it first.',
+  'errors.capture.noTab': 'There is no open tab to save.',
+  'errors.capture.scheme': 'Only web pages (http or https) can be saved as links.',
+  'errors.capture.invalid': 'This address cannot be saved as a link.',
+  'contextMenu.saveLink': 'Save as a link to a repository…',
+  'errors.ownerImport.notOwnerPage': 'Open the page of this user or organization to add from it.',
+  'errors.ownerImport.notFound': 'GitHub has no user or organization of that name.',
+  'errors.ownerImport.notListed':
+    'Some of the chosen repositories are not public repositories of this owner. Nothing was changed.',
+  'errors.ownerImport.batchNotFound': 'This import no longer exists.',
+  'errors.ownerImport.pending': 'Undo is possible once every star of this import is written.',
+  'errors.ownerImport.undone': 'This import was already undone.',
+  'errors.ownerImport.otherDevice': 'This import was made on another device; undo it there.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

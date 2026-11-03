@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { repoRecordSchema, syncStateSchema } from '@/shared/db/schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
+import { injectMessages } from './protocol-inject';
 
 /** The most repositories one `repos/list` answer carries. */
 export const REPOS_PAGE_LIMIT = 500;
@@ -96,6 +97,8 @@ export const messageDefinitions = {
     response: listsImportResultSchema,
     senders: ['extension-page'],
   },
+  // Phase 7: the github.com content script (protocol-inject.ts).
+  ...injectMessages,
 } as const satisfies Protocol;
 
 export type MessageDefinitions = typeof messageDefinitions;
