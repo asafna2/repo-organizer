@@ -2,7 +2,7 @@
 // with the brand, "Open dashboard" and the capture of the current tab. It follows the language
 // and the theme of the settings (D51), as the dashboard does, and syncs nothing. Opening the
 // dashboard brings an open dashboard tab to the front or opens one, then closes the popup.
-import type { ReactElement, ReactNode } from 'react';
+import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { useSettings } from '@/features/settings/use-settings';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider, useT } from '@/shared/i18n/use-t';
@@ -25,10 +25,16 @@ function PopupFrame(props: {
   readonly children: ReactNode;
 }): ReactElement {
   const { t } = useT();
+  const name = t('capture.dialog');
+  // popup.html's <title> is __MSG_actionTitle__, which WXT makes the toolbar tooltip (_locales
+  // translate it there); HTML is not translated, so the page names itself here.
+  useEffect(() => {
+    document.querySelector('title')?.replaceChildren(name);
+  }, [name]);
   return (
     <div
       role="dialog"
-      aria-label={t('capture.dialog')}
+      aria-label={name}
       className="flex w-[400px] max-w-full flex-col border-2 border-frame bg-card text-ink"
     >
       <div className="flex items-center gap-2.5 border-b border-line ps-3.5 pe-1.5">

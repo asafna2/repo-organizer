@@ -174,6 +174,17 @@ function pinnedKeyProblems(manifest: unknown, expectation: ManifestExpectation):
   });
 }
 
+/** T7.17: the toolbar action as a whole, when the expectation names one. */
+function actionProblems(manifest: unknown, expectation: ManifestExpectation): readonly string[] {
+  if (expectation.action === undefined) {
+    return [];
+  }
+  const actual = field(manifest, 'action');
+  return JSON.stringify(canonical(actual)) === JSON.stringify(canonical(expectation.action))
+    ? []
+    : [`action is ${JSON.stringify(actual)}, expected ${JSON.stringify(expectation.action)}`];
+}
+
 function manifestProblems(
   root: string,
   files: readonly string[],
@@ -189,6 +200,7 @@ function manifestProblems(
   return [
     ...cspProblems(manifest, expectation.extensionPagesCsp),
     ...pinnedKeyProblems(manifest, expectation),
+    ...actionProblems(manifest, expectation),
   ];
 }
 

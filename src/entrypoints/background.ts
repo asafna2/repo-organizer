@@ -21,7 +21,6 @@ import { getDb } from '@/shared/db/db';
 import { contentAdmission, createContentBudget } from '@/shared/messaging/content-budget';
 import { createMessageRouter, listenForMessages } from '@/shared/messaging/router';
 import { restrictToTrustedContexts } from '@/shared/storage-access';
-import { openDashboard } from '@/shared/navigation/open-dashboard';
 
 // The service worker (PRD 3.1). Listeners are added synchronously on every start, as MV3
 // requires, and the worker keeps no long-lived state in memory: the sync checkpoint lives in
@@ -31,12 +30,8 @@ export default defineBackground(() => {
   // browser can; the content script asks the background for everything it needs.
   void restrictToTrustedContexts(browser.storage.local);
 
-  // D11, D12: until the popup of P7's UI half arrives, a click on the toolbar icon opens the
-  // dashboard tab, or brings it to the front when it is already open. The popup (T7.17) removes
-  // this listener: with action.default_popup set, onClicked no longer fires.
-  browser.action.onClicked.addListener(() => {
-    void openDashboard();
-  });
+  // D12 (T7.17): the toolbar icon opens the popup (src/entrypoints/popup, action.default_popup),
+  // which saves the tab and opens the dashboard; the background no longer listens for the click.
 
   // T2.12: the sync alarms, onStartup and onInstalled, and the dashboard's sync messages.
   // T4.10: the dashboard's one-time read import of GitHub Lists.

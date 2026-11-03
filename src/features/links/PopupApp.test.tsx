@@ -25,6 +25,8 @@ beforeEach(async () => {
   await getDb().repos.clear();
   await createRepoStore(getDb()).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);
   document.documentElement.removeAttribute('data-theme');
+  // popup.html has a <title> (WXT's action tooltip); the jsdom document gets one too.
+  document.head.replaceChildren(document.createElement('title'));
 });
 
 function renderPopup() {
@@ -49,6 +51,8 @@ describe('PopupApp', () => {
     expect(screen.getByRole('dialog', { name: en['capture.dialog'] })).toBeTruthy();
     expect(document.documentElement.getAttribute('lang')).toBe('en');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    // The page's <title> is the action's localized tooltip placeholder (WXT); the page names itself.
+    expect(document.title).toBe(en['capture.dialog']);
     fireEvent.click(screen.getByRole('button', { name: en['capture.openDashboard'] }));
     await waitFor(() => {
       expect(close).toHaveBeenCalledOnce();

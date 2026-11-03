@@ -73,6 +73,8 @@ const PHASE_7: ManifestExpectation = {
       js: ['content-scripts/github.js'],
     },
   ],
+  // T7.17 (D12): the toolbar icon opens the popup; the background has no click listener.
+  action: { default_title: '__MSG_actionTitle__', default_popup: 'popup.html' },
 };
 
 export const MANIFEST_EXPECTATIONS: Readonly<Record<BuildTarget, ManifestExpectation>> = {

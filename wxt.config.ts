@@ -51,7 +51,7 @@ export default defineConfig({
       // PRD 3.6, A26, P5: the reminders ask for notifications only when the user turns them on;
       // without it the due count shows on the badge alone.
       optional_permissions: ['notifications'],
-      // No popup until P7 (D12): the icon click reaches the background, which opens the dashboard.
+      // D12 (T7.17): WXT adds default_popup from src/entrypoints/popup; the icon opens the popup.
       action: {
         default_title: '__MSG_actionTitle__',
       },
