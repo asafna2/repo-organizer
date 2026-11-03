@@ -216,3 +216,51 @@ export function DownloadIcon(props: IconProps): ReactElement {
     </Svg>
   );
 }
+
+// Phase 4 (folders, owners).
+
+/** Points down; turn it with `-rotate-90` (left to right) or `rotate-90` (right to left). */
+export function ChevronIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.4}>
+      <path d="m6 9 6 6 6-6" />
+    </Svg>
+  );
+}
+
+/** A folder: a group the user made (FR-06). */
+export function FolderIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 5.5h6l2 2h9v12h-17z" />
+    </Svg>
+  );
+}
+
+/** A new subfolder: a folder with a plus. */
+export function FolderPlusIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 5.5h6l2 2h9v12h-17zM12 11v5M9.5 13.5h5" />
+    </Svg>
+  );
+}
+
+/** An owner group: a building, unlike a folder, since the group is made automatically (FR-20). */
+export function OwnerIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 20.5v-15h9v15M13.5 9.5h6v11M3 20.5h18M7.5 9h3M7.5 12.5h3M7.5 16h3M16.5 13h0M16.5 16.5h0" />
+    </Svg>
+  );
+}
+
+/** The inbox of the unsorted queue (Triage.dc.html). */
+export function InboxIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 13h4.5l1.5 3h5l1.5-3h4.5" />
+      <path d="M6 5h12l2.5 8v6h-17v-6L6 5Z" />
+    </Svg>
+  );
+}

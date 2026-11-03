@@ -454,6 +454,14 @@ export const en = {
     'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
   'errors.lists.noAccess':
     'This token cannot read your GitHub Lists, so none were imported. Importing Lists needs a classic token with the user scope.',
+  // Phase 4, part B: the folder sidebar and view, the folder trees, the owners and the unsorted
+  // queue (T4.07, T4.08, T4.13, T4.15-T4.17, T4.20).
+  'folders.tree': 'Folders',
+  'folders.count': {
+    one: '1 repository',
+    other: '{count} repositories',
+  },
+  'errors.folders.collapsedStorage': 'The folder tree could not remember which folders are closed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

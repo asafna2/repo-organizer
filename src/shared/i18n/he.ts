@@ -432,4 +432,13 @@ export const he: Messages = {
     'הקובץ לא יובא: תיקייה {number} (מזהה {id}) שוברת את עץ התיקיות (לולאה, יותר מ-4 רמות, תיקיית אב חסרה או שתי תת-תיקיות באותו שם). שום דבר לא השתנה.',
   'errors.lists.noAccess':
     'הטוקן הזה לא יכול לקרוא את הרשימות שלך ב-GitHub, ולכן שום רשימה לא יובאה. ייבוא רשימות דורש טוקן classic עם scope user.',
+  // Phase 4, part B: the folder sidebar and view, the trees, the owners and the unsorted queue
+  // (see en.ts).
+  'folders.tree': 'תיקיות',
+  'folders.count': {
+    one: 'ריפו אחד',
+    two: 'שני ריפוזיטוריז',
+    other: '{count} ריפוזיטוריז',
+  },
+  'errors.folders.collapsedStorage': 'עץ התיקיות לא הצליח לזכור אילו תיקיות סגורות.',
 };
