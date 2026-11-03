@@ -190,12 +190,48 @@ export interface ImportBatch extends SyncMeta {
   readonly undoneAt: IsoDateTime | null;
 }
 
+/** A repository that the user data of an export file refers to (PRD 3.3). */
+export interface RepoRef {
+  readonly id: number;
+  // Gate G6 interim default, as on `Repo`: the node id may be unknown.
+  readonly nodeId: string | null;
+  readonly fullName: string;
+}
+
 /**
- * A row of `backups` (key `id`; index `createdAt`): an automatic backup taken before an import.
- * The backup store of T3.12 adds the export file itself; fields outside the indexes need no new
- * schema version.
+ * The JSON export file (FR-05, PRD 3.3), schema version 2: every user record, tombstones
+ * included, in a deterministic order. Never included: the token, settings, the undo log, the
+ * Lists outbox and GitHub metadata beyond `repoRefs`. `followUps`, `folders` and `folderItems`
+ * stay empty until Phases 5 and 4 add those records; this version refuses a file that has some.
+ */
+export interface ExportFile {
+  readonly format: 'repo-organizer-export';
+  readonly schemaVersion: 2;
+  readonly exportedAt: IsoDateTime;
+  readonly appVersion: string;
+  readonly repoRefs: readonly RepoRef[];
+  readonly tags: readonly Tag[];
+  readonly repoTags: readonly RepoTag[];
+  readonly notes: readonly Note[];
+  readonly followUps: readonly never[];
+  readonly folders: readonly never[];
+  readonly folderItems: readonly never[];
+  readonly links: readonly Link[];
+  readonly savedRepos: readonly SavedRepo[];
+  readonly importBatches: readonly ImportBatch[];
+}
+
+/** Why a backup was taken: before an import (T3.12), so undo can restore it. */
+export type BackupReason = 'import';
+
+/**
+ * A row of `backups` (key `id`; index `createdAt`): an automatic backup taken before an import,
+ * as a whole export file. The newest three are kept (PRD 3.4). Fields outside the indexes need
+ * no new schema version.
  */
 export interface Backup {
   readonly id: string;
   readonly createdAt: IsoDateTime;
+  readonly reason: BackupReason;
+  readonly file: ExportFile;
 }

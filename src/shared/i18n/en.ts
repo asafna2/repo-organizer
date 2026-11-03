@@ -85,6 +85,46 @@ export const en = {
   'errors.links.notFound': 'This link no longer exists.',
   'errors.saved.alreadySourced':
     'This repository is already starred or yours, so there is no need to save it.',
+  // Phase 3, part B: export and import (FR-05, T3.10-T3.12, T3.21) and the GraphQL refresh of
+  // saved repositories (T3.24). An import error names the record by `{collection}` (one of the
+  // `export.collection.*` labels), `{number}` (1-based) and `{id}`, never by its content.
+  'errors.github.graphql':
+    'GitHub answered with an error. Nothing was changed; the refresh tries again later.',
+  'errors.export.storage':
+    'Your data could not be read in this browser, so no export file was made. Try again.',
+  'errors.export.invalidData':
+    'Some of the {collection} have an unexpected format, so no export file was made.',
+  'errors.import.tooLarge':
+    'The file is larger than {max} MB, so it was not imported. Nothing was changed.',
+  'errors.import.notJson':
+    'The file is not a valid JSON file, so it was not imported. Nothing was changed.',
+  'errors.import.notExport':
+    'The file is not a Repo Organizer export, so it was not imported. Nothing was changed.',
+  'errors.import.malformed':
+    'The export file is incomplete or damaged, so it was not imported. Nothing was changed.',
+  'errors.import.futureVersion':
+    'The file comes from a newer version of the extension (format {version}). Update the extension and try again. Nothing was changed.',
+  'errors.import.invalidRecord':
+    'The file was not imported: item {number} of the {collection} (id {id}) is not valid. Nothing was changed.',
+  'errors.import.forbiddenLink':
+    'The file was not imported: link {number} (id {id}) is not an http or https address. Nothing was changed.',
+  'errors.import.duplicateRecord':
+    'The file was not imported: item {number} of the {collection} (id {id}) appears twice. Nothing was changed.',
+  'errors.import.unsupportedContent':
+    'The file has {collection}, which this version cannot import yet. Nothing was changed.',
+  'errors.import.storage':
+    'The import could not be saved in this browser. Nothing was changed. Try again.',
+  'errors.import.backupNotFound': 'This import can no longer be undone: its backup is gone.',
+  'export.collection.repoRefs': 'repository references',
+  'export.collection.tags': 'tags',
+  'export.collection.repoTags': 'tags on repositories',
+  'export.collection.notes': 'notes',
+  'export.collection.followUps': 'follow-up dates',
+  'export.collection.folders': 'folders',
+  'export.collection.folderItems': 'repositories in folders',
+  'export.collection.links': 'links',
+  'export.collection.savedRepos': 'saved repositories',
+  'export.collection.importBatches': 'owner-page imports',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
