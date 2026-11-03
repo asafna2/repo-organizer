@@ -9,9 +9,12 @@ import type { SyncStateStore } from './sync-state-store';
 export const ALARM_INCREMENTAL = 'sync:incremental';
 export const ALARM_FULL = 'sync:full';
 export const ALARM_RESUME = 'sync:resume';
+/** One-shot: a scheduled full sync that found the lock taken tries again (review M3). */
+export const ALARM_FULL_RETRY = 'sync:full-retry';
 export const INCREMENTAL_PERIOD_MINUTES = 6 * 60;
 export const FULL_PERIOD_MINUTES = 24 * 60;
 export const RESUME_PERIOD_MINUTES = 1;
+export const FULL_RETRY_DELAY_MS = 5 * 60_000;
 
 export interface AlarmInfo {
   readonly name: string;

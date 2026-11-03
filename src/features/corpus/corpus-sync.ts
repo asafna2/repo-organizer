@@ -248,9 +248,21 @@ export function resumeSync(deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
   return guarded(run, () => drainAndPurge(run));
 }
 
+/** An incremental sync runs a full one when the last full sync is older than this (review M3). */
+export const FULL_SYNC_MAX_AGE_MS = 24 * 60 * 60_000;
+
+function isFullDue(run: Run, lastFullAt: string | null | undefined): boolean {
+  return (
+    lastFullAt === null ||
+    lastFullAt === undefined ||
+    run.clock.now() - Date.parse(lastFullAt) > FULL_SYNC_MAX_AGE_MS
+  );
+}
+
 /**
- * New stars only (PRD 3.5). The first sync, and a sync while a full run is unfinished, run the
- * full sync instead.
+ * New stars only (PRD 3.5). The first sync, a sync while a full run is unfinished, and a sync more
+ * than a day after the last full one run the full sync instead: a scheduled full sync that found
+ * the lock taken is not lost (review M3).
  */
 export function runIncrementalSync(deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
   const run = toRun(deps);
@@ -259,7 +271,7 @@ export function runIncrementalSync(deps: CorpusSyncDeps): Promise<CorpusSyncResu
     if (states.some(isUnfinished)) {
       return drainAndPurge(run);
     }
-    if (states[0]?.lastFullAt === null) {
+    if (isFullDue(run, states[0]?.lastFullAt)) {
       return fullSync(run);
     }
     return summarize([await runIncremental(run)]);

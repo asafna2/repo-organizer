@@ -24,8 +24,10 @@ import {
 } from './corpus-sync';
 import {
   ALARM_FULL,
+  ALARM_FULL_RETRY,
   ALARM_INCREMENTAL,
   ALARM_RESUME,
+  FULL_RETRY_DELAY_MS,
   RESUME_PERIOD_MINUTES,
   ensureAlarms,
   ensurePeriodic,
@@ -40,6 +42,7 @@ import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
 
 export {
   ALARM_FULL,
+  ALARM_FULL_RETRY,
   ALARM_INCREMENTAL,
   ALARM_RESUME,
   FULL_PERIOD_MINUTES,
@@ -270,27 +273,45 @@ async function start(rt: Runtime, kind: SyncKind, scheduled: boolean): Promise<S
   return client === null ? { status: 'no-token' } : launch(rt, kind, client);
 }
 
+/** A scheduled sync. A full one that finds the lock taken tries again later (review M3). */
 async function runScheduled(rt: Runtime, kind: SyncKind): Promise<StartOutcome['status']> {
   const outcome = await start(rt, kind, true);
   if (outcome.status === 'started') {
     await outcome.done;
   }
+  if (outcome.status === 'busy' && kind === 'full') {
+    await rt.ctx.alarms.create(ALARM_FULL_RETRY, {
+      when: rt.ctx.clock.now() + FULL_RETRY_DELAY_MS,
+    });
+  }
   return outcome.status;
 }
 
-async function handleAlarm(rt: Runtime, alarm: { readonly name: string }): Promise<void> {
-  if (alarm.name === ALARM_INCREMENTAL || alarm.name === ALARM_FULL) {
-    await runScheduled(rt, alarm.name === ALARM_FULL ? 'full' : 'incremental');
-    return;
+/** The retried full sync runs unless a full sync completed since it was put off. */
+async function retryFull(rt: Runtime): Promise<void> {
+  const { lastFullAt } = await rt.ctx.states.load('starred');
+  const since = lastFullAt === null ? null : rt.ctx.clock.now() - Date.parse(lastFullAt);
+  if (since === null || since > FULL_RETRY_DELAY_MS) {
+    await runScheduled(rt, 'full');
   }
-  if (alarm.name !== ALARM_RESUME) {
-    return;
-  }
+}
+
+async function resumeOrClear(rt: Runtime): Promise<void> {
   const unfinished = (await rt.ctx.states.loadMany(CORPUS_SOURCES)).some(isUnfinished);
   const status = unfinished ? await runScheduled(rt, 'resume') : null;
   // Nothing to resume, or nothing that may run without the user: the worker stops waking up.
   if (status === null || status === 'blocked' || status === 'no-token') {
     await rt.ctx.alarms.clear(ALARM_RESUME);
+  }
+}
+
+async function handleAlarm(rt: Runtime, alarm: { readonly name: string }): Promise<void> {
+  if (alarm.name === ALARM_INCREMENTAL || alarm.name === ALARM_FULL) {
+    await runScheduled(rt, alarm.name === ALARM_FULL ? 'full' : 'incremental');
+  } else if (alarm.name === ALARM_FULL_RETRY) {
+    await retryFull(rt);
+  } else if (alarm.name === ALARM_RESUME) {
+    await resumeOrClear(rt);
   }
 }
 
