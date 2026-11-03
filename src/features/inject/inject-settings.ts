@@ -10,7 +10,6 @@ import { z } from 'zod';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import {
   HIDDEN_PAGES_MAX,
-  INJECT_SURFACES,
   injectDiagnosticSchema,
   pageKeySchema,
   type InjectDiagnosticReport,
@@ -18,7 +17,6 @@ import {
   type InjectSurface,
 } from '@/shared/messaging/protocol-inject';
 import { systemClock, type Clock } from '@/shared/time/clock';
-import { pageKeyOf, type GitHubPage } from './page-detect';
 
 export const INJECT_SETTINGS_KEY = 'inject.v1';
 export const INJECT_DIAGNOSTICS_KEY = 'inject.diagnostics';
@@ -96,21 +94,8 @@ export function parseInjectSettings(raw: unknown): InjectSettings {
   };
 }
 
-function isSurface(kind: GitHubPage['kind']): kind is InjectSurface {
-  return INJECT_SURFACES.some((surface) => surface === kind);
-}
-
-/** Whether anything may be injected on `page` under `settings`. */
-export function isInjectionShown(settings: InjectSettings, page: GitHubPage): boolean {
-  const key = pageKeyOf(page);
-  return (
-    settings.enabled &&
-    isSurface(page.kind) &&
-    settings.surfaces[page.kind] &&
-    key !== null &&
-    !settings.hiddenPages.includes(key)
-  );
-}
+// The gate itself is pure (inject-shown.ts), so the content script uses it without this module.
+export { isInjectionShown } from './inject-shown';
 
 /** The settings with `pageKey` hidden (newest last, at most 200) or shown again. */
 export function withPageHidden(
