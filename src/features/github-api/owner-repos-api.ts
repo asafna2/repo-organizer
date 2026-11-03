@@ -5,7 +5,9 @@
 // number and never by a URL from the page, and the Link header tells whether another follows.
 // The login passes GitHub's rule before any request and is encoded into the path. Every item
 // passes Zod on its own: a bad one is skipped and counted, and so is any repository of another
-// owner. Each call asks one page, so the content script pages through the list (PRD 3.2).
+// owner. Each call asks one page, so the content script pages through the list (PRD 3.2). An
+// import (T7.23) checks its chosen repositories with `collectOwnerRepos`: one type request, then
+// pages until every chosen one is found.
 import { z } from 'zod';
 import { isGitHubLogin } from '@/features/inject/page-detect';
 import type { GitHubRepoFields } from '@/shared/db/types';
@@ -66,13 +68,28 @@ export interface OwnerRepos {
   readonly repos: ReadonlyMap<number, GitHubRepoFields>;
 }
 
-/** T7.23 stub: specified by owner-repos-api.test.ts. */
-export const collectOwnerRepos: (
+/** One page of the owner's listing: its own valid items, the rest counted as invalid. */
+async function fetchOwnerPage(
   client: GitHubClient,
-  login: string,
-  ids: ReadonlySet<number>,
-) => Promise<Result<OwnerRepos, GitHubApiError>> = () =>
-  Promise.resolve(err(new GitHubValidationError(['stub'])));
+  owner: Owner,
+  page: number,
+): Promise<Result<OwnerReposPage, GitHubApiError>> {
+  const answer = await client.getJson(ownerReposPath(owner, page), restListSchema);
+  if (!answer.success) {
+    return answer;
+  }
+  const schemas = { item: repoFieldsSchema, id: restRepoIdSchema };
+  const parsed = toRepoPage(answer.data, schemas, logger, 'owner');
+  const own = parsed.items.filter(
+    (item) => item.ownerLogin.toLowerCase() === owner.login.toLowerCase(),
+  );
+  return ok({
+    owner,
+    items: own,
+    invalid: parsed.invalid.length + parsed.items.length - own.length,
+    hasNext: answer.data.nextUrl !== null,
+  });
+}
 
 /** One page (1 to 50) of the public repositories of the owner `login`. */
 export async function listOwnerRepos(
@@ -87,22 +104,36 @@ export async function listOwnerRepos(
     return err(new GitHubValidationError(['page']));
   }
   const owner = await fetchOwner(client, login);
+  return owner.success ? fetchOwnerPage(client, owner.data, page) : owner;
+}
+
+/**
+ * T7.23: the repositories among `ids` that the owner `login` lists, with the owner. The type is
+ * asked once, then pages are read until every id is found or the listing ends (50 pages at most).
+ */
+export async function collectOwnerRepos(
+  client: GitHubClient,
+  login: string,
+  ids: ReadonlySet<number>,
+): Promise<Result<OwnerRepos, GitHubApiError>> {
+  if (!isGitHubLogin(login)) {
+    return err(new GitHubValidationError(['login']));
+  }
+  const owner = await fetchOwner(client, login);
   if (!owner.success) {
     return owner;
   }
-  const answer = await client.getJson(ownerReposPath(owner.data, page), restListSchema);
-  if (!answer.success) {
-    return answer;
+  let repos: ReadonlyMap<number, GitHubRepoFields> = new Map();
+  for (let page = 1; page <= OWNER_PAGES_MAX && repos.size < ids.size; page += 1) {
+    const listed = await fetchOwnerPage(client, owner.data, page);
+    if (!listed.success) {
+      return listed;
+    }
+    const wanted = listed.data.items.filter((item) => ids.has(item.id));
+    repos = new Map([...repos, ...wanted.map((item) => [item.id, item] as const)]);
+    if (!listed.data.hasNext) {
+      break;
+    }
   }
-  const schemas = { item: repoFieldsSchema, id: restRepoIdSchema };
-  const parsed = toRepoPage(answer.data, schemas, logger, 'owner');
-  const own = parsed.items.filter(
-    (item) => item.ownerLogin.toLowerCase() === owner.data.login.toLowerCase(),
-  );
-  return ok({
-    owner: owner.data,
-    items: own,
-    invalid: parsed.invalid.length + parsed.items.length - own.length,
-    hasNext: answer.data.nextUrl !== null,
-  });
+  return ok({ owner: owner.data, repos });
 }
