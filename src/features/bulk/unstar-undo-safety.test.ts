@@ -151,6 +151,22 @@ describe('undoUnstar: renamed repositories and refusals (review L2)', () => {
   });
 });
 
+describe('undoUnstar: a star given and taken back on github.com since (review L6)', () => {
+  it('leaves a repository a sync saw starred again, though it is unstarred again now', async () => {
+    const entryId = await unstarred();
+    const row = (await testDb().repos.get(1)) as Repo;
+    // A sync saw it starred again (run-9), then a reconcile took the star away: the corpus
+    // state is the one the unstar left, only the run that last saw the star moved on.
+    await testDb().repos.put({ ...row, seen: { ...row.seen, starredRunId: 'run-9' } });
+
+    const undone = await undoUnstar(testDb(), entryId, runnerDeps());
+
+    expect(undone.success && undone.data).toMatchObject({ restarred: [2, 4], stale: [1] });
+    expect(harness.writes()).toEqual(['PUT example-org/repo-2', 'PUT example-org/repo-4']);
+    expect(await testDb().savedRepos.get(1)).toMatchObject({ deletedAt: null });
+  });
+});
+
 describe('undoUnstar: the settle sweep (review L3)', () => {
   it('turns gone a row the settle leaves with no source and no save', async () => {
     const entryId = await unstarred();

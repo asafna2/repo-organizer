@@ -13,7 +13,7 @@ import type { RepoOrganizerDb } from '../../src/shared/db/db';
 import { sampleRepo } from '../fixtures/repos';
 import { TEST_API } from '../msw/handlers/github-rest';
 import { server } from '../msw/server';
-import { planFor } from './bulk';
+import { itemsOf, planFor } from './bulk';
 import { testClient } from './github-client';
 import { testStoreDeps, type TestStoreDeps } from './user-data';
 
@@ -168,8 +168,8 @@ export function setupUnstarHarness(testDb: () => RepoOrganizerDb): UnstarHarness
       return result.data;
     },
     restarIds: async (entryId) => {
-      const entry = entryId === null ? undefined : await testDb().undoLog.get(entryId);
-      return entry?.restar.map((item) => item.repoId) ?? [];
+      const items = entryId === null ? [] : await itemsOf(testDb(), entryId);
+      return items.flatMap((item) => (item.restar === null ? [] : [item.restar.repoId]));
     },
   };
 }

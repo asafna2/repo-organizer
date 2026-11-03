@@ -53,8 +53,11 @@ describe('DB_VERSIONS', () => {
     expect(DB_VERSIONS[3]).toEqual({ version: 4, stores: { followUps: 'repoId, nextFireAt' } });
   });
 
-  it('adds the Phase 6 undo log in version 5, without changing earlier versions', () => {
-    expect(DB_VERSIONS[4]).toEqual({ version: 5, stores: { undoLog: 'id, createdAt' } });
+  it('adds the Phase 6 undo log and its items in version 5, without changing earlier versions', () => {
+    expect(DB_VERSIONS[4]).toEqual({
+      version: 5,
+      stores: { undoLog: 'id, createdAt', undoItems: '[entryId+seq], entryId, [entryId+repoId]' },
+    });
     expect(DB_VERSIONS).toHaveLength(5);
   });
 

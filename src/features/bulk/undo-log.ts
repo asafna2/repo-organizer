@@ -43,7 +43,9 @@ export interface UndoOutcome {
 
 export interface UndoReport extends UndoOutcome {
   readonly entry: UndoEntry;
-  /** How many records the undo would write back now. */
+  /** An unstar: the undo stars again on GitHub first (undoUnstar), one repository a second. */
+  readonly needsGitHub: boolean;
+  /** How many records (for an unstar, repositories) the undo would write back now. */
   readonly undoable: number;
 }
 
@@ -55,8 +57,8 @@ export type UndoError =
 export interface UndoLog {
   /** The entries that can still be undone, newest first. */
   readonly list: () => Promise<readonly UndoEntry[]>;
-  /** What an undo would restore and what it would leave; null when the entry is gone. */
-  readonly inspect: (id: string) => Promise<UndoReport | null>;
+  /** What an undo would restore and what it would leave, read only; `gone` when it is gone. */
+  readonly inspect: (id: string) => Promise<Result<UndoReport, UndoError>>;
   readonly undo: (id: string) => Promise<Result<UndoOutcome, UndoError>>;
 }
 
@@ -167,7 +169,7 @@ async function inspectEntry(
       throw new DryRun(
         entry === null || outcome === null
           ? null
-          : { entry, undoable: outcome.restored, ...outcome },
+          : { entry, needsGitHub: false, undoable: outcome.restored, ...outcome },
       );
     });
   } catch (thrown) {
@@ -188,7 +190,10 @@ export function createUndoLog(db: RepoOrganizerDb, deps: UndoLogDeps = {}): Undo
       const entries = await db.undoLog.orderBy('createdAt').reverse().toArray();
       return entries.filter((entry) => !isExpired(entry, now));
     },
-    inspect: (id) => inspectEntry(ctx, clock, id),
+    inspect: async (id) => {
+      const report = await inspectEntry(ctx, clock, id);
+      return report === null ? err(UNDO_GONE) : ok(report);
+    },
     undo: (id) => undoEntry(ctx, clock, id),
   };
 }

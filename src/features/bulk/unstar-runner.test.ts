@@ -44,7 +44,7 @@ describe('runUnstar', () => {
     const [entry] = await testDb().undoLog.toArray();
     expect(entry?.id).toBe(report.entryId);
     expect(entry?.label).toEqual({ action: 'unstar', count: 3, name: null, target: null });
-    expect(entry?.restar.map((item) => item.repoId)).toEqual([1, 2, 4]);
+    expect(await harness.restarIds(report.entryId)).toEqual([1, 2, 4]);
   });
 
   it('keeps an unstarred repository as saved, not gone (D49, T6.13)', async () => {
@@ -105,8 +105,7 @@ describe('runUnstar', () => {
     ]);
     expect(report.stoppedBy).toBeNull();
     expect(await testDb().repos.get(2)).toMatchObject({ sources: { starred: true } });
-    const [entry] = await testDb().undoLog.toArray();
-    expect(entry?.restar.map((item) => item.repoId)).toEqual([1, 4]);
+    expect(await harness.restarIds(report.entryId)).toEqual([1, 4]);
   });
 
   it('stops at a 403: the token cannot unstar, so the rest is not tried', async () => {
@@ -255,7 +254,7 @@ describe('undoUnstar', () => {
     expect(undone.success && undone.data.restarred).toEqual([1, 2]);
     expect(undone.success && undone.data.failed.map((item) => item.repoId)).toEqual([4]);
     const [entry] = await testDb().undoLog.toArray();
-    expect(entry?.restar.map((item) => item.repoId)).toEqual([4]);
+    expect(await harness.restarIds(report.entryId)).toEqual([4]);
     expect(entry?.label.count).toBe(1);
     expect(await testDb().repos.get(1)).toMatchObject({ sources: { starred: true } });
     expect(await testDb().repos.get(4)).toMatchObject({ sources: { starred: false } });

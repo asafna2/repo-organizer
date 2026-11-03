@@ -87,6 +87,21 @@ export interface RestarItem {
   readonly fullName: string;
 }
 
+/**
+ * A row of `undoItems` (key `[entryId+seq]`; indexes `entryId`, `[entryId+repoId]`): one patch of
+ * a local action, or one repository of an unstar with its patches and its star to give back.
+ */
+export interface UndoItem {
+  readonly entryId: string;
+  /** The position in the entry, from 0. */
+  readonly seq: number;
+  /** The repository the patches are about; null for a tag, which is not in the repoId index. */
+  readonly repoId: number | null;
+  readonly patches: readonly RecordPatch[];
+  /** Unstar: starred again with `PUT` before the patches apply; null for a local action. */
+  readonly restar: RestarItem | null;
+}
+
 /** A row of `undoLog` (key `id`; index `createdAt`). */
 export interface UndoEntry {
   readonly id: string;

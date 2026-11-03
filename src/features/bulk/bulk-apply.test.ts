@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { folderFixture } from '../../../tests/fixtures/folders';
 import { sampleRepo } from '../../../tests/fixtures/repos';
-import { liveState, planFor } from '../../../tests/support/bulk';
+import { itemsOf, liveState, planFor } from '../../../tests/support/bulk';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
-import { testStoreDeps, type TestStoreDeps } from '../../../tests/support/user-data';
+import { TEST_DEVICE, testStoreDeps, type TestStoreDeps } from '../../../tests/support/user-data';
 import { createFolderItemStore } from '@/features/folders/folder-item-store';
 import { createFollowUpStore } from '@/features/follow-ups/follow-up-store';
 import { createSavedStore } from '@/features/saved/saved-store';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore } from '@/features/tags/tag-store';
 import { applyBulkPlan } from './bulk-apply';
+import type { SyncMeta } from '@/shared/db/types';
+import type { RecordPatch, UserRecordPatch } from '@/shared/db/undo-types';
 import type { BulkPlan } from './bulk-types';
 import { createUndoLog } from './undo-log';
 
@@ -75,12 +77,46 @@ async function apply(plan: BulkPlan) {
   return result.data;
 }
 
+/** The record a user patch is about, as it is now. */
+function recordOf(patch: UserRecordPatch): Promise<SyncMeta | undefined> {
+  const db = testDb();
+  switch (patch.table) {
+    case 'tags':
+      return db.tags.get(patch.key);
+    case 'repoTags':
+      return db.repoTags.get([patch.key[0], patch.key[1]]);
+    case 'folderItems':
+      return db.folderItems.get([patch.key[0], patch.key[1]]);
+    case 'followUps':
+      return db.followUps.get(patch.key);
+    case 'savedRepos':
+      return db.savedRepos.get(patch.key);
+  }
+}
+
+/**
+ * Every record the undo wrote carries a stamp of this device after the one the action left, so
+ * last-write-wins (P8) sees the undo as the newest edit (review: test quality).
+ */
+async function expectNewerStamps(patches: readonly RecordPatch[]): Promise<void> {
+  for (const patch of patches) {
+    if (patch.table !== 'repos') {
+      const record = await recordOf(patch);
+      expect(record?.deviceId).toBe(TEST_DEVICE);
+      expect(Date.parse(record?.updatedAt ?? '')).toBeGreaterThan(
+        Date.parse(patch.after.updatedAt),
+      );
+    }
+  }
+}
+
 /** Applies the plan, undoes it, and checks the live state is the one before the apply. */
 async function roundTrip(plan: BulkPlan): Promise<void> {
   const before = await liveState(testDb());
   const applied = await apply(plan);
   expect(applied.entryId).not.toBeNull();
   expect(await liveState(testDb())).not.toEqual(before);
+  const items = await itemsOf(testDb(), applied.entryId ?? '');
 
   deps.clock.advance(60_000);
   const undone = await createUndoLog(testDb(), deps).undo(applied.entryId ?? '');
@@ -88,6 +124,7 @@ async function roundTrip(plan: BulkPlan): Promise<void> {
   expect(undone.success && undone.data.stale).toEqual([]);
   expect(undone.success && undone.data.restored).toBeGreaterThan(0);
   expect(await liveState(testDb())).toEqual(before);
+  await expectNewerStamps(items.flatMap((item) => item.patches));
 }
 
 beforeEach(async () => {
@@ -110,11 +147,15 @@ describe('applyBulkPlan: tags', () => {
     const [entry] = await testDb().undoLog.toArray();
     expect(entry?.id).toBe(applied.entryId);
     expect(entry?.label).toEqual({ action: 'addTag', count: 2, name: 'React', target: null });
-    expect(entry?.inverse.map((patch) => [patch.table, patch.key])).toEqual([
+    const items = await itemsOf(testDb(), applied.entryId ?? '');
+    expect(items.map((item) => [item.seq, item.repoId, item.restar])).toEqual([
+      [0, 2, null],
+      [1, 3, null],
+    ]);
+    expect(items.flatMap((item) => item.patches.map((patch) => [patch.table, patch.key]))).toEqual([
       ['repoTags', [2, react]],
       ['repoTags', [3, react]],
     ]);
-    expect(entry?.restar).toEqual([]);
   });
 
   it('undoes an added tag: the old tombstone comes back, with a newer stamp', async () => {

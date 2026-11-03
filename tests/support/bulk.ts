@@ -3,6 +3,7 @@ import type { BulkAction, BulkPlan } from '../../src/features/bulk/bulk-types';
 import { buildRepoViews, indexUserData, type RepoView } from '../../src/features/search/repo-view';
 import type { RepoOrganizerDb } from '../../src/shared/db/db';
 import type { SyncMeta } from '../../src/shared/db/types';
+import type { UndoItem } from '../../src/shared/db/undo-types';
 import { isLive } from '../../src/shared/sync-meta/sync-meta';
 
 // Shared helpers for the Phase 6 bulk action and undo tests (T6.05-T6.07, T6.13).
@@ -61,7 +62,7 @@ function live<T extends SyncMeta>(records: readonly T[]): readonly Omit<T, keyof
 /**
  * The state "apply then undo" must give back (PRD 3.3, T6.05): every live user record without
  * its SyncMeta stamps, which must move forward for last-write-wins, every `repos` row as it is,
- * and the undo log. A record the action created and the undo ended is a tombstone: not live.
+ * and the undo log with its items. A record the action created and the undo ended is a tombstone: not live.
  */
 export async function liveState(db: RepoOrganizerDb): Promise<Readonly<Record<string, unknown>>> {
   return {
@@ -75,5 +76,11 @@ export async function liveState(db: RepoOrganizerDb): Promise<Readonly<Record<st
     notes: live(await db.notes.toArray()),
     links: live(await db.links.toArray()),
     undoLog: await db.undoLog.toArray(),
+    undoItems: await db.undoItems.toArray(),
   };
+}
+
+/** The items of an undo entry, in order (review M4: an entry is a header and its item rows). */
+export function itemsOf(db: RepoOrganizerDb, entryId: string): Promise<readonly UndoItem[]> {
+  return db.undoItems.where('entryId').equals(entryId).toArray();
 }

@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { folderItemRecordSchema } from '@/features/folders/folder-schema';
 import { followUpRecordSchema } from '@/features/follow-ups/follow-up-schema';
-import type { UndoAction, UndoEntry } from '@/shared/db/undo-types';
+import type { UndoAction, UndoEntry, UndoItem } from '@/shared/db/undo-types';
 import {
   fullNameSchema,
   isoDateTimeSchema,
@@ -85,6 +85,18 @@ const patchSchema = z.discriminatedUnion('table', [
     after: repoCorpusStateSchema,
   }),
 ]);
+
+const restarSchema = z.object({ repoId: repoIdSchema, fullName: fullNameSchema }).readonly();
+
+export const undoItemSchema: z.ZodType<UndoItem> = z
+  .object({
+    entryId: recordIdSchema,
+    seq: z.number().int().nonnegative(),
+    repoId: repoIdSchema.nullable(),
+    patches: z.array(patchSchema).readonly(),
+    restar: restarSchema.nullable(),
+  })
+  .readonly();
 
 export const undoEntrySchema: z.ZodType<UndoEntry> = z
   .object({

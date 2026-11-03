@@ -32,7 +32,7 @@ const V3_TABLES = [...V2_TABLES, 'folderItems', 'folders', 'listsSnapshot'].toSo
 
 const V4_TABLES = [...V3_TABLES, 'followUps'].toSorted();
 
-const V5_TABLES = [...V4_TABLES, 'undoLog'].toSorted();
+const V5_TABLES = [...V4_TABLES, 'undoItems', 'undoLog'].toSorted();
 
 const SYNC_META = { updatedAt: '2026-11-03T09:30:00.000Z', deletedAt: null, deviceId: 'device-1' };
 

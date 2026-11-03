@@ -6,7 +6,9 @@ import { RepoOrganizerDb, createDb } from './db';
 import { DB_VERSIONS } from './schema';
 
 // Version 5 (Phase 6): the undo log (PRD 3.4, D21) and the migration from version 4. The undo log
-// is device state, not user data: it has no SyncMeta and is never exported or synced.
+// is device state, not user data: it has no SyncMeta and is never exported or synced. An entry is
+// a small header in `undoLog` and its patches are rows of `undoItems` (review M4), so a run that
+// appends a repository a second writes one row, not the whole entry again.
 
 const testDb = setupTestDb();
 
@@ -25,6 +27,7 @@ const V5_TABLES = [
   'savedRepos',
   'syncState',
   'tags',
+  'undoItems',
   'undoLog',
 ];
 
@@ -43,6 +46,36 @@ describe('version 5 (Phase 6 undo log)', () => {
     expect(testDb().verno).toBe(5);
     expect(testDb().table('undoLog').schema.primKey.keyPath).toBe('id');
     expect(indexPaths(testDb().table('undoLog'))).toEqual(['createdAt']);
+  });
+
+  it('keys undo items by entry and position, and indexes the entry and its repositories', async () => {
+    await testDb().open();
+
+    expect(testDb().table('undoItems').schema.primKey.keyPath).toEqual(['entryId', 'seq']);
+    expect(indexPaths(testDb().table('undoItems'))).toEqual(['entryId', 'entryId+repoId']);
+  });
+
+  it('reads the items of an entry in order, and one repository by the entry and its id', async () => {
+    const item = (entryId: string, seq: number, repoId: number | null) => ({
+      entryId,
+      seq,
+      repoId,
+      patches: [],
+      restar: null,
+    });
+    await testDb()
+      .table('undoItems')
+      .bulkPut([item('undo-1', 1, 7), item('undo-2', 0, 7), item('undo-1', 0, null)]);
+
+    const ordered = await testDb().table('undoItems').where('entryId').equals('undo-1').toArray();
+    const one = await testDb()
+      .table('undoItems')
+      .where('[entryId+repoId]')
+      .equals(['undo-1', 7])
+      .toArray();
+
+    expect(ordered.map((row: { seq: number }) => row.seq)).toEqual([0, 1]);
+    expect(one).toEqual([item('undo-1', 1, 7)]);
   });
 
   it('reads undo entries in createdAt order through the index', async () => {
@@ -96,6 +129,7 @@ describe('version 5 (Phase 6 undo log)', () => {
         expect(await v5.table(table).toArray()).toEqual(records);
       }
       expect(await v5.table('undoLog').count()).toBe(0);
+      expect(await v5.table('undoItems').count()).toBe(0);
     } finally {
       await v5.delete();
     }

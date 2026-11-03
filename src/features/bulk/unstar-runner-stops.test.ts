@@ -69,8 +69,7 @@ describe('runUnstar and undoUnstar: stops and progress', () => {
       notAttempted: [2, 4],
       stoppedBy: { messageKey: 'errors.bulk.noStarPermission' },
     });
-    const [entry] = await testDb().undoLog.toArray();
-    expect(entry?.restar.map((item) => item.repoId)).toEqual([1, 2, 4]);
+    expect(await harness.restarIds(report.entryId)).toEqual([1, 2, 4]);
   });
 
   it('leaves an entry that is not an unstar to the undo log', async () => {
