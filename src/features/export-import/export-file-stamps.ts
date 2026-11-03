@@ -6,6 +6,7 @@
 // this limit: they hold what this device already had. A record is named by its id only.
 import type { ExportFile } from '@/shared/db/types';
 import { MAX_STAMP_SKEW_MS } from '@/shared/sync-meta/stamp';
+import { itemKey } from './export-file-integrity';
 import { futureStamp, type ExportCollection, type ImportFileError } from './import-errors';
 
 const STAMP_FIELDS: ReadonlySet<string> = new Set([
@@ -49,6 +50,8 @@ export function findFutureStamp(file: ExportFile, now: number): ImportFileError 
     firstLate('tags', file.tags, byId, limit) ??
     firstLate('repoTags', file.repoTags, byRepoTag, limit) ??
     firstLate('notes', file.notes, byRepo, limit) ??
+    firstLate('folders', file.folders, byId, limit) ??
+    firstLate('folderItems', file.folderItems, itemKey, limit) ??
     firstLate('links', file.links, byId, limit) ??
     firstLate('savedRepos', file.savedRepos, byRepo, limit) ??
     firstLate('importBatches', file.importBatches, byId, limit)
