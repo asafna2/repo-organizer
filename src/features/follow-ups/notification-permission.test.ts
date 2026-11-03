@@ -39,3 +39,14 @@ describe('the optional notifications permission (D18, A26)', () => {
     });
   });
 });
+
+describe('the permission on browser.permissions', () => {
+  it('reads it from the browser when no API is passed, and fails safe where it is missing', async () => {
+    // The fake browser has no permissions API: it throws, like a browser without it.
+    expect(await hasNotificationPermission()).toBe(false);
+    expect(await requestNotificationPermission()).toMatchObject({
+      success: false,
+      error: { code: 'permission-failed' },
+    });
+  });
+});

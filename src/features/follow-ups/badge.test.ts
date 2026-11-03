@@ -40,3 +40,12 @@ describe('showDueBadge (PRD 3.6)', () => {
     expect(await fakeBrowser.action.getBadgeText({})).toBe('99+');
   });
 });
+
+describe('showDueBadge on the browser action', () => {
+  it('uses browser.action when no API is passed', async () => {
+    await showDueBadge(2);
+
+    expect(await fakeBrowser.action.getBadgeText({})).toBe('2');
+    expect(await fakeBrowser.action.getBadgeTextColor({})).toBe(BADGE_COLORS.text);
+  });
+});

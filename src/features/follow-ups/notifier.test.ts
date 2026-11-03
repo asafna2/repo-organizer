@@ -159,3 +159,14 @@ describe('notifier: without notifications', () => {
     expect(logger.entries().map((entry) => entry.level)).toEqual(['warn']);
   });
 });
+
+describe('notifier: defaults', () => {
+  it('uses browser.notifications and the default language (Hebrew)', async () => {
+    const plain = createNotifier({ db: testDb(), permissions: fakePermissions(true) });
+
+    expect(await plain.notify([followUpFixture(3)])).toEqual({ kind: 'items', notified: [3] });
+    expect(fakeBrowser.notifications.getAllCreateOptions()['follow-up:3']).toMatchObject({
+      title: 'מעקב: ריפו 3',
+    });
+  });
+});
