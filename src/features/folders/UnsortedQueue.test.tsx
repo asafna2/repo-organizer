@@ -81,8 +81,8 @@ beforeEach(async () => {
   vi.stubGlobal('scrollTo', vi.fn());
   const db = getDb();
   await Promise.all(
-    [db.repos, db.tags, db.repoTags, db.folders, db.folderItems, db.savedRepos].map((table) =>
-      table.clear(),
+    [db.repos, db.tags, db.repoTags, db.folders, db.folderItems, db.savedRepos, db.followUps].map(
+      (table) => table.clear(),
     ),
   );
   await createRepoStore(db).putMany(
@@ -183,5 +183,57 @@ describe('UnsortedQueue', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en['triage.back'] }));
     expect(window.location.hash).toBe('#/');
+  });
+});
+
+// T5.07 (Triage.dc.html): `d` opens the follow-up picker for the current repository, by the
+// character in a Latin layout and by the physical key in another one (Hebrew types a gimel). The
+// queue's keys rest while the picker is open; a follow-up date does not sort a repository, so it
+// stays current. The legend lists the key after `f`.
+describe('UnsortedQueue: the follow-up key', () => {
+  it('opens the follow-up picker for the current repository with d', async () => {
+    renderAt('#/unsorted');
+    await currentIs('example-user/repo-1');
+    const legend = screen.getByText(en['triage.keys']).parentElement;
+    expect(plain(legend?.textContent)).toContain(
+      `f${en['triage.key.folder']}d${en['triage.key.followUp']}`,
+    );
+
+    press('d');
+    const dialog = await screen.findByRole('dialog', { name: /example-user\/repo-1/u });
+    const inWeek = within(dialog).getByRole('button', { name: en['followUps.pick.inWeek'] });
+    fireEvent.keyDown(inWeek, { key: 'j' });
+    expect(current()).toBe('example-user/repo-1');
+    fireEvent.click(inWeek);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect((await getDb().followUps.get(1))?.status).toBe('open');
+    expect(current()).toBe('example-user/repo-1');
+  });
+
+  it('takes the D key of a Hebrew layout, and closes on Escape', async () => {
+    renderAt('#/unsorted');
+    await currentIs('example-user/repo-1');
+
+    fireEvent.keyDown(document.body, { key: 'ג', code: 'KeyD' });
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await getDb().followUps.count()).toBe(0);
+  });
+
+  it('does not open the picker for d typed in the tag field', async () => {
+    renderAt('#/unsorted');
+    await currentIs('example-user/repo-1');
+    press('t');
+
+    fireEvent.keyDown(screen.getByRole('combobox', { name: en['tags.picker.label'] }), {
+      key: 'd',
+    });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
