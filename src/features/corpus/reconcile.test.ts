@@ -2,6 +2,7 @@ import Dexie from 'dexie';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
+import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
 import { TEST_API, rateLimitHeaders } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import {
@@ -283,5 +284,24 @@ describe('purgeGoneRepos', () => {
 
     expect(deleted).toBe(1);
     expect(scope).toEqual({ mode: 'readwrite', stores: ['meta', 'repos'] });
+  });
+
+  it('keeps a gone repository only for a live membership in a live folder (T4.05)', async () => {
+    const DELETED = { deletedAt: SYNC_NOW_ISO, updatedAt: SYNC_NOW_ISO };
+    await createRepoStore(testDb()).putMany(
+      [1, 2, 3].map((id) => goneSince(id, GONE_RETENTION_MS + 1)),
+    );
+    await testDb().folders.bulkPut([folderFixture('live'), folderFixture('deleted', DELETED)]);
+    await testDb().folderItems.bulkPut([
+      folderItemFixture('live', 1),
+      folderItemFixture('live', 2, DELETED),
+      folderItemFixture('deleted', 3),
+    ]);
+
+    // The default probe and tables: the folder probe runs inside the purge transaction.
+    const deleted = await purgeGoneRepos(reconcileDeps());
+
+    expect(deleted).toBe(2);
+    expect((await createRepoStore(testDb()).findAll()).map((repo) => repo.id)).toEqual([1]);
   });
 });
