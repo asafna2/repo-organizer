@@ -120,17 +120,19 @@ describe('graphql-client: answers with errors', () => {
   });
 
   it('turns a RATE_LIMITED error into a rate limit error, even with HTTP 200', async () => {
+    // A reset 20 minutes away: one further than an hour is clamped (see the hardening below).
+    const resetSeconds = NOW / 1000 + 1200;
     answerOnce(() =>
       HttpResponse.json(
         { errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] },
-        { headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1900000000' } },
+        { headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetSeconds) } },
       ),
     );
 
     const error = await failureOf(client().query(QUERY, {}, viewerSchema));
 
     expect(error).toBeInstanceOf(GitHubRateLimitError);
-    expect(error).toMatchObject({ resetAt: 1_900_000_000_000 });
+    expect(error).toMatchObject({ resetAt: resetSeconds * 1000 });
   });
 
   it('checks the data with the caller schema', async () => {

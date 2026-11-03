@@ -1,12 +1,15 @@
-// The GitHub GraphQL client (T3.24; PRD 3.5, 6.2): POST /graphql on the API base only (the same
-// base rule as the REST client), with the REST client's headers, so the token never reaches
-// another host. A request never follows a redirect, never sends cookies, never uses the HTTP
-// cache, and gives up after a timeout. Statuses map to the REST client's typed errors. An HTTP
-// 200 answer passes Zod twice: its envelope, then `data` with the caller's schema. RATE_LIMITED
-// is a rate limit; errors without data fail the request with their types; errors next to data
-// come back to the caller, who decides (an error about one requested item is an answer there).
-// Error messages are dropped, since they may name private repositories, and the token is never
-// logged or put into an error. Secondary limits are returned, not waited out: callers schedule.
+// The GitHub GraphQL client (T3.24; PRD 3.5, 6.2): POST /graphql on the API base only, with the
+// REST client's headers, so the token never reaches another host. The default base comes from
+// the REST client's resolver, so a release build always talks to GitHub (security review M1). A
+// request never follows a redirect, never sends cookies, never uses the HTTP cache, and gives up
+// after a timeout; a body (an error body too) above the size cap is not read, and a reset time
+// waits at most an hour (security review L2, L4). Statuses map to the REST client's typed errors.
+// An HTTP 200 answer passes Zod twice: its envelope, then `data` with the caller's schema.
+// RATE_LIMITED is a rate limit; errors without data fail the request with their types; errors
+// next to data come back to the caller, who decides (an error about one requested item is an
+// answer there). Error messages are dropped, since they may name private repositories, and the
+// token is never logged or put into an error. Secondary limits are returned, not waited out:
+// callers schedule.
 import { z } from 'zod';
 import { err, ok, type Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
@@ -20,7 +23,13 @@ import {
   GitHubValidationError,
   type GitHubApiError,
 } from './errors';
-import { GITHUB_API_VERSION, GITHUB_JSON, resolveApiBase } from './http-client';
+import {
+  GITHUB_API_VERSION,
+  GITHUB_JSON,
+  MAX_RESET_WAIT_MS,
+  configuredApiBase,
+  resolveApiBase,
+} from './http-client';
 import {
   classifyLimit,
   readRateLimit,
@@ -38,7 +47,7 @@ const PRIMARY_FALLBACK_WAIT_MS = 60_000;
 
 export interface GraphQLClientOptions {
   readonly token: string;
-  /** Defaults to the build's `WXT_GITHUB_API_BASE`, else GitHub. */
+  /** The REST client's base by default (WXT_GITHUB_API_BASE only in E2E and test builds). */
   readonly baseUrl?: string;
   readonly fetch?: typeof fetch;
   readonly clock?: Clock;
@@ -136,7 +145,14 @@ async function post(
   }
 }
 
-async function readMessage(response: Response): Promise<string | null> {
+function isOversized(response: Response, max: number): boolean {
+  return Number(response.headers.get('content-length') ?? '0') > max;
+}
+
+async function readMessage(response: Response, max: number): Promise<string | null> {
+  if (isOversized(response, max)) {
+    return null;
+  }
   try {
     const parsed = errorBodySchema.safeParse(await response.json());
     return parsed.success
@@ -148,15 +164,16 @@ async function readMessage(response: Response): Promise<string | null> {
 }
 
 function rateLimitError(headers: Headers, now: number): GitHubRateLimitError {
-  return new GitHubRateLimitError(readRateLimit(headers).resetAt ?? now + PRIMARY_FALLBACK_WAIT_MS);
+  const reset = readRateLimit(headers).resetAt ?? now + PRIMARY_FALLBACK_WAIT_MS;
+  return new GitHubRateLimitError(Math.min(reset, now + MAX_RESET_WAIT_MS));
 }
 
-async function toFailure(response: Response, now: number): Promise<GitHubApiError> {
+async function toFailure(response: Response, now: number, max: number): Promise<GitHubApiError> {
   const { status, headers } = response;
   if (status === 401) {
     return new GitHubAuthError();
   }
-  const limit = classifyLimit(status, headers, await readMessage(response));
+  const limit = classifyLimit(status, headers, await readMessage(response, max));
   if (limit === 'primary') {
     return rateLimitError(headers, now);
   }
@@ -168,7 +185,7 @@ async function toFailure(response: Response, now: number): Promise<GitHubApiErro
 
 /** The body as JSON, refused when larger than `max` characters (declared or read). */
 async function readJson(response: Response, max: number): Promise<Result<unknown, GitHubApiError>> {
-  if (Number(response.headers.get('content-length') ?? '0') > max) {
+  if (isOversized(response, max)) {
     return err(new GitHubValidationError(['(size)']));
   }
   let text: string;
@@ -229,15 +246,15 @@ async function query<T>(
   const response = sent.data;
   const now = context.clock.now();
   if (!response.ok) {
-    return err(await toFailure(response, now));
+    return err(await toFailure(response, now, context.maxBodyChars));
   }
   const body = await readJson(response, context.maxBodyChars);
   return body.success ? readAnswer(body.data, schema, response.headers, now) : body;
 }
 
 export function createGraphQLClient(options: GraphQLClientOptions): GraphQLClient {
-  const configured: unknown = import.meta.env.WXT_GITHUB_API_BASE;
-  const baseUrl = resolveApiBase(options.baseUrl ?? configured);
+  const baseUrl =
+    options.baseUrl === undefined ? configuredApiBase() : resolveApiBase(options.baseUrl);
   const context: Context = {
     token: options.token,
     endpoint: `${baseUrl}${GRAPHQL_PATH}`,

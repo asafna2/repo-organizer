@@ -8,6 +8,7 @@
 // one per-item answer ('missing'). Any other error, or one about an item that is not null, is
 // general: the whole request fails with GitHubGraphQLError, so the caller changes nothing.
 import { z } from 'zod';
+import { REPO_FIELD_CAPS, githubHtmlUrlSchema } from '@/shared/db/schema';
 import type { GitHubRepoFields } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
 import { GitHubGraphQLError, GitHubValidationError, type GitHubApiError } from './errors';
@@ -68,19 +69,25 @@ function aliasQuery(count: number): string {
   ].join('\n');
 }
 
+// The caps of security review L4 are the record schema's (as for REST), so a valid node is never
+// refused when the refresh writes it, and its page is always on https://github.com.
+const topicNodeSchema = z.object({
+  topic: z.object({ name: z.string().max(REPO_FIELD_CAPS.topic) }),
+});
+
 const repoNodeSchema = z
   .object({
     __typename: z.literal('Repository'),
-    id: z.string().min(1).max(100),
+    id: z.string().min(1).max(REPO_FIELD_CAPS.nodeId),
     databaseId: z.number().int().positive(),
-    nameWithOwner: z.string().max(140).regex(FULL_NAME),
-    owner: z.object({ login: z.string().min(1) }),
-    url: z.url({ protocol: /^https?$/ }),
-    description: z.string().nullable(),
+    nameWithOwner: z.string().max(REPO_FIELD_CAPS.fullName).regex(FULL_NAME),
+    owner: z.object({ login: z.string().min(1).max(REPO_FIELD_CAPS.login) }),
+    url: githubHtmlUrlSchema,
+    description: z.string().max(REPO_FIELD_CAPS.description).nullable(),
     repositoryTopics: z.object({
-      nodes: z.array(z.object({ topic: z.object({ name: z.string() }) }).nullable()),
+      nodes: z.array(topicNodeSchema.nullable()).max(REPO_FIELD_CAPS.topics),
     }),
-    primaryLanguage: z.object({ name: z.string() }).nullable(),
+    primaryLanguage: z.object({ name: z.string().max(REPO_FIELD_CAPS.language) }).nullable(),
     stargazerCount: z.number().int().nonnegative(),
     isFork: z.boolean(),
     isArchived: z.boolean(),
