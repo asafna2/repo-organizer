@@ -1,13 +1,13 @@
 // The Phase 3 user data stores as the dashboard pages use them. Every store of a page shares ONE
 // SyncMetaSource, so the stamps of all its writes keep increasing together (PRD 3.3); this module
 // is the only place the UI gets it from, so it can switch to a shared accessor in one line.
-import type { LinkStore } from '@/features/links/link-store';
-import type { NoteStore } from '@/features/notes/note-store';
-import type { SavedStore } from '@/features/saved/saved-store';
-import type { RepoTagStore } from '@/features/tags/repo-tag-store';
-import type { TagStore } from '@/features/tags/tag-store';
+import { createLinkStore, type LinkStore } from '@/features/links/link-store';
+import { createNoteStore, type NoteStore } from '@/features/notes/note-store';
+import { createSavedStore, type SavedStore } from '@/features/saved/saved-store';
+import { createRepoTagStore, type RepoTagStore } from '@/features/tags/repo-tag-store';
+import { createTagStore, type TagStore } from '@/features/tags/tag-store';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import type { SyncMetaSource } from '@/shared/sync-meta/sync-meta';
+import { createSyncMetaSource, type SyncMetaSource } from '@/shared/sync-meta/sync-meta';
 
 export interface UserStores {
   readonly db: RepoOrganizerDb;
@@ -18,12 +18,29 @@ export interface UserStores {
   readonly saved: SavedStore;
 }
 
+// One source per database of this page (pages use getDb(); tests may open others).
+let sources: readonly { readonly db: RepoOrganizerDb; readonly meta: SyncMetaSource }[] = [];
+
 /** The SyncMetaSource of this page for `db`: the same one on every call. */
 export function uiSyncMeta(db: RepoOrganizerDb = getDb()): SyncMetaSource {
-  throw new Error(`not implemented: ${typeof db}`);
+  const known = sources.find((entry) => entry.db === db);
+  if (known !== undefined) {
+    return known.meta;
+  }
+  const meta = createSyncMetaSource(db);
+  sources = [...sources, { db, meta }];
+  return meta;
 }
 
 /** The five user data stores on `db`, all with the page's SyncMetaSource. */
 export function createUserStores(db: RepoOrganizerDb = getDb()): UserStores {
-  throw new Error(`not implemented: ${typeof db}`);
+  const deps = { meta: uiSyncMeta(db) };
+  return {
+    db,
+    tags: createTagStore(db, deps),
+    repoTags: createRepoTagStore(db, deps),
+    notes: createNoteStore(db, deps),
+    links: createLinkStore(db, deps),
+    saved: createSavedStore(db, deps),
+  };
 }
