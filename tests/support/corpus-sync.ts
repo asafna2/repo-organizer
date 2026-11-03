@@ -1,10 +1,10 @@
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach } from 'vitest';
 import type { CorpusSyncDeps } from '../../src/features/corpus/corpus-sync';
 import { createSyncStateStore } from '../../src/features/corpus/sync-state-store';
 import { STARRED_FIRST_PAGE } from '../../src/features/github-api/starred-api';
 import { createDb, type RepoOrganizerDb } from '../../src/shared/db/db';
-import type { SyncState } from '../../src/shared/db/types';
+import type { Repo, SyncState } from '../../src/shared/db/types';
 import { createLogger } from '../../src/shared/logger';
 import { manualClock } from '../../src/shared/time/clock';
 import { TEST_API } from '../msw/handlers/github-rest';
@@ -98,4 +98,27 @@ export async function loadStates(
 
 export async function seedState(db: RepoOrganizerDb, state: SyncState): Promise<void> {
   await createSyncStateStore(db).save(state);
+}
+
+/** The bookkeeping of a repository that the sync run `runId` saw starred. */
+export function starredBy(runId: string, overrides: Partial<Repo> = {}): Partial<Repo> {
+  return {
+    sources: { starred: true, owned: false },
+    seen: { starredRunId: runId, ownedRunId: null },
+    starredAt: '2026-10-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
+/** Answers the per-repository star check: 204 for the names in `starred`, else 404. */
+export function starCheck(starred: readonly string[] = []): () => readonly string[] {
+  let checked: readonly string[] = [];
+  server.use(
+    http.get(`${TEST_API}/user/starred/:owner/:name`, ({ params }) => {
+      const fullName = `${String(params.owner)}/${String(params.name)}`;
+      checked = [...checked, fullName];
+      return new HttpResponse(null, { status: starred.includes(fullName) ? 204 : 404 });
+    }),
+  );
+  return () => checked;
 }

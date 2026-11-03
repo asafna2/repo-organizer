@@ -1,25 +1,20 @@
+import Dexie from 'dexie';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { restRepoJson, starredItemsJson, storedRepo } from '../../../tests/fixtures/corpus';
-import {
-  TEST_API,
-  rateLimitHeaders,
-  starredHandler,
-  userReposHandler,
-} from '../../../tests/msw/handlers/github-rest';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { TEST_API, rateLimitHeaders } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import {
   SYNC_NOW,
   SYNC_NOW_ISO,
-  failOnce,
   setupTestDb,
-  syncDeps,
+  starCheck,
+  starredBy,
 } from '../../../tests/support/corpus-sync';
 import { answer, testClient } from '../../../tests/support/github-client';
 import type { Repo } from '@/shared/db/types';
 import { createLogger } from '@/shared/logger';
 import { manualClock } from '@/shared/time/clock';
-import { resumeSync, runFullSync } from './corpus-sync';
 import {
   GONE_RETENTION_MS,
   MAX_VERIFIED_REMOVALS,
@@ -40,28 +35,6 @@ function reconcileDeps(overrides: Partial<ReconcileDeps> = {}): ReconcileDeps {
     logger: createLogger({ dev: false }),
     ...overrides,
   };
-}
-
-function starredBy(runId: string, overrides: Partial<Repo> = {}): Partial<Repo> {
-  return {
-    sources: { starred: true, owned: false },
-    seen: { starredRunId: runId, ownedRunId: null },
-    starredAt: '2026-10-01T00:00:00Z',
-    ...overrides,
-  };
-}
-
-/** Answers the per-repository star check: 204 for the names in `starred`, else 404. */
-function starCheck(starred: readonly string[] = []) {
-  let checked: readonly string[] = [];
-  server.use(
-    http.get(`${TEST_API}/user/starred/:owner/:name`, ({ params }) => {
-      const fullName = `${String(params.owner)}/${String(params.name)}`;
-      checked = [...checked, fullName];
-      return new HttpResponse(null, { status: starred.includes(fullName) ? 204 : 404 });
-    }),
-  );
-  return () => checked;
 }
 
 async function stored(id: number): Promise<Repo | null> {
@@ -116,7 +89,7 @@ describe('reconcileSource: starred', () => {
     expect(await stored(4)).toEqual(storedRepo(4, starredBy('run-0')));
   });
 
-  it(`checks at most ${String(MAX_VERIFIED_REMOVALS)} removals per run, in id order`, async () => {
+  it(`checks at most ${String(MAX_VERIFIED_REMOVALS)} candidates per run, in id order, and keeps the rest`, async () => {
     const ids = Array.from({ length: 25 }, (_, index) => 100 + index);
     await createRepoStore(testDb()).putMany(ids.map((id) => storedRepo(id, starredBy('run-0'))));
     const checked = starCheck(['example-user/repo-101']);
@@ -124,9 +97,57 @@ describe('reconcileSource: starred', () => {
     const result = await reconcileSource(reconcileDeps(), 'starred', 'run-9');
 
     expect(checked()).toEqual(ids.slice(0, 20).map((id) => `example-user/repo-${String(id)}`));
-    expect(result).toEqual({ candidates: 25, verified: 20, kept: 1, removed: 24, gone: 24 });
+    // 19 checks answered 404; the 5 past the cap were missed once and wait for a second run.
+    expect(result).toEqual({
+      candidates: 25,
+      verified: 20,
+      kept: 6,
+      marked: 5,
+      removed: 19,
+      gone: 19,
+    });
     expect((await stored(101))?.sources.starred).toBe(true);
+    expect((await stored(124))?.sources.starred).toBe(true);
+
+    const second = await reconcileSource(reconcileDeps({ verifyLimit: 0 }), 'starred', 'run-10');
+
+    expect(second).toEqual({ candidates: 6, verified: 0, kept: 1, marked: 1, removed: 5, gone: 5 });
     expect((await stored(124))?.sources.starred).toBe(false);
+    expect((await stored(101))?.sources.starred).toBe(true);
+  });
+
+  it('removes at most a budget of unchecked candidates per run; later runs remove the rest', async () => {
+    const ids = Array.from({ length: 60 }, (_, index) => 300 + index);
+    await createRepoStore(testDb()).putMany(ids.map((id) => storedRepo(id, starredBy('run-0'))));
+    const deps = reconcileDeps({ verifyLimit: 0 });
+
+    expect(await reconcileSource(deps, 'starred', 'run-9')).toMatchObject({ removed: 0 });
+    expect(await reconcileSource(deps, 'starred', 'run-10')).toMatchObject({
+      candidates: 60,
+      removed: MAX_VERIFIED_REMOVALS,
+    });
+    expect(await reconcileSource(deps, 'starred', 'run-11')).toMatchObject({
+      candidates: 40,
+      removed: MAX_VERIFIED_REMOVALS,
+    });
+  });
+
+  it('writes a removal onto the record as it is after the checks, not a copy read before', async () => {
+    await createRepoStore(testDb()).putMany([storedRepo(2, starredBy('run-0'))]);
+    server.use(
+      http.get(`${TEST_API}/user/starred/:owner/:name`, async () => {
+        const changed = starredBy('run-0', { description: 'Changed during the check' });
+        await createRepoStore(testDb()).putMany([storedRepo(2, changed)]);
+        return new HttpResponse(null, { status: 404 });
+      }),
+    );
+
+    await reconcileSource(reconcileDeps(), 'starred', 'run-9');
+
+    expect(await stored(2)).toMatchObject({
+      description: 'Changed during the check',
+      sources: { starred: false },
+    });
   });
 
   it('keeps a candidate whose check fails, and stops checking at a rate limit', async () => {
@@ -146,7 +167,14 @@ describe('reconcileSource: starred', () => {
     const result = await reconcileSource(reconcileDeps(), 'starred', 'run-9');
 
     expect(calls).toBe(2);
-    expect(result).toEqual({ candidates: 3, verified: 2, kept: 3, removed: 0, gone: 0 });
+    expect(result).toEqual({
+      candidates: 3,
+      verified: 2,
+      kept: 3,
+      marked: 3,
+      removed: 0,
+      gone: 0,
+    });
     expect((await createRepoStore(testDb()).findAll()).every((r) => r.sources.starred)).toBe(true);
   });
 
@@ -157,32 +185,49 @@ describe('reconcileSource: starred', () => {
 
     const result = await reconcileSource(reconcileDeps(), 'starred', 'run-9');
 
-    expect(result).toEqual({ candidates: 0, verified: 0, kept: 0, removed: 0, gone: 0 });
+    expect(result).toEqual({ candidates: 0, verified: 0, kept: 0, marked: 0, removed: 0, gone: 0 });
   });
 });
 
 describe('reconcileSource: owned', () => {
-  it('removes the owned source without star checks and marks unstarred repos gone', async () => {
-    const owned = (id: number, runId: string, starred: boolean): Repo =>
-      storedRepo(id, {
-        sources: { starred, owned: true },
-        seen: { starredRunId: null, ownedRunId: runId },
-      });
+  const owned = (id: number, runId: string, starred: boolean): Repo =>
+    storedRepo(id, {
+      sources: { starred, owned: true },
+      seen: { starredRunId: null, ownedRunId: runId },
+    });
+
+  it('removes the owned source only when a second complete run misses the repository too', async () => {
     await createRepoStore(testDb()).putMany([
       owned(6, 'run-9', false),
       owned(7, 'run-0', false),
       owned(8, 'run-0', true),
     ]);
 
-    const result = await reconcileSource(reconcileDeps(), 'owned', 'run-9');
+    const first = await reconcileSource(reconcileDeps(), 'owned', 'run-9');
 
-    expect(result).toEqual({ candidates: 2, verified: 0, kept: 0, removed: 2, gone: 1 });
+    expect(first).toEqual({ candidates: 2, verified: 0, kept: 2, marked: 2, removed: 0, gone: 0 });
+    expect(await stored(7)).toMatchObject({ status: 'active', sources: { owned: true } });
+
+    const second = await reconcileSource(reconcileDeps(), 'owned', 'run-10');
+
+    expect(second).toEqual({ candidates: 3, verified: 0, kept: 1, marked: 1, removed: 2, gone: 1 });
     expect(await stored(6)).toMatchObject({ status: 'active', sources: { owned: true } });
     expect(await stored(7)).toMatchObject({ status: 'gone', goneAt: SYNC_NOW_ISO });
     expect(await stored(8)).toMatchObject({
       status: 'active',
       sources: { starred: true, owned: false },
     });
+  });
+
+  it('marks nothing and removes nothing unchecked when the run was not clean', async () => {
+    await createRepoStore(testDb()).putMany([owned(7, 'run-0', false)]);
+
+    const unclean = { clean: false };
+    await reconcileSource(reconcileDeps(), 'owned', 'run-9', unclean);
+    const second = await reconcileSource(reconcileDeps(), 'owned', 'run-10', unclean);
+
+    expect(second).toMatchObject({ candidates: 1, marked: 0, removed: 0 });
+    expect(await stored(7)).toEqual(owned(7, 'run-0', false));
   });
 });
 
@@ -219,42 +264,24 @@ describe('purgeGoneRepos', () => {
     clock.advance(GONE_RETENTION_MS);
     expect(await purgeGoneRepos(reconcileDeps({ clock }))).toBe(1);
   });
-});
 
-describe('reconcile inside the full sync', () => {
-  it('records removals only after a complete run, never after an interrupted one', async () => {
-    await createRepoStore(testDb()).putMany([storedRepo(9001, starredBy('run-0'))]);
-    server.use(starredHandler(starredItemsJson(250)), userReposHandler([]));
-    failOnce('/user/starred', 2, () => HttpResponse.error());
-    const checked = starCheck();
+  it('probes and deletes in one read-write transaction that also holds the user tables', async () => {
+    await createRepoStore(testDb()).putMany([goneSince(1, GONE_RETENTION_MS + 1)]);
+    let scope: { readonly mode: string | null; readonly stores: readonly string[] } = {
+      mode: null,
+      stores: [],
+    };
+    const hasUserData = () => {
+      const transaction = Dexie.currentTransaction;
+      scope = { mode: transaction.mode, stores: [...transaction.storeNames].toSorted() };
+      return Promise.resolve(new Set<number>());
+    };
 
-    const interrupted = await runFullSync(syncDeps(testDb()));
+    const deleted = await purgeGoneRepos(
+      reconcileDeps({ hasUserData, userTables: [testDb().meta] }),
+    );
 
-    expect(interrupted.status).toBe('failed');
-    expect((await stored(9001))?.sources.starred).toBe(true);
-    expect(checked()).toEqual([]);
-
-    const completed = await resumeSync(syncDeps(testDb()));
-
-    expect(completed.status).toBe('completed');
-    expect(checked()).toEqual(['example-user/repo-9001']);
-    expect(await stored(9001)).toMatchObject({ status: 'gone', sources: { starred: false } });
-  });
-
-  it('purges gone repositories when a full sync completes', async () => {
-    await createRepoStore(testDb()).putMany([
-      storedRepo(9100, {
-        status: 'gone',
-        goneAt: new Date(SYNC_NOW - GONE_RETENTION_MS - 1).toISOString(),
-        sources: { starred: false, owned: false },
-        starredAt: null,
-      }),
-    ]);
-    server.use(starredHandler(starredItemsJson(1)), userReposHandler([restRepoJson(900)]));
-
-    await runFullSync(syncDeps(testDb()));
-
-    expect(await stored(9100)).toBeNull();
-    expect((await createRepoStore(testDb()).findAll()).map((repo) => repo.id)).toEqual([1, 900]);
+    expect(deleted).toBe(1);
+    expect(scope).toEqual({ mode: 'readwrite', stores: ['meta', 'repos'] });
   });
 });
