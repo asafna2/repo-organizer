@@ -149,6 +149,37 @@ describe('DueView', () => {
     expect(reminders.refresh).toHaveBeenCalledTimes(2);
   });
 
+  it('names the repository in the description of each row action (review L5)', () => {
+    renderView();
+    const overdue = group(en['due.group.overdue']);
+
+    for (const name of ['example-user/repo-1', 'Repository 99']) {
+      const description = new RegExp(`^${name}$`, 'u');
+      expect(
+        within(overdue).getByRole('button', { name: en['followUps.snooze'], description }),
+      ).toBeDefined();
+      expect(
+        within(overdue).getByRole('button', { name: en['followUps.done'], description }),
+      ).toBeDefined();
+    }
+  });
+
+  it('moves the focus to the heading once an edit is written (review L5)', async () => {
+    const stores = createUserStores(getDb());
+    await stores.followUps.set(1, { dueAt: Date.parse('2026-11-01T07:00:00Z') });
+    renderView(await stores.followUps.listOpen());
+    const done = screen.getByRole('button', { name: en['followUps.done'] });
+    done.focus();
+
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: en['due.title'] }),
+      );
+    });
+  });
+
   it('says when there is nothing to come back to, and how reminders arrive', async () => {
     renderView([]);
 

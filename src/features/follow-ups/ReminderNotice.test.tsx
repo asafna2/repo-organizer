@@ -85,6 +85,27 @@ describe('ReminderNotice', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading'));
   });
 
+  it('tells every notice of the page about a grant made in one of them (review L5)', async () => {
+    const permissions = fakePermissions(false);
+    renderIn(
+      'en',
+      <>
+        <ReminderNotice permissions={permissions} />
+        <ReminderNotice permissions={permissions} />
+      </>,
+    );
+    const [first] = await screen.findAllByRole('button', {
+      name: en['followUps.reminders.enable'],
+    });
+
+    fireEvent.click(first ?? document.body);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(en['followUps.reminders.on'], VISIBLE)).toHaveLength(2);
+    });
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('shows an alert when the browser refuses the request', async () => {
     const permissions = {
       ...fakePermissions(false),
