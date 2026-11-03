@@ -3,7 +3,7 @@
 // per message (PRD 3.2), so the 30 cards of a page make one request. Answers stay cached for the
 // page without case, "not in the library" (null) included; a failed request is not cached, so
 // the next ask tries again. `invalidate` drops names after an edit, or all of them.
-import { sendMessage } from '@/shared/messaging/client';
+import { sendContentMessage } from './content-send';
 import type { MessageResponse } from '@/shared/messaging/protocol';
 import { ANNOTATION_NAMES_MAX, type AnnotationSummary } from '@/shared/messaging/protocol-inject';
 
@@ -28,7 +28,7 @@ interface Pending {
 }
 
 const sendByDefault: SendNames = (fullNames) =>
-  sendMessage('annotations/byFullNames', { fullNames });
+  sendContentMessage('annotations/byFullNames', { fullNames });
 
 function chunks<T>(items: readonly T[], size: number): readonly (readonly T[])[] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>

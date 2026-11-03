@@ -14,11 +14,11 @@ import {
 import { direction } from '@/shared/i18n/direction';
 import type { Locale } from '@/shared/i18n/locale';
 import { I18nProvider } from '@/shared/i18n/use-t';
-import { sendMessage } from '@/shared/messaging/client';
+import { sendContentMessage, type SendContent } from './content-send';
 import type { ColorMode } from './github-color-mode';
 import { MODE_ATTRIBUTE } from './inject-styles';
 
-export type Send = typeof sendMessage;
+export type Send = SendContent;
 
 /** GitHub's color mode as a tiny store, so every piece follows a change at once. */
 export interface ModeStore {
@@ -60,7 +60,7 @@ export function createModeStore(initial: ColorMode = 'light'): ModeStore {
 
 export function defaultServices(mode: ModeStore = createModeStore()): InjectServices {
   return {
-    send: sendMessage,
+    send: sendContentMessage,
     trust: (event) => event.isTrusted,
     now: () => Date.now(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

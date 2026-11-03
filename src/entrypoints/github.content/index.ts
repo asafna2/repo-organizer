@@ -1,10 +1,14 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
+import { createInjectionApp } from '@/features/inject/injection-app';
 import { startInjection } from '@/features/inject/inject-router';
 
 // The one content script on github.com (PRD 3.1, D26, T7.10). It never imports auth code (an
 // ESLint rule, an import-closure test and a build check enforce it) and talks only to the
-// background. Phase 7's logic half routes each page to its surface; the visible UI (Shadow root,
-// badges, panel, toolbar) comes with the UI half, so nothing is mounted yet.
+// background. It asks for the injection's context first (the token's login tells the viewer's own
+// tabs apart), then routes every page of the tab to its surface: badges on the stars and
+// repositories tabs, the panel of a repository page, the toolbar of an owner page (T7.08), each
+// in a closed shadow root with the quiet styles (T7.27). A background that does not answer
+// leaves the page as it is.
 export default defineContentScript({
   matches: ['https://github.com/*'],
   // Security review L7: never on a page that shows a new token or takes a password or a second
@@ -17,7 +21,10 @@ export default defineContentScript({
     'https://github.com/sessions/*',
     'https://github.com/password_reset*',
   ],
-  main() {
-    startInjection();
+  async main() {
+    const app = await createInjectionApp();
+    if (app !== null) {
+      startInjection({ handlers: app.handlers, viewerLogin: app.viewerLogin });
+    }
   },
 });
