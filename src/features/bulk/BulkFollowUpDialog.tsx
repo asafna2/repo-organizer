@@ -1,9 +1,11 @@
 // The follow-up picker of the bulk bar (T6.08, FR-08): an optional reason, the four quick picks
 // of the follow-up picker (09:00 local time) or another date with an optional time, in the page's
-// time zone, or clearing the follow-up. Each goes to the preview; nothing is written here.
+// time zone, or clearing the follow-up. Each goes to the preview; nothing is written here. As in
+// the follow-up picker (Phase 5 review L6), the date field hints today as its earliest day, and
+// an earlier date is still taken (the follow-up is then due at once).
 import { useId, useState, type ReactElement } from 'react';
 import { PRIMARY, SECONDARY } from '@/features/folders/folder-ui';
-import { customDueAt, quickPickAt } from '@/features/follow-ups/due-calc';
+import { customDueAt, localDateValue, quickPickAt } from '@/features/follow-ups/due-calc';
 import { FOLLOW_UP_REASON_MAX } from '@/features/follow-ups/follow-up-schema';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { QuickPicks } from '@/features/follow-ups/FollowUpPicker';
@@ -18,6 +20,8 @@ function Field(props: {
   readonly label: string;
   readonly type: 'text' | 'date' | 'time';
   readonly value: string;
+  /** The earliest date the calendar suggests (a hint only). */
+  readonly min?: string;
   readonly onChange: (value: string) => void;
 }): ReactElement {
   const id = useId();
@@ -31,6 +35,7 @@ function Field(props: {
         type={props.type}
         dir={props.type === 'text' ? 'auto' : undefined}
         maxLength={props.type === 'text' ? FOLLOW_UP_REASON_MAX : undefined}
+        min={props.min}
         value={props.value}
         onChange={(event) => {
           props.onChange(event.target.value);
@@ -41,12 +46,18 @@ function Field(props: {
   );
 }
 
-function CustomDate(props: { readonly onDate: (date: string, time: string) => void }) {
+function CustomDate(props: {
+  /** Today, `YYYY-MM-DD`: a hint only, since an earlier date is kept (due at once). */
+  readonly min: string;
+  readonly onDate: (date: string, time: string) => void;
+}) {
   const { t } = useT();
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   return (
     <form
+      // `min` is a hint for the calendar only: the browser must not block an earlier date.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         props.onDate(date, time);
@@ -54,7 +65,10 @@ function CustomDate(props: { readonly onDate: (date: string, time: string) => vo
     >
       <fieldset className="flex flex-wrap items-end gap-2">
         <legend className="mb-1.5 font-bold">{t('followUps.picker.custom')}</legend>
-        <Field label={t('followUps.picker.date')} type="date" value={date} onChange={setDate} />
+        <Field
+          {...{ type: 'date', min: props.min, value: date, onChange: setDate }}
+          label={t('followUps.picker.date')}
+        />
         <Field label={t('followUps.picker.time')} type="time" value={time} onChange={setTime} />
         <button type="submit" className={PRIMARY}>
           {t('followUps.picker.set')}
@@ -93,7 +107,7 @@ export function BulkFollowUpDialog(props: PickerProps & { readonly now: number }
           set(quickPickAt(pick, props.now, timeZone));
         }}
       />
-      <CustomDate onDate={custom} />
+      <CustomDate min={localDateValue(props.now, timeZone)} onDate={custom} />
       {shown === null ? null : (
         <p role="alert" className="text-[13.5px] font-bold text-danger">
           {shown}
