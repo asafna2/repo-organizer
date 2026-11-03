@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @vitest-environment-options { "url": "https://github.com/" }
 // T7.10, D26: the one content script routes every page to the handler of its surface, and a page
 // without a surface (or a surface without a handler) is left untouched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
