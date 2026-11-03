@@ -103,7 +103,7 @@ describe('ExportImportPanel: import', () => {
     choose(new File([text], FILE_NAME, { type: 'application/json' }));
 
     expect(await screen.findByText(en['import.preview'])).toBeDefined();
-    expect(plain(screen.getByText(/^tags:/u).textContent)).toBe(
+    expect(plain(screen.getByText(/^.?tags.?:/u).textContent)).toBe(
       'tags: 2 new, 0 updated, 0 unchanged',
     );
     expect((await userTables(getDb())).tags).toEqual([]);
@@ -126,7 +126,7 @@ describe('ExportImportPanel: import', () => {
     fireEvent.click(screen.getByRole('radio', { name: en['import.mode.replace'] }));
     choose(new File([text], FILE_NAME, { type: 'application/json' }));
 
-    expect(plain((await screen.findByText(/^tags:/u)).textContent)).toBe(
+    expect(plain((await screen.findByText(/^.?tags.?:/u)).textContent)).toBe(
       'tags: 2 new, 0 updated, 0 unchanged, 2 removed',
     );
     expect(screen.getByText(en['import.replaceWarning'])).toBeDefined();

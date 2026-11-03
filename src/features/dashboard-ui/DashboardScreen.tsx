@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
+import { ExportReminder } from '@/features/export-import/ExportReminder';
 import { languageFacets } from '@/features/search/filters';
 import {
   EMPTY_USER_DATA,
@@ -103,7 +104,12 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           openId={open?.id ?? null}
           onOpen={setOpenId}
           readFailed={failed}
-          banner={sync.authFailed ? <TokenInvalidBanner onReconnect={reconnect} /> : null}
+          banner={
+            <>
+              {sync.authFailed ? <TokenInvalidBanner onReconnect={reconnect} /> : null}
+              <ExportReminder hasUserData={props.hasUserData ?? false} now={now} />
+            </>
+          }
         />
         {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
       </main>
