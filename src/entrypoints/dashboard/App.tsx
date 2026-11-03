@@ -1,56 +1,33 @@
 import { useState, type ReactElement } from 'react';
-import { browser } from 'wxt/browser';
 import { DEFAULT_LOCALE, nextLocale, type Locale } from '@/shared/i18n/locale';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
-import { I18nProvider, useT } from '@/shared/i18n/use-t';
+import { I18nProvider } from '@/shared/i18n/use-t';
+import { DEFAULT_THEME_SETTING, type ThemeSetting } from '@/shared/ui/theme/theme';
+import { useTheme } from '@/shared/ui/theme/use-theme';
+import { DashboardFooter, DashboardHeader } from './DashboardChrome';
+import { DemoScreen } from './DemoScreen';
 
-interface PlaceholderProps {
-  readonly onToggleLocale: () => void;
-}
-
-// Placeholder screen until the dashboard UI lands (T1.11, P2). Every text comes from i18n.
-function DashboardPlaceholder({ onToggleLocale }: PlaceholderProps): ReactElement {
-  const { t, locale } = useT();
-  const { version } = browser.runtime.getManifest();
-
-  return (
-    <>
-      <header>
-        <h1>{t('app.name')}</h1>
-        <p>{t('app.tagline')}</p>
-        <button
-          type="button"
-          lang={nextLocale(locale)}
-          aria-label={t('language.toggle.aria')}
-          onClick={onToggleLocale}
-        >
-          {t('language.toggle.label')}
-        </button>
-      </header>
-      <main>
-        <h2>{t('dashboard.placeholder.title')}</h2>
-        <p>{t('dashboard.placeholder.body')}</p>
-        <p>{t('repos.count', { count: 0 })}</p>
-      </main>
-      <footer>
-        <p>{t('app.privacy')}</p>
-        <p>{t('app.version', { version })}</p>
-      </footer>
-    </>
-  );
-}
-
+// T1.11, T1.17: the dashboard demo screen in the Catalog style. The language and the theme stay
+// in memory until the settings store arrives (T2.19).
 export function App(): ReactElement {
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
+  const [theme, setTheme] = useState<ThemeSetting>(DEFAULT_THEME_SETTING);
   useDocumentLocale(locale);
+  useTheme(theme);
 
   return (
     <I18nProvider locale={locale}>
-      <DashboardPlaceholder
-        onToggleLocale={() => {
-          setLocale(nextLocale);
-        }}
-      />
+      <div className="flex min-h-screen flex-col bg-bg text-ink">
+        <DashboardHeader
+          theme={theme}
+          onThemeChange={setTheme}
+          onToggleLocale={() => {
+            setLocale(nextLocale);
+          }}
+        />
+        <DemoScreen />
+        <DashboardFooter />
+      </div>
     </I18nProvider>
   );
 }
