@@ -33,7 +33,12 @@ describe('envelopeSchema', () => {
 
 describe('messageDefinitions', () => {
   it('lists the Phase 2 dashboard messages, accepted from extension pages only', () => {
-    expect(Object.keys(messageDefinitions).toSorted()).toEqual(['sync/cancel', 'sync/start']);
+    expect(Object.keys(messageDefinitions).toSorted()).toEqual([
+      'repos/list',
+      'sync/cancel',
+      'sync/start',
+      'sync/status',
+    ]);
     for (const definition of Object.values(messageDefinitions)) {
       expect(definition.senders).toEqual(['extension-page']);
     }
@@ -47,6 +52,17 @@ describe('messageDefinitions', () => {
     expect(start.safeParse({ mode: 'everything' }).success).toBe(false);
     expect(start.safeParse({ mode: 'full', token: 'x' }).success).toBe(false);
     expect(messageDefinitions['sync/cancel'].request.safeParse({ extra: 1 }).success).toBe(false);
+    expect(messageDefinitions['sync/status'].request.safeParse({}).success).toBe(true);
+  });
+
+  it('limits repos/list to pages of 1 to 500 records', () => {
+    const list = messageDefinitions['repos/list'].request;
+
+    expect(list.safeParse({ offset: 0, limit: 500 }).success).toBe(true);
+    expect(list.safeParse({ offset: 0, limit: 0 }).success).toBe(false);
+    expect(list.safeParse({ offset: 0, limit: 501 }).success).toBe(false);
+    expect(list.safeParse({ offset: -1, limit: 10 }).success).toBe(false);
+    expect(list.safeParse({ offset: 1.5, limit: 10 }).success).toBe(false);
   });
 });
 

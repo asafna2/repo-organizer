@@ -7,8 +7,12 @@
 // the sender kinds allowed), register a handler in the background (`createMessageRouter`), and
 // call it from a page with `sendMessage(type, payload)`.
 import { z } from 'zod';
+import { repoRecordSchema, syncStateSchema } from '@/shared/db/schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
+
+/** The most repositories one `repos/list` answer carries. */
+export const REPOS_PAGE_LIMIT = 500;
 
 /** Extension pages (dashboard, options, popup), or the content script on github.com (P7). */
 export type SenderKind = 'extension-page' | 'github-content';
@@ -34,6 +38,31 @@ export const messageDefinitions = {
   'sync/cancel': {
     request: z.strictObject({}),
     response: z.strictObject({ accepted: z.boolean() }),
+    senders: ['extension-page'],
+  },
+  /** Dashboard: the sync state of each source, and whether the background is syncing now. */
+  'sync/status': {
+    request: z.strictObject({}),
+    response: z.strictObject({
+      running: z.boolean(),
+      starred: syncStateSchema,
+      owned: syncStateSchema,
+    }),
+    senders: ['extension-page'],
+  },
+  /**
+   * Dashboard: a page of stored repositories in id order. Extension pages may also read the
+   * database directly (PRD 3.1); this serves pages of at most 500 records.
+   */
+  'repos/list': {
+    request: z.strictObject({
+      offset: z.number().int().min(0).max(1_000_000),
+      limit: z.number().int().min(1).max(REPOS_PAGE_LIMIT),
+    }),
+    response: z.strictObject({
+      total: z.number().int().nonnegative(),
+      items: z.array(repoRecordSchema).max(REPOS_PAGE_LIMIT),
+    }),
     senders: ['extension-page'],
   },
 } as const satisfies Protocol;
