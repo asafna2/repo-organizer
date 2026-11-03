@@ -1,7 +1,8 @@
-// T6.11 against the local mock server: select several repositories (a click, a Shift click and
-// Space on the focused card), tag them through the preview, apply, and undo from the status; then
-// unstar two of them keeping them saved in the extension (DELETE /user/starred, D49), see them in
-// the saved view, and undo, which stars them again (PUT /user/starred). Nothing reaches github.com.
+// T6.11 against the local mock server, in two tests. One selects several repositories (a click, a
+// Shift click and Space on the focused card), tags them through the preview, applies, and undoes
+// from the status. The other unstars two of them keeping them saved in the extension (DELETE
+// /user/starred, D49), sees them in the saved view, and undoes, which stars them again (PUT
+// /user/starred). Nothing reaches github.com.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { watchHosts } from './backup';
@@ -56,15 +57,22 @@ async function tagThroughThePreview(page: Page): Promise<void> {
   await preview.getByRole('button', { name: 'Apply to 4 repositories' }).click();
 }
 
-test('selects, tags through the preview, applies and undoes; unstars keeping them saved and undoes', async ({
+/** Connects the mock token, waits for the repositories and gives the list. */
+async function openLibrary(page: Page, extensionId: string) {
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  return page.getByRole('list', { name: en['grid.label'] });
+}
+
+// Phase 6 UI review: two tests, each from its own fresh extension, so a failure in the tag flow
+// does not hide the unstar flow.
+test('selects, tags through the preview, applies and undoes from the status', async ({
   page,
   extensionId,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const hosts = watchHosts(page);
-  await connectMockToken(page, extensionId);
-  await waitForRepos(page, COUNT);
-  const grid = page.getByRole('list', { name: en['grid.label'] });
+  const grid = await openLibrary(page, extensionId);
 
   await tagThroughThePreview(page);
   // The tag name is a parameter: t() puts bidi isolates around it.
@@ -75,9 +83,19 @@ test('selects, tags through the preview, applies and undoes; unstars keeping the
   await bulkStatus(page).getByRole('button', { name: en['bulk.undo'] }).click();
   await expect(bulkStatus(page)).toContainText('Undone: 5 changes are back as they were.');
   await expect(grid.getByText(TAG, { exact: true })).toHaveCount(0);
+  expect(hosts().filter((host) => host.endsWith('github.com'))).toEqual([]);
+});
+
+test('unstars keeping them saved in the extension, and the undo stars them again', async ({
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(60_000);
+  const hosts = watchHosts(page);
+  const grid = await openLibrary(page, extensionId);
 
   // Unstar two of them, keeping them saved in the extension (the default).
-  await bar(page).getByRole('button', { name: en['bulk.clear'], exact: true }).click();
+  await page.locator('[data-bulk-mode]').click();
   await selectBox(page, 'compass-00002').click();
   await selectBox(page, 'harbor-00003').click();
   await bar(page).getByRole('button', { name: en['bulk.action.unstar'], exact: true }).click();
