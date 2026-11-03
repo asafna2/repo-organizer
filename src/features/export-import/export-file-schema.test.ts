@@ -3,13 +3,14 @@ import {
   FILE_META,
   emptyExportFile,
   exportFileFixture,
+  fileFollowUp,
   linkFixture,
   v1FileFixture,
 } from '../../../tests/fixtures/export-file';
 import { createTranslator } from '@/shared/i18n/translate';
 import type { Result } from '@/shared/result';
 import { MAX_IMPORT_MB, parseExportFile, validateExportFile } from './export-file-schema';
-import { importErrorParams, type ImportFileError } from './import-errors';
+import { importErrorParams, unsupportedContent, type ImportFileError } from './import-errors';
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -227,14 +228,34 @@ describe('export-file-schema: files that are refused', () => {
     });
   });
 
-  it('refuses follow-ups, which this version cannot import yet (P5)', () => {
-    const value = { ...exportFileFixture(), followUps: [{ id: 'x' }] };
+  it('reads follow-ups with the store schema and refuses one that fires at the wrong time (P5)', () => {
+    const file = exportFileFixture();
+    const wrong = {
+      ...file,
+      followUps: [fileFollowUp({ nextFireAt: '2026-11-09T07:00:00.000Z' })],
+    };
 
-    expect(failure(validateExportFile(value))).toEqual({
-      code: 'unsupported-content',
-      collection: 'followUps',
-      messageKey: 'errors.import.unsupportedContent',
+    expect(validateExportFile(file)).toEqual({ success: true, data: { file, sourceVersion: 2 } });
+    expect(failure(validateExportFile(wrong))).toEqual({
+      code: 'invalid-record',
+      record: { collection: 'followUps', index: 0, id: '101' },
+      paths: ['nextFireAt'],
+      messageKey: 'errors.import.invalidRecord',
     });
+  });
+
+  it('refuses two follow-ups of one repository and canonicalizes their instants (P5)', () => {
+    const twice = exportFileFixture({ followUps: [fileFollowUp(), fileFollowUp()] });
+    const short = exportFileFixture({
+      followUps: [fileFollowUp({ dueAt: '2026-11-02T07:00:00Z', lastNotifiedAt: null })],
+    });
+
+    expect(failure(validateExportFile(twice))).toMatchObject({
+      code: 'duplicate-record',
+      record: { collection: 'followUps', index: 1, id: '101' },
+    });
+    const parsed = validateExportFile(short);
+    expect(parsed.success && parsed.data.file.followUps[0]?.dueAt).toBe('2026-11-02T07:00:00.000Z');
   });
 });
 
@@ -254,7 +275,7 @@ describe('importErrorParams', () => {
   it('gives the version, the size limit and the collection of the other errors', () => {
     const future = failure(validateExportFile({ ...exportFileFixture(), schemaVersion: 3 }));
     const large = failure(parseExportFile('{}', { maxMb: 0.000001 }));
-    const unsupported = failure(validateExportFile({ ...exportFileFixture(), followUps: [{}] }));
+    const unsupported = unsupportedContent('followUps');
     const unnamed = failure(validateExportFile({ ...exportFileFixture(), links: [{}] }));
 
     expect(importErrorParams(future, t)).toEqual({ version: 3 });
