@@ -134,6 +134,29 @@ describe('runCheck: exactly one notification per nextFireAt (T5.06)', () => {
     expect(notificationIds()).toEqual(['follow-up:1', 'follow-up:2']);
   });
 
+  it('does not mark an item whose date changed while its notification showed (review L2)', async () => {
+    const deps = testStoreDeps(testDb());
+    const store = createFollowUpStore(testDb(), deps);
+    await store.set(1, { dueAt: USER_NOW - HOUR });
+    const scheduler = createReminderScheduler({
+      ...{ db: testDb(), store, alarms: fakeBrowser.alarms, clock: deps.clock },
+      ...{ badge: fakeBrowser.action, logger: createLogger({ dev: false }) },
+      notifier: {
+        notify: async (items) => {
+          // A tab sets another past date while the operating system shows the notification.
+          await store.set(1, { dueAt: USER_NOW - 2 * HOUR });
+          return { kind: 'items', notified: items.map((item) => item.repoId) };
+        },
+      },
+      notifications: () => undefined,
+    });
+
+    await scheduler.runCheck();
+
+    expect(await store.get(1)).toMatchObject({ lastNotifiedAt: null });
+    expect((await store.dueForNotification(USER_NOW)).map((item) => item.repoId)).toEqual([1]);
+  });
+
   it('gives more than three due items one summary notification', async () => {
     const { store, scheduler } = setup();
     for (const repoId of [1, 2, 3, 4]) {
