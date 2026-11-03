@@ -10,6 +10,8 @@ import { createInjectHandlers } from '@/features/inject/inject-handlers';
 import { createCaptureHandlers } from '@/features/links/capture';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
+import { createImportHandlers } from '@/features/owners/import-handlers';
+import { createImportScheduler } from '@/features/owners/import-scheduler';
 import { createOwnerHandlers } from '@/features/owners/owner-handlers';
 import { createSavedHandlers } from '@/features/saved/saved-handlers';
 import { getDb } from '@/shared/db/db';
@@ -36,6 +38,10 @@ export default defineBackground(() => {
   registerFollowUpReminders();
   // T7.18 (FR-17, D40): the save-as-link context menu, created on install and on every start.
   listenForSaveLinkMenu();
+  // T7.23 (FR-19, PRD 3.8): the owner-page import's stars and undo go on after a stopped worker:
+  // the import:resume alarm, and onStartup and onInstalled making sure of it.
+  const imports = createImportScheduler();
+  imports.register();
   listenForMessages(
     createMessageRouter({
       handlers: {
@@ -48,8 +54,10 @@ export default defineBackground(() => {
         ...createLinkHandlers(),
         ...createSavedHandlers(),
         ...createCaptureHandlers(),
-        // FR-19: the repositories of an owner page, for its picker.
+        // FR-19: the repositories of an owner page, for its picker, and the import from it
+        // (preview, start, status and undo, T7.23).
         ...createOwnerHandlers(),
+        ...createImportHandlers({ imports }),
       },
     }),
   );
