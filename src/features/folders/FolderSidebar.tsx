@@ -3,6 +3,7 @@
 // the count of each folder, its subfolders included (D43, T4.18), and a form for a new top-level
 // folder. Removed repositories are never counted. The owners section (FR-20) follows them.
 import { useId, useMemo, type ReactElement } from 'react';
+import { OwnersSection } from '@/features/owners/OwnersSection';
 import { folderCounts, type RepoFilters } from '@/features/search/filters';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -100,6 +101,11 @@ export function FolderSidebar(props: FolderSidebarProps): ReactElement {
         onShow={props.onShowUnsorted}
       />
       <FoldersSection counts={counts} currentId={currentFolderId} onOpen={props.onOpenFolder} />
+      <OwnersSection
+        views={views}
+        current={currentFolderId === null ? filters.owner : null}
+        onSelect={props.onSelectOwner}
+      />
     </div>
   );
 }

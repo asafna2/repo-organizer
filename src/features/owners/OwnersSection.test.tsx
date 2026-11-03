@@ -142,8 +142,8 @@ describe('choosing an owner in the library', () => {
           .map((h) => plain(h.textContent)),
       ).toEqual(['example-org/atlas', 'example-org/beacon']);
     });
-    expect(screen.getByRole('link', { name: /example-org on GitHub/u }).getAttribute('href')).toBe(
-      'https://github.com/example-org',
-    );
+    expect(
+      screen.getByRole('link', { name: /example-org.? on GitHub/u }).getAttribute('href'),
+    ).toBe('https://github.com/example-org');
   });
 });

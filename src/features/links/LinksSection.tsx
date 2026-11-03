@@ -6,25 +6,26 @@ import { useT } from '@/shared/i18n/use-t';
 import { LinkForm } from './LinkForm';
 import { LinkItem } from './LinkItem';
 import { linkErrorText } from './link-messages';
-import type { LinkError, LinkStore } from './link-store';
+import type { LinkError, LinkOwner, LinkStore } from './link-store';
 import { useLiveLinks } from './use-live-links';
 
-export interface LinksSectionProps {
-  readonly repoId: number;
-  readonly store: LinkStore;
-}
+/** A repository's links, or (Phase 4, T4.13) a folder's links with `{ folderId }`. */
+export type LinksSectionProps = LinkOwner & { readonly store: LinkStore };
 
-export function LinksSection({ repoId, store }: LinksSectionProps): ReactElement {
+export function LinksSection(props: LinksSectionProps): ReactElement {
+  const { store } = props;
+  const owner: LinkOwner =
+    'folderId' in props ? { folderId: props.folderId } : { repoId: props.repoId };
   const { t } = useT();
   const headingId = useId();
-  const links = useLiveLinks(store, repoId);
+  const links = useLiveLinks(store, owner);
   const [error, setError] = useState<LinkError | null>(null);
   const count = links?.length ?? 0;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-2">
         <h3 id={headingId} className="font-display text-[19px] font-normal">
-          {t('details.links')}
+          {t('folderId' in owner ? 'folders.links' : 'details.links')}
         </h3>
         {count === 0 ? null : (
           <span className="text-[12.5px] text-ink2">{t('links.count', { count })}</span>
@@ -44,7 +45,7 @@ export function LinksSection({ repoId, store }: LinksSectionProps): ReactElement
           {linkErrorText(error, t)}
         </p>
       )}
-      <LinkForm repoId={repoId} store={store} />
+      <LinkForm {...owner} store={store} />
     </section>
   );
 }

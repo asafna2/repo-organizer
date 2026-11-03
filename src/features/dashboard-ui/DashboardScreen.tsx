@@ -25,6 +25,7 @@ import { FolderSidebar } from '@/features/folders/FolderSidebar';
 import { FolderView } from '@/features/folders/FolderView';
 import { UnsortedHead } from '@/features/folders/UnsortedHead';
 import { UnsortedQueue } from '@/features/folders/UnsortedQueue';
+import { OwnerHead } from '@/features/owners/OwnerHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
 import { languageFacets } from '@/features/search/filters';
 import {
@@ -111,7 +112,11 @@ function usePageFolders(userData: RepoUserData | undefined): FolderInfo {
 
 /** The head of the library's main column for the view in the hash; undefined: the library's. */
 function headOf(route: LibraryRouteState, count: number): ReactNode {
-  if (!route.query.filters.unsorted) {
+  const { owner, unsorted } = route.query.filters;
+  if (owner !== null) {
+    return <OwnerHead login={owner} count={count} />;
+  }
+  if (!unsorted) {
     return undefined;
   }
   const start = (): void => {

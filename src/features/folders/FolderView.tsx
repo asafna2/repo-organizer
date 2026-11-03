@@ -5,7 +5,9 @@
 // repositories shown, what the folder is and its actions (T4.16, T4.17). A folder that does not
 // exist (deleted here or on another page) says so, with a way back.
 import type { ReactElement } from 'react';
+import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { LibraryPane, type LibraryPaneProps } from '@/features/dashboard-ui/LibraryPane';
+import { LinksSection } from '@/features/links/LinksSection';
 import { useT } from '@/shared/i18n/use-t';
 import { FolderActions } from './FolderActions';
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
@@ -56,8 +58,8 @@ interface FolderHeadProps {
 export function FolderHead(props: FolderHeadProps): ReactElement {
   const { t } = useT();
   const { tree } = useFolderInfo();
+  const { stores } = useLibraryServices();
   const { node, count, onNavigate } = props;
-  const kids = node.children.length;
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex min-h-[22px] flex-wrap items-center gap-x-1.5">
@@ -83,6 +85,21 @@ export function FolderHead(props: FolderHeadProps): ReactElement {
           <span className="sr-only">{t('repos.count', { count })}</span>
         </span>
       </div>
+      <FolderAbout node={node} />
+      <FolderActions node={node} onNavigate={onNavigate} />
+      <div className="max-w-[640px] border-t border-line pt-4">
+        <LinksSection folderId={node.folder.id} store={stores.links} />
+      </div>
+    </div>
+  );
+}
+
+/** What the folder is: local, with how many subfolders, and its own description. */
+function FolderAbout({ node }: { readonly node: FolderNode }): ReactElement {
+  const { t } = useT();
+  const kids = node.children.length;
+  return (
+    <>
       <p className="max-w-[64ch] text-base text-ink2">
         <span>{t('folders.sub.local')}</span>
         {kids === 0 ? null : <span className="ms-1">{t('folders.sub.kids', { count: kids })}</span>}
@@ -92,8 +109,7 @@ export function FolderHead(props: FolderHeadProps): ReactElement {
           {node.folder.description}
         </p>
       )}
-      <FolderActions node={node} onNavigate={onNavigate} />
-    </div>
+    </>
   );
 }
 
