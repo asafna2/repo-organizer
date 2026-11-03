@@ -1,7 +1,7 @@
 // T2.15: the library route. The repositories come live from IndexedDB, become RepoViews once per
 // change, and the query from the URL hash (search, filters, sort) picks and orders what the grid
 // shows (FR-09, NFR-04). Opening the dashboard asks for an incremental sync (D16).
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { languageFacets } from '@/features/search/filters';
@@ -12,6 +12,7 @@ import { LibraryNav } from './LibraryNav';
 import { LibraryPane } from './LibraryPane';
 import { scopeCounts, scopeOf, withScope } from './library-scopes';
 import { RepoDetails } from './RepoDetails';
+import { TAB_ORDER_ITEM } from './use-grid-navigation';
 import { useHashState } from './use-hash-state';
 import { useLiveRepos } from './use-live-repos';
 
@@ -29,10 +30,16 @@ function refreshKeyOf(sync: SyncStatusState): string {
   return progress === null || progress.phase === 'running' ? '' : progress.updatedAt;
 }
 
+/** The repo open in the details pane; closing it gives the focus back to the list (review M3). */
 function useOpenRepo(views: readonly RepoView[] | null) {
   const [openId, setOpenId] = useState<number | null>(null);
+  const listArea = useRef<HTMLElement>(null);
   const open = openId === null ? null : (views?.find((view) => view.id === openId) ?? null);
-  return { open, setOpenId };
+  const close = useCallback(() => {
+    listArea.current?.querySelector<HTMLElement>(TAB_ORDER_ITEM)?.focus();
+    setOpenId(null);
+  }, []);
+  return { open, setOpenId, close, listArea };
 }
 
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
@@ -44,7 +51,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const shown = useMemo(() => (views === null ? [] : queryRepos(views, query)), [views, query]);
   const counts = useMemo(() => scopeCounts(views ?? []), [views]);
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
-  const { open, setOpenId } = useOpenRepo(views);
+  const { open, setOpenId, close, listArea } = useOpenRepo(views);
 
   useEffect(() => {
     start('incremental');
@@ -52,9 +59,6 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
 
   const reconnect = () => {
     onNavigate('/onboarding');
-  };
-  const close = () => {
-    setOpenId(null);
   };
 
   return (
@@ -66,7 +70,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           setQuery({ ...query, filters: withScope(query.filters, scope) });
         }}
       />
-      <main className="flex min-w-0 flex-[999_1_560px] flex-wrap items-stretch">
+      <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
         <LibraryPane
           {...{ views, shown, facets, query, setQuery, now }}
           listMode={props.listMode}

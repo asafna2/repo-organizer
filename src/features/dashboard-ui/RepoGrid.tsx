@@ -42,13 +42,17 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       className="absolute"
       style={{ insetBlockStart: top, insetInlineStart: start, inlineSize: width }}
     >
-      <RepoCard repo={repo} current={props.current} now={props.now} />
+      <RepoCard repo={repo} now={props.now} />
+      {/* The open card is current on the button, which takes the focus (review M3). A click
+          also puts it in the tab order, so closing the details returns there. */}
       <button
         type="button"
         data-nav-index={index}
         tabIndex={props.tabbable ? 0 : -1}
         aria-label={props.label}
+        aria-current={props.current ? 'true' : undefined}
         onClick={() => {
+          onFocusItem(repo.id);
           onOpen(repo.id);
         }}
         onFocus={() => {

@@ -2,7 +2,10 @@
 // description in its own direction, the facts, the topics and a link to GitHub. Later phases add
 // their sections below the facts: tags and the note (P3), links (P3), follow-ups (P5) and
 // folders (P4). The link URL passed the record schema (http or https only).
-import type { ReactElement, ReactNode } from 'react';
+// Review H1: the page scrolls the window, so in a wide window the pane is a column whose content
+// sticks to the top of the viewport, and in a narrower one it is a drawer over the list instead of
+// wrapping below it. Review M3: it takes the focus when a repo opens, and Escape closes it.
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CloseIcon, ExternalIcon } from '@/shared/ui/icons';
@@ -14,6 +17,16 @@ export interface RepoDetailsProps {
   readonly now: number;
   readonly onClose: () => void;
 }
+
+// A drawer at the inline end below 1150px (the sidebar, 520px of list and 360px of pane), and a
+// column beside the list from there on.
+const PANE =
+  'fixed inset-y-0 end-0 z-20 flex w-[420px] max-w-full flex-col border-s-2 border-frame bg-bg ' +
+  'min-[1150px]:static min-[1150px]:z-auto min-[1150px]:w-auto min-[1150px]:max-w-none ' +
+  'min-[1150px]:min-w-0 min-[1150px]:flex-[1_1_360px]';
+const CONTENT =
+  'flex max-h-svh flex-col gap-3 overflow-y-auto overscroll-contain p-6 ' +
+  'min-[1150px]:sticky min-[1150px]:top-0 min-[1150px]:overscroll-auto';
 
 function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -58,42 +71,68 @@ function TopBar({ repo, onClose }: Omit<RepoDetailsProps, 'now'>): ReactElement 
   );
 }
 
+/** The name, focused whenever another repo opens, so the pane is announced and in reach. */
+function Title({ repo }: { readonly repo: RepoView }): ReactElement {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, [repo.id]);
+  return (
+    <h2 ref={ref} tabIndex={-1} className="font-normal">
+      <bdi dir="ltr" className="block font-mono [overflow-wrap:anywhere] rtl:text-end">
+        <span className="block text-sm text-ink2">{ownerPrefix(repo)}</span>
+        <span className="block text-[22px] font-bold">{repo.name}</span>
+      </bdi>
+    </h2>
+  );
+}
+
+function GitHubLink({ href }: { readonly href: string }): ReactElement {
+  const { t } = useT();
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center gap-2 self-start bg-inv px-4 font-bold text-inv"
+    >
+      <span>{t('details.openGitHub')}</span>
+      <ExternalIcon className="size-[15px]" />
+      <span className="sr-only">{t('common.newTab')}</span>
+    </a>
+  );
+}
+
 export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElement {
   const { t } = useT();
   return (
     <aside
       aria-label={t('details.label')}
-      className="flex min-w-0 flex-[1_1_360px] flex-col gap-3 border-s-2 border-frame bg-bg p-6"
+      className={PANE}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
+      }}
     >
-      <TopBar repo={repo} onClose={onClose} />
-      <h2 className="font-normal">
-        <bdi dir="ltr" className="block font-mono [overflow-wrap:anywhere] rtl:text-end">
-          <span className="block text-sm text-ink2">{ownerPrefix(repo)}</span>
-          <span className="block text-[22px] font-bold">{repo.name}</span>
-        </bdi>
-      </h2>
-      <p dir="auto" className="leading-[1.5] text-ink2">
-        {repo.description ?? t('card.noDescription')}
-      </p>
-      <Facts repo={repo} now={now} />
-      {repo.topics.length === 0 ? null : (
-        <p className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[12.5px] text-ink2">
-          <span className="sr-only">{t('details.topics')}</span>
-          {repo.topics.map((topic) => (
-            <bdi key={topic}>{topic}</bdi>
-          ))}
+      <div className={CONTENT}>
+        <TopBar repo={repo} onClose={onClose} />
+        <Title repo={repo} />
+        <p dir="auto" className="leading-[1.5] text-ink2">
+          {repo.description ?? t('card.noDescription')}
         </p>
-      )}
-      <a
-        href={repo.htmlUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex min-h-11 items-center gap-2 self-start bg-inv px-4 font-bold text-inv"
-      >
-        <span>{t('details.openGitHub')}</span>
-        <ExternalIcon className="size-[15px]" />
-        <span className="sr-only">{t('common.newTab')}</span>
-      </a>
+        <Facts repo={repo} now={now} />
+        {repo.topics.length === 0 ? null : (
+          <p className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[12.5px] text-ink2">
+            <span className="sr-only">{t('details.topics')}</span>
+            {repo.topics.map((topic) => (
+              <bdi key={topic}>{topic}</bdi>
+            ))}
+          </p>
+        )}
+        <GitHubLink href={repo.htmlUrl} />
+      </div>
     </aside>
   );
 }

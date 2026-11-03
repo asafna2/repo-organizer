@@ -9,15 +9,18 @@ import { RepoFlags, SourceIcons, StarCount, dateLine, ownerPrefix } from './repo
 
 export interface RepoCardProps {
   readonly repo: RepoView;
-  /** The card open in the details pane (`aria-current`); it has no highlight of its own. */
-  readonly current: boolean;
+  /**
+   * The card open in the details pane (`aria-current`); it has no highlight of its own. The grid
+   * leaves it out: there the focusable button over the card is the current one (review M3).
+   */
+  readonly current?: boolean;
   /** The time the relative dates are measured from. */
   readonly now: number;
 }
 
 export const RepoCard = memo(function RepoCard({
   repo,
-  current,
+  current = false,
   now,
 }: RepoCardProps): ReactElement {
   const { t, locale } = useT();

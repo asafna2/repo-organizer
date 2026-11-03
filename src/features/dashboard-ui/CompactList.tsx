@@ -39,6 +39,7 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
         tabIndex={props.tabbable ? 0 : -1}
         aria-current={props.current ? 'true' : undefined}
         onClick={() => {
+          onFocusItem(repo.id);
           onOpen(repo.id);
         }}
         onFocus={() => {
@@ -67,9 +68,8 @@ function ListHeader(): ReactElement {
   );
 }
 
-export function CompactList(props: RepoGridProps): ReactElement {
-  const { repos, currentId, onOpen, now, resetKey = '' } = props;
-  const { t } = useT();
+/** The virtual rows and the keyboard movement between them; the row in the tab order stays. */
+function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
   const listRef = useRef<HTMLUListElement>(null);
   const { offset } = useListGeometry(listRef);
   const nav = useGridNavigation({
@@ -80,12 +80,16 @@ export function CompactList(props: RepoGridProps): ReactElement {
     resetKey,
   });
   const virtualizer = useVirtualRows({
-    count: repos.length,
-    rowSize: ROW_HEIGHT,
-    overscan: ROW_OVERSCAN,
-    offset,
-    keepRow: nav.focusIndex,
+    ...{ count: repos.length, rowSize: ROW_HEIGHT, overscan: ROW_OVERSCAN },
+    ...{ offset, keepRow: nav.focusIndex },
   });
+  return { listRef, offset, nav, virtualizer };
+}
+
+export function CompactList(props: RepoGridProps): ReactElement {
+  const { repos, currentId, onOpen, now, resetKey = '' } = props;
+  const { t } = useT();
+  const { listRef, offset, nav, virtualizer } = useCompactRows(repos, resetKey);
 
   return (
     <div className="border-[1.5px] border-card-border">
