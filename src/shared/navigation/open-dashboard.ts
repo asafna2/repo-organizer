@@ -32,22 +32,26 @@ async function findDashboardTab(dashboardUrl: string): Promise<DashboardTab | un
   }
 }
 
-/** D11, D12: brings an open dashboard tab to the front, or opens a new one. */
 /** A route of the dashboard, such as `#/due` (P5). */
 export type DashboardRoute = `#/${string}`;
 
+/**
+ * D11, D12: brings an open dashboard tab to the front, or opens a new one. With a route (P5: a
+ * click on a reminder opens `#/due`), the open tab moves to that route as well.
+ */
 export async function openDashboard(route?: DashboardRoute): Promise<void> {
-  if (route !== undefined) {
-    throw new Error('not implemented');
-  }
-  const url = browser.runtime.getURL(DASHBOARD_PATH);
+  const dashboardUrl = browser.runtime.getURL(DASHBOARD_PATH);
+  const url = route === undefined ? dashboardUrl : `${dashboardUrl}${route}`;
   try {
-    const existing = await findDashboardTab(url);
+    const existing = await findDashboardTab(dashboardUrl);
     if (existing === undefined) {
       await browser.tabs.create({ url });
       return;
     }
-    await browser.tabs.update(existing.tabId, { active: true });
+    await browser.tabs.update(
+      existing.tabId,
+      route === undefined ? { active: true } : { active: true, url },
+    );
     await browser.windows.update(existing.windowId, { focused: true });
   } catch (error) {
     logger.error('Could not open the dashboard tab.', { reason: reasonOf(error) });

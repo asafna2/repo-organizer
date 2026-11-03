@@ -146,6 +146,16 @@ export const en = {
   'errors.followUps.invalidDate': 'This is not a valid date.',
   'errors.followUps.inThePast': 'Pick a time in the future.',
   'errors.followUps.reasonTooLong': 'A follow-up reason can have up to {max} characters.',
+  'errors.followUps.permission':
+    'Notifications could not be turned on in this browser. Due follow-ups still show on the extension icon.',
+  'followUps.notification.title': 'Follow-up: {name}',
+  'followUps.notification.message': 'Time to come back to this repository.',
+  'followUps.notification.summaryTitle': {
+    one: '1 follow-up is due',
+    other: '{count} follow-ups are due',
+  },
+  'followUps.notification.summaryMessage': '{names} and more are waiting in the follow-up view.',
+  'followUps.notification.unknownRepo': 'Repository {id}',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

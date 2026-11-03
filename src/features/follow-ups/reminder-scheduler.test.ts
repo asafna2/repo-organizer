@@ -13,6 +13,7 @@ import {
   ALARM_NEXT,
   CHECK_PERIOD_MINUTES,
   createReminderScheduler,
+  registerFollowUpReminders,
 } from './reminder-scheduler';
 
 const testDb = setupTestDb();
@@ -214,5 +215,24 @@ describe('refresh: after an edit in the dashboard', () => {
     expect(await badge()).toBe('');
     expect((await fakeBrowser.alarms.get(ALARM_NEXT))?.scheduledTime).toBe(USER_NOW + 30 * 60_000);
     expect(notificationIds()).toEqual([]);
+  });
+});
+
+describe('registerFollowUpReminders', () => {
+  it('is the one call for the background: listeners and alarms in place', async () => {
+    const deps = testStoreDeps(testDb());
+    const store = createFollowUpStore(testDb(), deps);
+    await store.set(1, { dueAt: USER_NOW + HOUR });
+    const scheduler = registerFollowUpReminders({
+      ...{ db: testDb(), store, alarms: fakeBrowser.alarms, clock: deps.clock },
+      ...{ badge: fakeBrowser.action, logger: createLogger({ dev: false }) },
+      notifier: { notify: () => Promise.resolve({ kind: 'nothing-due' as const }) },
+      notifications: () => undefined,
+    });
+
+    await scheduler.idle();
+
+    expect(await fakeBrowser.alarms.get(ALARM_CHECK)).toBeDefined();
+    expect((await fakeBrowser.alarms.get(ALARM_NEXT))?.scheduledTime).toBe(USER_NOW + HOUR);
   });
 });

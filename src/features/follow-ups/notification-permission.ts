@@ -1,7 +1,10 @@
-// The optional `notifications` permission (D18, A26).
-import type { Browser } from 'wxt/browser';
+// The optional `notifications` permission (D18, A26). It is declared in `optional_permissions` and
+// asked for only when the user turns reminders on; without it the badge alone shows what is due.
+// `requestNotificationPermission` must run in a click handler of an extension page: browsers grant
+// optional permissions only during a user gesture, so call it before any other `await`.
+import { browser, type Browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
-import type { Result } from '@/shared/result';
+import { err, ok, type Result } from '@/shared/result';
 
 export const NOTIFICATIONS_PERMISSION = 'notifications';
 
@@ -16,12 +19,40 @@ export interface PermissionRequestError {
   readonly messageKey: MessageKey;
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
+const NOTIFICATIONS: Browser.permissions.Permissions = {
+  permissions: [NOTIFICATIONS_PERMISSION],
+};
+
+const PERMISSION_FAILED: PermissionRequestError = {
+  code: 'permission-failed',
+  messageKey: 'errors.followUps.permission',
+};
+
+function browserPermissions(): PermissionsApi {
+  return {
+    contains: (permissions) => browser.permissions.contains(permissions),
+    request: (permissions) => browser.permissions.request(permissions),
+  };
 }
 
-export const hasNotificationPermission: (api?: PermissionsApi) => Promise<boolean> = notImplemented;
+/** Whether notifications may be shown; false when the browser cannot tell. */
+export async function hasNotificationPermission(
+  api: PermissionsApi = browserPermissions(),
+): Promise<boolean> {
+  try {
+    return await api.contains(NOTIFICATIONS);
+  } catch {
+    return false;
+  }
+}
 
-export const requestNotificationPermission: (
-  api?: PermissionsApi,
-) => Promise<Result<boolean, PermissionRequestError>> = notImplemented;
+/** Asks for the permission; the data is whether the user granted it. */
+export async function requestNotificationPermission(
+  api: PermissionsApi = browserPermissions(),
+): Promise<Result<boolean, PermissionRequestError>> {
+  try {
+    return ok(await api.request(NOTIFICATIONS));
+  } catch {
+    return err(PERMISSION_FAILED);
+  }
+}

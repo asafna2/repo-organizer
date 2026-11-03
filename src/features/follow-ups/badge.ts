@@ -1,4 +1,8 @@
-// The due count on the extension icon (PRD 3.6, D18).
+// The due count on the extension icon (PRD 3.6, D18): the number of open follow-ups whose time has
+// come, white on the Catalog danger fill, and nothing at zero. Without the notifications
+// permission it is the only reminder, so it never depends on that permission.
+import { browser } from 'wxt/browser';
+
 export const BADGE_MAX = 99;
 
 /** The Catalog danger fill with white text (D50). */
@@ -11,10 +15,31 @@ export interface BadgeApi {
   setBadgeTextColor?(details: { color: string }): Promise<void>;
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
+/** Empty at zero, the count up to 99, then `99+`. */
+export function badgeText(count: number): string {
+  if (count <= 0) {
+    return '';
+  }
+  return count > BADGE_MAX ? `${String(BADGE_MAX)}+` : String(count);
 }
 
-export const badgeText: (count: number) => string = notImplemented;
+function browserBadge(): BadgeApi {
+  const { action } = browser;
+  const colorText = typeof action.setBadgeTextColor === 'function';
+  return {
+    setBadgeText: (details) => action.setBadgeText(details),
+    setBadgeBackgroundColor: (details) => action.setBadgeBackgroundColor(details),
+    ...(colorText ? { setBadgeTextColor: (details) => action.setBadgeTextColor(details) } : {}),
+  };
+}
 
-export const showDueBadge: (count: number, api?: BadgeApi) => Promise<void> = notImplemented;
+/** Shows `count` on the icon, or clears the badge at zero. */
+export async function showDueBadge(count: number, api: BadgeApi = browserBadge()): Promise<void> {
+  const text = badgeText(count);
+  await api.setBadgeText({ text });
+  if (text === '') {
+    return;
+  }
+  await api.setBadgeBackgroundColor({ color: BADGE_COLORS.background });
+  await api.setBadgeTextColor?.({ color: BADGE_COLORS.text });
+}

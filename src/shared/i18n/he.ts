@@ -131,4 +131,15 @@ export const he: Messages = {
   'errors.followUps.invalidDate': 'זה לא תאריך תקין.',
   'errors.followUps.inThePast': 'יש לבחור זמן בעתיד.',
   'errors.followUps.reasonTooLong': 'סיבת מעקב יכולה להכיל עד {max} תווים.',
+  'errors.followUps.permission':
+    'לא הצלחנו להפעיל התראות בדפדפן הזה. מעקבים שהגיע זמנם עדיין יוצגו על אייקון התוסף.',
+  'followUps.notification.title': 'מעקב: {name}',
+  'followUps.notification.message': 'הגיע הזמן לחזור לריפו הזה.',
+  'followUps.notification.summaryTitle': {
+    one: 'מעקב אחד הגיע למועדו',
+    two: 'שני מעקבים הגיעו למועדם',
+    other: '{count} מעקבים הגיעו למועדם',
+  },
+  'followUps.notification.summaryMessage': '{names} ועוד מחכים בתצוגת המעקב.',
+  'followUps.notification.unknownRepo': 'ריפו {id}',
 };
