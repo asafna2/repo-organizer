@@ -2,7 +2,7 @@
 // SyncMetaSource (user-stores.ts), so the stamps of an apply and of the stores keep increasing
 // together; the vocabulary of the plan (the live tags, the live folders of the page's tree,
 // whether the token may star, `auth.profile.canWriteStars`); and the REST client of the stored
-// token for an unstar and its undo.
+// token for an unstar and its undo, with the wait between two star writes.
 import { useMemo } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { uiSyncMeta } from '@/features/dashboard-ui/user-stores';
@@ -19,6 +19,8 @@ export interface BulkServices {
   readonly deps: UndoLogDeps;
   readonly context: PlanContext;
   readonly client: () => Promise<GitHubClient | null>;
+  /** The wait between two star writes; the runner's real timer when undefined. */
+  readonly wait: ((ms: number) => Promise<void>) | undefined;
 }
 
 export function useBulkServices(): BulkServices {
@@ -35,8 +37,9 @@ export function useBulkServices(): BulkServices {
         canWriteStars,
       },
       client: github.rest,
+      wait: github.wait,
     }),
-    [db, vocabulary, tree, canWriteStars, github.rest],
+    [db, vocabulary, tree, canWriteStars, github.rest, github.wait],
   );
 }
 

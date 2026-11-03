@@ -14,6 +14,11 @@ export interface GitHubAccess {
   readonly rest: () => Promise<GitHubClient | null>;
   /** A GraphQL client with the stored token on the REST client's base, or null without one. */
   readonly graphql: () => Promise<GraphQLClient | null>;
+  /**
+   * The wait between two star writes (one a second, unstar-runner.ts); a real timer when absent.
+   * Tests pass their own, so a run does not take real seconds.
+   */
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 export interface LibraryServices {

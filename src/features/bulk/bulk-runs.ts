@@ -53,12 +53,13 @@ export function namesOf(plan: BulkPlan): ReadonlyMap<number, string> {
 
 export function useBulkRuns(onOutcome: (outcome: BulkOutcome) => void) {
   const { t } = useT();
-  const { db, deps, context, client } = useBulkServices();
+  const { db, deps, context, client, wait } = useBulkServices();
   const runner = useStarRun();
   const starDeps = (signal: AbortSignal, onProgress: (done: number, total: number) => void) => ({
     ...deps,
     client,
     canWriteStars: context.canWriteStars,
+    wait,
     signal,
     onProgress,
   });
