@@ -46,17 +46,22 @@ function Pane({ views = VIEWS, shown = views, mode = 'cards', onOpen = vi.fn() }
   );
 }
 
-function box(id: number, label = 'Select'): HTMLInputElement {
-  return screen.getByRole<HTMLInputElement>('checkbox', {
+function box(id: number, label = 'Select'): HTMLElement {
+  return screen.getByRole('checkbox', {
     name: (name) => plain(name) === `${label} example-user/repo-${String(id)}`,
   });
 }
 
+/** The select boxes of the cards and rows are role="checkbox" elements, not form controls. */
+function isChecked(element: HTMLElement): boolean {
+  return element.getAttribute('aria-checked') === 'true';
+}
+
 function checkedIds(): readonly number[] {
   return screen
-    .getAllByRole<HTMLInputElement>('checkbox')
-    .filter((input) => input.checked && input.closest('li') !== null)
-    .map((input) => Number(/repo-(\d+)$/u.exec(plain(input.getAttribute('aria-label')))?.[1]));
+    .getAllByRole('checkbox')
+    .filter((element) => isChecked(element) && element.closest('li') !== null)
+    .map((element) => Number(/repo-(\d+)$/u.exec(plain(element.getAttribute('aria-label')))?.[1]));
 }
 
 function bar(name: string = en['bulk.bar.label']): HTMLElement {
@@ -87,7 +92,9 @@ describe('the bulk selection on the cards', () => {
 
     fireEvent.click(box(2));
 
-    expect(box(2).checked).toBe(true);
+    expect(isChecked(box(2))).toBe(true);
+    // Not a form control: a virtual list mounts dozens of them a frame while it scrolls (NFR-04).
+    expect(box(2).tagName).toBe('SPAN');
     expect(box(2).closest('article')?.dataset.selected).toBe('true');
     expect(box(2).closest('[data-hl="selected"]')).not.toBeNull();
     expect(box(1).closest('article')?.hasAttribute('data-selected')).toBe(false);
@@ -138,7 +145,7 @@ describe('the bulk selection on the cards', () => {
     act(() => {
       scrollWindowTo(0);
     });
-    expect(box(4).checked).toBe(true);
+    expect(isChecked(box(4))).toBe(true);
   });
 
   it('drops the repositories that leave the list shown, and keeps the rest', () => {
@@ -185,6 +192,15 @@ describe('the bulk selection from the keyboard', () => {
     fireEvent.keyDown(navItem(3), { key: 'Escape' });
     expect(checkedIds()).toEqual([]);
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('toggles a focused select box with Space, as a checkbox does', () => {
+    renderIn('en', <Pane />);
+
+    box(3).focus();
+    fireEvent.keyDown(box(3), { key: ' ' });
+
+    expect(checkedIds()).toEqual([3]);
   });
 
   it('works the same way on the compact list', () => {
