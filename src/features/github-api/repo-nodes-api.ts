@@ -12,7 +12,7 @@ import { REPO_FIELD_CAPS, githubHtmlUrlSchema } from '@/shared/db/schema';
 import type { GitHubRepoFields } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
 import { GitHubGraphQLError, GitHubValidationError, type GitHubApiError } from './errors';
-import type { GraphQLClient, GraphQLErrorItem } from './graphql-client';
+import type { GraphQLClient, GraphQLErrorItem, GraphQLRequestOptions } from './graphql-client';
 import { issuePaths } from './schemas';
 
 /** GitHub accepts at most 100 ids in `nodes(ids:)`; aliases use the same batch size. */
@@ -153,12 +153,13 @@ function checkBatchSize(size: number): void {
 export async function lookupReposByNodeId(
   client: GraphQLClient,
   nodeIds: readonly string[],
+  options: GraphQLRequestOptions = {},
 ): Promise<Result<RepoLookupBatch, GitHubApiError>> {
   checkBatchSize(nodeIds.length);
   if (nodeIds.length === 0) {
     return ok({ items: [], cost: null });
   }
-  const answer = await client.query(NODES_QUERY, { ids: nodeIds }, nodesDataSchema);
+  const answer = await client.query(NODES_QUERY, { ids: nodeIds }, nodesDataSchema, options);
   if (!answer.success) {
     return answer;
   }
@@ -197,13 +198,15 @@ function aliasVariables(fullNames: readonly string[]): Readonly<Record<string, s
 export async function lookupReposByFullName(
   client: GraphQLClient,
   fullNames: readonly string[],
+  options: GraphQLRequestOptions = {},
 ): Promise<Result<RepoLookupBatch, GitHubApiError>> {
   checkBatchSize(fullNames.length);
   const variables = aliasVariables(fullNames);
   if (fullNames.length === 0) {
     return ok({ items: [], cost: null });
   }
-  const answer = await client.query(aliasQuery(fullNames.length), variables, aliasDataSchema);
+  const query = aliasQuery(fullNames.length);
+  const answer = await client.query(query, variables, aliasDataSchema, options);
   if (!answer.success) {
     return answer;
   }
