@@ -68,6 +68,8 @@ export function mergeRepo(
 ): Repo {
   return {
     ...item.fields,
+    // A list without node_id (G6) keeps the id the other list stored (review L5).
+    nodeId: item.fields.nodeId ?? stored?.nodeId ?? null,
     starredAt: starredAtOf(stored, item, context.source),
     sources: withSource(stored?.sources ?? NO_SOURCES, context.source),
     seen: withSeen(stored?.seen ?? NOT_SEEN, context),

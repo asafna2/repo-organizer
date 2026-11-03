@@ -31,6 +31,7 @@ import {
 import type { ReconcileDeps, UserDataProbe } from './reconcile';
 import { createRepoStore, laterOf, type RepoStore } from './repo-store';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
+import { MAX_PAGES_PER_CALL } from './walk-guard';
 
 /** PRD 3.5: a checkpoint that has not moved for this long is abandoned and a new run starts. */
 export const CHECKPOINT_MAX_AGE_MS = 60 * 60_000;
@@ -70,6 +71,8 @@ export interface CorpusSyncDeps {
   readonly hasUserData?: UserDataProbe;
   /** Reconcile: the tables `hasUserData` reads, held in the purge's transaction (P3). */
   readonly userTables?: readonly Table[];
+  /** The most pages one call walks per source (MAX_PAGES_PER_CALL by default, review L4). */
+  readonly maxPages?: number;
 }
 
 /** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
@@ -115,15 +118,17 @@ export interface CorpusSyncResult {
   readonly error: SyncFailure | null;
 }
 
-/** A full run that has not completed: it has a run id and the URL of its next page. */
+/**
+ * A full run that has not completed: it has a run id, and the URL of its next page, or no next
+ * page when every page is written and only the reconcile is left (a worker stopped then, L1).
+ */
 export type UnfinishedRun = SyncState & {
   readonly mode: 'full';
   readonly runId: string;
-  readonly nextUrl: string;
 };
 
 export function isUnfinished(state: SyncState): state is UnfinishedRun {
-  return state.mode === 'full' && state.runId !== null && state.nextUrl !== null;
+  return state.mode === 'full' && state.runId !== null;
 }
 
 export function isCheckpointFresh(state: SyncState, now: number): boolean {
@@ -177,6 +182,7 @@ export interface Run {
   readonly log: Logger;
   readonly signal: AbortSignal | null;
   readonly onPage: (progress: PageProgress) => Promise<void>;
+  readonly maxPages: number;
   readonly states: SyncStateStore;
   readonly repos: RepoStore;
   readonly reconcile: ReconcileDeps;
@@ -193,6 +199,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
     log,
     signal: deps.signal ?? null,
     onPage: deps.onPage ?? (() => Promise.resolve()),
+    maxPages: deps.maxPages ?? MAX_PAGES_PER_CALL,
     states: createSyncStateStore(deps.db, log),
     repos: createRepoStore(deps.db, log),
     reconcile: {

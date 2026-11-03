@@ -37,6 +37,7 @@ import {
   type SourceOutcome,
   type UnfinishedRun,
 } from './sync-run';
+import { EMPTY_TRAIL, nextProblem, walked, type WalkTrail } from './walk-guard';
 
 export {
   CHECKPOINT_MAX_AGE_MS,
@@ -56,9 +57,8 @@ export type {
   UnfinishedRun,
 } from './sync-run';
 
-interface Cursor {
+interface Cursor extends WalkTrail {
   readonly url: string | null;
-  readonly pages: number;
   readonly items: number;
 }
 
@@ -115,6 +115,11 @@ async function fullStep(
   if (!page.success) {
     return { kind: 'stop', outcome: await stopFull(run, source, start, state, page.error) };
   }
+  const trail = walked(cursor, cursor.url, run.client.baseUrl);
+  const bad = nextProblem(page.data.nextUrl, trail, run.client.baseUrl, run.maxPages);
+  if (bad !== null) {
+    return { kind: 'stop', outcome: await failRun(run, source, 'full', state, bad) };
+  }
   // A page that came back ends a series of secondary rate limits (review M4).
   const next = {
     ...state,
@@ -126,11 +131,7 @@ async function fullStep(
   if (!written.success) {
     return { kind: 'stop', outcome: await failRun(run, source, 'full', state, written.error) };
   }
-  const moved = {
-    url: page.data.nextUrl,
-    pages: cursor.pages + 1,
-    items: cursor.items + page.data.items.length,
-  };
+  const moved = { ...trail, url: page.data.nextUrl, items: cursor.items + page.data.items.length };
   await run.onPage({
     source,
     mode: 'full',
@@ -173,7 +174,7 @@ async function walkFull(
 ): Promise<SourceOutcome> {
   // A new start clears the last error: a 401 blocks scheduled syncs only while it is current (M2).
   let state: SyncState = await run.states.save({ ...start, phase: 'running', lastError: null });
-  let cursor: Cursor = { url: start.nextUrl, pages: 0, items: 0 };
+  let cursor: Cursor = { ...EMPTY_TRAIL, url: start.nextUrl, items: 0 };
   while (cursor.url !== null) {
     const step = await fullStep(run, source, start, state, { ...cursor, url: cursor.url });
     if (step.kind === 'stop') {

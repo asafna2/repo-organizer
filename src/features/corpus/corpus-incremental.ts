@@ -18,10 +18,10 @@ import {
   type Run,
   type SourceOutcome,
 } from './sync-run';
+import { EMPTY_TRAIL, nextProblem, walked, type WalkTrail } from './walk-guard';
 
-interface IncrementalCursor {
+interface IncrementalCursor extends WalkTrail {
   readonly url: string | null;
-  readonly pages: number;
   readonly items: number;
   readonly newest: IsoDateTime | null;
 }
@@ -52,6 +52,12 @@ async function incrementalStep(
     return { kind: 'stop', outcome };
   }
   const fresh = page.data.items.filter(newerThan(since));
+  const next = fresh.length < page.data.items.length ? null : page.data.nextUrl;
+  const trail = walked(cursor, cursor.url, run.client.baseUrl);
+  const bad = nextProblem(next, trail, run.client.baseUrl, run.maxPages);
+  if (bad !== null) {
+    return { kind: 'stop', outcome: await failRun(run, 'starred', 'incremental', state, bad) };
+  }
   const write = { items: fresh, seenIds: [], unidentified: 0 };
   const written =
     fresh.length === 0 ? ok(null) : await writePage(run, 'starred', state.runId, write, null);
@@ -60,8 +66,8 @@ async function incrementalStep(
     return { kind: 'stop', outcome };
   }
   const moved = {
-    url: fresh.length < page.data.items.length ? null : page.data.nextUrl,
-    pages: cursor.pages + 1,
+    ...trail,
+    url: next,
     items: cursor.items + fresh.length,
     newest: fresh.reduce((newest, item) => laterOf(newest, item.starredAt), cursor.newest),
   };
@@ -78,8 +84,8 @@ export async function runIncremental(run: Run): Promise<SourceOutcome> {
   await run.states.save({ ...state, checkpointAt: null, lastError: null });
   const since = state.highWaterMark === null ? null : Date.parse(state.highWaterMark);
   let cursor: IncrementalCursor = {
+    ...EMPTY_TRAIL,
     url: STARRED_FIRST_PAGE,
-    pages: 0,
     items: 0,
     newest: state.highWaterMark,
   };
