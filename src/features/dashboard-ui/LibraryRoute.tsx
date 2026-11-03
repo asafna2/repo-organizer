@@ -10,7 +10,10 @@ import { LibraryServicesProvider, STORED_GITHUB, type LibraryServices } from './
 import { useLiveUserData } from './use-live-user-data';
 import { createUserStores } from './user-stores';
 
-export interface LibraryRouteProps extends Omit<DashboardScreenProps, 'userData' | 'hasUserData'> {
+export interface LibraryRouteProps extends Omit<
+  DashboardScreenProps,
+  'userData' | 'hasUserData' | 'userDataFailed'
+> {
   /** Whether the token may star repositories (`auth.profile.canWriteStars`). */
   readonly canWriteStars?: boolean;
 }
@@ -24,7 +27,12 @@ export function LibraryRoute({ canWriteStars = false, ...props }: LibraryRoutePr
   );
   return (
     <LibraryServicesProvider value={services}>
-      <DashboardScreen {...props} userData={live.data} hasUserData={live.hasData} />
+      <DashboardScreen
+        {...props}
+        userData={live.data}
+        hasUserData={live.hasData}
+        userDataFailed={live.failed}
+      />
     </LibraryServicesProvider>
   );
 }

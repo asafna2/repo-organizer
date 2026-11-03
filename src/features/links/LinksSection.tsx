@@ -41,7 +41,7 @@ function Heading({
 export function LinksSection({ repoId, store }: LinksSectionProps): ReactElement {
   const { t } = useT();
   const headingId = useId();
-  const links = useLiveLinks(store, repoId);
+  const { links, failed } = useLiveLinks(store, repoId);
   const [error, setError] = useState<LinkError | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -71,9 +71,9 @@ export function LinksSection({ repoId, store }: LinksSectionProps): ReactElement
           ))}
         </ul>
       )}
-      {error === null ? null : (
+      {error === null && !failed ? null : (
         <p role="alert" className="text-[13.5px] font-bold text-danger">
-          {linkErrorText(error, t)}
+          {error === null ? t('errors.links.read') : linkErrorText(error, t)}
         </p>
       )}
       <LinkForm repoId={repoId} store={store} />
