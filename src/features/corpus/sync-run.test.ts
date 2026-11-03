@@ -54,7 +54,9 @@ describe('run state predicates', () => {
 
   it('treats a full run with a run id and a next page as unfinished', () => {
     expect(isUnfinished(unfinished)).toBe(true);
-    expect(isUnfinished({ ...unfinished, nextUrl: null })).toBe(false);
+    // Every page written, the reconcile still to run (review L1).
+    expect(isUnfinished({ ...unfinished, nextUrl: null })).toBe(true);
+    expect(isUnfinished({ ...unfinished, runId: null })).toBe(false);
     expect(isUnfinished({ ...unfinished, mode: 'incremental' })).toBe(false);
     expect(isUnfinished(initialSyncState('owned'))).toBe(false);
   });
