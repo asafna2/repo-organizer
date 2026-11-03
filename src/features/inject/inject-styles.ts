@@ -33,6 +33,7 @@ const BASE = `
   flex: none; inline-size: 13px; block-size: 13px; fill: none; stroke: currentColor;
 }
 .ro-frame svg.fill-current { fill: currentColor; }
+.ro-frame[dir='ltr'] svg.ro-forward { transform: scaleX(-1); }
 .ro-sr {
   position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
