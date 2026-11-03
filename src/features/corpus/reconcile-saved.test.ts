@@ -27,7 +27,17 @@ import { createRepoStore } from './repo-store';
 // gone repositories with user data. The default probes run inside the writing transactions.
 const testDb = setupTestDb();
 const DAY_MS = 24 * 60 * 60_000;
-const USER_TABLES = ['links', 'notes', 'repoTags', 'repos', 'savedRepos', 'tags'];
+// The user data tables the probes read, with the folder tables of Phase 4 (T4.05), and `repos`.
+const USER_TABLES = [
+  'folderItems',
+  'folders',
+  'links',
+  'notes',
+  'repoTags',
+  'repos',
+  'savedRepos',
+  'tags',
+];
 
 function reconcileDeps(overrides: Partial<ReconcileDeps> = {}): ReconcileDeps {
   return {
@@ -180,7 +190,7 @@ describe('purgeGoneRepos with the user data of Phase 3', () => {
     ]);
   });
 
-  it('holds the Phase 3 user data tables in its transaction by default', async () => {
+  it('holds the user data tables of the probes in its transaction by default', async () => {
     await createRepoStore(testDb()).putMany([expired(1)]);
     const { probe, scope } = scopeProbe();
 

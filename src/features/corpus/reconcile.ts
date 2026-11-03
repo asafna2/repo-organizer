@@ -57,7 +57,8 @@ export interface ReconcileDeps {
   readonly isSaved?: UserDataProbe;
   /**
    * The tables the probes read: the plan and the purge hold them in their read-write
-   * transactions (review M7). The Phase 3 user data tables by default (userDataTables).
+   * transactions (review M7). The user data tables of the probes by default (userDataTables),
+   * the folder tables included.
    */
   readonly userTables?: readonly Table[];
 }
