@@ -1,37 +1,59 @@
+// The token at its boundaries (PRD 3.4, 3.10): what the user pastes, what storage.local holds
+// under `auth.token`, and the verified profile under `auth.profile`. A rejected value is never
+// repeated back: callers get `InvalidTokenError`, which carries no input.
 import { z } from 'zod';
-import type { Result } from '@/shared/result';
+import { err, ok, type Result } from '@/shared/result';
 
 export const AUTH_TOKEN_KEY = 'auth.token';
 export const AUTH_PROFILE_KEY = 'auth.profile';
 export const OBFUSCATION_KEY_KEY = 'crypto.obfuscationKey';
 
-export type GitHubToken = string & z.$brand<'GitHubToken'>;
+/**
+ * A personal access token as pasted: trimmed, then 20 to 255 letters, digits or underscores.
+ * Fine-grained, classic and test tokens all fit; no prefix is required or checked.
+ */
+export const githubTokenSchema = z
+  .string()
+  .trim()
+  .min(20)
+  .max(255)
+  .regex(/^\w+$/)
+  .brand<'GitHubToken'>();
+export type GitHubToken = z.output<typeof githubTokenSchema>;
 
 export class InvalidTokenError extends Error {
+  override readonly name = 'InvalidTokenError';
   readonly code = 'invalid-token';
   readonly messageKey = 'errors.auth.tokenFormat';
+
+  constructor() {
+    super('The value is not a GitHub token.');
+  }
 }
 
 export function parseToken(raw: unknown): Result<GitHubToken, InvalidTokenError> {
-  throw new Error(`not implemented: ${typeof raw}`);
+  const parsed = githubTokenSchema.safeParse(raw);
+  return parsed.success ? ok(parsed.data) : err(new InvalidTokenError());
 }
 
-export interface ObfuscatedToken {
-  readonly v: 1;
-  readonly iv: string;
-  readonly data: string;
-}
+/** `auth.token`: AES-GCM ciphertext and IV in base64. Hidden, not secret (PRD 3.10). */
+export const obfuscatedTokenSchema = z
+  .object({ v: z.literal(1), iv: z.base64(), data: z.base64() })
+  .readonly();
+export type ObfuscatedToken = z.output<typeof obfuscatedTokenSchema>;
 
-export const obfuscatedTokenSchema: z.ZodType<ObfuscatedToken> = z.never();
-export const obfuscationKeySchema: z.ZodType<string> = z.never();
+/** `crypto.obfuscationKey`: a raw 256-bit AES key in base64 (44 characters). */
+export const obfuscationKeySchema = z.base64().length(44);
 
-export interface AuthProfile {
-  readonly login: string;
-  readonly verifiedAt: string;
-  readonly canReadPrivate: boolean;
-  readonly canWriteStars: boolean;
-  readonly canGists: boolean;
-  readonly canLists: boolean;
-}
-
-export const authProfileSchema: z.ZodType<AuthProfile> = z.never();
+/** `auth.profile`: what verification found. Gists (P8) and Lists (P4, P9) are checked later. */
+export const authProfileSchema = z
+  .object({
+    login: z.string().min(1).max(100),
+    verifiedAt: z.iso.datetime(),
+    canReadPrivate: z.boolean(),
+    canWriteStars: z.boolean(),
+    canGists: z.boolean().default(false),
+    canLists: z.boolean().default(false),
+  })
+  .readonly();
+export type AuthProfile = z.output<typeof authProfileSchema>;
