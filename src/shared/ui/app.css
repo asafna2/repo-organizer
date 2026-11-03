@@ -8,3 +8,4 @@
 @source not '../../**/*.test.tsx';
 @import './theme/theme.css';
 @import './theme/states.css';
+@import '../../assets/fonts/fonts.css';
