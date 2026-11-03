@@ -1,7 +1,8 @@
-// The Phase 2 sorts of FR-09: by starred date, by last push, by name and by star count (the
-// follow-up date sort arrives with follow-ups in P5). A repository without the value (an owned
-// repository has no starred date, an empty one has no push) goes last in both directions, and a
-// tie falls back to the id, so the order is stable and the same on every device.
+// The sorts of FR-09: by starred date, by last push, by name and by star count (Phase 2), and by
+// follow-up date (Phase 5: the fire time, so a snooze moves the item). A repository without the
+// value (an owned repository has no starred date, an empty one has no push, most have no
+// follow-up) goes last in both directions, and a tie falls back to the id, so the order is stable
+// and the same on every device.
 import type { RepoView } from './repo-view';
 
 export const SORT_KEYS = ['starred', 'pushed', 'name', 'stars', 'due'] as const;
@@ -19,9 +20,9 @@ export const DEFAULT_SORT: RepoSort = { key: 'starred', direction: 'desc' };
 
 type NumericKey = Exclude<SortKey, 'name'>;
 
-/** The direction a key starts in: A to Z for names; newest or most first for the others. */
+/** The direction a key starts in: A to Z, soonest follow-up first, else newest or most first. */
 export function defaultDirection(key: SortKey): SortDirection {
-  return key === 'name' ? 'asc' : 'desc';
+  return key === 'name' || key === 'due' ? 'asc' : 'desc';
 }
 
 function timeOf(iso: string | null): number | null {
@@ -37,7 +38,7 @@ function numericValue(view: RepoView, key: NumericKey): number | null {
     return view.stargazersCount;
   }
   if (key === 'due') {
-    return null;
+    return view.followUpAt;
   }
   return timeOf(key === 'starred' ? view.starredAt : view.pushedAt);
 }

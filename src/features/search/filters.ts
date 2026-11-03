@@ -1,7 +1,7 @@
 // The filters of FR-09: fork, archived, private, gone, language, source (starred, owned or, from
 // Phase 3, saved in the extension), tags (any or all of the chosen tags, or untagged) and, from
-// Phase 4, a folder with its subfolders (D43), the unsorted queue (FR-07) and an owner (FR-20).
-// Overdue arrives with follow-ups in P5. Booleans are not indexed (A29), so every filter runs in
+// Phase 4, a folder with its subfolders (D43), the unsorted queue (FR-07) and an owner (FR-20);
+// from Phase 5, the follow-up dates, overdue among them (due-filter.ts). Booleans are not indexed (A29), so every filter runs in
 // memory on RepoView, as one predicate compiled per query.
 import { isUnsorted } from '@/features/folders/unsorted';
 import type { Tag } from '@/shared/db/types';
