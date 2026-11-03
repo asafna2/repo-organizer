@@ -226,6 +226,18 @@ describe('DashboardApp', () => {
     });
   });
 
+  // Review M7: a failed save of a header control is said, next to the header.
+  it('says so when a setting chosen in the header could not be saved', async () => {
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await screen.findByRole('heading', { level: 1 });
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('The disk is full.'));
+
+    fireEvent.click(screen.getByRole('radio', { name: he['theme.dark'] }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(he['errors.settings.storage']);
+  });
+
   it('opens the settings route and applies a theme at once', async () => {
     window.history.replaceState(null, '', '#/settings');
     playBackground(defaultAnswers());

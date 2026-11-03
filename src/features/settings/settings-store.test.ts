@@ -49,13 +49,24 @@ describe('createSettingsStore', () => {
     expect(JSON.stringify(log.entries())).not.toContain('neon');
   });
 
-  it('mirrors an explicit theme to localStorage synchronously, before the write settles', async () => {
+  it('mirrors an explicit theme to localStorage once it is saved', async () => {
     const store = createSettingsStore();
 
-    const pending = store.save({ theme: 'dark' });
+    await store.save({ theme: 'dark' });
 
     expect(localStorage.getItem(THEME_MIRROR_KEY)).toBe('dark');
-    await pending;
+  });
+
+  // Review L6: a mirror of an unsaved theme painted the wrong theme at every later page start.
+  it('leaves the mirror alone when the write fails', async () => {
+    localStorage.setItem(THEME_MIRROR_KEY, 'light');
+    const store = createSettingsStore({
+      storage: { get: () => Promise.resolve({}), set: () => Promise.reject(new Error('full')) },
+    });
+
+    await store.save({ theme: 'dark' });
+
+    expect(localStorage.getItem(THEME_MIRROR_KEY)).toBe('light');
   });
 
   it('refuses an invalid change without writing anything', async () => {

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { defaultAnswers, playBackground } from '../../../tests/support/background';
 import { he } from '@/shared/i18n/he';
 import { OptionsApp } from './OptionsApp';
@@ -40,5 +41,16 @@ describe('OptionsApp (T2.19)', () => {
     expect(
       screen.getByRole('link', { name: he['settings.openDashboard'] }).getAttribute('href'),
     ).toMatch(/dashboard\.html#\/$/);
+  });
+
+  // Review M7: a save that fails is said, not silently undone.
+  it('says so when a setting could not be saved', async () => {
+    playBackground(defaultAnswers());
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('The disk is full.'));
+    render(<OptionsApp />);
+
+    fireEvent.click(await screen.findByRole('radio', { name: he['theme.dark'] }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(he['errors.settings.storage']);
   });
 });

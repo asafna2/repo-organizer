@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { defaultAnswers, playBackground } from '../../../tests/support/background';
@@ -96,6 +96,38 @@ describe('SettingsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: en['settings.account.replace'] }));
 
     expect(onNavigate).toHaveBeenCalledWith('/onboarding/token');
+  });
+
+  // Review L8 (and M3): a failed removal is said; the removal note is in a status region that is
+  // there from the start, and it goes away once a token is connected again.
+  it('says so when the token could not be removed, and drops the note after a reconnect', async () => {
+    await connect();
+    playBackground(defaultAnswers());
+    renderIn(
+      'en',
+      <SettingsPage settings={DEFAULT_SETTINGS} onChange={vi.fn()} onNavigate={vi.fn()} />,
+    );
+    const disconnect = await screen.findByRole('button', {
+      name: en['settings.account.disconnect'],
+    });
+    expect(screen.getByRole('status').textContent).toBe('');
+    vi.spyOn(fakeBrowser.storage.local, 'remove').mockRejectedValueOnce(new Error('locked'));
+
+    fireEvent.click(disconnect);
+    expect(await screen.findByRole('alert')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: en['settings.account.disconnect'] }));
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(en['settings.account.disconnected']);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await act(async () => {
+      await connect();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe('');
+    });
   });
 
   it('shows the connected account, and forgets the token and stops a running sync', async () => {
