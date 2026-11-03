@@ -74,8 +74,23 @@ export async function seedViews(
   return repoViewsOf(db);
 }
 
-/** Clicks the select box of repository `id` (`label` is "Select" in English). */
+/** Starts selection mode with the "Select" toggle of the bulk area, unless it is on. */
+export function startSelecting(): void {
+  const toggle = document.querySelector<HTMLElement>('[data-bulk-mode]');
+  if (toggle === null) {
+    throw new Error('no selection mode toggle');
+  }
+  if (toggle.getAttribute('aria-pressed') !== 'true') {
+    fireEvent.click(toggle);
+  }
+}
+
+/**
+ * Clicks the select box of repository `id` (`label` is "Select" in English), in selection mode:
+ * the boxes show only then (NFR-04).
+ */
 export function selectRepo(id: number, label = 'Select', shiftKey = false): void {
+  startSelecting();
   fireEvent.click(
     screen.getByRole('checkbox', {
       name: (name) => plain(name) === `${label} example-user/repo-${String(id)}`,

@@ -3,6 +3,7 @@ import type { CatalogShape } from '../types';
 import type { bulkUiEn } from './bulk-ui.en';
 
 export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
+  'bulk.mode': 'בחירה',
   'bulk.select.repo': 'בחירת {name}',
   'bulk.selectAll': 'בחירת כל המוצגים',
   'bulk.selected': {

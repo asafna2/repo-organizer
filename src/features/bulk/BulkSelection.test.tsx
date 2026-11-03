@@ -9,12 +9,15 @@ import type { ListMode } from '@/features/settings/settings-schema';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 
-// FR-10, T6.08 (Main.dc.html): the bulk selection of the library. A select box opens every card
-// strip and every compact row; a click toggles, a Shift click selects the range from the anchor in
-// the order on screen, "select all shown" takes the whole filtered list, and the bar counts and
-// clears. A selected card or row takes the highlight (D50: selected is one of its three states).
-// The selection lives above the virtual list, so it survives scrolling, and it drops what leaves
-// the list shown. From the keyboard: Space on the focused item, Shift+Space, Escape.
+// FR-10, T6.08 (Main.dc.html): the bulk selection of the library. In selection mode a select box
+// opens every card strip and every compact row; a click toggles, a Shift click selects the range
+// from the anchor in the order on screen, "select all shown" takes the whole filtered list, and
+// the bar counts and clears. A selected card or row takes the highlight (D50: selected is one of
+// its three states). The selection lives above the virtual list, so it survives scrolling, and it
+// drops what leaves the list shown. From the keyboard: Space on the focused item, Shift+Space,
+// Escape. NFR-04, T2.20: outside selection mode no card or row has a select box, so a list that is
+// only scrolled mounts none; the "Select" toggle, Space on the focused item or select all start
+// the mode, which stays after Clear until the toggle ends it (and clears the selection).
 
 const NOW = Date.parse('2026-11-03T12:00:00Z');
 
@@ -64,6 +67,20 @@ function checkedIds(): readonly number[] {
     .map((element) => Number(/repo-(\d+)$/u.exec(plain(element.getAttribute('aria-label')))?.[1]));
 }
 
+/** The "Select" toggle of the bulk area (selection mode). */
+function modeToggle(name: string = en['bulk.mode']): HTMLElement {
+  return screen.getByRole('button', { name });
+}
+
+function selecting(): boolean {
+  return modeToggle().getAttribute('aria-pressed') === 'true';
+}
+
+/** The select boxes on the cards and rows (not "select all shown"). */
+function itemBoxes(): readonly HTMLElement[] {
+  return screen.queryAllByRole('checkbox').filter((element) => element.closest('li') !== null);
+}
+
 function bar(name: string = en['bulk.bar.label']): HTMLElement {
   return screen.getByRole('region', { name });
 }
@@ -87,8 +104,10 @@ afterEach(() => {
 });
 
 describe('the bulk selection on the cards', () => {
-  it('opens each card strip with a select box; a click selects that card alone', () => {
+  it('opens each card strip with a select box in selection mode; a click selects that card alone', () => {
     renderIn('en', <Pane />);
+    fireEvent.click(modeToggle());
+    expect(itemBoxes()).toHaveLength(6);
 
     fireEvent.click(box(2));
 
@@ -104,6 +123,7 @@ describe('the bulk selection on the cards', () => {
 
   it('selects the range from the anchor with Shift, in the order on screen', () => {
     renderIn('en', <Pane />);
+    fireEvent.click(modeToggle());
 
     fireEvent.click(box(2));
     fireEvent.click(box(5), { shiftKey: true });
@@ -131,6 +151,7 @@ describe('the bulk selection on the cards', () => {
 
   it('keeps the selection while the cards scroll out of the window and back', () => {
     renderIn('en', <Pane views={viewsOf(300)} />);
+    fireEvent.click(modeToggle());
     // Three columns: repository 4 opens the second row, which the window leaves.
     fireEvent.click(box(4));
 
@@ -150,6 +171,7 @@ describe('the bulk selection on the cards', () => {
 
   it('drops the repositories that leave the list shown, and keeps the rest', () => {
     const { rerender } = renderIn('en', <Pane />);
+    fireEvent.click(modeToggle());
     fireEvent.click(box(1));
     fireEvent.click(box(4));
 
@@ -163,8 +185,9 @@ describe('the bulk selection on the cards', () => {
 });
 
 describe('the bulk selection on the compact list', () => {
-  it('opens each row with a select box, and the selected row takes the highlight', () => {
+  it('opens each row with a select box in selection mode, and the selected row takes the highlight', () => {
     renderIn('en', <Pane mode="compact" />);
+    fireEvent.click(modeToggle());
 
     fireEvent.click(box(3));
 
@@ -196,6 +219,7 @@ describe('the bulk selection from the keyboard', () => {
 
   it('toggles a focused select box with Space, as a checkbox does', () => {
     renderIn('en', <Pane />);
+    fireEvent.click(modeToggle());
 
     box(3).focus();
     fireEvent.keyDown(box(3), { key: ' ' });
@@ -218,10 +242,71 @@ describe('the bulk selection from the keyboard', () => {
 describe('the bulk selection in Hebrew', () => {
   it('names the select boxes and counts in Hebrew', () => {
     renderIn('he', <Pane />);
+    fireEvent.click(modeToggle(he['bulk.mode']));
 
     fireEvent.click(box(1, 'בחירת'));
     fireEvent.click(box(2, 'בחירת'));
 
     expect(within(bar(he['bulk.bar.label'])).getByText('שני ריפוזיטוריז נבחרו')).toBeDefined();
+  });
+});
+
+describe('selection mode (NFR-04: a list that is only scrolled mounts no select box)', () => {
+  it('shows no select box on the cards, the rows or the list header until it starts', () => {
+    const { rerender } = renderIn('en', <Pane />);
+    expect(itemBoxes()).toEqual([]);
+    expect(selecting()).toBe(false);
+
+    rerender(<Pane mode="compact" />);
+
+    expect(itemBoxes()).toEqual([]);
+    expect(document.querySelector('[data-select-column]')).toBeNull();
+    fireEvent.click(modeToggle());
+    expect(itemBoxes()).toHaveLength(6);
+    expect(document.querySelector('[data-select-column]')).not.toBeNull();
+  });
+
+  it('starts with the toggle and ends with it, which also clears the selection', () => {
+    renderIn('en', <Pane />);
+
+    fireEvent.click(modeToggle());
+    expect(selecting()).toBe(true);
+    fireEvent.click(box(2));
+    fireEvent.click(box(5));
+    expect(checkedIds()).toEqual([2, 5]);
+
+    fireEvent.click(modeToggle());
+
+    expect(selecting()).toBe(false);
+    expect(itemBoxes()).toEqual([]);
+    expect(screen.queryByRole('region', { name: en['bulk.bar.label'] })).toBeNull();
+    expect(navItem(1).closest('li')?.querySelector('[data-selected="true"]')).toBeNull();
+  });
+
+  it('stays after Clear selection, so the next pick needs no toggle', () => {
+    renderIn('en', <Pane />);
+    fireEvent.click(modeToggle());
+    fireEvent.click(box(1));
+
+    fireEvent.click(within(bar()).getByRole('button', { name: en['bulk.clear'] }));
+
+    expect(selecting()).toBe(true);
+    expect(itemBoxes()).toHaveLength(6);
+    fireEvent.click(box(3));
+    expect(checkedIds()).toEqual([3]);
+  });
+
+  it('starts with Space on the focused item, or with select all', () => {
+    const { unmount } = renderIn('en', <Pane />);
+    navItem(1).focus();
+    fireEvent.keyDown(navItem(1), { key: ' ' });
+    expect(selecting()).toBe(true);
+    expect(checkedIds()).toEqual([2]);
+    unmount();
+
+    renderIn('en', <Pane mode="compact" />);
+    fireEvent.click(screen.getByRole('checkbox', { name: en['bulk.selectAll'] }));
+    expect(selecting()).toBe(true);
+    expect(checkedIds()).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

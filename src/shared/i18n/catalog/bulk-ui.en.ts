@@ -4,7 +4,9 @@
 import type { MessageCatalog } from '../types';
 
 export const bulkUiEn = {
-  // Selection (FR-10): a select box on each card and row, "select all shown" and the count.
+  // Selection (FR-10): a select box on each card and row, "select all shown" and the count. The
+  // boxes show in selection mode only (NFR-04), which the "Select" toggle starts and ends.
+  'bulk.mode': 'Select',
   'bulk.select.repo': 'Select {name}',
   'bulk.selectAll': 'Select all shown',
   'bulk.selected': {
