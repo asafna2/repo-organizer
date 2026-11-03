@@ -1,0 +1,68 @@
+// T2.17: a fresh profile connects a (fake) token, the background syncs from the local mock
+// server, and the library searches and filters the result, in Chromium. The E2E build talks to
+// the mock only: its CSP allows no other API, and no request leaves for api.github.com.
+import { en } from '../../src/shared/i18n/en';
+import { expect, test } from './fixtures';
+import {
+  ownedRepoJson,
+  starredItemJson,
+  startMockGitHub,
+  type MockDataset,
+  type MockGitHub,
+} from './mock-github-server';
+import { connectMockToken, waitForRepos } from './onboarding';
+
+const DATASET: MockDataset = { starred: 60, owned: 8, privateOwned: 2 };
+
+const repos = [
+  ...Array.from({ length: DATASET.starred }, (_, index) => starredItemJson(index).repo),
+  ...Array.from({ length: DATASET.owned }, (_, index) => ownedRepoJson(index, DATASET)),
+];
+
+let github: MockGitHub | null = null;
+
+test.beforeAll(async () => {
+  github = await startMockGitHub(DATASET);
+});
+
+test.afterAll(async () => {
+  await github?.close();
+});
+
+test('connects a token, syncs, then searches and filters the library', async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  let realGitHub: readonly string[] = [];
+  context.on('request', (request) => {
+    if (new URL(request.url()).hostname.endsWith('github.com')) {
+      realGitHub = [...realGitHub, request.url()];
+    }
+  });
+
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, repos.length);
+  const grid = page.getByRole('list', { name: en['grid.label'] });
+
+  await page.getByRole('searchbox', { name: en['search.label'] }).fill('lantern');
+  await expect(page).toHaveURL(/#\/\?q=lantern$/);
+  const lanterns = repos.filter((repo) => repo.name.startsWith('lantern'));
+  await expect(grid.getByRole('listitem')).toHaveCount(lanterns.length);
+  await expect(grid.getByRole('heading').first()).toContainText('lantern');
+
+  await page.getByRole('button', { name: en['filters.clear'] }).click();
+  await page.getByLabel(en['filters.language']).selectOption('Rust');
+  await page.getByLabel(en['filters.fork']).selectOption('exclude');
+  await expect(page).toHaveURL(/lang=Rust&fork=exclude/);
+  const rustNoForks = repos.filter((repo) => repo.language === 'Rust' && !repo.fork);
+  expect(rustNoForks.length).toBeGreaterThan(0);
+  await waitForRepos(page, rustNoForks.length, 5_000);
+  await expect(grid.getByRole('listitem')).toHaveCount(rustNoForks.length);
+
+  await page.getByRole('button', { name: new RegExp(`^${en['nav.mine']}`) }).click();
+  await expect(page.getByRole('heading', { level: 1, name: en['head.mine.title'] })).toBeVisible();
+
+  expect(realGitHub).toEqual([]);
+  expect(github?.requests()).toEqual(expect.arrayContaining(['GET /user', 'GET /user/starred']));
+});
