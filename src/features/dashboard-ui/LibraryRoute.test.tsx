@@ -1,0 +1,122 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
+import { createRepoStore } from '@/features/corpus/repo-store';
+import type { SyncStatusState } from '@/features/corpus/use-sync-status';
+import { getDb } from '@/shared/db/db';
+import { en } from '@/shared/i18n/en';
+import { LibraryRoute } from './LibraryRoute';
+import { createUserStores } from './user-stores';
+
+// T3.09, T3.18, T3.19: the library joins the live user data into its views. The details pane of
+// an open repository has the tags, the note and the links; what the user adds there shows on the
+// card at once, and search finds it.
+const NOW = Date.parse('2026-11-03T10:00:00Z');
+
+const idleSync: SyncStatusState = {
+  progress: null,
+  status: null,
+  error: null,
+  authFailed: false,
+  start: vi.fn(),
+  cancel: vi.fn(),
+};
+
+function renderRoute() {
+  return renderIn(
+    'en',
+    <LibraryRoute
+      listMode="cards"
+      onListModeChange={vi.fn()}
+      sync={idleSync}
+      now={NOW}
+      onNavigate={vi.fn()}
+    />,
+  );
+}
+
+function grid(): HTMLElement {
+  return screen.getByRole('list', { name: en['grid.label'] });
+}
+
+async function openCard(name: string) {
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(`details of .?${name}`, 'u') }),
+  );
+  return screen.findByRole('complementary', { name: en['details.label'] });
+}
+
+beforeEach(async () => {
+  stubElementWidth(1000);
+  vi.stubGlobal('scrollTo', vi.fn());
+  window.history.replaceState(null, '', '#/');
+  const db = getDb();
+  await Promise.all(
+    [db.repos, db.tags, db.repoTags, db.notes, db.links, db.savedRepos].map((t) => t.clear()),
+  );
+  await createRepoStore(db).putMany([
+    storedRepo(1, { fullName: 'example-org/catalog', description: 'A catalog of stars' }),
+    storedRepo(2, { fullName: 'example-org/atlas', description: 'Maps and tiles' }),
+  ]);
+});
+
+describe('LibraryRoute', () => {
+  it('shows the tags, the note and the links of the open repository', async () => {
+    renderRoute();
+    const details = await openCard('example-org/atlas');
+
+    expect(within(details).getByRole('heading', { level: 2 }).textContent).toBe(
+      'example-org/atlas',
+    );
+    expect(
+      within(details).getByRole('heading', { level: 3, name: en['details.tags'] }),
+    ).toBeDefined();
+    expect(within(details).getByRole('textbox', { name: en['details.note'] })).toBeDefined();
+    expect(
+      within(details).getByRole('heading', { level: 3, name: en['details.links'] }),
+    ).toBeDefined();
+  });
+
+  it('puts a tag typed in the details on the card at once', async () => {
+    renderRoute();
+    const details = await openCard('example-org/atlas');
+    const picker = within(details).getByRole('combobox', { name: en['tags.picker.label'] });
+    fireEvent.change(picker, { target: { value: 'maps' } });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(within(grid()).getByText('maps')).toBeDefined();
+    });
+    expect(within(details).getByRole('button', { name: /Remove tag .?maps/u })).toBeDefined();
+  });
+
+  it('counts a link added in the details on the card', async () => {
+    renderRoute();
+    const details = await openCard('example-org/catalog');
+    const url = within(details).getByRole('textbox', { name: en['links.url'] });
+    fireEvent.change(url, { target: { value: 'drive.google.com/file/d/1' } });
+    fireEvent.submit(url);
+
+    await waitFor(() => {
+      expect(within(grid()).getByText('1 link')).toBeDefined();
+    });
+    expect(
+      plain(within(details).getByRole('link', { name: /drive\.google\.com/u }).textContent),
+    ).toContain('Google Drive');
+  });
+
+  it('finds a repository by its note', async () => {
+    await createUserStores(getDb()).notes.save(1, 'Seeds for the orchard');
+    window.history.replaceState(null, '', '#/?q=orchard');
+    renderRoute();
+
+    await waitFor(() => {
+      expect(
+        within(grid())
+          .getAllByRole('heading')
+          .map((h) => plain(h.textContent)),
+      ).toEqual(['example-org/catalog']);
+    });
+  });
+});

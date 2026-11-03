@@ -153,7 +153,9 @@ describe('DashboardApp', () => {
     fireEvent.click(await screen.findByRole('button', { name: /atlas/ }));
 
     const details = await screen.findByRole('complementary', { name: he['details.label'] });
-    expect(within(details).getByRole('heading').textContent).toBe('example-org/atlas');
+    expect(within(details).getByRole('heading', { level: 2 }).textContent).toBe(
+      'example-org/atlas',
+    );
     const link = within(details).getByRole('link', { name: new RegExp(he['details.openGitHub']) });
     expect(link.getAttribute('href')).toBe('https://github.com/example-user/repo-2');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
@@ -174,7 +176,7 @@ describe('DashboardApp', () => {
     fireEvent.click(card);
     const details = await screen.findByRole('complementary', { name: he['details.label'] });
     await waitFor(() => {
-      expect(document.activeElement).toBe(within(details).getByRole('heading'));
+      expect(document.activeElement).toBe(within(details).getByRole('heading', { level: 2 }));
     });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 
