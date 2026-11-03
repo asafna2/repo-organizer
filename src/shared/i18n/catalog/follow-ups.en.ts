@@ -46,6 +46,9 @@ export const followUpsEn = {
   'followUps.remove': 'Remove date',
   'followUps.snooze': 'Snooze',
   'followUps.snooze.label': 'Snooze until',
+  // Review L3: a follow-up that is not due yet is moved later, not snoozed.
+  'followUps.change': 'Change',
+  'followUps.change.label': 'Move it to',
   'followUps.announce.set': 'Follow-up set: {when}.',
   'followUps.announce.snoozed': 'Snoozed: {when}.',
   'followUps.announce.done': 'Follow-up done.',

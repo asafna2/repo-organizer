@@ -53,6 +53,8 @@ export const followUpsHe: CatalogShape<typeof followUpsEn> = {
   'followUps.remove': 'הסרת התאריך',
   'followUps.snooze': 'דחייה',
   'followUps.snooze.label': 'דחייה עד',
+  'followUps.change': 'שינוי',
+  'followUps.change.label': 'להעביר אל',
   'followUps.announce.set': 'נקבע מעקב: {when}.',
   'followUps.announce.snoozed': 'נדחה: {when}.',
   'followUps.announce.done': 'המעקב בוצע.',
