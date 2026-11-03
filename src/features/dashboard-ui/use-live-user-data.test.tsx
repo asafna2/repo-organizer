@@ -1,10 +1,11 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { seedUserData } from '../../../tests/support/user-data';
+import { createFollowUpStore } from '@/features/follow-ups/follow-up-store';
 import { EMPTY_USER_DATA } from '@/features/search/repo-view';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { useLiveUserData, type LiveUserData } from './use-live-user-data';
-import { createUserStores } from './user-stores';
+import { createUserStores, uiSyncMeta } from './user-stores';
 
 // The user data of the dashboard, live from IndexedDB: indexed by repository for the views, with
 // the tag vocabulary, and a new object only when a write changed something.
@@ -14,7 +15,7 @@ async function clearUserTables(): Promise<void> {
   await Promise.all(
     [
       ...[db.tags, db.repoTags, db.notes, db.links, db.savedRepos],
-      ...[db.folders, db.folderItems, db.listsSnapshot],
+      ...[db.folders, db.folderItems, db.listsSnapshot, db.followUps],
     ].map((t) => t.clear()),
   );
 }
@@ -95,6 +96,20 @@ describe('useLiveUserData', () => {
     expect(result.current.hasData).toBe(true);
   });
 
+  it('joins the open follow-ups, and counts a follow-up as data (T5.07)', async () => {
+    const db = getDb();
+    const followUps = createFollowUpStore(db, { meta: uiSyncMeta(db) });
+    const { result } = renderHook(() => useLiveUserData());
+    await firstRead(result);
+
+    await followUps.set(12, { dueAt: Date.parse('2026-11-05T07:00:00Z'), reason: 'Check it' });
+
+    await waitFor(() => {
+      expect(result.current.data.followUpsByRepo.get(12)?.reason).toBe('Check it');
+    });
+    expect(result.current.hasData).toBe(true);
+  });
+
   // Review M4: the library tells a failed read from a library without user data.
   it('reports a failed read', async () => {
     const broken = {
@@ -106,6 +121,7 @@ describe('useLiveUserData', () => {
       folders: {},
       folderItems: {},
       listsSnapshot: {},
+      followUps: {},
       transaction: () => Promise.reject(new Error('the database refused the read')),
     };
     const { result } = renderHook(() =>

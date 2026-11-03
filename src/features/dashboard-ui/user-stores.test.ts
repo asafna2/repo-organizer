@@ -62,4 +62,8 @@ describe('createUserStores', () => {
     expect(item.data.deviceId).toBe(folder.data.deviceId);
     expect(await stores.folderItems.listByRepo(7)).toHaveLength(1);
   });
+
+  it('has the follow-up store of Phase 5 (T5.07)', () => {
+    expect(Object.keys(createUserStores(getDb()))).toContain('followUps');
+  });
 });
