@@ -62,6 +62,16 @@ describe('the background service worker', () => {
     });
   });
 
+  // T7.17 (D12): the toolbar icon opens the popup (action.default_popup), so the background no
+  // longer opens the dashboard on a click; with a popup set, onClicked would never fire anyway.
+  it('leaves the toolbar icon to the popup: no action.onClicked listener (T7.17)', () => {
+    const addListener = vi.spyOn(fakeBrowser.action.onClicked, 'addListener');
+
+    background.main();
+
+    expect(addListener).not.toHaveBeenCalled();
+  });
+
   it('listens for the save-as-link menu once and creates it on install (P7)', async () => {
     background.main();
 

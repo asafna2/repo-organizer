@@ -178,7 +178,31 @@ describe('build checks', () => {
       ]);
       // Security review L7: no web page may message the background directly.
       expect(expected.externally_connectable).toEqual([]);
+      // T7.17 (D12): the toolbar icon opens the popup, with its title.
+      expect(expected.action).toEqual({
+        default_title: '__MSG_actionTitle__',
+        default_popup: 'popup.html',
+      });
     });
+  });
+
+  // T7.17: a build without the popup would leave the icon doing nothing (the click listener of
+  // the background is gone), so a missing or different action is reported.
+  it('report an action that is not the expected one', () => {
+    const action = { default_title: '__MSG_actionTitle__', default_popup: 'popup.html' };
+    const expectations = { ...BARE, 'chrome-mv3': { ...NO_GRANTS, action } };
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, { action });
+
+    expect(checkBuild(outputDir, ['chrome-mv3'], expectations)).toEqual([]);
+
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, {
+      action: { default_title: '__MSG_actionTitle__' },
+    });
+
+    expect(checkBuild(outputDir, ['chrome-mv3'], expectations)).toEqual([
+      'chrome-mv3: action is {"default_title":"__MSG_actionTitle__"}, ' +
+        'expected {"default_title":"__MSG_actionTitle__","default_popup":"popup.html"}',
+    ]);
   });
 
   describe('the content script bundles (PRD 3.10: the token stays out of github.com)', () => {

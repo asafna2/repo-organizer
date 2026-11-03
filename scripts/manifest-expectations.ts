@@ -32,6 +32,8 @@ export type PinnedManifestKey = (typeof PINNED_MANIFEST_KEYS)[number];
 
 export type ManifestExpectation = Readonly<Record<PinnedManifestKey, readonly unknown[]>> & {
   readonly extensionPagesCsp: string;
+  /** T7.17 (D12): the toolbar action, compared as a whole when given. */
+  readonly action?: Readonly<Record<string, string>>;
 };
 
 // Phase 2 (PRD 3.9): storage.local, IndexedDB quota headroom and alarms; the only host is the
