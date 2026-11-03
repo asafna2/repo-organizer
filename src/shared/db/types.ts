@@ -109,5 +109,11 @@ export interface ObfuscationKeyEntry {
   readonly value: CryptoKey;
 }
 
-export type MetaEntry = DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry;
+/** The GitHub login the sync state belongs to (review L9): another login starts afresh. */
+export interface SyncAccountEntry {
+  readonly key: 'syncAccount';
+  readonly value: string;
+}
+
+export type MetaEntry = DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry | SyncAccountEntry;
 export type MetaKey = MetaEntry['key'];

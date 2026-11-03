@@ -35,6 +35,7 @@ import {
   scheduleResume,
   type AlarmsApi,
 } from './sync-alarms';
+import { adoptAccount, storedProfileLogin } from './sync-account';
 import { abandonUnfinished, settleLeftovers } from './sync-cancel';
 import { createSyncLock, type LockLease, type SyncLock } from './sync-lock';
 import { createProgressReporter, type ProgressReporter, type SyncProgress } from './sync-progress';
@@ -64,6 +65,8 @@ export interface SchedulerDeps {
   readonly logger?: Logger;
   readonly progress?: ProgressReporter;
   readonly newRunId?: () => string;
+  /** The login of the verified profile; the stored `auth.profile` by default (review L9). */
+  readonly getLogin?: () => Promise<string | null>;
 }
 
 /** `resume` continues unfinished full runs only. */
@@ -118,6 +121,7 @@ interface Context {
   readonly log: Logger;
   readonly progress: ProgressReporter;
   readonly newRunId: (() => string) | null;
+  readonly getLogin: () => Promise<string | null>;
   readonly states: SyncStateStore;
 }
 
@@ -133,6 +137,7 @@ function toContext(deps: SchedulerDeps): Context {
     log,
     progress: deps.progress ?? createProgressReporter(browser.storage.local, log),
     newRunId: deps.newRunId ?? null,
+    getLogin: deps.getLogin ?? storedProfileLogin,
     states: createSyncStateStore(db, log),
   };
 }
@@ -166,6 +171,7 @@ async function runLocked(
   lease: LockLease,
   signal: AbortSignal,
 ): Promise<CorpusSyncResult> {
+  await adoptAccount(ctx);
   const startedAt = iso(ctx.clock.now());
   let last: SyncProgress = {
     ...{ phase: 'running', kind, source: null, pages: 0, items: 0 },
