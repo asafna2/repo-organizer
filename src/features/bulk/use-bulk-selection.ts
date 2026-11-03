@@ -29,10 +29,13 @@ export interface BulkSelection {
   readonly grid: GridSelection;
 }
 
-/** The selection, pruned to the list in render (React's "adjust state on a prop change"). */
+/**
+ * The selection, pruned to the list in render (React's "adjust state on a prop change"). The
+ * pruning reads the whole list, so it runs only when the selection or the list changes.
+ */
 function usePrunedSelection(orderedIds: readonly number[]) {
   const [raw, setRaw] = useState<Selection>(EMPTY_SELECTION);
-  const pruned = keepVisible(raw, orderedIds);
+  const pruned = useMemo(() => keepVisible(raw, orderedIds), [raw, orderedIds]);
   if (pruned !== raw) {
     setRaw(pruned);
   }
