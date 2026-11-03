@@ -2,6 +2,7 @@
 // the keys. The buttons do what the keys do, so the queue works with a pointer too; "Open on
 // GitHub" is a link into a new tab without an opener. Key letters are shown left to right.
 import type { ReactElement, ReactNode } from 'react';
+import { FOLLOW_UP_TRIAGE_KEY } from '@/features/follow-ups/triage-key';
 import type { RepoView } from '@/features/search/repo-view';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
@@ -69,6 +70,8 @@ export function TriageButtons({ repo, keys, queue, onSkip }: TriageButtonsProps)
 const LEGEND: readonly { readonly keys: readonly string[]; readonly label: MessageKey }[] = [
   { keys: [TRIAGE_KEYS.tag], label: 'triage.key.tag' },
   { keys: [TRIAGE_KEYS.folder], label: 'triage.key.folder' },
+  // Phase 5 (T5.07): the follow-up picker.
+  { keys: [FOLLOW_UP_TRIAGE_KEY], label: 'triage.key.followUp' },
   { keys: [TRIAGE_KEYS.next, TRIAGE_KEYS.previous], label: 'triage.key.navigate' },
   { keys: [TRIAGE_KEYS.skip], label: 'triage.key.skip' },
   { keys: [TRIAGE_KEYS.open], label: 'triage.key.open' },
