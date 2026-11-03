@@ -77,13 +77,24 @@ export async function starRepo(
   return map(response, () => undefined);
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
-}
-
-/** T6.07: removes the user's star from `owner/name`. */
-export const unstarRepo: (
+/**
+ * Removes the user's star from `owner/name` (T6.07, bulk unstar): `DELETE
+ * /user/starred/{owner}/{repo}` with no body, answered by 204. Like starring it needs the
+ * optional Starring write permission; a refusal (403) is a typed error.
+ */
+export async function unstarRepo(
   client: GitHubClient,
   fullName: string,
-  options?: PageRequestOptions,
-) => Promise<Result<void, GitHubApiError>> = notImplemented;
+  options: PageRequestOptions = {},
+): Promise<Result<void, GitHubApiError>> {
+  const [, owner, name] = FULL_NAME.exec(fullName) ?? [];
+  if (owner === undefined || name === undefined) {
+    return err(new GitHubValidationError(['fullName']));
+  }
+  const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  const response = await client.getStatus(path, [204], {
+    ...signalOnly(options),
+    method: 'DELETE',
+  });
+  return map(response, () => undefined);
+}
