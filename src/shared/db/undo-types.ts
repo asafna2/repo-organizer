@@ -92,7 +92,7 @@ export interface UndoEntry {
   readonly id: string;
   readonly createdAt: IsoDateTime;
   readonly label: UndoLabel;
-  /** Applied in reverse order on undo. */
+  /** Written back on undo: tags first, then the rest in reverse order (record-restore.ts). */
   readonly inverse: readonly RecordPatch[];
   /** Unstar (T6.07): starred again with `PUT` before the patches of that repository apply. */
   readonly restar: readonly RestarItem[];
