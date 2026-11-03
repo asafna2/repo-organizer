@@ -16,6 +16,9 @@ import {
   syncDeps,
 } from '../../../tests/support/corpus-sync';
 import { answer, testClient } from '../../../tests/support/github-client';
+import { seedUserData, testStoreDeps } from '../../../tests/support/user-data';
+import { createNoteStore } from '@/features/notes/note-store';
+import { createSavedStore } from '@/features/saved/saved-store';
 import type { Repo } from '@/shared/db/types';
 import { createLogger } from '@/shared/logger';
 import { manualClock } from '@/shared/time/clock';
@@ -221,7 +224,117 @@ describe('purgeGoneRepos', () => {
   });
 });
 
+describe('reconcile and saved repositories (FR-19)', () => {
+  async function saveRepo(id: number): Promise<void> {
+    const saved = createSavedStore(testDb(), testStoreDeps(testDb()));
+    await saved.save({ repoId: id, nodeId: null, fullName: `example-user/repo-${String(id)}` });
+  }
+
+  it('keeps a saved repository active when it leaves the starred list', async () => {
+    await createRepoStore(testDb()).putMany([storedRepo(11, starredBy('run-0'))]);
+    await saveRepo(11);
+    starCheck();
+
+    const result = await reconcileSource(reconcileDeps(), 'starred', 'run-9');
+
+    expect(result).toMatchObject({ removed: 1, gone: 0 });
+    expect(await stored(11)).toMatchObject({
+      sources: { starred: false, owned: false },
+      starredAt: null,
+      status: 'active',
+      goneAt: null,
+    });
+  });
+
+  it('keeps a saved repository active when it leaves the owned list', async () => {
+    await createRepoStore(testDb()).putMany([
+      storedRepo(12, {
+        sources: { starred: false, owned: true },
+        seen: { starredRunId: null, ownedRunId: 'run-0' },
+        starredAt: null,
+      }),
+    ]);
+    await saveRepo(12);
+
+    await reconcileSource(reconcileDeps(), 'owned', 'run-9');
+
+    expect(await stored(12)).toMatchObject({ status: 'active', sources: { owned: false } });
+  });
+
+  it('marks a repository gone when it was saved once but is not saved now', async () => {
+    await createRepoStore(testDb()).putMany([storedRepo(13, starredBy('run-0'))]);
+    await saveRepo(13);
+    await createSavedStore(testDb()).remove(13);
+    starCheck();
+
+    await reconcileSource(reconcileDeps(), 'starred', 'run-9');
+
+    expect(await stored(13)).toMatchObject({ status: 'gone', goneAt: SYNC_NOW_ISO });
+  });
+
+  it('asks an injected saved probe when one is given', async () => {
+    await createRepoStore(testDb()).putMany([storedRepo(14, starredBy('run-0'))]);
+    starCheck();
+    const isSaved = (ids: readonly number[]) => Promise.resolve(new Set(ids));
+
+    await reconcileSource(reconcileDeps({ isSaved }), 'starred', 'run-9');
+
+    expect(await stored(14)).toMatchObject({ status: 'active' });
+  });
+});
+
+describe('purgeGoneRepos with the user data of Phase 3', () => {
+  it('keeps gone repositories with a tag, a note, a link or a saved state by default', async () => {
+    const expired = new Date(SYNC_NOW - GONE_RETENTION_MS - DAY_MS).toISOString();
+    await createRepoStore(testDb()).putMany(
+      [1, 2, 3, 4, 5, 6].map((id) =>
+        storedRepo(id, {
+          sources: { starred: false, owned: false },
+          starredAt: null,
+          status: 'gone',
+          goneAt: expired,
+        }),
+      ),
+    );
+    await seedUserData(testDb());
+
+    const deleted = await purgeGoneRepos(reconcileDeps());
+
+    expect(deleted).toBe(2);
+    expect((await createRepoStore(testDb()).findAll()).map((repo) => repo.id)).toEqual([
+      1, 2, 3, 4,
+    ]);
+  });
+});
+
 describe('reconcile inside the full sync', () => {
+  it('keeps a saved repository and one with a note through a full sync, with no probe passed', async () => {
+    const expired = new Date(SYNC_NOW - GONE_RETENTION_MS - DAY_MS).toISOString();
+    await createRepoStore(testDb()).putMany([
+      storedRepo(9200, starredBy('run-0')),
+      storedRepo(9300, {
+        sources: { starred: false, owned: false },
+        starredAt: null,
+        status: 'gone',
+        goneAt: expired,
+      }),
+    ]);
+    await createSavedStore(testDb()).save({
+      repoId: 9200,
+      nodeId: null,
+      fullName: 'example-user/repo-9200',
+    });
+    await createNoteStore(testDb()).save(9300, 'keep this one');
+    server.use(starredHandler(starredItemsJson(1)), userReposHandler([]));
+    starCheck();
+
+    const result = await runFullSync(syncDeps(testDb()));
+
+    expect(result.status).toBe('completed');
+    expect(await stored(9200)).toMatchObject({ status: 'active', sources: { starred: false } });
+    expect(await stored(9300)).toMatchObject({ status: 'gone' });
+  });
+
   it('records removals only after a complete run, never after an interrupted one', async () => {
     await createRepoStore(testDb()).putMany([storedRepo(9001, starredBy('run-0'))]);
     server.use(starredHandler(starredItemsJson(250)), userReposHandler([]));

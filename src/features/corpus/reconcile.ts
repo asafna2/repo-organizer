@@ -40,6 +40,7 @@ export interface ReconcileDeps {
   /** The star checks per run; MAX_VERIFIED_REMOVALS by default. */
   readonly verifyLimit?: number;
   readonly hasUserData?: UserDataProbe;
+  readonly isSaved?: UserDataProbe;
 }
 
 export interface ReconcileResult {
