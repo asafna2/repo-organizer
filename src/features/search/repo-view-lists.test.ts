@@ -15,6 +15,7 @@ const snapshot: readonly ListSnapshot[] = [
     isPrivate: true,
     items: [{ nodeId: 'R_example_1', repoId: 1 }],
     fetchedAt: FETCHED,
+    folderId: null,
   },
   {
     listId: 'UL_1',
@@ -26,6 +27,7 @@ const snapshot: readonly ListSnapshot[] = [
       { nodeId: 'R_example_2', repoId: null },
     ],
     fetchedAt: FETCHED,
+    folderId: null,
   },
 ];
 
