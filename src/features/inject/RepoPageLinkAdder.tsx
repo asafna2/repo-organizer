@@ -1,7 +1,9 @@
 // "+ Link" in the panel of a repository page (T7.16, FR-17): the address and an optional title,
-// sent with `links/add` from a trusted submit only. The background normalizes and validates the
-// address with the one link schema (http and https only) and answers with the host and title,
-// never the URL, which leaves the page once typed (security review M1).
+// sent with `links/add` from a trusted click on Add (Enter in a field clicks it too) only: a page
+// script can submit a form without a person, and the browser then fires a trusted submit event, so
+// the submit itself only stays on the page. The background normalizes and validates the address
+// with the one link schema (http and https only) and answers with the host and title, never the
+// URL, which leaves the page once typed (security review M1).
 import { useState, type ReactElement, type SyntheticEvent } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import type { LinkView } from '@/shared/messaging/protocol-library';
@@ -24,8 +26,7 @@ function useAddLink({ fullName, onAdded }: LinkAdderProps, close: () => void) {
   const trusted = useTrusted();
   const { status, setError } = useRequestStatus();
   const submit = async (event: SyntheticEvent, draft: Draft) => {
-    event.preventDefault();
-    if (!trusted(event)) {
+    if (!trusted(event) || draft.url.trim() === '') {
       return;
     }
     const title = draft.title.trim() === '' ? {} : { title: draft.title };
@@ -39,12 +40,17 @@ function useAddLink({ fullName, onAdded }: LinkAdderProps, close: () => void) {
   return { status, submit };
 }
 
+/** A submit only stays on the page; the request goes from the trusted click of the button. */
+export function stayOnPage(event: SyntheticEvent): void {
+  event.preventDefault();
+}
+
 function LinkForm(props: LinkAdderProps & { readonly onClose: () => void }): ReactElement {
   const { t } = useT();
   const [draft, setDraft] = useState<Draft>({ url: '', title: '' });
   const { status, submit } = useAddLink(props, props.onClose);
   return (
-    <form className="ro-form ro-grow" onSubmit={(event) => void submit(event, draft)}>
+    <form className="ro-form ro-grow" onSubmit={stayOnPage}>
       <input
         className="ro-field"
         dir="ltr"
@@ -66,7 +72,7 @@ function LinkForm(props: LinkAdderProps & { readonly onClose: () => void }): Rea
         }}
       />
       <div className="ro-line">
-        <button type="submit" className="ro-btn">
+        <button type="submit" className="ro-btn" onClick={(event) => void submit(event, draft)}>
           {t('inject.links.submit')}
         </button>
         <button type="button" className="ro-btn" data-variant="plain" onClick={props.onClose}>

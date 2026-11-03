@@ -11,7 +11,7 @@ import type { LinkView } from '@/shared/messaging/protocol-library';
 import { EditIcon, LinkIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
 import { useInjectServices, useTrusted } from './inject-services';
-import { LinkAdder } from './RepoPageLinkAdder';
+import { LinkAdder, stayOnPage } from './RepoPageLinkAdder';
 import { useRequestStatus } from './RepoPageSaved';
 
 export interface RepoPageLinksProps {
@@ -33,7 +33,6 @@ function TitleForm(props: LinkRowProps & { readonly onDone: () => void }): React
   const { status, setError } = useRequestStatus();
   const [title, setTitle] = useState(props.link.title);
   const submit = async (event: SyntheticEvent) => {
-    event.preventDefault();
     if (trusted(event)) {
       const { fullName, link } = props;
       const answer = await send('links/update', { fullName, id: link.id, title });
@@ -45,7 +44,7 @@ function TitleForm(props: LinkRowProps & { readonly onDone: () => void }): React
     }
   };
   return (
-    <form className="ro-form ro-grow" onSubmit={(event) => void submit(event)}>
+    <form className="ro-form ro-grow" onSubmit={stayOnPage}>
       <input
         className="ro-field"
         dir="auto"
@@ -56,7 +55,7 @@ function TitleForm(props: LinkRowProps & { readonly onDone: () => void }): React
         }}
       />
       <div className="ro-line">
-        <button type="submit" className="ro-btn">
+        <button type="submit" className="ro-btn" onClick={(event) => void submit(event)}>
           {t('inject.links.renameSave')}
         </button>
         <button type="button" className="ro-btn" data-variant="plain" onClick={props.onDone}>
