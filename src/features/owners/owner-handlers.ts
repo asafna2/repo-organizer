@@ -1,7 +1,7 @@
 // The background's answers to the owner page messages (T7.21, FR-19, PRD 3.2, 3.10). The list of
-// an owner's repositories comes from the API through the stored token (owner-repos-api.ts), only
-// for the owner of the sender's page and never for the viewer's own profile, one page of at most
-// 100 rows per message. A row carries only what the picker shows, marked when the repository is
+// an owner's repositories comes from the API through the stored token (owner-repos-api.ts), one
+// page of at most 100 rows per message: for an extension page (T7.23: the picker lives in the
+// dashboard), or for the content script only on that owner's page, never the viewer's profile. A row carries only what the picker shows, marked when the repository is
 // already starred or saved, so the picker can disable it, and the answer says whether the token
 // may star (T7.23: without Starring write every row is saved only, D45). The import itself
 // (owner/import, owner/importStatus, owner/undoImport) is answered by import-handlers.ts.
@@ -60,8 +60,9 @@ export function createOwnerHandlers(
   const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
   const canWriteStars = deps.canWriteStars ?? storedCanWriteStars;
   return {
-    'owner/listRepos': async ({ login, page }, { sender }) => {
-      if (!isSenderOwnerPage(sender, login, await viewerLogin())) {
+    'owner/listRepos': async ({ login, page }, { sender, senderKind }) => {
+      const fromPage = senderKind === 'github-content';
+      if (fromPage && !isSenderOwnerPage(sender, login, await viewerLogin())) {
         return err('errors.ownerImport.notOwnerPage');
       }
       const client = await rest();

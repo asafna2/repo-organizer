@@ -156,14 +156,16 @@ export const GITHUB_PAGE_PREFIX = 'https://github.com/';
 export const GITHUB_ORIGIN = 'https://github.com';
 
 /**
- * Phase 7: a content script on github.com. The URL must parse to the github.com origin (no port,
- * no credentials), the origin the browser reports must agree where it gives one, and only the top
- * frame counts. The page URL is a consistency check for per-repo requests, not a secret.
+ * Phase 7: a content script on github.com. The URL must parse to an https URL of the github.com
+ * origin (no port, no credentials; security review L5: a blob: URL of github.com has that origin
+ * too), the origin the browser reports must agree where it gives one, and only the top frame
+ * counts. The page URL is a consistency check for per-repo requests, not a secret.
  */
 function isGitHubTopFrame(sender: SenderInfo, url: string): boolean {
   const parsed = URL.canParse(url) ? new URL(url) : null;
   return (
     parsed !== null &&
+    parsed.protocol === 'https:' &&
     parsed.origin === GITHUB_ORIGIN &&
     parsed.username === '' &&
     parsed.password === '' &&
@@ -178,6 +180,18 @@ export const envelopeSchema = z.strictObject({
 });
 
 /**
+ * An extension page: its URL starts with this extension's origin, and the origin the browser
+ * reports, where it gives one, is that origin (security review L5, as for github.com).
+ */
+function isExtensionPage(sender: SenderInfo, url: string, extensionOrigin: string): boolean {
+  return (
+    extensionOrigin.endsWith('/') &&
+    url.startsWith(extensionOrigin) &&
+    (sender.origin === undefined || sender.origin === extensionOrigin.slice(0, -1))
+  );
+}
+
+/**
  * PRD 3.2: a sender must carry this extension's id, and a URL of an extension page or of the top
  * frame of https://github.com (a content script). Anything else is foreign and gets null.
  */
@@ -186,7 +200,7 @@ export function classifySender(sender: SenderInfo, policy: SenderPolicy): Sender
   if (sender.id === undefined || sender.id !== policy.runtimeId || url === undefined) {
     return null;
   }
-  if (policy.extensionOrigin.endsWith('/') && url.startsWith(policy.extensionOrigin)) {
+  if (isExtensionPage(sender, url, policy.extensionOrigin)) {
     return 'extension-page';
   }
   return isGitHubTopFrame(sender, url) ? 'github-content' : null;

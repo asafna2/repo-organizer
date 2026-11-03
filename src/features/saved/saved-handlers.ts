@@ -1,12 +1,12 @@
 // The background's answers to the content script's saved messages (T7.24, FR-19, PRD 3.2): the
-// panel of a repository page saves that repository in the extension, or ends its saved state,
-// and only for the repository of the sender's page. Saving asks GitHub for the repository by
-// name (save-by-name.ts), so nothing the page says about it is stored; a repository already in
-// the library is reported, not saved again.
+// panel of a repository page saves that repository in the extension, and only the repository of
+// the sender's page. Saving asks GitHub for the repository by name (save-by-name.ts), so nothing
+// the page says about it is stored; a repository already in the library is reported, not saved
+// again. Security review M3: ending a saved state is not a message; the panel opens the
+// dashboard for it.
 import { storedTokenClient, storedTokenGraphQLClient } from '@/features/corpus/sync-clients';
 import type { UserStores } from '@/features/dashboard-ui/user-stores';
 import type { GraphQLClient } from '@/features/github-api/graphql-client';
-import { findLibraryEntries } from '@/features/inject/annotations';
 import { isSenderRepoPage } from '@/features/inject/sender-page';
 import { createLinkStore } from '@/features/links/link-store';
 import { createNoteStore } from '@/features/notes/note-store';
@@ -59,17 +59,6 @@ export function createSavedHandlers(
       return saved.success
         ? ok({ status: saved.data.kind, repoId: saved.data.repoId })
         : err(saved.error.messageKey);
-    },
-    'saved/remove': async ({ fullName }, { sender }) => {
-      if (!isSenderRepoPage(sender, fullName)) {
-        return err('errors.inject.otherPage');
-      }
-      const [entry] = await findLibraryEntries(db, [fullName]);
-      if (entry?.saved == null) {
-        return ok({ removed: false });
-      }
-      const removed = await stores.saved.remove(entry.repoId);
-      return removed.success ? ok({ removed: true }) : err(removed.error.messageKey);
     },
   };
 }

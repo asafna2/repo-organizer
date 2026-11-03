@@ -1,11 +1,12 @@
 // Phase 7 messages of an owner page (FR-19, PRD 3.2, T7.21, T7.23): the picker's list of the
-// owner's repositories, a page of at most 100 rows per message, only for the owner of the
-// sender's page; a row carries only what the picker shows, and whether the repository is already
-// starred or already saved in the extension. Then the import: a preview (nothing written) or the
-// start of a batch of at most 500 chosen repositories, its status, and its undo. Security review
-// M3: a compromised github.com renderer can send any content script message, so only extension
-// pages may preview, start, follow or undo an import; the confirmation lives in a dashboard route
-// that the injected button opens through `dashboard/open`.
+// owner's repositories, a page of at most 100 rows per message, for an extension page or for the
+// content script on that owner's page; a row carries only what the picker shows, and whether the
+// repository is already starred or already saved in the extension. Then the import: a preview
+// (nothing written) or the start of a batch of at most 500 chosen repositories, its status, and
+// its undo. Security review M3: a compromised github.com renderer can send any content script
+// message, so only extension pages may preview, start, follow or undo an import; the picker and
+// the confirmation live in the dashboard route `#/owner-import/<login>`, which the injected button
+// opens through `dashboard/open`.
 import { z } from 'zod';
 import { REPO_FIELD_CAPS } from '@/shared/db/schema';
 import {
@@ -117,7 +118,8 @@ export const ownerMessages = {
       /** T7.23: without Starring write every row is saved only (D45, FR-19). */
       canWriteStars: z.boolean(),
     }),
-    senders: ['github-content'],
+    // The picker lives in the dashboard (T7.23); the owner-page check binds the content script.
+    senders: ['github-content', 'extension-page'],
   },
   /** `preview`: the plan only, nothing written; `start`: the batch, and its stars begin. */
   'owner/import': {

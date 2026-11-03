@@ -43,6 +43,16 @@ export const injectSettingsSchema = z.strictObject({
 });
 export type InjectSettings = z.output<typeof injectSettingsSchema>;
 
+/**
+ * What the content script learns of the settings (security review L3): the switches, and whether
+ * the sender's own page is hidden, never the keys of the other hidden pages.
+ */
+const injectSwitchesShape = {
+  enabled: z.boolean(),
+  surfaces: injectSettingsSchema.shape.surfaces,
+  hiddenHere: z.boolean(),
+} as const;
+
 export const tagChipSchema = z.strictObject({
   id: recordIdSchema,
   name: z.string().min(1).max(USER_DATA_LIMITS.tagName),
@@ -86,7 +96,10 @@ export const folderNodeSchema = z.strictObject({
 });
 export type FolderNode = z.output<typeof folderNodeSchema>;
 
-const DASHBOARD_ROUTE = /^#\/[a-z\d/_-]{0,64}$/iu;
+/** A route an extension page may open; github.com pages get a fixed list (inject/content-routes.ts). */
+export const DASHBOARD_ROUTE = /^#\/[a-z\d/_-]{0,64}$/iu;
+/** `#/repo/` and a 39-character login, a slash and a 100-character repository name. */
+const ROUTE_MAX = 160;
 
 const diagnosticReasonSchema = z.enum(['missing-anchor', 'missing-color-mode']);
 const diagnosticAnchorSchema = z.enum(['repo-cards', 'repo-title', 'main', 'html-color-mode']);
@@ -150,26 +163,32 @@ export const injectMessages = {
     }),
     senders: CONTENT,
   },
-  /** Opens or focuses the dashboard, at a route such as `#/capture`. */
+  /**
+   * Opens or focuses the dashboard, at a route such as `#/due`. The handler checks the route by
+   * sender: extension pages any `DASHBOARD_ROUTE`, github.com pages a fixed list (review L4).
+   */
   'dashboard/open': {
-    request: z.strictObject({ route: z.string().regex(DASHBOARD_ROUTE).optional() }),
+    request: z.strictObject({ route: z.string().max(ROUTE_MAX).optional() }),
     response: z.strictObject({ opened: z.boolean() }),
     senders: ['github-content', 'extension-page'],
   },
-  /** The injection's context: the token's login, the language and the injection settings. */
+  /** The injection's context: the token's login, the language, the switches of the sender's page. */
   'inject/context': {
     request: z.strictObject({}),
     response: z.strictObject({
       viewerLogin: z.string().min(1).max(100).nullable(),
       locale: z.enum(LOCALES),
-      settings: injectSettingsSchema,
+      ...injectSwitchesShape,
     }),
     senders: CONTENT,
   },
-  /** "Hide" (or show again) everything injected on the sender's page. */
+  /**
+   * "Hide" (or show again) everything injected on the sender's page. `pageKey` is the page the
+   * content script rendered; a page that changed since is refused (security review L3).
+   */
   'inject/hidePage': {
-    request: z.strictObject({ hidden: z.boolean() }),
-    response: z.strictObject({ settings: injectSettingsSchema }),
+    request: z.strictObject({ hidden: z.boolean(), pageKey: pageKeySchema }),
+    response: z.strictObject({ hiddenHere: z.boolean() }),
     senders: CONTENT,
   },
   /** A missing anchor or color mode, for the Diagnostics screen; never with a URL. */

@@ -2,7 +2,11 @@
 // messages (T7.06, T7.15, PRD 3.2). The router has checked the sender (the top frame of
 // github.com) and the payload; per-repo messages also name the repository of the sender's page
 // (sender-page.ts). Writes go through the user data stores, so they are validated and stamped
-// like every other write; the content script never touches IndexedDB itself (PRD 3.1).
+// like every other write; the content script never touches IndexedDB itself (PRD 3.1). Security
+// review M1: badge summaries serve the viewer's own stars and repositories tabs, and a repository
+// page asking about itself; M3: a github.com page cannot clear a note (the panel opens the
+// dashboard for that); L4: a github.com page opens only the dashboard routes of content-routes.ts.
+import { storedProfileLogin } from '@/features/corpus/sync-account';
 import { createFolderStore } from '@/features/folders/folder-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
@@ -12,12 +16,20 @@ import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { Tag } from '@/shared/db/types';
 import type { UserStoreDeps } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
-import type { HandlerDataOf, MessageDefinitions, PayloadOf } from '@/shared/messaging/protocol';
-import { TAG_SEARCH_MAX } from '@/shared/messaging/protocol-inject';
+import type {
+  HandlerDataOf,
+  MessageDefinitions,
+  PayloadOf,
+  SenderInfo,
+  SenderKind,
+} from '@/shared/messaging/protocol';
+import { DASHBOARD_ROUTE, TAG_SEARCH_MAX } from '@/shared/messaging/protocol-inject';
 import type { HandlerContext, MessageHandlers } from '@/shared/messaging/router';
 import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
 import { err, ok, type Result } from '@/shared/result';
 import { findLibraryEntries, loadDetail, loadSummaries } from './annotations';
+import { contentDashboardRoute } from './content-routes';
+import { detectPage, sameFullName } from './page-detect';
 import { isSenderRepoPage } from './sender-page';
 
 export interface AnnotationHandlerDeps {
@@ -47,6 +59,19 @@ async function searchTags(tags: TagStore, query: string, limit: number): Promise
   return [...first, ...rest].slice(0, Math.min(limit, TAG_SEARCH_MAX));
 }
 
+/** The viewer's own stars or repositories tab, or a repository page asking about itself only. */
+function mayReadSummaries(
+  sender: SenderInfo,
+  fullNames: readonly string[],
+  viewerLogin: string | null,
+): boolean {
+  const page = detectPage(sender.url ?? '', viewerLogin);
+  if (page.kind === 'stars-tab' || page.kind === 'repos-tab') {
+    return true;
+  }
+  return page.kind === 'repo-page' && fullNames.every((name) => sameFullName(name, page.fullName));
+}
+
 async function updateAnnotation(
   db: RepoOrganizerDb,
   storeDeps: UserStoreDeps,
@@ -55,6 +80,9 @@ async function updateAnnotation(
 ): Answer<'annotations/update'> {
   if (!isSenderRepoPage(context.sender, change.fullName)) {
     return err('errors.inject.otherPage');
+  }
+  if (change.note?.trim() === '') {
+    return err('errors.inject.useDashboard');
   }
   const [entry] = await findLibraryEntries(db, [change.fullName]);
   if (entry === undefined) {
@@ -76,15 +104,37 @@ async function updateAnnotation(
   return annotation === null ? err('errors.inject.notInLibrary') : ok({ annotation });
 }
 
+function isDashboardRoute(route: string): route is DashboardRoute {
+  return DASHBOARD_ROUTE.test(route);
+}
+
+/** Where `dashboard/open` may go for this sender: any route for extension pages, a list for pages. */
+function dashboardTarget(
+  route: string | undefined,
+  senderKind: SenderKind,
+): Result<DashboardRoute | undefined, MessageKey> {
+  if (route === undefined) {
+    return ok(undefined);
+  }
+  if (senderKind === 'github-content') {
+    const allowed = contentDashboardRoute(route);
+    return allowed === null ? err('errors.messaging.forbidden') : ok(allowed);
+  }
+  return isDashboardRoute(route) ? ok(route) : err('errors.messaging.invalid');
+}
+
 export function createAnnotationHandlers(
   deps: AnnotationHandlerDeps = {},
 ): MessageHandlers<MessageDefinitions> {
   const db = deps.db ?? getDb();
   const storeDeps = deps.storeDeps ?? {};
   const open = deps.openDashboard ?? openDashboard;
+  const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
   return {
-    'annotations/byFullNames': async ({ fullNames }) =>
-      ok({ items: await loadSummaries(db, fullNames) }),
+    'annotations/byFullNames': async ({ fullNames }, { sender }) =>
+      mayReadSummaries(sender, fullNames, await viewerLogin())
+        ? ok({ items: await loadSummaries(db, fullNames) })
+        : err('errors.inject.otherPage'),
     'annotations/get': async ({ fullName }, context) =>
       isSenderRepoPage(context.sender, fullName)
         ? ok({ annotation: await loadDetail(db, fullName) })
@@ -107,8 +157,12 @@ export function createAnnotationHandlers(
         })),
       });
     },
-    'dashboard/open': async ({ route }) => {
-      await open(route as DashboardRoute | undefined);
+    'dashboard/open': async ({ route }, { senderKind }) => {
+      const target = dashboardTarget(route, senderKind);
+      if (!target.success) {
+        return target;
+      }
+      await open(target.data);
       return ok({ opened: true });
     },
   };

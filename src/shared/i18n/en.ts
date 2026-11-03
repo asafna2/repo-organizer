@@ -523,6 +523,9 @@ export const en = {
     'This token cannot star repositories, so the ones not starred yet were left out. Starring needs the Starring permission with read and write access.',
   'errors.ownerImport.undoIncomplete':
     'Some stars of this import could not be removed. Undo again to try the rest.',
+  // Phase 7, logic half: the security review fixes (M1-M3). A github.com page deletes nothing
+  // itself and has a budget of changes; the dashboard keeps the note as it was before edits there.
+  'errors.inject.useDashboard': 'To delete this, open the repository in the dashboard.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

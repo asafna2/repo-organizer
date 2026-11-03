@@ -500,4 +500,7 @@ export const he: Messages = {
     'הטוקן הזה לא יכול לסמן ריפוזיטוריז בכוכב, ולכן אלה שעוד לא סומנו נשארו בחוץ. סימון בכוכב דורש את ההרשאה Starring עם קריאה וכתיבה.',
   'errors.ownerImport.undoIncomplete':
     'חלק מהכוכבים של הייבוא הזה לא הוסרו. אפשר לבטל שוב כדי לנסות את השאר.',
+  // Phase 7, logic half: the security review fixes (M1-M3). A github.com page deletes nothing
+  // itself and has a budget of changes; the dashboard keeps the note as it was before edits there.
+  'errors.inject.useDashboard': 'כדי למחוק את זה, צריך לפתוח את הריפו בלוח.',
 };
