@@ -32,6 +32,8 @@ export interface BulkPaneProps {
   readonly canWriteStars?: boolean;
   readonly github?: GitHubAccess;
   readonly mode?: ListMode;
+  /** The route's part of the list key (a folder id), as FolderView passes it. */
+  readonly viewKey?: string;
 }
 
 export function BulkPane(props: BulkPaneProps): ReactElement {
@@ -56,6 +58,7 @@ export function BulkPane(props: BulkPaneProps): ReactElement {
           onOpen={vi.fn()}
           now={NOW}
           banner={null}
+          {...(props.viewKey === undefined ? {} : { viewKey: props.viewKey })}
         />
       </FolderInfoProvider>
     </LibraryServicesProvider>

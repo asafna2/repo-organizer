@@ -173,6 +173,9 @@ export const bulkUiEn = {
     one: 'GitHub is asked once a second: about 1 second.',
     other: 'GitHub is asked once a second: about {count} seconds.',
   },
+  // Review L1 (PRD 3.8): GitHub takes about 450 star writes an hour.
+  'bulk.unstar.hourly':
+    'GitHub takes about 450 of these an hour, so the run may stop at that limit; the rest can be unstarred later.',
   'bulk.unstar.confirm': {
     one: 'Unstar 1 repository',
     other: 'Unstar {count} repositories',

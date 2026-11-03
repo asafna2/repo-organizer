@@ -216,6 +216,8 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
     two: 'הבקשות ל-GitHub נשלחות אחת לשנייה: בערך שתי שניות.',
     other: 'הבקשות ל-GitHub נשלחות אחת לשנייה: בערך {count} שניות.',
   },
+  'bulk.unstar.hourly':
+    'GitHub מקבל בערך 450 בקשות כאלה בשעה, ולכן הריצה עלולה להיעצר במגבלה הזו; את השאר אפשר להסיר אחר כך.',
   'bulk.unstar.confirm': {
     one: 'הסרת הכוכב מריפו אחד',
     two: 'הסרת הכוכב משני ריפוזיטוריז',
