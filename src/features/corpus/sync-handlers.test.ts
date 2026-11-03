@@ -23,12 +23,13 @@ const DASHBOARD: SenderInfo = {
 
 function router(overrides: Partial<SchedulerDeps> = {}) {
   const logger = createLogger({ dev: false });
+  const clock = manualClock(SYNC_NOW);
   const scheduler = createSyncScheduler({
     db: testDb(),
     alarms: fakeBrowser.alarms,
-    getClient: () => Promise.resolve(testClient()),
+    getClient: () => Promise.resolve(testClient({ clock: clock })),
     lock: createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` }),
-    clock: manualClock(SYNC_NOW),
+    clock: clock,
     logger,
     ...overrides,
   });

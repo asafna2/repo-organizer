@@ -40,10 +40,12 @@ export function syncDeps(
   overrides: Partial<CorpusSyncDeps> = {},
 ): CorpusSyncDeps {
   let runs = 0;
+  // The client and the run share one clock, as in production (rate limit times are clamped).
+  const clock = overrides.clock ?? manualClock(SYNC_NOW);
   return {
     db,
-    client: testClient(),
-    clock: manualClock(SYNC_NOW),
+    client: testClient({ clock }),
+    clock,
     newRunId: () => {
       runs += 1;
       return `run-${String(runs)}`;

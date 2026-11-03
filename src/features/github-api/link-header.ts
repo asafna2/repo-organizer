@@ -2,6 +2,9 @@
 //   <https://api.github.com/user/starred?page=2>; rel="next", <...?page=50>; rel="last"
 // PRD 3.5: the corpus follows rel="next" until the header has no next page.
 
+/** GitHub's Link headers are a few hundred bytes; a longer one is skipped (security L4). */
+export const MAX_LINK_HEADER_LENGTH = 8 * 1024;
+
 /** Relation type (lower case) to URL, for example `{ next, last }`. */
 export type LinkRelations = Readonly<Record<string, string>>;
 
@@ -19,7 +22,7 @@ function relationsOf(params: string): readonly string[] {
 }
 
 export function parseLinkHeader(header: string | null | undefined): LinkRelations {
-  if (header === null || header === undefined) {
+  if (header === null || header === undefined || header.length > MAX_LINK_HEADER_LENGTH) {
     return {};
   }
   const pairs = [...header.matchAll(LINK_VALUE)].flatMap(([, url = '', params = '']) =>

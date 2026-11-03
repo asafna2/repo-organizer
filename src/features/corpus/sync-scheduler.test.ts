@@ -46,12 +46,13 @@ function fired(name: string) {
 
 function scheduler(overrides: Partial<SchedulerDeps> = {}) {
   let runs = 0;
+  const clock = manualClock(SYNC_NOW);
   return createSyncScheduler({
     db: testDb(),
     alarms: fakeBrowser.alarms,
-    getClient: () => Promise.resolve(testClient()),
+    getClient: () => Promise.resolve(testClient({ clock: clock })),
     lock: createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` }),
-    clock: manualClock(SYNC_NOW),
+    clock: clock,
     logger: createLogger({ dev: false }),
     newRunId: () => {
       runs += 1;

@@ -2,20 +2,28 @@
 // the fields 3.3 stores and strip every other key (`permissions`, `*_url`, ...; A30). A missing
 // `has_downloads` is fine: API version 2026-03-10 removed it, and nothing here reads it.
 import { z } from 'zod';
+import { REPO_FIELD_CAPS, githubHtmlUrlSchema } from '@/shared/db/schema';
 import type { GitHubRepoFields, IsoDateTime } from '@/shared/db/types';
 
 const isoDateTime = z.iso.datetime();
 
+// The caps of security review L4 are the record schema's, so a valid item is never refused there.
 export const restRepoSchema = z.object({
   id: z.number().int().positive(),
   // Gate G6 interim default (spike not run yet): list responses may lack `node_id` and `topics`.
-  node_id: z.string().min(1).nullable().default(null),
-  full_name: z.string().regex(/^[^/\s]+\/[^/\s]+$/),
-  owner: z.object({ login: z.string().min(1) }),
-  html_url: z.url({ protocol: /^https?$/ }),
-  description: z.string().nullable(),
-  topics: z.array(z.string()).default(() => []),
-  language: z.string().nullable(),
+  node_id: z.string().min(1).max(REPO_FIELD_CAPS.nodeId).nullable().default(null),
+  full_name: z
+    .string()
+    .max(REPO_FIELD_CAPS.fullName)
+    .regex(/^[^/\s]+\/[^/\s]+$/),
+  owner: z.object({ login: z.string().min(1).max(REPO_FIELD_CAPS.login) }),
+  html_url: githubHtmlUrlSchema,
+  description: z.string().max(REPO_FIELD_CAPS.description).nullable(),
+  topics: z
+    .array(z.string().max(REPO_FIELD_CAPS.topic))
+    .max(REPO_FIELD_CAPS.topics)
+    .default(() => []),
+  language: z.string().max(REPO_FIELD_CAPS.language).nullable(),
   stargazers_count: z.number().int().nonnegative(),
   fork: z.boolean(),
   archived: z.boolean(),
@@ -40,8 +48,11 @@ export const restUserSchema = z.object({
 /** The body of a GitHub error response; only `message` is read (to spot secondary limits). */
 export const restErrorBodySchema = z.object({ message: z.string() });
 
-/** A list page before item validation: each item is checked on its own (PRD 3.5). */
-export const restListSchema = z.array(z.unknown()).readonly();
+/**
+ * A list page before item validation: each item is checked on its own (PRD 3.5). Requests ask for
+ * 100 per page, so a longer page is refused (security review L4).
+ */
+export const restListSchema = z.array(z.unknown()).max(100).readonly();
 
 export function toRepoFields(repo: RestRepo): GitHubRepoFields {
   return {

@@ -17,8 +17,12 @@ export type LimitKind = 'primary' | 'secondary';
 /** PRD 3.5: without `retry-after`, wait 1, 2 and then 4 minutes (A28). */
 export const SECONDARY_BACKOFF_MS: readonly number[] = [60_000, 120_000, 240_000];
 
+/** The longest wait `retry-after` may ask for; a longer one is broken or hostile (security L2). */
+export const MAX_RETRY_AFTER_MS = 15 * 60_000;
+
 const SECONDARY_MESSAGE = /secondary rate limit/i;
-const DIGITS = /^\d+$/;
+// At most 10 digits: a larger count or epoch would break the run's bookkeeping (security L2).
+const DIGITS = /^\d{1,10}$/;
 
 function countHeader(headers: Headers, name: string): number | null {
   const raw = headers.get(name)?.trim();
@@ -43,10 +47,10 @@ export function retryAfterMs(headers: Headers, now: number): number | null {
     return null;
   }
   if (DIGITS.test(raw)) {
-    return Number(raw) * 1000;
+    return Math.min(Number(raw) * 1000, MAX_RETRY_AFTER_MS);
   }
   const date = Date.parse(raw);
-  return Number.isNaN(date) ? null : Math.max(0, date - now);
+  return Number.isNaN(date) ? null : Math.min(Math.max(0, date - now), MAX_RETRY_AFTER_MS);
 }
 
 /** The wait before retry number `attempt` (0-based) after a secondary limit. */

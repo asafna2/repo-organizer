@@ -27,12 +27,14 @@ export function testScheduler(
   overrides: Partial<SchedulerDeps> = {},
 ): SyncScheduler {
   let runs = 0;
+  // The client and the scheduler share one clock, as in production.
+  const clock = manualClock(SYNC_NOW);
   return createSyncScheduler({
     db,
     alarms: fakeBrowser.alarms,
-    getClient: () => Promise.resolve(testClient()),
+    getClient: () => Promise.resolve(testClient({ clock: clock })),
     lock: createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` }),
-    clock: manualClock(SYNC_NOW),
+    clock: clock,
     logger: createLogger({ dev: false }),
     newRunId: () => {
       runs += 1;
