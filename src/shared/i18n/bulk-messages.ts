@@ -156,4 +156,59 @@ export const bulkMessages = {
     one: '1 change was edited since and stays as it is.',
     other: '{count} changes were edited since and stay as they are.',
   },
+  // Unstar (T6.13, D49, G2, A9): the confirmation, the run on GitHub and its report.
+  'bulk.unstar.needsPermission': 'Unstarring needs a token with the Starring write permission.',
+  'bulk.unstar.title': {
+    one: 'Unstar 1 repository on GitHub?',
+    other: 'Unstar {count} repositories on GitHub?',
+  },
+  'bulk.unstar.choice': 'After unstarring',
+  'bulk.unstar.keep': 'Keep them saved in the extension (recommended)',
+  'bulk.unstar.remove': 'Remove them from the library; their tags, notes and links stay',
+  'bulk.unstar.estimate': {
+    one: 'GitHub is asked once a second: about 1 second.',
+    other: 'GitHub is asked once a second: about {count} seconds.',
+  },
+  'bulk.unstar.confirm': {
+    one: 'Unstar 1 repository',
+    other: 'Unstar {count} repositories',
+  },
+  'bulk.run.title.unstar': 'Unstarring on GitHub',
+  'bulk.run.title.restar': 'Starring again on GitHub',
+  'bulk.run.progress': '{done} of {total} done',
+  'bulk.run.working':
+    'One repository a second. Cancel stops before the next one; what is done stays.',
+  'bulk.run.close': 'Close',
+  'bulk.report.done': {
+    one: 'Unstarred 1 repository.',
+    other: 'Unstarred {count} repositories.',
+  },
+  'bulk.report.restarred': {
+    one: 'Starred 1 repository again.',
+    other: 'Starred {count} repositories again.',
+  },
+  'bulk.report.unrecorded': {
+    one: 'Changed on GitHub but not recorded in this browser (the next sync shows it): 1 repository.',
+    other:
+      'Changed on GitHub but not recorded in this browser (the next sync shows it): {count} repositories.',
+  },
+  'bulk.report.notStarred': {
+    one: '1 was no longer starred and was left as it is.',
+    other: '{count} were no longer starred and were left as they are.',
+  },
+  'bulk.report.stale': {
+    one: '1 changed since the unstar and was left as it is.',
+    other: '{count} changed since the unstar and were left as they are.',
+  },
+  'bulk.report.failed': {
+    one: '1 could not be changed:',
+    other: '{count} could not be changed:',
+  },
+  'bulk.report.failure': '{name}: {reason}',
+  'bulk.report.notAttempted': {
+    one: '1 was not tried.',
+    other: '{count} were not tried.',
+  },
+  'bulk.report.cancelled': 'Cancelled. What was done before that stays done.',
+  'bulk.report.stopped': 'Stopped: {reason}',
 } as const satisfies MessageCatalog;
