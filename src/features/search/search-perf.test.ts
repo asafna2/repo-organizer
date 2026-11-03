@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { countUnsorted } from '@/features/folders/unsorted';
+import { ownerGroups } from '@/features/owners/owner-groups';
 import type { Folder, FolderItem, Link, Repo, RepoTag, Tag } from '@/shared/db/types';
 import { DEFAULT_FILTERS, folderCounts } from './filters';
 import { DEFAULT_QUERY, type RepoQuery } from './query-state';
@@ -216,6 +217,7 @@ const cases: readonly [string, RepoQuery][] = [
 const counters: readonly [string, () => number][] = [
   ['the unique repositories of each of the 200 folders', () => folderCounts(views).size],
   ['the unsorted queue', () => countUnsorted(views)],
+  ['the owner groups (Phase 4)', () => ownerGroups(views).shown.length],
 ];
 
 describe(`queryRepos over ${String(COUNT)} repositories`, () => {
