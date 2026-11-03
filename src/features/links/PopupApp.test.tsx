@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { createRepoStore } from '@/features/corpus/repo-store';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
@@ -21,6 +23,7 @@ const TAB: CapturedTab = {
 beforeEach(async () => {
   fakeBrowser.reset();
   await getDb().repos.clear();
+  await createRepoStore(getDb()).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);
   document.documentElement.removeAttribute('data-theme');
 });
 
