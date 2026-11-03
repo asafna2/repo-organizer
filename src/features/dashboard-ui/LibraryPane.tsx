@@ -1,0 +1,92 @@
+// The main column of the library (Main.dc.html): the head, the filter bar, the search, sort and
+// view controls, then the grid, the compact list or an empty state. Later phases put the bulk
+// bar (P6) between the controls and the grid.
+import type { ReactElement, ReactNode } from 'react';
+import type { LanguageFacet } from '@/features/search/filters';
+import { DEFAULT_QUERY, isDefaultQuery, type RepoQuery } from '@/features/search/query-state';
+import type { RepoView } from '@/features/search/repo-view';
+import type { ListMode } from '@/features/settings/settings-schema';
+import { EmptyState } from './EmptyState';
+import { FilterBar } from './FilterBar';
+import { LibraryHead } from './LibraryHead';
+import { scopeOf } from './library-scopes';
+import { RepoGrid } from './RepoGrid';
+import { SearchBox } from './SearchBox';
+import { SortMenu } from './SortMenu';
+import type { SetQueryOptions } from './use-hash-state';
+import { ViewModeToggle } from './ViewModeToggle';
+
+export interface LibraryPaneProps {
+  /** Every repository as a view, or null while loading. */
+  readonly views: readonly RepoView[] | null;
+  /** The views the query picks, in its order. */
+  readonly shown: readonly RepoView[];
+  readonly facets: readonly LanguageFacet[];
+  readonly query: RepoQuery;
+  readonly setQuery: (query: RepoQuery, options?: SetQueryOptions) => void;
+  readonly listMode: ListMode;
+  readonly onListModeChange: (mode: ListMode) => void;
+  readonly openId: number | null;
+  readonly onOpen: (id: number) => void;
+  readonly now: number;
+  readonly banner: ReactNode;
+}
+
+function Results(props: LibraryPaneProps): ReactElement {
+  const { views, shown, setQuery } = props;
+  const clear = () => {
+    setQuery(DEFAULT_QUERY);
+  };
+  if (views === null) {
+    return <EmptyState kind="loading" onClear={clear} />;
+  }
+  if (views.length === 0 || shown.length === 0) {
+    return <EmptyState kind={views.length === 0 ? 'none' : 'no-results'} onClear={clear} />;
+  }
+  return (
+    <RepoGrid
+      repos={shown}
+      mode={props.listMode}
+      currentId={props.openId}
+      onOpen={props.onOpen}
+      now={props.now}
+    />
+  );
+}
+
+export function LibraryPane(props: LibraryPaneProps): ReactElement {
+  const { query, setQuery } = props;
+  return (
+    <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
+      {props.banner}
+      <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />
+      <FilterBar
+        filters={query.filters}
+        languages={props.facets}
+        canClear={!isDefaultQuery(query)}
+        onChange={(filters) => {
+          setQuery({ ...query, filters });
+        }}
+        onClear={() => {
+          setQuery(DEFAULT_QUERY);
+        }}
+      />
+      <div className="flex flex-wrap items-stretch gap-2.5">
+        <SearchBox
+          value={query.text}
+          onChange={(text) => {
+            setQuery({ ...query, text }, { replace: true });
+          }}
+        />
+        <SortMenu
+          sort={query.sort}
+          onChange={(sort) => {
+            setQuery({ ...query, sort });
+          }}
+        />
+        <ViewModeToggle mode={props.listMode} onChange={props.onListModeChange} />
+      </div>
+      <Results {...props} />
+    </section>
+  );
+}

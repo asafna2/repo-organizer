@@ -1,5 +1,105 @@
-import type { ReactElement } from 'react';
+// The dashboard page (PRD 3.1, 3.11): the settings (language, theme and view mode, T2.19) wrap
+// every route; the route comes from the URL hash. Routes now: `/` the library (onboarding while
+// no token is connected), `/onboarding` and `/settings`. Later phases add their own routes here,
+// for example the unsorted queue (P4) and follow-ups (P5).
+import { useEffect, type ReactElement } from 'react';
+import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
+import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
+import { SyncStatus } from '@/features/corpus/SyncStatus';
+import { useSyncStatus } from '@/features/corpus/use-sync-status';
+import { SettingsPage } from '@/features/settings/SettingsPage';
+import type { Settings, SettingsPatch } from '@/features/settings/settings-schema';
+import { useSettings } from '@/features/settings/use-settings';
+import { nextLocale } from '@/shared/i18n/locale';
+import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
+import { I18nProvider } from '@/shared/i18n/use-t';
+import { useNow } from '@/shared/time/use-now';
+import { useTheme } from '@/shared/ui/theme/use-theme';
+import { DashboardFooter, DashboardHeader } from './DashboardHeader';
+import { DashboardScreen } from './DashboardScreen';
+import { useHashState } from './use-hash-state';
 
-export function DashboardApp(): ReactElement {
-  throw new Error('not implemented');
+export const ROUTES = { library: '/', onboarding: '/onboarding', settings: '/settings' } as const;
+
+type Page = 'loading' | 'library' | 'onboarding' | 'settings';
+
+function pageFor(route: string, auth: AuthStatus): Page {
+  if (route === ROUTES.settings) {
+    return 'settings';
+  }
+  if (route === ROUTES.onboarding) {
+    return 'onboarding';
+  }
+  return auth === 'connected' ? 'library' : auth === 'missing' ? 'onboarding' : 'loading';
+}
+
+interface ShellProps {
+  readonly settings: Settings;
+  readonly update: (patch: SettingsPatch) => void;
+}
+
+function Shell({ settings, update }: ShellProps): ReactElement {
+  const { route, navigate } = useHashState();
+  const auth = useAuthStatus();
+  const sync = useSyncStatus(auth.status === 'connected');
+  const now = useNow();
+  const page = pageFor(route, auth.status);
+
+  // Without a token the library route shows onboarding on its own route, so connecting a token
+  // does not swap the page under the wizard before its last step.
+  useEffect(() => {
+    if (auth.status === 'missing' && route === ROUTES.library) {
+      navigate(ROUTES.onboarding, { replace: true });
+    }
+  }, [auth.status, route, navigate]);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-bg text-ink">
+      <DashboardHeader
+        route={route}
+        theme={settings.theme}
+        onThemeChange={(theme) => {
+          update({ theme });
+        }}
+        onToggleLocale={() => {
+          update({ locale: nextLocale(settings.locale) });
+        }}
+        status={page === 'library' ? <SyncStatus now={now} sync={sync} /> : null}
+      />
+      {page === 'library' ? (
+        <DashboardScreen
+          listMode={settings.listMode}
+          onListModeChange={(listMode) => {
+            update({ listMode });
+          }}
+          {...{ sync, now, onNavigate: navigate }}
+        />
+      ) : null}
+      {page === 'onboarding' ? (
+        <OnboardingWizard
+          onDone={() => {
+            navigate(ROUTES.library);
+          }}
+        />
+      ) : null}
+      {page === 'settings' ? (
+        <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
+      ) : null}
+      <DashboardFooter />
+    </div>
+  );
+}
+
+export function DashboardApp(): ReactElement | null {
+  const { settings, ready, update } = useSettings();
+  useDocumentLocale(settings.locale);
+  useTheme(settings.theme);
+  if (!ready) {
+    return null;
+  }
+  return (
+    <I18nProvider locale={settings.locale}>
+      <Shell settings={settings} update={update} />
+    </I18nProvider>
+  );
 }

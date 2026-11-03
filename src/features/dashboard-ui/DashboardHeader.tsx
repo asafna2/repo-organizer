@@ -1,25 +1,31 @@
-import type { ReactElement } from 'react';
+// The header of every dashboard route (Main.dc.html): the brand, the sync status when a token is
+// connected, the theme switch (on the settings route the page has its own), the language toggle
+// and the way to the settings and back to the library. Also the footer.
+import type { ReactElement, ReactNode } from 'react';
 import { browser } from 'wxt/browser';
 import { nextLocale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
 import { BrandMark } from '@/shared/ui/BrandMark';
+import { ArrowIcon, SettingsIcon } from '@/shared/ui/icons';
 import type { ThemeSetting } from '@/shared/ui/theme/theme';
 import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
 
 export interface DashboardHeaderProps {
+  readonly route: string;
   readonly theme: ThemeSetting;
   readonly onThemeChange: (next: ThemeSetting) => void;
   readonly onToggleLocale: () => void;
+  /** The sync status, shown only when a token is connected. */
+  readonly status?: ReactNode;
 }
 
-/** The header of Main.dc.html: brand, then the theme switch and the language toggle (D50). */
-export function DashboardHeader({
-  theme,
-  onThemeChange,
-  onToggleLocale,
-}: DashboardHeaderProps): ReactElement {
-  const { t, locale } = useT();
+const SQUARE =
+  'inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 border-2 border-frame bg-bg px-2.5 text-sm font-extrabold text-ink';
 
+export function DashboardHeader(props: DashboardHeaderProps): ReactElement {
+  const { route, theme, onThemeChange, onToggleLocale, status } = props;
+  const { t, locale } = useT();
+  const onSettings = route === '/settings';
   return (
     <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b-[3px] border-frame px-7 py-3.5">
       <div className="flex flex-none items-center gap-3">
@@ -29,18 +35,20 @@ export function DashboardHeader({
           <span className="text-[13px] text-ink2">{t('app.tagline')}</span>
         </div>
       </div>
-      <div className="ms-auto flex flex-none flex-wrap items-center gap-2">
-        <ThemeSwitch value={theme} onChange={onThemeChange} />
+      <span className="min-w-0 flex-1" />
+      {status}
+      <div className="flex flex-none flex-wrap items-center gap-2">
+        {onSettings ? null : <ThemeSwitch value={theme} onChange={onThemeChange} />}
         {/* The name starts with the visible label (WCAG 2.5.3). Only the label is in the target
             language; the explanation for screen readers is in the current one. */}
-        <button
-          type="button"
-          onClick={onToggleLocale}
-          className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center border-2 border-frame bg-bg px-2.5 text-sm font-extrabold text-ink"
-        >
+        <button type="button" onClick={onToggleLocale} className={SQUARE}>
           <span lang={nextLocale(locale)}>{t('language.toggle.label')}</span>{' '}
           <span className="sr-only">{t('language.toggle.aria')}</span>
         </button>
+        <a href={onSettings ? '#/' : '#/settings'} className={SQUARE}>
+          {onSettings ? <ArrowIcon className="size-[18px] ltr:-scale-x-100" /> : <SettingsIcon />}
+          <span className="sr-only">{t(onSettings ? 'header.library' : 'header.settings')}</span>
+        </a>
       </div>
     </header>
   );
@@ -49,7 +57,6 @@ export function DashboardHeader({
 export function DashboardFooter(): ReactElement {
   const { t } = useT();
   const { version } = browser.runtime.getManifest();
-
   return (
     <footer className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-7 py-4 text-[13px] text-ink2">
       <p>{t('app.privacy')}</p>

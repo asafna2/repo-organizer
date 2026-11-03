@@ -19,7 +19,7 @@ export interface HashStateApi {
   readonly query: RepoQuery;
   readonly setQuery: (query: RepoQuery, options?: SetQueryOptions) => void;
   /** Goes to another route with the default query. */
-  readonly navigate: (route: string) => void;
+  readonly navigate: (route: string, options?: SetQueryOptions) => void;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -61,8 +61,8 @@ export function useHashState(): HashStateApi {
     [route],
   );
 
-  const navigate = useCallback((next: string) => {
-    writeHash(formatHash(next, DEFAULT_QUERY), false);
+  const navigate = useCallback((next: string, options: SetQueryOptions = {}) => {
+    writeHash(formatHash(next, DEFAULT_QUERY), options.replace === true);
   }, []);
 
   return { route, query, setQuery, navigate };

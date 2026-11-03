@@ -2,7 +2,7 @@
 // compact list. The page itself scrolls (a window virtualizer, D28); only the visible rows and a
 // buffer of rows are in the DOM. Each card is absolutely placed with logical insets, so the grid
 // mirrors itself right to left, and the column count follows the width of the list.
-import { memo, useRef, type ReactElement } from 'react';
+import { memo, useRef, type KeyboardEvent, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CompactList } from './CompactList';
@@ -72,6 +72,12 @@ function CardGrid({ repos, currentId, onOpen, now }: RepoGridProps): ReactElemen
     ...{ count: Math.ceil(repos.length / columns), rowSize: ROW_SIZE },
     ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow },
   });
+  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>): void => {
+    const next = nav.move(event);
+    if (next !== null) {
+      virtualizer.scrollToIndex(Math.floor(next / columns));
+    }
+  };
 
   return (
     <ul
@@ -79,14 +85,7 @@ function CardGrid({ repos, currentId, onOpen, now }: RepoGridProps): ReactElemen
       aria-label={t('grid.label')}
       className="relative"
       style={{ blockSize: Math.max(0, virtualizer.getTotalSize() - CARD_GAP) }}
-      onKeyDown={(event) => {
-        const next = nav.move(event);
-        if (next !== null) {
-          virtualizer.scrollToIndex(Math.floor(next / columns));
-        }
-      }}
-      onFocus={nav.onFocus}
-      onBlur={nav.onBlur}
+      {...{ onKeyDown, onFocus: nav.onFocus, onBlur: nav.onBlur }}
     >
       {virtualizer
         .getVirtualItems()

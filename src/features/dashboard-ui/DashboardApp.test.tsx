@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../tests/fixtures/corpus';
+import { TEST_API } from '../../../tests/msw/handlers/github-rest';
+import { server } from '../../../tests/msw/server';
 import { defaultAnswers, playBackground, syncStatus } from '../../../tests/support/background';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
 import { plain, stubElementWidth } from '../../../tests/support/ui';
@@ -10,7 +13,6 @@ import { createTokenStore } from '@/features/auth/token-store';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { SETTINGS_KEY } from '@/features/settings/settings-schema';
 import { getDb } from '@/shared/db/db';
-import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import { DashboardApp } from './DashboardApp';
 
@@ -36,7 +38,7 @@ async function seedRepos(): Promise<void> {
 }
 
 function cardNames(): readonly string[] {
-  return within(screen.getByRole('list', { name: en['grid.label'] }))
+  return within(screen.getByRole('list', { name: he['grid.label'] }))
     .getAllByRole('heading')
     .map((heading) => heading.textContent);
 }
@@ -44,6 +46,12 @@ function cardNames(): readonly string[] {
 beforeEach(async () => {
   stubElementWidth(1000);
   vi.stubGlobal('scrollTo', vi.fn());
+  vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);
+  server.use(
+    http.get(`${TEST_API}/rate_limit`, () =>
+      HttpResponse.json({ resources: { core: { limit: 5000, remaining: 5000, reset: 1 } } }),
+    ),
+  );
   window.history.replaceState(null, '', '#');
   localStorage.clear();
   await getDb().repos.clear();
@@ -56,6 +64,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
+  vi.unstubAllEnvs();
 });
 
 describe('DashboardApp', () => {

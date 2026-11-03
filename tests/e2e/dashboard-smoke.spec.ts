@@ -1,6 +1,7 @@
-// T1.12, T1.17, T1.18: the built dashboard opens in the right direction for Hebrew and English,
-// writes the theme as data-theme (following the system at runtime), paints the highlight only
-// for its states, and loads the bundled fonts without a single network request.
+// T1.12, T1.17, T1.18, T2.16: a fresh profile opens the dashboard on the onboarding, in the right
+// direction for Hebrew and English, writes the theme as data-theme (following the system at
+// runtime), paints the highlight only for its state (the active onboarding step), and loads the
+// bundled fonts without a single network request (no token, so nothing is synced).
 import type { Locator, Page } from '@playwright/test';
 import { en, type Messages } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
@@ -48,14 +49,13 @@ test('opens right to left in Hebrew and left to right in English', async ({
   const root = page.locator('html');
   await expect(root).toHaveAttribute('lang', 'he');
   await expect(root).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(he['onboarding.welcome.title']);
 
   await languageToggle(page, he).click();
 
   await expect(root).toHaveAttribute('lang', 'en');
   await expect(root).toHaveAttribute('dir', 'ltr');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    en['dashboard.placeholder.title'],
-  );
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en['onboarding.welcome.title']);
 });
 
 test('writes the chosen theme as data-theme and follows the system at runtime', async ({
@@ -108,7 +108,7 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
     hebrewDisplay: document.fonts.check("400 44px 'Secular One'", 'הריפוזיטוריז'),
     hebrewText: document.fonts.check("400 15px 'Heebo'", 'כוכבים'),
     latinText: document.fonts.check("800 14px 'Heebo'", 'EN'),
-    identifier: document.fonts.check("700 17px 'Space Mono'", 'repo-organizer'),
+    identifier: document.fonts.check("700 13px 'Space Mono'", '123'),
   }));
 
   // Chrome sets its own body font on extension pages; theme.css must win over it.
@@ -127,7 +127,7 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
   expect(errors).toEqual([]);
 });
 
-test('paints the highlight for the selected card and the due-today chip only', async ({
+test('paints the highlight for the active onboarding step only', async ({
   page,
   extensionId,
 }, testInfo) => {
@@ -146,15 +146,12 @@ test('paints the highlight for the selected card and the due-today chip only', a
     await chooseTheme(page, locale === 'en' ? en : he, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-    expect(await backgroundOf(page, '[data-selected="true"] [data-hl="selected"]')).toBe(
-      HIGHLIGHT_RGB,
-    );
-    expect(await backgroundOf(page, '[data-due="today"]')).toBe(HIGHLIGHT_RGB);
-    expect(await backgroundOf(page, 'li:not([data-selected]) [data-hl="selected"]')).not.toBe(
+    expect(await backgroundOf(page, '[data-state="active"][data-hl="active"]')).toBe(HIGHLIGHT_RGB);
+    expect(await backgroundOf(page, 'li[data-hl="active"]:not([data-state])')).not.toBe(
       HIGHLIGHT_RGB,
     );
     await page.screenshot({
-      path: testInfo.outputPath(`dashboard-${locale}-${theme}.png`),
+      path: testInfo.outputPath(`onboarding-${locale}-${theme}.png`),
       fullPage: true,
     });
   }

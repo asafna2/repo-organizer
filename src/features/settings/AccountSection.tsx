@@ -2,6 +2,7 @@
 // came back, a way to replace the token (the onboarding token step) and to forget it. Forgetting
 // it also stops a running sync (security review L6); the synced repos stay in this browser.
 import { useId, useState, type ReactElement } from 'react';
+import type { AuthProfile } from '@/features/auth/token-schema';
 import { useAuthStatus } from '@/features/auth/use-auth-status';
 import { useT } from '@/shared/i18n/use-t';
 
@@ -10,6 +11,19 @@ export interface AccountSectionProps {
 }
 
 const BUTTON = 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-4 font-bold text-ink';
+
+function Profile({ profile }: { readonly profile: AuthProfile }): ReactElement {
+  const { t } = useT();
+  const access = profile.canReadPrivate
+    ? 'settings.account.private'
+    : 'settings.account.publicOnly';
+  return (
+    <>
+      <p className="font-bold">{t('settings.account.connected', { login: profile.login })}</p>
+      <p className="text-ink2">{t(access)}</p>
+    </>
+  );
+}
 
 export function AccountSection({ onNavigate }: AccountSectionProps): ReactElement {
   const { t } = useT();
@@ -25,20 +39,7 @@ export function AccountSection({ onNavigate }: AccountSectionProps): ReactElemen
       </h2>
       {disconnected ? <p role="status">{t('settings.account.disconnected')}</p> : null}
       {auth.status === 'missing' ? <p>{t('settings.account.none')}</p> : null}
-      {connected && auth.profile !== null ? (
-        <>
-          <p className="font-bold">
-            {t('settings.account.connected', { login: auth.profile.login })}
-          </p>
-          <p className="text-ink2">
-            {t(
-              auth.profile.canReadPrivate
-                ? 'settings.account.private'
-                : 'settings.account.publicOnly',
-            )}
-          </p>
-        </>
-      ) : null}
+      {connected && auth.profile !== null ? <Profile profile={auth.profile} /> : null}
       {auth.status === 'loading' ? null : (
         <div className="flex flex-wrap gap-2">
           <button
