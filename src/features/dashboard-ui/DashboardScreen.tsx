@@ -5,7 +5,12 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { languageFacets } from '@/features/search/filters';
-import { buildRepoViews, type RepoUserData, type RepoView } from '@/features/search/repo-view';
+import {
+  EMPTY_USER_DATA,
+  buildRepoViews,
+  type RepoUserData,
+  type RepoView,
+} from '@/features/search/repo-view';
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
 import { LibraryNav } from './LibraryNav';
@@ -41,7 +46,11 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
   const { start } = sync;
   const repos = useLiveRepos(refreshKeyOf(sync));
-  const views = useMemo(() => (repos === null ? null : buildRepoViews(repos)), [repos]);
+  const userData = props.userData ?? EMPTY_USER_DATA;
+  const views = useMemo(
+    () => (repos === null ? null : buildRepoViews(repos, userData)),
+    [repos, userData],
+  );
   const { query, setQuery } = useHashState();
   const shown = useMemo(() => (views === null ? [] : queryRepos(views, query)), [views, query]);
   const counts = useMemo(() => scopeCounts(views ?? []), [views]);
