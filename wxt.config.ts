@@ -1,7 +1,12 @@
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'wxt';
-import { e2eConnectOrigin, extensionPagesCsp } from './scripts/build-mode.ts';
+import {
+  assertE2eOutput,
+  assertNoE2eZip,
+  e2eConnectOrigin,
+  extensionPagesCsp,
+} from './scripts/build-mode.ts';
 
 // Firefox requires an add-on ID for Manifest V3 (web-ext lint: ADDON_ID_REQUIRED). The PRD planned
 // this for P10 (3.9); it moved to P1 so the Firefox build passes web-ext lint in CI.
@@ -15,6 +20,16 @@ export default defineConfig({
   manifestVersion: 3,
   // Explicit imports only: every module states where `browser` and `define*` come from.
   imports: false,
+  // Review L1: an e2e build (`--mode e2e`, from any command) writes only to .output-e2e and is
+  // never zipped, since it carries the mock API base and CSP.
+  hooks: {
+    'config:resolved': (wxt) => {
+      assertE2eOutput(wxt.config.mode, wxt.config.outBaseDir);
+    },
+    'zip:start': (wxt) => {
+      assertNoE2eZip(wxt.config.mode);
+    },
+  },
   manifest: ({ browser, command, mode }) => {
     // Security review M1, T2.17: only `pnpm e2e` (mode e2e, its own output directory) may point
     // the API at the local mock server; any other build that sets the variable fails here.

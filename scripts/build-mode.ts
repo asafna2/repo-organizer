@@ -2,6 +2,8 @@
 // points the API at the local mock server, lets the extension pages connect to it, and writes to
 // its own output directory; every other build keeps the pinned CSP of manifest-expectations.ts.
 
+import { basename } from 'node:path';
+
 export type BuildCommand = 'build' | 'serve';
 
 export const E2E_MODE = 'e2e';
@@ -64,6 +66,23 @@ export function e2eConnectOrigin(
     throw new Error('The e2e build needs WXT_GITHUB_API_BASE: build it with pnpm e2e.');
   }
   return loopbackOrigin(raw);
+}
+
+/**
+ * Review L1: the e2e build writes only to its own directory, whatever command started it, so it
+ * never lands next to the release builds in `.output/`.
+ */
+export function assertE2eOutput(mode: string, outBaseDir: string): void {
+  if (mode === E2E_MODE && basename(outBaseDir) !== E2E_OUT_DIR) {
+    throw new Error(`The e2e build writes only to ${E2E_OUT_DIR}: build it with pnpm e2e.`);
+  }
+}
+
+/** Review L1: the e2e build carries the mock API base and CSP, so it is never zipped. */
+export function assertNoE2eZip(mode: string): void {
+  if (mode === E2E_MODE) {
+    throw new Error('The e2e build is never zipped: it talks to the local mock server only.');
+  }
 }
 
 /**
