@@ -150,6 +150,22 @@ describe('UnsortedQueue', () => {
     },
   );
 
+  it(
+    'moves with the physical J and K keys under the Hebrew layout (review H1)',
+    {
+      timeout: 15_000,
+    },
+    async () => {
+      renderAt('#/unsorted');
+      await currentIs('example-user/repo-1');
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ח', code: 'KeyJ' });
+      await currentIs('example-user/repo-2');
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ל', code: 'KeyK' });
+      await currentIs('example-user/repo-1');
+    },
+  );
+
   it('does not act on letters typed in the tag field', async () => {
     renderAt('#/unsorted');
     await currentIs('example-user/repo-1');
