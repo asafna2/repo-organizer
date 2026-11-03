@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sampleRepo } from '../../../tests/fixtures/repos';
+import { RepoOrganizerDb, createDb, getDb } from './db';
+import { DB_NAME, DB_VERSIONS, initialSyncState } from './schema';
+import type { MetaEntry } from './types';
+
+let db: RepoOrganizerDb;
+
+beforeEach(() => {
+  db = createDb(`test-${crypto.randomUUID()}`);
+});
+
+afterEach(async () => {
+  await db.delete();
+});
+
+describe('createDb (Dexie v1 on fake-indexeddb)', () => {
+  it('opens version 1 with the repos, syncState and meta tables of PRD 3.4', async () => {
+    await db.open();
+
+    expect(db.verno).toBe(1);
+    expect(db.tables.map((table) => table.name).toSorted()).toEqual(['meta', 'repos', 'syncState']);
+    expect(db.repos.schema.primKey.keyPath).toBe('id');
+    expect(db.repos.schema.indexes.map((index) => index.keyPath).toSorted()).toEqual([
+      'fullName',
+      'nodeId',
+    ]);
+    expect(db.syncState.schema.primKey.keyPath).toBe('key');
+    expect(db.meta.schema.primKey.keyPath).toBe('key');
+  });
+
+  it('writes a repository and reads it back by id and by its indexes', async () => {
+    const repo = sampleRepo();
+    await db.repos.put(repo);
+
+    expect(await db.repos.get(repo.id)).toEqual(repo);
+    expect(await db.repos.where('fullName').equals(repo.fullName).first()).toEqual(repo);
+    expect(await db.repos.where('nodeId').equals('R_example_1001').count()).toBe(1);
+  });
+
+  it('keeps a repository without a node id out of the nodeId index (Gate G6)', async () => {
+    await db.repos.bulkPut([
+      sampleRepo(),
+      sampleRepo({ id: 1002, nodeId: null, fullName: 'example-org/no-node-id' }),
+    ]);
+
+    expect(await db.repos.count()).toBe(2);
+    expect(await db.repos.orderBy('nodeId').primaryKeys()).toEqual([1001]);
+    expect(await db.repos.get(1002)).toMatchObject({ nodeId: null });
+  });
+
+  it('replaces a repository on put, so a rename keeps one row per id', async () => {
+    await db.repos.put(sampleRepo());
+    await db.repos.put(sampleRepo({ fullName: 'example-user/renamed-repo' }));
+
+    expect(await db.repos.count()).toBe(1);
+    expect(await db.repos.where('fullName').equals('example-user/example-repo').count()).toBe(0);
+    expect(await db.repos.get(1001)).toMatchObject({ fullName: 'example-user/renamed-repo' });
+  });
+
+  it('writes and reads sync state per source', async () => {
+    const running = { ...initialSyncState('starred'), phase: 'running' as const, runId: 'run-1' };
+    await db.syncState.bulkPut([running, initialSyncState('owned')]);
+
+    expect(await db.syncState.get('starred')).toEqual(running);
+    expect(await db.syncState.get('owned')).toEqual(initialSyncState('owned'));
+    expect(await db.syncState.get('gist')).toBeUndefined();
+  });
+
+  it('writes and reads meta entries', async () => {
+    const entries: readonly MetaEntry[] = [
+      { key: 'deviceId', value: 'device-1' },
+      { key: 'schema', value: { version: 1, validatedAt: '2026-11-03T09:30:00Z' } },
+    ];
+    await db.meta.bulkPut([...entries]);
+
+    expect(await db.meta.get('deviceId')).toEqual(entries[0]);
+    expect(await db.meta.get('schema')).toEqual(entries[1]);
+  });
+});
+
+describe('schema versions', () => {
+  it('upgrades a version 1 database to a later version and keeps its data', async () => {
+    const name = `test-upgrade-${crypto.randomUUID()}`;
+    const v1 = createDb(name);
+    await v1.repos.put(sampleRepo());
+    v1.close();
+
+    const v2 = new RepoOrganizerDb(name, [
+      ...DB_VERSIONS,
+      {
+        version: 2,
+        stores: { notes: 'repoId, updatedAt' },
+        upgrade: async (transaction) => {
+          await transaction.table('notes').put({ repoId: 1001, updatedAt: 'migrated' });
+        },
+      },
+    ]);
+
+    try {
+      await v2.open();
+      expect(v2.verno).toBe(2);
+      expect(await v2.repos.get(1001)).toEqual(sampleRepo());
+      expect(await v2.table('notes').get(1001)).toEqual({ repoId: 1001, updatedAt: 'migrated' });
+    } finally {
+      await v2.delete();
+    }
+  });
+});
+
+describe('getDb', () => {
+  it('returns one shared instance of the repo-organizer database', () => {
+    expect(getDb()).toBe(getDb());
+    expect(getDb().name).toBe(DB_NAME);
+  });
+});
