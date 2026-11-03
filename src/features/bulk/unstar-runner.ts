@@ -319,16 +319,22 @@ const EMPTY_RESTAR: RestarReport = {
   cancelled: false,
 };
 
+/**
+ * Stars an entry's repositories again. The progress starts at 0 with their number, since only
+ * the entry knows it (the run dialog has no names to count before the run).
+ */
 async function restarAll(runner: Runner, entry: UndoEntry): Promise<RestarReport> {
-  const { signal } = runner.deps;
+  const { signal, onProgress } = runner.deps;
   const targets = (await entryItems(runner.ctx.db, entry.id)).flatMap(({ restar, patches }) =>
     restar === null ? [] : [{ item: restar, patches }],
   );
+  onProgress?.(0, targets.length);
   let loop = startLoop(EMPTY_RESTAR);
-  for (const target of targets) {
+  for (const [index, target] of targets.entries()) {
     loop = halted(loop.report, signal)
       ? skipped(loop, target.item.repoId, signal)
       : await restarOne(runner, entry, loop, target);
+    onProgress?.(index + 1, targets.length);
   }
   return loop.report;
 }

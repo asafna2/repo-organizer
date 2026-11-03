@@ -1,5 +1,5 @@
 // T6.13 (UI), T6.08: the run of an unstar on GitHub, or of its undo (starring again), in the
-// shared dialog. While it runs: how far it is (the unstar counts; the undo has no count) and Cancel,
+// shared dialog. While it runs: how far it is (both count, once the number is known) and Cancel,
 // which stops before the next repository (the runner's abort signal); Escape cancels too. When it
 // ends: what it did, what changed on GitHub but could not be recorded in this browser, what was no
 // longer starred or changed since, what failed and why, what was not tried, and why it stopped.
@@ -177,7 +177,7 @@ function Running({
   readonly onCancel: () => void;
 }) {
   const { t } = useT();
-  const counted = state.mode === 'unstar';
+  const counted = state.total > 0;
   return (
     <>
       {counted ? (
