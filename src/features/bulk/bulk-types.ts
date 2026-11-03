@@ -148,7 +148,5 @@ export interface PlanError {
   readonly max?: number;
 }
 
-/** The undo label action of a plan: the same names. */
-export function undoActionOf(kind: BulkActionKind): UndoAction {
-  return kind;
-}
+/** Every bulk action names its undo entry the same way (the label of bulk-apply.ts). */
+export type BulkUndoAction = Extract<UndoAction, BulkActionKind>;
