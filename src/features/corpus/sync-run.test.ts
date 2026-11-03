@@ -30,6 +30,18 @@ describe('retryAtOf', () => {
     expect(retryAtOf(new GitHubSecondaryRateLimitError(120_000, 4), NOW)).toBe(NOW + 120_000);
   });
 
+  it('backs off 1, 2 and then 4 minutes over secondary limits in a row (PRD 3.5)', () => {
+    const limited = new GitHubSecondaryRateLimitError(5_000, 1);
+
+    expect([1, 2, 3, 4].map((count) => retryAtOf(limited, NOW, count))).toEqual([
+      NOW + 60_000,
+      NOW + 120_000,
+      NOW + 240_000,
+      NOW + 240_000,
+    ]);
+    expect(retryAtOf(new GitHubSecondaryRateLimitError(600_000, 1), NOW, 2)).toBe(NOW + 600_000);
+  });
+
   it('retries network errors and 5xx answers a minute later', () => {
     expect(retryAtOf(new GitHubNetworkError(false), NOW)).toBe(NOW + RETRY_SOON_MS);
     expect(retryAtOf(new GitHubHttpError(503), NOW)).toBe(NOW + RETRY_SOON_MS);

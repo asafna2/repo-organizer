@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { restRepoJson, starredItemsJson, storedRepo } from '../../../tests/fixtures/corpus';
-import { starredHandler, userReposHandler } from '../../../tests/msw/handlers/github-rest';
+import { http } from 'msw';
+import {
+  TEST_API,
+  starredHandler,
+  userReposHandler,
+} from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { SYNC_NOW, setupTestDb } from '../../../tests/support/corpus-sync';
 import { testClient } from '../../../tests/support/github-client';
@@ -27,9 +32,9 @@ function router(overrides: Partial<SchedulerDeps> = {}) {
   const scheduler = createSyncScheduler({
     db: testDb(),
     alarms: fakeBrowser.alarms,
-    getClient: () => Promise.resolve(testClient({ clock: clock })),
+    getClient: () => Promise.resolve(testClient({ clock })),
     lock: createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` }),
-    clock: clock,
+    clock,
     logger,
     ...overrides,
   });
@@ -39,18 +44,32 @@ function router(overrides: Partial<SchedulerDeps> = {}) {
 
 describe('sync/start', () => {
   it('accepts the request at once and runs the sync in the background', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     server.use(starredHandler(starredItemsJson(5)), userReposHandler([restRepoJson(900)]));
-    const { router: messages } = router();
+    server.use(
+      http.get(`${TEST_API}/user/starred`, async () => {
+        await gate;
+        return undefined;
+      }),
+    );
+    const { router: messages, scheduler } = router();
 
     const response = await messages.handle(
       { type: 'sync/start', payload: { mode: 'full' } },
       DASHBOARD,
     );
 
+    // The answer came while the first page was still held back.
     expect(response).toEqual({ success: true, data: { accepted: true } });
-    await vi.waitFor(async () => {
-      expect(await testDb().repos.count()).toBe(6);
+    expect(scheduler.isRunning()).toBe(true);
+    release();
+    await vi.waitFor(() => {
+      expect(scheduler.isRunning()).toBe(false);
     });
+    expect(await testDb().repos.count()).toBe(6);
   });
 
   it('answers accepted: false while another sync holds the lock', async () => {

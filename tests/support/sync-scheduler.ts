@@ -32,9 +32,9 @@ export function testScheduler(
   return createSyncScheduler({
     db,
     alarms: fakeBrowser.alarms,
-    getClient: () => Promise.resolve(testClient({ clock: clock })),
+    getClient: () => Promise.resolve(testClient({ clock })),
     lock: createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` }),
-    clock: clock,
+    clock,
     logger: createLogger({ dev: false }),
     newRunId: () => {
       runs += 1;
