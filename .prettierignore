@@ -1,0 +1,11 @@
+# The PRD and other Markdown are edited by hand (Hebrew prose); Prettier must not reflow them.
+*.md
+spikes/
+.output/
+.wxt/
+coverage/
+playwright-report/
+test-results/
+research_notes/
+reports/
+pnpm-lock.yaml
