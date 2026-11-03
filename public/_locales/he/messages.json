@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Repo Organizer for GitHub",
+    "description": "Extension name (D37). The product name stays in English."
+  },
+  "extDescription": {
+    "message": "ארגון הריפוזיטוריז שסימנת בכוכב ושבבעלותך ב-GitHub, עם תגים, תיקיות, הערות ותאריכי מעקב.",
+    "description": "Extension description in the browser's extension list."
+  },
+  "actionTitle": {
+    "message": "פתיחת Repo Organizer",
+    "description": "Tooltip of the toolbar icon, which opens the dashboard."
+  }
+}
