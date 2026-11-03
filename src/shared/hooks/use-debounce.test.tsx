@@ -79,6 +79,23 @@ describe('useDebounce', () => {
     expect(result.current).toBe('c');
   });
 
+  it('debounces a function value instead of calling it', () => {
+    const first = vi.fn(() => 'first result');
+    const second = vi.fn(() => 'second result');
+    const { result, rerender } = renderHook(
+      ({ value }: { readonly value: () => string }) => useDebounce(value, 300),
+      { initialProps: { value: first } },
+    );
+    expect(result.current).toBe(first);
+
+    rerender({ value: second });
+    advance(300);
+
+    expect(result.current).toBe(second);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it('cancels the pending update on unmount', () => {
     const { rerender, unmount } = renderDebounce({ value: 'a', delay: 300 });
 

@@ -68,6 +68,18 @@ describe('openDashboard', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('opens a new tab when the dashboard tab closes before it comes to the front', async () => {
+    mockContexts([tabContext(dashboardUrl(), 4242, 1)]);
+    vi.spyOn(fakeBrowser.tabs, 'update').mockRejectedValue(new Error('No tab with id: 4242.'));
+    const updateWindow = vi.spyOn(fakeBrowser.windows, 'update');
+    const create = vi.spyOn(fakeBrowser.tabs, 'create');
+
+    await openDashboard();
+
+    expect(create).toHaveBeenCalledExactlyOnceWith({ url: dashboardUrl() });
+    expect(updateWindow).not.toHaveBeenCalled();
+  });
+
   it('asks only for tab contexts', async () => {
     const getContexts = mockContexts([]);
 
