@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { planFor } from '../../../tests/support/bulk';
 import { bulkStatusText, dialogNamed, seedViews } from '../../../tests/support/bulk-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
@@ -26,10 +26,7 @@ async function apply(name: string, ids: readonly number[]): Promise<void> {
 }
 
 function renderHistory(locale: 'en' | 'he' = 'en') {
-  return renderIn(
-    locale,
-    <UndoHistoryRoute canWriteStars={false} now={Date.now()} onNavigate={vi.fn()} />,
-  );
+  return renderIn(locale, <UndoHistoryRoute canWriteStars={false} now={Date.now()} />);
 }
 
 async function rows(): Promise<readonly HTMLElement[]> {
