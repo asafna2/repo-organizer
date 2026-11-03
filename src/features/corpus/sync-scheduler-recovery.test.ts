@@ -53,7 +53,7 @@ describe('after a 401', () => {
     scheduled.register();
 
     const manual = await scheduled.start('full');
-    expect(await Promise.resolve(scheduled.cancel())).toBe(true);
+    expect(await scheduled.cancel()).toBe(true);
     release();
     await (manual.status === 'started' ? manual.done : null);
     const before = requests.starred().length;
@@ -104,7 +104,7 @@ describe('cancel without a request in flight', () => {
     });
     const scheduled = testScheduler(testDb());
 
-    expect(await Promise.resolve(scheduled.cancel())).toBe(true);
+    expect(await scheduled.cancel()).toBe(true);
 
     expect((await loadStates(testDb())).starred).toMatchObject({
       phase: 'idle',
@@ -116,6 +116,6 @@ describe('cancel without a request in flight', () => {
   });
 
   it('answers false when there is nothing to cancel', async () => {
-    expect(await Promise.resolve(testScheduler(testDb()).cancel())).toBe(false);
+    expect(await testScheduler(testDb()).cancel()).toBe(false);
   });
 });

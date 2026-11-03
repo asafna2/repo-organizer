@@ -22,34 +22,34 @@ import {
   type CorpusSyncResult,
   type PageProgress,
 } from './corpus-sync';
+import {
+  ALARM_FULL,
+  ALARM_INCREMENTAL,
+  ALARM_RESUME,
+  RESUME_PERIOD_MINUTES,
+  ensureAlarms,
+  ensurePeriodic,
+  isAuthBlocked,
+  scheduleResume,
+  type AlarmsApi,
+} from './sync-alarms';
+import { abandonUnfinished } from './sync-cancel';
 import { createSyncLock, type LockLease, type SyncLock } from './sync-lock';
 import { createProgressReporter, type ProgressReporter, type SyncProgress } from './sync-progress';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
 
-export const ALARM_INCREMENTAL = 'sync:incremental';
-export const ALARM_FULL = 'sync:full';
-export const ALARM_RESUME = 'sync:resume';
-export const INCREMENTAL_PERIOD_MINUTES = 6 * 60;
-export const FULL_PERIOD_MINUTES = 24 * 60;
-export const RESUME_PERIOD_MINUTES = 1;
+export {
+  ALARM_FULL,
+  ALARM_INCREMENTAL,
+  ALARM_RESUME,
+  FULL_PERIOD_MINUTES,
+  INCREMENTAL_PERIOD_MINUTES,
+  RESUME_PERIOD_MINUTES,
+} from './sync-alarms';
+export type { AlarmInfo, AlarmsApi } from './sync-alarms';
+
 /** D16: a browser start runs a full sync when the last one is at least this old. */
 export const STARTUP_FULL_AFTER_MS = 12 * 60 * 60_000;
-
-export interface AlarmInfo {
-  readonly name: string;
-  readonly scheduledTime: number;
-  readonly periodInMinutes?: number;
-}
-
-/** The part of `browser.alarms` the scheduler uses. */
-export interface AlarmsApi {
-  readonly create: (
-    name: string,
-    info: { delayInMinutes?: number; periodInMinutes?: number; when?: number },
-  ) => Promise<void>;
-  readonly get: (name: string) => Promise<AlarmInfo | undefined>;
-  readonly clear: (name: string) => Promise<boolean>;
-}
 
 export interface SchedulerDeps {
   readonly db?: RepoOrganizerDb;
@@ -87,8 +87,11 @@ export interface SyncScheduler {
   readonly ensureAlarms: () => Promise<void>;
   /** A sync the user asked for ("Sync now", the dashboard opening, a new token). */
   readonly start: (kind: SyncKind) => Promise<StartOutcome>;
-  /** Cancels the sync of this context at its next page; false when none runs. */
-  readonly cancel: () => boolean;
+  /**
+   * Cancels the sync of this context at its next page; with no request in flight, abandons the
+   * unfinished runs and their resume alarm (review M6). False when there was nothing to cancel.
+   */
+  readonly cancel: () => Promise<boolean>;
   readonly isRunning: () => boolean;
   readonly status: () => Promise<SyncStatusSnapshot>;
   /** Adds the onInstalled, onStartup and onAlarm listeners; call once, synchronously. */
@@ -131,46 +134,11 @@ function toContext(deps: SchedulerDeps): Context {
   };
 }
 
-function isAuthBlocked(states: readonly SyncState[]): boolean {
-  return states.some((state) => state.lastError?.code === 'auth');
-}
-
 function runKind(kind: SyncKind, deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
   if (kind === 'full') {
     return runFullSync(deps);
   }
   return kind === 'incremental' ? runIncrementalSync(deps) : resumeSync(deps);
-}
-
-async function ensurePeriodic(alarms: AlarmsApi, name: string, minutes: number): Promise<void> {
-  const existing = await alarms.get(name);
-  if (existing?.periodInMinutes !== minutes) {
-    await alarms.create(name, { delayInMinutes: minutes, periodInMinutes: minutes });
-  }
-}
-
-async function ensureAlarms(ctx: Context): Promise<void> {
-  await ensurePeriodic(ctx.alarms, ALARM_INCREMENTAL, INCREMENTAL_PERIOD_MINUTES);
-  await ensurePeriodic(ctx.alarms, ALARM_FULL, FULL_PERIOD_MINUTES);
-  const states = await ctx.states.loadMany(CORPUS_SOURCES);
-  if (states.some(isUnfinished) && !isAuthBlocked(states)) {
-    await ensurePeriodic(ctx.alarms, ALARM_RESUME, RESUME_PERIOD_MINUTES);
-  } else {
-    await ctx.alarms.clear(ALARM_RESUME);
-  }
-}
-
-/** After a run: resume at the retry time while a full run is unfinished, else no resume alarm. */
-async function scheduleResume(ctx: Context, result: CorpusSyncResult): Promise<void> {
-  const states = await ctx.states.loadMany(CORPUS_SOURCES);
-  if (result.status === 'failed' && result.retryAt !== null && states.some(isUnfinished)) {
-    await ctx.alarms.create(ALARM_RESUME, {
-      when: result.retryAt,
-      periodInMinutes: RESUME_PERIOD_MINUTES,
-    });
-  } else {
-    await ctx.alarms.clear(ALARM_RESUME);
-  }
 }
 
 function iso(epochMs: number): string {
@@ -212,7 +180,7 @@ async function runLocked(
     ...{ db: ctx.db, client, clock: ctx.clock, logger: ctx.log, signal, onPage },
     ...(ctx.newRunId === null ? {} : { newRunId: ctx.newRunId }),
   });
-  await scheduleResume(ctx, result);
+  await scheduleResume(ctx.alarms, ctx.states, result);
   await ctx.progress.report(finalProgress(last, result, ctx.clock.now()));
   return result;
 }
@@ -302,11 +270,12 @@ async function start(rt: Runtime, kind: SyncKind, scheduled: boolean): Promise<S
   return client === null ? { status: 'no-token' } : launch(rt, kind, client);
 }
 
-async function runScheduled(rt: Runtime, kind: SyncKind): Promise<void> {
+async function runScheduled(rt: Runtime, kind: SyncKind): Promise<StartOutcome['status']> {
   const outcome = await start(rt, kind, true);
   if (outcome.status === 'started') {
     await outcome.done;
   }
+  return outcome.status;
 }
 
 async function handleAlarm(rt: Runtime, alarm: { readonly name: string }): Promise<void> {
@@ -317,15 +286,16 @@ async function handleAlarm(rt: Runtime, alarm: { readonly name: string }): Promi
   if (alarm.name !== ALARM_RESUME) {
     return;
   }
-  if ((await rt.ctx.states.loadMany(CORPUS_SOURCES)).some(isUnfinished)) {
-    await runScheduled(rt, 'resume');
-  } else {
+  const unfinished = (await rt.ctx.states.loadMany(CORPUS_SOURCES)).some(isUnfinished);
+  const status = unfinished ? await runScheduled(rt, 'resume') : null;
+  // Nothing to resume, or nothing that may run without the user: the worker stops waking up.
+  if (status === null || status === 'blocked' || status === 'no-token') {
     await rt.ctx.alarms.clear(ALARM_RESUME);
   }
 }
 
 async function handleStartup(rt: Runtime): Promise<void> {
-  await ensureAlarms(rt.ctx);
+  await ensureAlarms(rt.ctx.alarms, rt.ctx.states);
   const starred = await rt.ctx.states.load('starred');
   const lastFull = starred.lastFullAt === null ? null : Date.parse(starred.lastFullAt);
   if (lastFull === null || rt.ctx.clock.now() - lastFull >= STARTUP_FULL_AFTER_MS) {
@@ -351,12 +321,15 @@ export function createSyncScheduler(deps: SchedulerDeps = {}): SyncScheduler {
   const rt: Runtime = { ctx: toContext(deps), active: slot<AbortController | null>(null) };
   const events = tracker(rt.ctx.log);
   return {
-    ensureAlarms: () => ensureAlarms(rt.ctx),
+    ensureAlarms: () => ensureAlarms(rt.ctx.alarms, rt.ctx.states),
     start: (kind) => start(rt, kind, false),
-    cancel: () => {
+    cancel: async () => {
       const controller = rt.active.get();
-      controller?.abort();
-      return controller !== null;
+      if (controller !== null) {
+        controller.abort();
+        return true;
+      }
+      return abandonUnfinished(rt.ctx);
     },
     isRunning: () => rt.active.get() !== null,
     status: async () => ({
@@ -366,7 +339,7 @@ export function createSyncScheduler(deps: SchedulerDeps = {}): SyncScheduler {
     }),
     register: () => {
       browser.runtime.onInstalled.addListener(() => {
-        events.track(ensureAlarms(rt.ctx));
+        events.track(ensureAlarms(rt.ctx.alarms, rt.ctx.states));
       });
       browser.runtime.onStartup.addListener(() => {
         events.track(handleStartup(rt));

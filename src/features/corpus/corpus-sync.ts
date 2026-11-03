@@ -165,7 +165,8 @@ async function walkFull(
   source: CorpusSource,
   start: UnfinishedRun,
 ): Promise<SourceOutcome> {
-  let state: SyncState = await run.states.save({ ...start, phase: 'running' });
+  // A new start clears the last error: a 401 blocks scheduled syncs only while it is current (M2).
+  let state: SyncState = await run.states.save({ ...start, phase: 'running', lastError: null });
   let cursor: Cursor = { url: start.nextUrl, pages: 0, items: 0 };
   while (cursor.url !== null) {
     const step = await fullStep(run, source, start, state, { ...cursor, url: cursor.url });

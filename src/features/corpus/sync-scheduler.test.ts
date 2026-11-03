@@ -326,13 +326,13 @@ describe('start, cancel and status', () => {
     expect(scheduled.isRunning()).toBe(true);
     expect((await scheduled.status()).running).toBe(true);
     expect(await scheduled.start('full')).toEqual({ status: 'busy' });
-    expect(scheduled.cancel()).toBe(true);
+    expect(await scheduled.cancel()).toBe(true);
     release();
 
     const result = first.status === 'started' ? await first.done : null;
     expect(result?.status).toBe('cancelled');
     expect(scheduled.isRunning()).toBe(false);
-    expect(scheduled.cancel()).toBe(false);
+    expect(await scheduled.cancel()).toBe(false);
   });
 
   it('reports the stored state of each source and whether a sync runs', async () => {
