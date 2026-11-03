@@ -156,3 +156,72 @@ describe('export-file-schema: collection sizes (review M5)', () => {
     expect(importErrorParams(error, t)).toEqual({ collection: 'tags', max: 5000 });
   });
 });
+
+// Review M6: the import holds tags to the store's own name rules (one rule for the stores, import
+// and Gist sync), so a file cannot bring look-alike tags, and it cleans link titles.
+describe('export-file-schema: tag names and link titles (review M6)', () => {
+  const file = exportFileFixture();
+  const [tag, otherTag] = file.tags;
+
+  it('refuses a tag whose name is not clean, too long, or not matched by its normalized form', () => {
+    const names = [
+      { name: 'Rust', normalized: 'x1' },
+      { name: 'rust‮', normalized: 'rust‮' },
+      { name: 'a​b', normalized: 'a​b' },
+      { name: ' padded', normalized: ' padded' },
+      { name: 'two  spaces', normalized: 'two  spaces' },
+      { name: 'x'.repeat(41), normalized: 'x'.repeat(41) },
+    ];
+
+    for (const patch of names) {
+      const value = { ...file, tags: [{ ...tag, ...patch }, otherTag] };
+
+      expect(failure(validateExportFile(value))).toMatchObject({
+        code: 'invalid-record',
+        record: { collection: 'tags', index: 0, id: 'tag-a' },
+      });
+    }
+  });
+
+  it('refuses two spellings of one name, which the stores keep as one tag', () => {
+    const tags = [
+      { ...tag, name: 'Rust', normalized: 'rust' },
+      { ...otherTag, name: 'rust', normalized: 'rust' },
+    ];
+
+    expect(failure(validateExportFile({ ...file, tags }))).toMatchObject({
+      code: 'duplicate-record',
+      record: { collection: 'tags', index: 1, id: 'tag-b' },
+    });
+  });
+
+  it('cleans link titles: control characters and bidi controls go', () => {
+    const links = [linkFixture({ title: '‮Spec\n\u0000 draft' })];
+
+    const parsed = validateExportFile({ ...file, links });
+
+    expect(parsed.success && parsed.data.file.links[0]?.title).toBe('Spec draft');
+  });
+});
+
+describe('export-file-schema: more forbidden link forms (review L9)', () => {
+  it('rejects chrome-extension and mailto links as forbidden schemes', () => {
+    for (const url of ['chrome-extension://abcdef/page.html', 'mailto:someone@example.com']) {
+      const links = [linkFixture({ url })];
+
+      expect(failure(validateExportFile({ ...exportFileFixture(), links }))).toMatchObject({
+        code: 'forbidden-link',
+        issue: 'scheme',
+      });
+    }
+  });
+
+  it('rejects schemes split by a tab, a newline or a NUL, which a URL parser could join', () => {
+    for (const url of ['java\tscript:alert(1)', 'java\nscript:alert(1)', 'javascript\u0000:x']) {
+      const links = [linkFixture({ url })];
+      const result = validateExportFile({ ...exportFileFixture(), links });
+
+      expect(result.success).toBe(false);
+    }
+  });
+});

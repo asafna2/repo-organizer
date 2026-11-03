@@ -91,6 +91,29 @@ describe('normalizeLinkTitle', () => {
       refused('title-too-long'),
     );
   });
+
+  // Review M6: control characters and bidi overrides would reorder or hide the text around them.
+  it('drops control characters and bidi controls from the title', () => {
+    expect(normalizeLinkTitle('‮Spec\u0000 ⁦draft⁩\u0007', 'https://example.com/')).toEqual({
+      success: true,
+      data: 'Spec draft',
+    });
+  });
+});
+
+describe('normalizeLinkUrl: hosts (review L9)', () => {
+  it('stores an international domain name in its punycode form', () => {
+    expect(normalizeLinkUrl('https://bücher.example/x')).toEqual({
+      success: true,
+      data: 'https://xn--bcher-kva.example/x',
+    });
+  });
+
+  it('refuses control characters and bidi controls in the host', () => {
+    for (const host of ['exa\u0000mple.com', 'exa\u0001mple.com', 'exa‮mple.com']) {
+      expect(normalizeLinkUrl(`https://${host}/`)).toEqual(refused('invalid'));
+    }
+  });
 });
 
 describe('linkHost', () => {
@@ -152,5 +175,13 @@ describe('linkRecordSchema', () => {
     ['a title over 200 characters', { title: 'x'.repeat(201) }],
   ])('refuses %s', (_label, patch) => {
     expect(linkRecordSchema.safeParse({ ...record, ...patch }).success).toBe(false);
+  });
+
+  it('cleans a stored title the way the store does (review M6), and refuses an invisible one', () => {
+    expect(linkRecordSchema.parse({ ...record, title: ' Spec\n‮draft ' })).toEqual({
+      ...record,
+      title: 'Spec draft',
+    });
+    expect(linkRecordSchema.safeParse({ ...record, title: '‮\u0000' }).success).toBe(false);
   });
 });
