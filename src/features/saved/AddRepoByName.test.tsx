@@ -80,7 +80,9 @@ describe('AddRepoByName', () => {
     expect(log.bodies()).toHaveLength(1);
     expect(log.bodies()[0]?.variables).toEqual({ o0: 'example-org', n0: 'saved-7' });
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
-    expect(onShow).toHaveBeenCalledWith(7);
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledWith(7);
+    });
   });
 
   it('reads a GitHub link to any page of the repository', async () => {
@@ -127,7 +129,9 @@ describe('AddRepoByName', () => {
 
     await saysStatus('example-user/repo-1 is already in your library.');
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
-    expect(onShow).toHaveBeenCalledWith(1);
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledWith(1);
+    });
     expect(log.bodies()).toEqual([]);
     await waitFor(async () => {
       expect(await stores.saved.listLive()).toEqual([]);

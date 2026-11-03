@@ -4,14 +4,15 @@
 // why, with a link to the token step. For a gone repository that is not saved: "save in the
 // extension", which looks it up on GitHub and brings it back when it still exists. The outcome
 // stays on screen after the repository's sources change under it.
-import { useId, useState, type ReactElement } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { useLibraryServices, type LibraryServices } from '@/features/dashboard-ui/library-services';
 import type { RepoView } from '@/features/search/repo-view';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
+import { formatClockTime } from '@/shared/time/clock-time';
 import { BookmarkIcon, StarIcon } from '@/shared/ui/icons';
 import { saveRepoByName } from './save-by-name';
-import { starSavedRepo, type ActionFailure } from './star-repo';
+import { STORAGE_FAILURE, starSavedRepo, type ActionFailure } from './star-repo';
 
 export interface StarActionProps {
   readonly repo: RepoView;
@@ -30,31 +31,38 @@ interface ActionProps {
 }
 
 function Failure({ failure }: { readonly failure: ActionFailure | null }): ReactElement | null {
-  const { t } = useT();
-  return failure === null ? null : (
+  const { t, locale } = useT();
+  if (failure === null) {
+    return null;
+  }
+  const { retryAt } = failure;
+  const time = retryAt === undefined ? {} : { time: formatClockTime(retryAt, locale) };
+  return (
     <p role="alert" className="text-sm font-bold text-danger">
-      {t(failure.messageKey, failure.params)}
+      {t(failure.messageKey, { ...failure.params, ...time })}
     </p>
   );
 }
 
-function useAction(
-  run: () => Promise<{ readonly success: boolean; readonly error?: ActionFailure }>,
-  onDone: () => void,
-) {
+type ActionResult = { readonly success: true } | { readonly success: false; error: ActionFailure };
+
+function useAction(run: () => Promise<ActionResult>, onDone: () => void) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [failure, setFailure] = useState<ActionFailure | null>(null);
   const start = (): void => {
     setPhase('busy');
     setFailure(null);
-    void run().then((result) => {
-      setPhase('idle');
-      if (result.success) {
-        onDone();
-      } else {
-        setFailure(result.error ?? null);
-      }
-    });
+    // Review M5: a thrown error (a closed database) ends the busy state with a message.
+    void run()
+      .catch((): ActionResult => ({ success: false, error: STORAGE_FAILURE }))
+      .then((result) => {
+        setPhase('idle');
+        if (result.success) {
+          onDone();
+        } else {
+          setFailure(result.error);
+        }
+      });
   };
   return { phase, failure, start };
 }
@@ -121,18 +129,37 @@ function SaveGone({ repo, services, onDone }: ActionProps): ReactElement {
   );
 }
 
-export function StarAction({ repo }: StarActionProps): ReactElement | null {
+function Action(props: ActionProps): ReactElement | null {
+  const { repo } = props;
+  if (repo.sources.saved && !repo.sources.starred) {
+    return <StarSaved {...props} />;
+  }
+  if (repo.status === 'gone' && !repo.sources.saved) {
+    return <SaveGone {...props} />;
+  }
+  return null;
+}
+
+/**
+ * Review M3, M4: the outcome goes into a status region that is on the page from the start, so
+ * it is announced, and the focus moves to it from the button that goes away.
+ */
+export function StarAction({ repo }: StarActionProps): ReactElement {
   const { t } = useT();
   const services = useLibraryServices();
   const [done, setDone] = useState<MessageKey | null>(null);
-  if (done !== null) {
-    return <p role="status">{t(done)}</p>;
-  }
-  if (repo.sources.saved && !repo.sources.starred) {
-    return <StarSaved repo={repo} services={services} onDone={setDone} />;
-  }
-  if (repo.status === 'gone' && !repo.sources.saved) {
-    return <SaveGone repo={repo} services={services} onDone={setDone} />;
-  }
-  return null;
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (done !== null) {
+      status.current?.focus();
+    }
+  }, [done]);
+  return (
+    <>
+      <p ref={status} role="status" tabIndex={-1} className={done === null ? 'sr-only' : ''}>
+        {done === null ? '' : t(done)}
+      </p>
+      {done === null ? <Action repo={repo} services={services} onDone={setDone} /> : null}
+    </>
+  );
 }

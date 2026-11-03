@@ -193,7 +193,8 @@ describe('StarAction outcomes', () => {
   });
 
   it('says when to try again after the rate limit', async () => {
-    const resetAt = Date.parse('2026-11-03T12:30:00.000Z');
+    // Ten minutes ahead, in whole seconds (the header's unit; the client caps far resets).
+    const resetAt = Math.ceil((Date.now() + 10 * 60_000) / 1000) * 1000;
     server.use(
       http.put(
         put,
