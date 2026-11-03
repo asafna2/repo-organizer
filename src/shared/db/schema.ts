@@ -22,6 +22,21 @@ export interface DbVersion {
  */
 export const DB_VERSIONS: readonly DbVersion[] = [
   { version: 1, stores: { repos: 'id, fullName, nodeId', syncState: 'key', meta: 'key' } },
+  // Phase 3: every user data table of P3, in one version (it was not released in between).
+  // `links` indexes `repoId` and `folderId` sparsely: a null owner is not indexed (A29).
+  // `importBatches` stays empty until P7, so P7 needs no new version.
+  {
+    version: 2,
+    stores: {
+      tags: 'id, &normalized',
+      repoTags: '[repoId+tagId], repoId, tagId',
+      notes: 'repoId, updatedAt',
+      backups: 'id, createdAt',
+      links: 'id, repoId, folderId, updatedAt',
+      savedRepos: 'repoId, updatedAt',
+      importBatches: 'id, createdAt',
+    },
+  },
 ];
 
 const isoDateTime = z.iso.datetime();
