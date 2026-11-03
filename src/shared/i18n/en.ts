@@ -85,7 +85,6 @@ export const en = {
   'errors.links.notFound': 'This link no longer exists.',
   'errors.saved.alreadySourced':
     'This repository is already starred or yours, so there is no need to save it.',
-  'errors.saved.notSaved': 'This repository is not saved in the extension.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

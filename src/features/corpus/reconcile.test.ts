@@ -225,14 +225,16 @@ describe('purgeGoneRepos', () => {
 });
 
 describe('reconcile and saved repositories (FR-19)', () => {
+  // A repository is saved while it has no source; it can be starred or owned later, outside the
+  // extension (on github.com), and then lose that source again.
   async function saveRepo(id: number): Promise<void> {
     const saved = createSavedStore(testDb(), testStoreDeps(testDb()));
     await saved.save({ repoId: id, nodeId: null, fullName: `example-user/repo-${String(id)}` });
   }
 
   it('keeps a saved repository active when it leaves the starred list', async () => {
-    await createRepoStore(testDb()).putMany([storedRepo(11, starredBy('run-0'))]);
     await saveRepo(11);
+    await createRepoStore(testDb()).putMany([storedRepo(11, starredBy('run-0'))]);
     starCheck();
 
     const result = await reconcileSource(reconcileDeps(), 'starred', 'run-9');
@@ -247,6 +249,7 @@ describe('reconcile and saved repositories (FR-19)', () => {
   });
 
   it('keeps a saved repository active when it leaves the owned list', async () => {
+    await saveRepo(12);
     await createRepoStore(testDb()).putMany([
       storedRepo(12, {
         sources: { starred: false, owned: true },
@@ -254,7 +257,6 @@ describe('reconcile and saved repositories (FR-19)', () => {
         starredAt: null,
       }),
     ]);
-    await saveRepo(12);
 
     await reconcileSource(reconcileDeps(), 'owned', 'run-9');
 
@@ -262,9 +264,9 @@ describe('reconcile and saved repositories (FR-19)', () => {
   });
 
   it('marks a repository gone when it was saved once but is not saved now', async () => {
-    await createRepoStore(testDb()).putMany([storedRepo(13, starredBy('run-0'))]);
     await saveRepo(13);
     await createSavedStore(testDb()).remove(13);
+    await createRepoStore(testDb()).putMany([storedRepo(13, starredBy('run-0'))]);
     starCheck();
 
     await reconcileSource(reconcileDeps(), 'starred', 'run-9');
@@ -310,6 +312,11 @@ describe('purgeGoneRepos with the user data of Phase 3', () => {
 describe('reconcile inside the full sync', () => {
   it('keeps a saved repository and one with a note through a full sync, with no probe passed', async () => {
     const expired = new Date(SYNC_NOW - GONE_RETENTION_MS - DAY_MS).toISOString();
+    await createSavedStore(testDb()).save({
+      repoId: 9200,
+      nodeId: null,
+      fullName: 'example-user/repo-9200',
+    });
     await createRepoStore(testDb()).putMany([
       storedRepo(9200, starredBy('run-0')),
       storedRepo(9300, {
@@ -319,11 +326,6 @@ describe('reconcile inside the full sync', () => {
         goneAt: expired,
       }),
     ]);
-    await createSavedStore(testDb()).save({
-      repoId: 9200,
-      nodeId: null,
-      fullName: 'example-user/repo-9200',
-    });
     await createNoteStore(testDb()).save(9300, 'keep this one');
     server.use(starredHandler(starredItemsJson(1)), userReposHandler([]));
     starCheck();

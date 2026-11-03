@@ -79,5 +79,4 @@ export const he: Messages = {
   'errors.links.duplicate': 'הקישור הזה כבר שמור כאן.',
   'errors.links.notFound': 'הקישור הזה כבר לא קיים.',
   'errors.saved.alreadySourced': 'הריפו הזה כבר בכוכב או בבעלותך, ולכן אין צורך לשמור אותו.',
-  'errors.saved.notSaved': 'הריפו הזה לא שמור בתוסף.',
 };

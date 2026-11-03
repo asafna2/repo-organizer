@@ -63,8 +63,10 @@ export interface CorpusSyncDeps {
   readonly onPage?: (progress: PageProgress) => Promise<void>;
   /** Reconcile: the star checks per run (20 by default). */
   readonly verifyLimit?: number;
-  /** Reconcile: which gone repositories have user data and must be kept (none before P3). */
+  /** Reconcile: which gone repositories have user data and must be kept (read from the db). */
   readonly hasUserData?: UserDataProbe;
+  /** Reconcile: which repositories are saved in the extension (read from the db by default). */
+  readonly isSaved?: UserDataProbe;
 }
 
 /** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
@@ -174,6 +176,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
       logger: log,
       ...(deps.verifyLimit === undefined ? {} : { verifyLimit: deps.verifyLimit }),
       ...(deps.hasUserData === undefined ? {} : { hasUserData: deps.hasUserData }),
+      ...(deps.isSaved === undefined ? {} : { isSaved: deps.isSaved }),
     },
   };
 }
