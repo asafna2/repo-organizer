@@ -185,6 +185,27 @@ describe('DashboardApp', () => {
     expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'sync/start' }));
   });
 
+  // T7.22 (security review M3): the injected button of an owner page opens the import here.
+  it('shows the owner import of #/owner-import/<login>', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/owner-import/example-team');
+    const answers = defaultAnswers();
+    playBackground((message) =>
+      message.type === 'owner/listRepos'
+        ? { ownerType: 'Organization', rows: [], hasNext: false, skipped: 0, canWriteStars: true }
+        : message.type === 'owner/importStatus'
+          ? { status: null }
+          : answers(message),
+    );
+    render(<DashboardApp />);
+
+    const title = he['ownerImport.title'].replace('{login}', 'example-team');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: (name) => plain(name) === title }),
+    ).toBeDefined();
+    expect(screen.queryByRole('list', { name: he['grid.label'] })).toBeNull();
+  });
+
   // Security review M3: the injected UI sends deletions to #/repo/<owner>/<name>.
   it('opens the details of the repository of #/repo/<owner>/<name>', async () => {
     await connect();
