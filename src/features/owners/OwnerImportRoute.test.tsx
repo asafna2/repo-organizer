@@ -80,7 +80,10 @@ function renderRoute(login = LOGIN) {
   renderIn('en', <OwnerImportRoute login={login} onNavigate={vi.fn()} />);
 }
 
-const list = () => screen.getByRole('list', { name: `Repositories of ${LOGIN}` });
+const list = () =>
+  screen.getByRole('list', { name: (name) => plain(name) === `Repositories of ${LOGIN}` });
+// t() isolates string parameters (U+2068, U+2069), so names built from a repo name use plain().
+const toggleOf = (repo: string) => (name: string) => plain(name).startsWith(`${repo}: switch`);
 
 beforeEach(() => {
   fakeBrowser.reset();
@@ -110,7 +113,7 @@ describe('OwnerImportRoute', () => {
     renderRoute();
     fireEvent.click(await screen.findByRole('checkbox', { name: 'flight-software' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'ground-station' }));
-    fireEvent.click(screen.getByRole('button', { name: /^flight-software: switch/u }));
+    fireEvent.click(screen.getByRole('button', { name: toggleOf('flight-software') }));
     expect(plain(screen.getByText(/repos chosen/u).textContent)).toBe(
       '2 repos chosen: 1 to star, 1 to save',
     );
@@ -151,7 +154,7 @@ describe('OwnerImportRoute', () => {
     expect(await screen.findByText(en['ownerImport.noStarWrite'])).toBeTruthy();
     const star = screen.getByRole('button', { name: en['ownerImport.mode.star'] });
     expect(star.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.queryByRole('button', { name: /^flight-software: switch/u })).toBeNull();
+    expect(screen.queryByRole('button', { name: toggleOf('flight-software') })).toBeNull();
   });
 
   it('shows the waiting state and what blocks the undo of an earlier import', async () => {
