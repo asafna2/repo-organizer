@@ -1,0 +1,93 @@
+[
+  {
+    "starred_at": "2026-10-30T12:00:00Z",
+    "repo": {
+      "id": 1001,
+      "node_id": "R_example_1001",
+      "name": "example-repo",
+      "full_name": "example-user/example-repo",
+      "private": false,
+      "owner": {
+        "login": "example-user",
+        "id": 501,
+        "node_id": "U_example_501",
+        "type": "User",
+        "site_admin": false,
+        "url": "https://api.example.test/users/example-user"
+      },
+      "html_url": "https://github.com/example-user/example-repo",
+      "description": "A synthetic repository for tests",
+      "fork": false,
+      "url": "https://api.example.test/repos/example-user/example-repo",
+      "created_at": "2025-01-15T08:00:00Z",
+      "updated_at": "2026-10-01T10:00:00Z",
+      "pushed_at": "2026-10-01T09:59:00Z",
+      "homepage": null,
+      "size": 120,
+      "stargazers_count": 42,
+      "watchers_count": 42,
+      "language": "TypeScript",
+      "has_issues": true,
+      "has_projects": false,
+      "forks_count": 3,
+      "archived": false,
+      "disabled": false,
+      "open_issues_count": 1,
+      "license": null,
+      "allow_forking": true,
+      "is_template": false,
+      "topics": ["browser-extension", "github"],
+      "visibility": "public",
+      "default_branch": "main",
+      "permissions": {
+        "admin": false,
+        "maintain": false,
+        "push": false,
+        "triage": false,
+        "pull": true
+      }
+    }
+  },
+  {
+    "starred_at": "2026-10-29T07:45:10Z",
+    "repo": {
+      "id": 1002,
+      "node_id": "R_example_1002",
+      "name": "toolkit",
+      "full_name": "example-org/toolkit",
+      "private": false,
+      "owner": { "login": "example-org", "id": 502, "type": "Organization" },
+      "html_url": "https://github.com/example-org/toolkit",
+      "description": null,
+      "fork": false,
+      "created_at": "2024-03-02T11:20:00Z",
+      "pushed_at": null,
+      "stargazers_count": 0,
+      "language": null,
+      "archived": true,
+      "topics": [],
+      "visibility": "public"
+    }
+  },
+  {
+    "starred_at": "2026-10-28T23:59:59Z",
+    "repo": {
+      "id": 1003,
+      "node_id": "R_example_1003",
+      "name": "notes-app",
+      "full_name": "example-org/notes-app",
+      "private": false,
+      "owner": { "login": "example-org", "id": 502, "type": "Organization" },
+      "html_url": "https://github.com/example-org/notes-app",
+      "description": "תיאור בעברית for a mixed-language description",
+      "fork": true,
+      "created_at": "2023-07-19T05:00:00Z",
+      "pushed_at": "2026-09-12T18:30:00Z",
+      "stargazers_count": 1250,
+      "language": "Rust",
+      "archived": false,
+      "topics": ["notes", "rust"],
+      "visibility": "public"
+    }
+  }
+]
