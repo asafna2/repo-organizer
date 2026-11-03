@@ -227,8 +227,17 @@ describe('applyBulkPlan: folders and follow-up dates', () => {
   });
 
   it('round-trips a follow-up date over none, another open one and a done one', async () => {
-    await stores().followUps.set(2, { dueAt: DUE + 86_400_000, reason: 'check the release' });
-    await stores().followUps.markNotified([2], DUE - 1000);
+    const open = await stores().followUps.set(2, {
+      dueAt: DUE + 86_400_000,
+      reason: 'check the release',
+    });
+    // Phase 5: a reminder is marked for the fire time it was shown for.
+    const nextFireAt = open.success ? open.data.nextFireAt : null;
+    expect(nextFireAt).not.toBeNull();
+    await stores().followUps.markNotified(
+      nextFireAt === null ? [] : [{ repoId: 2, nextFireAt }],
+      DUE - 1000,
+    );
     await stores().followUps.set(3, { dueAt: DUE });
     await stores().followUps.complete(3);
     const plan = await planFor(
