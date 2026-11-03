@@ -1,4 +1,8 @@
-// How many repositories carry each topic or language (FR-11, T6.09).
+// How many repositories carry each topic or language (FR-11, T6.09): the input of the tag
+// suggestions. A term is the tag key of a topic or language (tags/tag-normalize.ts), so the
+// language `TypeScript` and the topic `typescript` are one term, shown in the language's spelling;
+// a repository counts once per term. Pure: the repositories are only read.
+import { cleanTagName, normalizeTagName } from '@/features/tags/tag-normalize';
 
 export interface TermSource {
   readonly id: number;
@@ -9,14 +13,53 @@ export interface TermSource {
 export type TermKind = 'language' | 'topic';
 
 export interface TermCount {
+  /** The tag key of the term. */
   readonly term: string;
+  /** How to show it: the language's spelling when a language has it, else the first topic's. */
   readonly label: string;
+  /** Where it came from, `language` first. */
   readonly kinds: readonly TermKind[];
+  /** The repositories that carry it, ascending, each once. */
   readonly repoIds: readonly number[];
 }
 
-function notImplemented(): never {
-  throw new Error('not implemented');
+interface Mention {
+  readonly term: string;
+  readonly label: string;
+  readonly kind: TermKind;
+  readonly repoId: number;
 }
 
-export const countTerms: (repos: readonly TermSource[]) => readonly TermCount[] = notImplemented;
+function mentionsOf(repo: TermSource): readonly Mention[] {
+  const language =
+    repo.language === null ? [] : [{ value: repo.language, kind: 'language' as const }];
+  const topics = repo.topics.map((value) => ({ value, kind: 'topic' as const }));
+  return [...language, ...topics].flatMap(({ value, kind }) => {
+    const term = normalizeTagName(value);
+    return term === '' ? [] : [{ term, label: cleanTagName(value), kind, repoId: repo.id }];
+  });
+}
+
+function toCount(term: string, mentions: readonly Mention[]): TermCount {
+  const language = mentions.find((mention) => mention.kind === 'language');
+  const kinds: readonly TermKind[] = (['language', 'topic'] as const).filter((kind) =>
+    mentions.some((mention) => mention.kind === kind),
+  );
+  return {
+    term,
+    label: (language ?? mentions[0])?.label ?? term,
+    kinds,
+    repoIds: [...new Set(mentions.map((mention) => mention.repoId))].toSorted((a, b) => a - b),
+  };
+}
+
+/** Every term with its repositories: the most used first, ties by term. */
+export function countTerms(repos: readonly TermSource[]): readonly TermCount[] {
+  const byTerm = Map.groupBy(repos.flatMap(mentionsOf), (mention) => mention.term);
+  return [...byTerm]
+    .map(([term, mentions]) => toCount(term, mentions))
+    .toSorted(
+      (a, b) =>
+        b.repoIds.length - a.repoIds.length || (a.term < b.term ? -1 : a.term > b.term ? 1 : 0),
+    );
+}
