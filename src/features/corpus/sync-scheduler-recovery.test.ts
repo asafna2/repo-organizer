@@ -91,6 +91,53 @@ describe('after a 401', () => {
   });
 });
 
+describe('what a stopped worker left running (review L2)', () => {
+  const leftover: SyncState = {
+    ...initialSyncState('starred'),
+    phase: 'running',
+    mode: 'incremental',
+    runId: 'run-killed',
+    lastFullAt: SYNC_NOW_ISO,
+  };
+
+  async function reportRunning(): Promise<void> {
+    await createProgressReporter().report({
+      ...{ phase: 'running', kind: 'incremental', source: 'starred', pages: 1, items: 10 },
+      ...{ startedAt: SYNC_NOW_ISO, updatedAt: SYNC_NOW_ISO, error: null, retryAt: null },
+    });
+  }
+
+  it('shows it idle once the resume alarm finds nothing to resume', async () => {
+    await seedState(testDb(), leftover);
+    await reportRunning();
+    const scheduled = testScheduler(testDb());
+    scheduled.register();
+
+    await fakeBrowser.alarms.onAlarm.trigger(fired(ALARM_RESUME));
+    await scheduled.idle();
+
+    expect((await loadStates(testDb())).starred).toMatchObject({ phase: 'idle', runId: null });
+    expect(await readSyncProgress()).toMatchObject({ phase: 'idle' });
+  });
+
+  it('shows it idle at browser start, and keeps the checkpoint of a full run', async () => {
+    await seedState(testDb(), { ...openRun, phase: 'running' });
+    await reportRunning();
+    const scheduled = testScheduler(testDb(), { getClient: () => Promise.resolve(null) });
+    scheduled.register();
+
+    await fakeBrowser.runtime.onStartup.trigger();
+    await scheduled.idle();
+
+    expect((await loadStates(testDb())).starred).toMatchObject({
+      phase: 'idle',
+      runId: 'run-open',
+      nextUrl: starredPageUrl(2),
+    });
+    expect(await readSyncProgress()).toMatchObject({ phase: 'idle' });
+  });
+});
+
 describe('a scheduled full sync that finds the lock taken (review M3)', () => {
   const RETRY_ALARM = 'sync:full-retry';
 

@@ -120,6 +120,21 @@ describe('repos/list', () => {
     expect(response).toEqual({ success: true, data: { total: 3, items: [storedRepo(2)] } });
   });
 
+  it('pages by id after the last one seen, so a sync writing meanwhile moves nothing (L10)', async () => {
+    await createRepoStore(testDb()).putMany([storedRepo(3), storedRepo(1), storedRepo(2)]);
+    const { router: messages } = router();
+
+    const response = await messages.handle(
+      { type: 'repos/list', payload: { offset: 0, limit: 5, afterId: 1 } },
+      DASHBOARD,
+    );
+
+    expect(response).toEqual({
+      success: true,
+      data: { total: 3, items: [storedRepo(2), storedRepo(3)] },
+    });
+  });
+
   it('refuses a page larger than 500 records', async () => {
     const { router: messages } = router();
 
