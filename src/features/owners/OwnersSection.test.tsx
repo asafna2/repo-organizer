@@ -83,6 +83,23 @@ describe('OwnersSection', () => {
     expect(onSelect).toHaveBeenCalledWith('juliet');
   });
 
+  // Phase 4 review L4: an owner chosen from 'more' opens the list, and 'Show fewer' still closes it.
+  it('closes the list on Show fewer while the owner chosen from it is current', () => {
+    renderIn(
+      'en',
+      <OwnersSection views={buildRepoViews(reposOf())} current="juliet" onSelect={vi.fn()} />,
+    );
+    const section = screen.getByRole('region', { name: /Owners/u });
+    const less = within(section).getByRole('button', { name: en['owners.less'] });
+    expect(within(section).getByRole('button', { name: /juliet/u })).toBeDefined();
+
+    fireEvent.click(less);
+
+    const more = within(section).getByRole('button', { name: '2 more owners' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(within(section).queryByRole('button', { name: /juliet/u })).toBeNull();
+  });
+
   it('has its own icon, unlike the folders', () => {
     renderIn(
       'en',
