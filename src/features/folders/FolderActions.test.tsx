@@ -85,7 +85,11 @@ describe('folder breadcrumbs and new subfolders (T4.16)', () => {
     expect(within(crumbs).getByText('Drafts').getAttribute('aria-current')).toBe('page');
     fireEvent.click(within(crumbs).getByRole('button', { name: 'Research' }));
     expect(window.location.hash).toBe(`#/folders/${research}`);
-    await title('Research');
+    // Phase 4 review L2: the crumb left with the old head, so the new heading takes the focus.
+    const heading = await title('Research');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(heading);
+    });
   });
 
   it('makes a subfolder from the head and opens it', async () => {
@@ -98,10 +102,19 @@ describe('folder breadcrumbs and new subfolders (T4.16)', () => {
     fireEvent.change(name, { target: { value: 'Papers' } });
     fireEvent.submit(name);
 
-    await title('Papers');
+    // Phase 4 review L2: until the next read brings the new folder, its route waits instead of
+    // saying that the folder no longer exists; then its heading takes the focus.
+    await waitFor(() => {
+      expect(window.location.hash).not.toBe(`#/folders/${research}`);
+    });
+    expect(screen.queryByText(en['folders.missing.title'])).toBeNull();
+    const heading = await title('Papers');
     const papers = (await getDb().folders.toArray()).find((folder) => folder.name === 'Papers');
     expect(papers?.parentId).toBe(research);
     expect(window.location.hash).toBe(`#/folders/${papers?.id ?? ''}`);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(heading);
+    });
   });
 
   it('offers no subfolder on level 4, and says why', async () => {
@@ -230,5 +243,25 @@ describe('rename, move and delete (T4.17)', () => {
     expect((await getDb().folderItems.toArray()).filter(isLive)).toEqual([
       expect.objectContaining({ folderId: papers, repoId: 2 }),
     ]);
+  });
+});
+
+// Phase 4 review L2: deleting a subfolder shows its parent, whose heading takes the focus (the
+// dialog's opener left with the deleted folder's head).
+describe('focus after deleting a subfolder', () => {
+  it('moves the focus to the heading of the parent folder', async () => {
+    const research = await create('Research');
+    const papers = await create('Papers', research);
+    renderAt(`#/folders/${papers}`);
+    await title('Papers');
+
+    fireEvent.click(within(actions()).getByRole('button', { name: en['folders.delete'] }));
+    const dialog = screen.getByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: en['folders.delete.confirm'] }));
+
+    const heading = await title('Research');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(heading);
+    });
   });
 });
