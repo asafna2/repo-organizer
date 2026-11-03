@@ -8,9 +8,9 @@ import { ListsImportAction } from './ListsImportAction';
 // T4.10 (its UI part): "Import GitHub Lists" asks the background to read the Lists once
 // (`lists/import {}`). A token that cannot read Lists is the documented skip of gate G1: the
 // message says a classic token is needed. Otherwise the counts of the import are shown. Phase 4
-// review L5: the status and the alert regions stay on the page, so a change in them is announced,
-// and the button stays focusable while the import runs (aria-disabled, not disabled). Review L10:
-// a read that finds no lists says so, instead of "imported 0 lists".
+// review L5: one status region stays on the page and says the work, the outcome or the error, so
+// each change is announced, and the button stays focusable while the import runs (aria-disabled,
+// not disabled). Review L10: a read that finds no lists says so, not "imported 0 lists".
 
 const IMPORTED = {
   status: 'imported',
@@ -26,9 +26,9 @@ function importButton(): HTMLElement {
   return screen.getByRole('button', { name: en['lists.import.action'] });
 }
 
-async function textOf(role: 'status' | 'alert', text: string): Promise<void> {
+async function statusIs(text: string): Promise<void> {
   await waitFor(() => {
-    expect(plain(screen.getByRole(role).textContent)).toBe(text);
+    expect(plain(screen.getByRole('status').textContent)).toBe(text);
   });
 }
 
@@ -40,8 +40,7 @@ describe('ListsImportAction', () => {
     expect(status.textContent).toBe('');
     fireEvent.click(importButton());
 
-    await textOf(
-      'status',
+    await statusIs(
       'Imported 3 lists: 2 new folders, 2 existing folders used again, 40 repositories filed.',
     );
     expect(screen.getByRole('status')).toBe(status);
@@ -73,7 +72,7 @@ describe('ListsImportAction', () => {
     renderIn('en', <ListsImportAction />);
     fireEvent.click(importButton());
 
-    await textOf('status', en['lists.import.none']);
+    await statusIs(en['lists.import.none']);
   });
 
   it('says a classic token is needed when the token cannot read Lists', async () => {
@@ -83,11 +82,11 @@ describe('ListsImportAction', () => {
       messageKey: 'errors.lists.noAccess',
     }));
     renderIn('en', <ListsImportAction />);
-    const alert = screen.getByRole('alert');
+    const status = screen.getByRole('status');
     fireEvent.click(importButton());
 
-    await textOf('alert', en['errors.lists.noAccess']);
-    expect(screen.getByRole('alert')).toBe(alert);
+    await statusIs(en['errors.lists.noAccess']);
+    expect(screen.getByRole('status')).toBe(status);
   });
 
   it('shows the error of a failed import', async () => {
@@ -95,6 +94,6 @@ describe('ListsImportAction', () => {
     renderIn('en', <ListsImportAction />);
     fireEvent.click(importButton());
 
-    await textOf('alert', en['errors.sync.noToken']);
+    await statusIs(en['errors.sync.noToken']);
   });
 });
