@@ -1,13 +1,13 @@
 // The unstar runner (T6.07, T6.13): a bulk unstar goes to GitHub, so it runs here and not in the
 // local apply. It refuses without the Starring write permission (auth.profile.canWriteStars) or a
 // token before any request, then sends one `DELETE` at a time, each in a slot of the write bucket
-// every GitHub write shares (T7.23, PRD 3.8: one a second, 60 a minute, 450 an hour), waiting for
-// the slot in place; a rate limit answer pauses every writer. Each success writes its local change in
-// its own transaction (unstar-local.ts), so the database matches GitHub even when the run stops
-// half way. A refused repository is reported and the run goes on; a refusal that every later
+// every GitHub write shares (T7.23, PRD 3.8: one a second, 60 a minute, 450 an hour), and every
+// answer reports to it, so a rate limit pauses every writer. Each success writes its local change
+// in its own transaction (unstar-local.ts), so the database matches GitHub even when the run
+// stops half way. A refused repository is reported and the run goes on; a refusal that every later
 // request would meet too (401, 403: no permission, a rate limit, no network) stops it, and the
 // rest is reported as not tried. Undo stars again with `PUT` and no body (so Content-Length 0,
-// GNF Q3), one a second; GitHub then shows a new star date (A9), which the preview says.
+// GNF Q3), in the same bucket; GitHub then shows a new star date (A9), which the preview says.
 import {
   GitHubAuthError,
   GitHubHttpError,
@@ -19,7 +19,11 @@ import {
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { starRepo, unstarRepo } from '@/features/github-api/starred-api';
 import { WRITE_BUDGET } from '@/features/github-api/write-budget';
-import { createWriteThrottle, type WriteThrottle } from '@/features/github-api/write-throttle';
+import {
+  createWriteThrottle,
+  reportingWrites,
+  type WriteThrottle,
+} from '@/features/github-api/write-throttle';
 import { githubFailure, NO_TOKEN, type ActionFailure } from '@/features/saved/star-repo';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { RestarItem, UndoEntry } from '@/shared/db/undo-types';
@@ -31,7 +35,7 @@ import type { BulkPlan, PlanStep } from './bulk-types';
 import { patchesOf, recordUnstar, settleRepo, stillAsLeft } from './unstar-local';
 import { isExpired, type UndoLogDeps } from './undo-log';
 
-/** PRD P6 step 7: at most one star write a second, now the shared bucket's spacing (3.8). */
+/** PRD P6 step 7: at most one star write a second; the shared bucket's spacing since T7.23. */
 export const UNSTAR_INTERVAL_MS = WRITE_BUDGET.minIntervalMs;
 
 export interface UnstarDeps extends UndoLogDeps {
@@ -41,8 +45,13 @@ export interface UnstarDeps extends UndoLogDeps {
   readonly canWriteStars: boolean;
   /** Waits for a slot of the write bucket; a real timer by default. */
   readonly wait?: ((ms: number) => Promise<void>) | undefined;
-  /** The shared write bucket; one on storage.local with this clock and wait by default. */
+  /** The shared write bucket (T7.23); one on storage.local with this clock and wait by default. */
   readonly throttle?: WriteThrottle;
+  /**
+   * Waits for a write slot before each request: the bucket's by default. It returns early, with
+   * no slot, once `signal` aborts.
+   */
+  readonly acquire?: () => Promise<void>;
   /** Stops the run before the next request; the rest is reported as not tried. */
   readonly signal?: AbortSignal;
   readonly onProgress?: (completed: number, total: number) => void;
@@ -110,7 +119,7 @@ interface Runner {
   readonly ctx: UserStoreContext;
   readonly clock: Clock;
   readonly client: GitHubClient;
-  readonly throttle: WriteThrottle;
+  readonly pace: () => Promise<void>;
   readonly deps: UnstarDeps;
 }
 
@@ -119,22 +128,13 @@ function runnerOf(db: RepoOrganizerDb, deps: UnstarDeps, client: GitHubClient): 
   const ctx = userStoreContext(db, deps);
   const throttle =
     deps.throttle ?? createWriteThrottle({ clock, wait: deps.wait, logger: deps.logger });
-  return { ctx, clock, client, throttle, deps };
-}
-
-/** Sends one write in a slot of the bucket and reports the answer; null when aborted first. */
-async function sendWrite(
-  runner: Runner,
-  write: (options: { readonly signal?: AbortSignal }) => Promise<Result<void, GitHubApiError>>,
-): Promise<Result<void, GitHubApiError> | null> {
-  const { signal } = runner.deps;
-  const slot = await runner.throttle.take({ signal });
-  if (slot.kind !== 'granted') {
-    return null;
-  }
-  const result = await write(signal === undefined ? {} : { signal });
-  await runner.throttle.report(result);
-  return result;
+  const pace =
+    deps.acquire ??
+    (async () => {
+      await throttle.take({ signal: deps.signal });
+    });
+  // Each PUT and DELETE reports its answer to the bucket (T7.23).
+  return { ctx, clock, client: reportingWrites(client, throttle), pace, deps };
 }
 
 function stopped(runner: Runner, stoppedBy: ActionFailure | null): boolean {
@@ -147,12 +147,9 @@ async function unstarOne(
   item: RestarItem,
   keepSaved: boolean,
 ): Promise<UnstarReport> {
-  const result = await sendWrite(runner, (options) =>
-    unstarRepo(runner.client, item.fullName, options),
-  );
-  if (result === null) {
-    return { ...report, notAttempted: [...report.notAttempted, item.repoId] };
-  }
+  await runner.pace();
+  const signal = runner.deps.signal === undefined ? {} : { signal: runner.deps.signal };
+  const result = await unstarRepo(runner.client, item.fullName, signal);
   if (!result.success) {
     const failure = githubFailure(result.error, 'errors.bulk.unstarFailed');
     const failed = [...report.failed, { ...item, failure }];
@@ -213,12 +210,9 @@ async function restarOne(
     await settleRepo(ctx, entry.id, item.repoId, false);
     return { ...report, stale: [...report.stale, item.repoId] };
   }
-  const result = await sendWrite(runner, (options) =>
-    starRepo(runner.client, item.fullName, options),
-  );
-  if (result === null) {
-    return { ...report, notAttempted: [...report.notAttempted, item.repoId] };
-  }
+  await runner.pace();
+  const signal = runner.deps.signal === undefined ? {} : { signal: runner.deps.signal };
+  const result = await starRepo(runner.client, item.fullName, signal);
   if (!result.success) {
     const failure = githubFailure(result.error, 'errors.bulk.restarFailed');
     const failed = [...report.failed, { ...item, failure }];
