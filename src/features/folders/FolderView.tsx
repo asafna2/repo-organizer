@@ -154,5 +154,5 @@ export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): 
       onNavigate={onNavigate}
     />
   );
-  return <LibraryPane {...pane} head={head} />;
+  return <LibraryPane {...pane} head={head} viewKey={folderId} />;
 }
