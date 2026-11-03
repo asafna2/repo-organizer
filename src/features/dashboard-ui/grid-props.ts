@@ -1,0 +1,13 @@
+import type { RepoView } from '@/features/search/repo-view';
+import type { ListMode } from '@/features/settings/settings-schema';
+
+/** What the card grid and the compact list both take (RepoGrid picks one by `mode`). */
+export interface RepoGridProps {
+  readonly repos: readonly RepoView[];
+  readonly mode: ListMode;
+  /** The repository open in the details pane, or null. */
+  readonly currentId: number | null;
+  readonly onOpen: (id: number) => void;
+  /** The time the relative dates are measured from. */
+  readonly now: number;
+}

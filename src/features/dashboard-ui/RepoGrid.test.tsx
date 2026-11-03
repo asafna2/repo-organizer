@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
-import { renderIn, scrollWindowTo, stubElementWidth } from '../../../tests/support/ui';
+import { plain, renderIn, scrollWindowTo, stubElementWidth } from '../../../tests/support/ui';
 import { buildRepoViews, type RepoView } from '@/features/search/repo-view';
 import { en } from '@/shared/i18n/en';
 import { RepoGrid } from './RepoGrid';
@@ -127,7 +127,9 @@ describe('RepoGrid in card mode (D52)', () => {
     );
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Show the details of example-user/repo-2' }),
+      screen.getByRole('button', {
+        name: (name) => plain(name) === 'Show the details of example-user/repo-2',
+      }),
     );
 
     expect(onOpen).toHaveBeenCalledWith(2);

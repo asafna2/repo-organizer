@@ -2,6 +2,7 @@
 // a fixed height, so a row of cards is one virtual row and the windowing stays simple (NFR-04).
 // The column count follows the width of the list, like the design's
 // `repeat(auto-fill, minmax(min(300px, 100%), 1fr))` with an 18 pixel gap.
+import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual';
 
 /** The fixed height of an index card (IndexCard), in pixels. */
 export const CARD_HEIGHT = 292;
@@ -42,6 +43,17 @@ function step(key: string, context: NavContext): number | null {
     PageUp: -pageRows * columns,
   };
   return Object.hasOwn(steps, key) ? (steps[key] ?? null) : null;
+}
+
+/**
+ * The virtual rows to render: the visible range with its buffer, plus `keep` (the row that holds
+ * the focus), so a focused item never leaves the DOM. Sorted, each index once.
+ */
+export function keepInRange(range: Range, keep: number | null): number[] {
+  const indexes = defaultRangeExtractor(range);
+  return keep === null || keep >= range.count || indexes.includes(keep)
+    ? indexes
+    : [...indexes, keep].toSorted((a, b) => a - b);
 }
 
 /** The item a key moves the focus to, or null when the key does not move it. */
