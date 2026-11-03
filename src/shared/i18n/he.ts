@@ -125,4 +125,10 @@ export const he: Messages = {
     'הקובץ לא יובא: תיקייה {number} (מזהה {id}) שוברת את עץ התיקיות (לולאה, יותר מ-4 רמות, תיקיית אב חסרה או שתי תת-תיקיות באותו שם). שום דבר לא השתנה.',
   'errors.lists.noAccess':
     'הטוקן הזה לא יכול לקרוא את הרשימות שלך ב-GitHub, ולכן שום רשימה לא יובאה. ייבוא רשימות דורש טוקן classic עם scope user.',
+  // Phase 5, part A: follow-up dates and reminders (see en.ts).
+  'errors.followUps.notFound': 'אין לריפו הזה תאריך מעקב.',
+  'errors.followUps.notOpen': 'המעקב הזה כבר בוצע.',
+  'errors.followUps.invalidDate': 'זה לא תאריך תקין.',
+  'errors.followUps.inThePast': 'יש לבחור זמן בעתיד.',
+  'errors.followUps.reasonTooLong': 'סיבת מעקב יכולה להכיל עד {max} תווים.',
 };

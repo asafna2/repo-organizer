@@ -139,6 +139,13 @@ export const en = {
     'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
   'errors.lists.noAccess':
     'This token cannot read your GitHub Lists, so none were imported. Importing Lists needs a classic token with the user scope.',
+  // Phase 5, part A: follow-up dates and reminders (FR-08, T5.04-T5.06). The store's typed errors
+  // carry the `errors.followUps.*` keys; the notifications fill `{name}` with `owner/name`.
+  'errors.followUps.notFound': 'This repository has no follow-up date.',
+  'errors.followUps.notOpen': 'This follow-up is already done.',
+  'errors.followUps.invalidDate': 'This is not a valid date.',
+  'errors.followUps.inThePast': 'Pick a time in the future.',
+  'errors.followUps.reasonTooLong': 'A follow-up reason can have up to {max} characters.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
