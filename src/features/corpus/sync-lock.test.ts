@@ -202,6 +202,29 @@ describe('createSyncLock with the storage fallback (TTL)', () => {
     });
   });
 
+  it('treats a lease that expires later than one TTL from now as stale (security review L5)', async () => {
+    await fakeBrowser.storage.local.set({
+      [SYNC_LOCK_KEY]: { owner: 'planted', runId: 'run-x', expiresAt: NOW + 50 * SYNC_LOCK_TTL_MS },
+    });
+
+    expect(await fallbackLock().runExclusive(() => Promise.resolve('ran'))).toEqual({
+      acquired: true,
+      value: 'ran',
+    });
+  });
+
+  it('renews its lease on a timer while a long step runs (review L7)', async () => {
+    const clock = manualClock(NOW);
+    const lock = fallbackLock({ clock, renewEveryMs: 5 });
+
+    await lock.runExclusive(async () => {
+      clock.advance(90_000);
+      await vi.waitFor(async () => {
+        expect(await storedLease()).toMatchObject({ expiresAt: NOW + 90_000 + SYNC_LOCK_TTL_MS });
+      });
+    });
+  });
+
   it('falls back to the storage lease when the browser has no Web Locks', async () => {
     vi.stubGlobal('navigator', {});
     const lock = createSyncLock({

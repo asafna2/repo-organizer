@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { createLogger } from '@/shared/logger';
 import { TokenStorageError } from './token-obfuscation';
 import {
   AUTH_PROFILE_KEY,
   AUTH_TOKEN_KEY,
   OBFUSCATION_KEY_KEY,
+  obfuscatedTokenSchema,
   parseToken,
   type AuthProfile,
   type GitHubToken,
@@ -31,13 +33,41 @@ const profile: AuthProfile = {
   canLists: false,
 };
 
+const testDb = setupTestDb();
+
 function setup() {
   const log = createLogger({ dev: false });
-  return { log, store: createTokenStore({ logger: log }) };
+  return { log, store: createTokenStore({ logger: log, db: testDb() }) };
 }
 
 async function storedText(): Promise<string> {
   return JSON.stringify(await fakeBrowser.storage.local.get(null));
+}
+
+/** The key as the extension's IndexedDB holds it (`meta` entry `obfuscationKey`). */
+async function storedKey(): Promise<CryptoKey | null> {
+  const entry: unknown = await testDb().meta.get('obfuscationKey');
+  const value: unknown =
+    typeof entry === 'object' && entry !== null && 'value' in entry ? entry.value : null;
+  return value instanceof CryptoKey ? value : null;
+}
+
+/** Decrypts the stored `auth.token` with `key`, optionally with AES-GCM additional data. */
+async function decryptStored(key: CryptoKey, additionalData?: string): Promise<string> {
+  const record = obfuscatedTokenSchema.parse(
+    (await fakeBrowser.storage.local.get(AUTH_TOKEN_KEY))[AUTH_TOKEN_KEY],
+  );
+  const bytes = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+  const params =
+    additionalData === undefined
+      ? { name: 'AES-GCM', iv: bytes(record.iv) }
+      : {
+          name: 'AES-GCM',
+          iv: bytes(record.iv),
+          additionalData: new TextEncoder().encode(additionalData),
+        };
+  const plain = await crypto.subtle.decrypt(params, key, bytes(record.data));
+  return new TextDecoder().decode(plain);
 }
 
 describe('createTokenStore: the token', () => {
@@ -48,15 +78,50 @@ describe('createTokenStore: the token', () => {
     expect(await store.loadToken()).toEqual({ success: true, data: FAKE_TOKEN });
   });
 
-  it('never stores the token as plain text', async () => {
+  it('keeps only ciphertext in storage.local, which content scripts can read (review M2)', async () => {
     const { store } = setup();
     await store.saveToken(token());
 
-    const stored = await fakeBrowser.storage.local.get([AUTH_TOKEN_KEY, OBFUSCATION_KEY_KEY]);
+    const stored = await fakeBrowser.storage.local.get(null);
 
     expect(await storedText()).not.toContain(FAKE_TOKEN);
+    expect(Object.keys(stored)).toEqual([AUTH_TOKEN_KEY]);
     expect(stored[AUTH_TOKEN_KEY]).toMatchObject({ v: 1 });
-    expect(typeof stored[OBFUSCATION_KEY_KEY]).toBe('string');
+  });
+
+  it('keeps the key in the extension IndexedDB, where it cannot be exported', async () => {
+    const { store } = setup();
+    await store.saveToken(token());
+
+    const key = await storedKey();
+
+    expect(key?.extractable).toBe(false);
+    await expect(crypto.subtle.exportKey('raw', key as CryptoKey)).rejects.toThrow();
+    expect(await decryptStored(key as CryptoKey, `${AUTH_TOKEN_KEY}:v1`)).toBe(FAKE_TOKEN);
+  });
+
+  it('binds the ciphertext to its slot with AES-GCM additional data (review L7)', async () => {
+    const { store } = setup();
+    await store.saveToken(token());
+    const key = await storedKey();
+
+    expect(key).not.toBeNull();
+    await expect(decryptStored(key as CryptoKey)).rejects.toThrow();
+  });
+
+  it('removes a key and a token that an older build left in storage.local', async () => {
+    const { log, store } = setup();
+    await fakeBrowser.storage.local.set({
+      [OBFUSCATION_KEY_KEY]: btoa('k'.repeat(32)),
+      [AUTH_TOKEN_KEY]: { v: 1, iv: btoa('i'.repeat(12)), data: btoa('d'.repeat(40)) },
+    });
+
+    expect(await store.loadToken()).toEqual({ success: true, data: null });
+    expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+    expect(log.entries()[0]).toMatchObject({
+      level: 'warn',
+      context: { key: OBFUSCATION_KEY_KEY },
+    });
   });
 
   it('loads null when no token is stored', async () => {
@@ -66,15 +131,11 @@ describe('createTokenStore: the token', () => {
   it('keeps one key across saves, so a replaced token stays readable', async () => {
     const { store } = setup();
     await store.saveToken(token());
-    const firstKey = (await fakeBrowser.storage.local.get(OBFUSCATION_KEY_KEY))[
-      OBFUSCATION_KEY_KEY
-    ];
+    const firstKey = (await storedKey()) as CryptoKey;
 
     await store.saveToken(token('fake_token_for_tests_0002'));
 
-    expect((await fakeBrowser.storage.local.get(OBFUSCATION_KEY_KEY))[OBFUSCATION_KEY_KEY]).toBe(
-      firstKey,
-    );
+    expect(await decryptStored(firstKey, `${AUTH_TOKEN_KEY}:v1`)).toBe('fake_token_for_tests_0002');
     expect(await store.loadToken()).toEqual({ success: true, data: 'fake_token_for_tests_0002' });
   });
 
@@ -93,23 +154,27 @@ describe('createTokenStore: the token', () => {
   it('treats a token whose key was replaced or lost as no token', async () => {
     const { log, store } = setup();
     await store.saveToken(token());
-    await fakeBrowser.storage.local.set({ [OBFUSCATION_KEY_KEY]: btoa('x'.repeat(32)) });
+    const other = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
+    await testDb().meta.put({ key: 'obfuscationKey', value: other } as never);
 
     expect(await store.loadToken()).toEqual({ success: true, data: null });
 
-    await fakeBrowser.storage.local.remove(OBFUSCATION_KEY_KEY);
+    await testDb().meta.delete('obfuscationKey');
     expect(await store.loadToken()).toEqual({ success: true, data: null });
     expect(log.entries().map((entry) => entry.context?.['reason'])).toEqual(['crypto', 'key']);
   });
 
   it('treats an unreadable key as no key and replaces it on the next save', async () => {
     const { log, store } = setup();
-    await fakeBrowser.storage.local.set({ [OBFUSCATION_KEY_KEY]: btoa('ten bytes!') });
+    await testDb().meta.put({ key: 'obfuscationKey', value: 'not a key' } as never);
 
     await store.saveToken(token());
 
     expect(await store.loadToken()).toEqual({ success: true, data: FAKE_TOKEN });
-    expect(log.entries()[0]).toMatchObject({ context: { key: OBFUSCATION_KEY_KEY } });
+    expect(log.entries()[0]).toMatchObject({ context: { key: 'obfuscationKey' } });
   });
 
   it('clears the token and the profile', async () => {
@@ -126,7 +191,7 @@ describe('createTokenStore: the token', () => {
     const { log, store } = setup();
     await store.saveToken(token());
     await store.loadToken();
-    await fakeBrowser.storage.local.set({ [OBFUSCATION_KEY_KEY]: btoa('x'.repeat(32)) });
+    await testDb().meta.put({ key: 'obfuscationKey', value: 'not a key' } as never);
     await store.loadToken();
 
     expect(JSON.stringify(log.entries())).not.toContain(FAKE_TOKEN);
@@ -168,7 +233,11 @@ describe('createTokenStore: storage failures', () => {
   };
 
   it('returns TokenStorageError instead of throwing', async () => {
-    const store = createTokenStore({ storage: broken, logger: createLogger({ dev: false }) });
+    const store = createTokenStore({
+      storage: broken,
+      db: testDb(),
+      logger: createLogger({ dev: false }),
+    });
     const results = [
       await store.saveToken(token()),
       await store.loadToken(),

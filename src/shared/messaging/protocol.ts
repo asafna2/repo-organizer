@@ -58,6 +58,8 @@ export const messageDefinitions = {
     request: z.strictObject({
       offset: z.number().int().min(0).max(1_000_000),
       limit: z.number().int().min(1).max(REPOS_PAGE_LIMIT),
+      /** Pages after this id: unlike `offset`, a sync writing meanwhile moves nothing (L10). */
+      afterId: z.number().int().positive().optional(),
     }),
     response: z.strictObject({
       total: z.number().int().nonnegative(),

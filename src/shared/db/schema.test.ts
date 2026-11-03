@@ -53,6 +53,11 @@ describe('repoRecordSchema', () => {
     ['an unknown status', { status: 'archived' }],
     ['a missing source flag', { sources: { starred: true } }],
     ['a non-string topic', { topics: [7] }],
+    // Security review L4: the caps of the REST schema, and links on https://github.com only.
+    ['a description over 1,000 characters', { description: 'd'.repeat(1001) }],
+    ['more than 20 topics', { topics: Array.from({ length: 21 }, () => 'topic') }],
+    ['an html URL on another host', { htmlUrl: 'https://github.example.test/example-user/x' }],
+    ['an html URL over plain http', { htmlUrl: 'http://github.com/example-user/x' }],
   ])('rejects %s', (_label, patch) => {
     expect(repoRecordSchema.safeParse({ ...sampleRepo, ...patch }).success).toBe(false);
   });

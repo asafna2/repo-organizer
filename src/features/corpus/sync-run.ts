@@ -1,6 +1,7 @@
 // The parts of a corpus sync run that the full and the incremental walks share (PRD 3.5): the
 // dependencies, the outcomes, fetching one page, and writing it with its checkpoint in one Dexie
 // transaction. Logs carry codes and counts only, never names, URLs or tokens.
+import type { Table } from 'dexie';
 import {
   GitHubHttpError,
   GitHubNetworkError,
@@ -9,6 +10,7 @@ import {
   type GitHubApiError,
 } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
+import { SECONDARY_BACKOFF_MS } from '@/features/github-api/rate-limit';
 import type { PageRequestOptions, RepoPage } from '@/features/github-api/repo-page';
 import { STARRED_FIRST_PAGE, fetchStarredPage } from '@/features/github-api/starred-api';
 import { USER_REPOS_FIRST_PAGE, fetchUserReposPage } from '@/features/github-api/user-repos-api';
@@ -21,6 +23,7 @@ import { systemClock, type Clock } from '@/shared/time/clock';
 import {
   fromOwned,
   fromStarred,
+  markSeen,
   mergeRepos,
   type CorpusSource,
   type IncomingRepo,
@@ -28,6 +31,7 @@ import {
 import type { ReconcileDeps, UserDataProbe } from './reconcile';
 import { createRepoStore, laterOf, type RepoStore } from './repo-store';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
+import { MAX_PAGES_PER_CALL } from './walk-guard';
 
 /** PRD 3.5: a checkpoint that has not moved for this long is abandoned and a new run starts. */
 export const CHECKPOINT_MAX_AGE_MS = 60 * 60_000;
@@ -65,6 +69,10 @@ export interface CorpusSyncDeps {
   readonly verifyLimit?: number;
   /** Reconcile: which gone repositories have user data and must be kept (none before P3). */
   readonly hasUserData?: UserDataProbe;
+  /** Reconcile: the tables `hasUserData` reads, held in the purge's transaction (P3). */
+  readonly userTables?: readonly Table[];
+  /** The most pages one call walks per source (MAX_PAGES_PER_CALL by default, review L4). */
+  readonly maxPages?: number;
 }
 
 /** Why a run stopped: an i18n key for the dashboard and a stable code for diagnostics. */
@@ -110,15 +118,17 @@ export interface CorpusSyncResult {
   readonly error: SyncFailure | null;
 }
 
-/** A full run that has not completed: it has a run id and the URL of its next page. */
+/**
+ * A full run that has not completed: it has a run id, and the URL of its next page, or no next
+ * page when every page is written and only the reconcile is left (a worker stopped then, L1).
+ */
 export type UnfinishedRun = SyncState & {
   readonly mode: 'full';
   readonly runId: string;
-  readonly nextUrl: string;
 };
 
 export function isUnfinished(state: SyncState): state is UnfinishedRun {
-  return state.mode === 'full' && state.runId !== null && state.nextUrl !== null;
+  return state.mode === 'full' && state.runId !== null;
 }
 
 export function isCheckpointFresh(state: SyncState, now: number): boolean {
@@ -127,19 +137,42 @@ export function isCheckpointFresh(state: SyncState, now: number): boolean {
   );
 }
 
-/** When a failed run should be tried again, or null when only the user or a schedule can. */
-export function retryAtOf(error: SyncFailure, now: number): number | null {
+/**
+ * When a failed run should be tried again, or null when only the user or a schedule can.
+ * `secondaryLimits` counts the secondary limits in a row, this one included (PRD 3.5, review M4):
+ * the wait is retry-after, but at least 1, 2 and then 4 minutes.
+ */
+export function retryAtOf(error: SyncFailure, now: number, secondaryLimits = 1): number | null {
   if (error instanceof GitHubRateLimitError) {
     return Math.max(error.resetAt, now);
   }
   if (error instanceof GitHubSecondaryRateLimitError) {
-    return now + error.retryAfterMs;
+    const step = Math.min(Math.max(secondaryLimits, 1), SECONDARY_BACKOFF_MS.length) - 1;
+    return now + Math.max(error.retryAfterMs, SECONDARY_BACKOFF_MS[step] ?? 0);
   }
   const transient =
     error instanceof GitHubNetworkError ||
     (error instanceof GitHubHttpError && error.status >= 500);
   return transient ? now + RETRY_SOON_MS : null;
 }
+
+/** Failures every source would repeat; a drain stops at them (review M5). */
+const SHARED_FAILURES: ReadonlySet<string> = new Set([
+  'auth',
+  'rate-limit',
+  'secondary-rate-limit',
+  'network',
+  'storage',
+  'internal',
+]);
+
+/** Whether the failure is not specific to one source, so the other sources should not run. */
+export function isSharedFailure(error: SyncFailure): boolean {
+  return SHARED_FAILURES.has(error.code);
+}
+
+/** After 1, 2 and 4 minutes of backoff, the run waits for the next scheduled sync (review M4). */
+const SLOW_DOWN: SyncFailure = { code: 'secondary-rate-limit', messageKey: 'errors.sync.slowDown' };
 
 export interface Run {
   readonly db: RepoOrganizerDb;
@@ -149,6 +182,7 @@ export interface Run {
   readonly log: Logger;
   readonly signal: AbortSignal | null;
   readonly onPage: (progress: PageProgress) => Promise<void>;
+  readonly maxPages: number;
   readonly states: SyncStateStore;
   readonly repos: RepoStore;
   readonly reconcile: ReconcileDeps;
@@ -165,6 +199,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
     log,
     signal: deps.signal ?? null,
     onPage: deps.onPage ?? (() => Promise.resolve()),
+    maxPages: deps.maxPages ?? MAX_PAGES_PER_CALL,
     states: createSyncStateStore(deps.db, log),
     repos: createRepoStore(deps.db, log),
     reconcile: {
@@ -174,6 +209,7 @@ export function toRun(deps: CorpusSyncDeps): Run {
       logger: log,
       ...(deps.verifyLimit === undefined ? {} : { verifyLimit: deps.verifyLimit }),
       ...(deps.hasUserData === undefined ? {} : { hasUserData: deps.hasUserData }),
+      ...(deps.userTables === undefined ? {} : { userTables: deps.userTables }),
     },
   };
 }
@@ -191,9 +227,27 @@ export const CLEARED_RUN = {
   runId: null,
   nextUrl: null,
   checkpointAt: null,
+  skippedItems: 0,
 } as const;
 
 export type PageResult = Result<RepoPage<IncomingRepo>, GitHubApiError>;
+
+/** What a page writes: its valid items, and the stored repositories it listed but not validly. */
+export interface PageWrite {
+  readonly items: readonly IncomingRepo[];
+  /** Invalid items with a readable id: only `seen` changes on their stored records (H1). */
+  readonly seenIds: readonly number[];
+  /** Invalid items without a readable id: the run cannot tell which repositories they were. */
+  readonly unidentified: number;
+}
+
+export function toPageWrite(page: RepoPage<IncomingRepo>): PageWrite {
+  return {
+    items: page.items,
+    seenIds: page.invalidIds,
+    unidentified: page.invalid.length - page.invalidIds.length,
+  };
+}
 
 export async function fetchPage(run: Run, source: CorpusSource, url: string): Promise<PageResult> {
   const options: PageRequestOptions = {
@@ -210,23 +264,36 @@ export async function fetchPage(run: Run, source: CorpusSource, url: string): Pr
 
 /**
  * Merges and writes a page and, for a full run, its checkpoint, in one transaction: either both
- * land or neither does. Only Dexie calls run inside it (a fetch would end the transaction).
+ * land or neither does. Only Dexie calls run inside it (a fetch would end the transaction). A
+ * stored repository the page listed but could not write keeps its fields and is stamped as seen;
+ * the items the run cannot account for add up in the checkpoint's `skippedItems` (review H1).
+ * Answers the saved checkpoint, or null without one.
  */
 export function writePage(
   run: Run,
   source: CorpusSource,
   runId: string,
-  items: readonly IncomingRepo[],
+  page: PageWrite,
   checkpoint: SyncState | null,
-): Promise<Result<void, CorpusStorageError>> {
+): Promise<Result<SyncState | null, CorpusStorageError>> {
+  const context = { source, runId };
+  const validIds = new Set(page.items.map((item) => item.fields.id));
+  const seenIds = page.seenIds.filter((id) => !validIds.has(id));
   return tryCatchAsync(
     () =>
       run.db.transaction('rw', run.db.repos, run.db.syncState, async () => {
-        const stored = await run.repos.findByIds(items.map((item) => item.fields.id));
-        await run.repos.putMany(mergeRepos(stored, items, { source, runId }));
-        if (checkpoint !== null) {
-          await run.states.save(checkpoint);
+        const stored = await run.repos.findByIds([...validIds, ...seenIds]);
+        const merged = await run.repos.putMany(mergeRepos(stored, page.items, context));
+        const unwritten = [...seenIds, ...merged.skippedIds].flatMap((id) => {
+          const repo = stored.get(id);
+          return repo === undefined ? [] : [markSeen(repo, context)];
+        });
+        const stamped = await run.repos.putMany(unwritten);
+        if (checkpoint === null) {
+          return null;
         }
+        const skipped = page.unidentified + stamped.skipped;
+        return run.states.save({ ...checkpoint, skippedItems: checkpoint.skippedItems + skipped });
       }),
     () => new CorpusStorageError(),
   );
@@ -236,6 +303,11 @@ export function isAborted(run: Run, error?: GitHubApiError): boolean {
   return run.signal?.aborted === true || (error instanceof GitHubNetworkError && error.aborted);
 }
 
+/**
+ * Records the failure on the source. A full run keeps its checkpoint for a retry, unless the
+ * failure is the source's own and will not pass by itself (a 403 for one list, data of the wrong
+ * shape): then the run is abandoned, so it no longer holds up later syncs (review M5).
+ */
 export async function failRun(
   run: Run,
   source: CorpusSource,
@@ -243,10 +315,17 @@ export async function failRun(
   state: SyncState,
   error: SyncFailure,
 ): Promise<SourceOutcome> {
-  run.log.warn('A corpus sync stopped.', { source, mode, code: error.code });
-  const lastError = { code: error.code, message: error.messageKey, at: nowIso(run) };
-  await run.states.save({ ...state, phase: 'error', lastError });
-  return { status: 'failed', source, mode, error, retryAt: retryAtOf(error, run.clock.now()) };
+  const limited = error instanceof GitHubSecondaryRateLimitError;
+  const secondaryLimits = limited ? state.secondaryLimits + 1 : state.secondaryLimits;
+  const givesUp = limited && secondaryLimits > SECONDARY_BACKOFF_MS.length;
+  const failure = givesUp ? SLOW_DOWN : error;
+  const retryAt = givesUp ? null : retryAtOf(error, run.clock.now(), secondaryLimits);
+  run.log.warn('A corpus sync stopped.', { source, mode, code: failure.code, secondaryLimits });
+  const lastError = { code: failure.code, message: failure.messageKey, at: nowIso(run) };
+  const abandon = mode === 'full' && retryAt === null && !isSharedFailure(failure);
+  const kept = abandon ? { ...state, ...CLEARED_RUN } : state;
+  await run.states.save({ ...kept, phase: 'error', lastError, secondaryLimits });
+  return { status: 'failed', source, mode, error: failure, retryAt };
 }
 
 /** Cancel abandons every unfinished run, so `sync:resume` does not pick one up again. */
@@ -261,14 +340,25 @@ export async function cancelRun(
   return { status: 'cancelled', source, mode };
 }
 
+/**
+ * The result of a call: idle without outcomes, cancelled when a source was, failed when any source
+ * failed (the first failure, and the earliest retry), else completed.
+ */
 export function summarize(outcomes: readonly SourceOutcome[]): CorpusSyncResult {
-  const last = outcomes.at(-1);
-  if (last === undefined) {
+  if (outcomes.length === 0) {
     return { status: 'idle', outcomes, retryAt: null, error: null };
   }
-  return last.status === 'failed'
-    ? { status: 'failed', outcomes, retryAt: last.retryAt, error: last.error }
-    : { status: last.status, outcomes, retryAt: null, error: null };
+  if (outcomes.some((outcome) => outcome.status === 'cancelled')) {
+    return { status: 'cancelled', outcomes, retryAt: null, error: null };
+  }
+  const failed = outcomes.flatMap((outcome) => (outcome.status === 'failed' ? [outcome] : []));
+  const first = failed[0];
+  if (first === undefined) {
+    return { status: 'completed', outcomes, retryAt: null, error: null };
+  }
+  const retries = failed.flatMap((outcome) => (outcome.retryAt === null ? [] : [outcome.retryAt]));
+  const retryAt = retries.length === 0 ? null : Math.min(...retries);
+  return { status: 'failed', outcomes, retryAt, error: first.error };
 }
 
 /** A thrown error (the database closed under the run) becomes a failed result, never a throw. */

@@ -24,7 +24,7 @@ import type { SyncState } from '@/shared/db/types';
 import { createLogger } from '@/shared/logger';
 import { manualClock } from '@/shared/time/clock';
 import { createSyncLock } from './sync-lock';
-import { readSyncProgress } from './sync-progress';
+import { createProgressReporter, readSyncProgress, type SyncProgress } from './sync-progress';
 import {
   ALARM_FULL,
   ALARM_INCREMENTAL,
@@ -46,12 +46,13 @@ function fired(name: string) {
 
 function scheduler(overrides: Partial<SchedulerDeps> = {}) {
   let runs = 0;
+  const clock = manualClock(SYNC_NOW);
   return createSyncScheduler({
     db: testDb(),
     alarms: fakeBrowser.alarms,
-    getClient: () => Promise.resolve(testClient()),
+    getClient: () => Promise.resolve(testClient({ clock })),
     lock: createSyncLock({ name: `corpus-sync-test-${crypto.randomUUID()}` }),
-    clock: manualClock(SYNC_NOW),
+    clock,
     logger: createLogger({ dev: false }),
     newRunId: () => {
       runs += 1;
@@ -326,13 +327,13 @@ describe('start, cancel and status', () => {
     expect(scheduled.isRunning()).toBe(true);
     expect((await scheduled.status()).running).toBe(true);
     expect(await scheduled.start('full')).toEqual({ status: 'busy' });
-    expect(scheduled.cancel()).toBe(true);
+    expect(await scheduled.cancel()).toBe(true);
     release();
 
     const result = first.status === 'started' ? await first.done : null;
     expect(result?.status).toBe('cancelled');
     expect(scheduled.isRunning()).toBe(false);
-    expect(scheduled.cancel()).toBe(false);
+    expect(await scheduled.cancel()).toBe(false);
   });
 
   it('reports the stored state of each source and whether a sync runs', async () => {
@@ -349,15 +350,29 @@ describe('start, cancel and status', () => {
 
   it('publishes progress in sync.progress while it runs and when it ends', async () => {
     serveCorpus(150);
-    const scheduled = scheduler();
+    const published = createProgressReporter();
+    const report = vi.fn<(progress: SyncProgress) => Promise<void>>(published.report);
+    const scheduled = scheduler({ progress: { ...published, report } });
 
     const started = await scheduled.start('full');
     await (started.status === 'started' ? started.done : null);
 
+    const steps = report.mock.calls.map(([progress]) => [
+      progress.phase,
+      progress.source,
+      progress.pages,
+      progress.items,
+    ]);
+    expect(steps).toEqual([
+      ['running', null, 0, 0],
+      ['running', 'starred', 1, 100],
+      ['running', 'starred', 2, 150],
+      ['running', 'owned', 1, 1],
+      ['idle', 'owned', 1, 1],
+    ]);
     expect(await readSyncProgress()).toMatchObject({
       phase: 'idle',
       kind: 'full',
-      source: 'owned',
       error: null,
       startedAt: SYNC_NOW_ISO,
     });

@@ -10,6 +10,11 @@ export interface RepoPage<T> {
   readonly items: readonly T[];
   /** Items that failed validation, by index and field path, never with their values. */
   readonly invalid: readonly InvalidItem[];
+  /**
+   * The ids of the invalid items that still carry a readable id: the run saw those repositories.
+   * An invalid item without one leaves the run unable to tell what it saw (review H1).
+   */
+  readonly invalidIds: readonly number[];
   /** Link `rel="next"`: the checkpoint to resume from, or null on the last page. */
   readonly nextUrl: string | null;
   readonly etag: string | null;
@@ -26,23 +31,35 @@ export function signalOnly(options: PageRequestOptions): RequestOptions {
   return options.signal === undefined ? {} : { signal: options.signal };
 }
 
+/** The schemas of one list: each item in full, and only its id for an item that fails. */
+export interface ItemSchemas<T> {
+  readonly item: z.ZodType<T>;
+  readonly id: z.ZodType<number>;
+}
+
 export function toRepoPage<T>(
   response: GitHubResponse<readonly unknown[]>,
-  schema: z.ZodType<T>,
+  schemas: ItemSchemas<T>,
   log: Logger,
   source: string,
 ): RepoPage<T> {
-  const { valid, invalid } = parseEach(schema, response.data);
+  const { valid, invalid } = parseEach(schemas.item, response.data);
+  const invalidIds = invalid.flatMap(({ index }) => {
+    const id = schemas.id.safeParse(response.data[index]);
+    return id.success ? [id.data] : [];
+  });
   if (invalid.length > 0) {
     log.warn('Skipped GitHub items that failed validation.', {
       source,
       count: invalid.length,
+      withoutId: invalid.length - invalidIds.length,
       items: invalid,
     });
   }
   return {
     items: valid,
     invalid,
+    invalidIds,
     nextUrl: response.nextUrl,
     etag: response.etag,
     rateLimit: response.rateLimit,

@@ -41,6 +41,8 @@ export interface ProgressStorage {
 export interface ProgressReporter {
   /** Validates and writes the progress; never throws. */
   readonly report: (progress: SyncProgress) => Promise<void>;
+  /** The last published progress, or null. */
+  readonly read: () => Promise<SyncProgress | null>;
 }
 
 export function createProgressReporter(
@@ -48,6 +50,7 @@ export function createProgressReporter(
   log: Logger = sharedLogger,
 ): ProgressReporter {
   return {
+    read: () => readSyncProgress(storage, log),
     report: async (progress) => {
       const valid = syncProgressSchema.safeParse(progress);
       if (!valid.success) {

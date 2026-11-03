@@ -9,10 +9,9 @@
 // Gate G6 interim default (spike not run yet): no conditional requests (no ETag on page 1), and
 // the owned list is reconciled in full on every run, without `since`.
 import { GitHubValidationError, type GitHubApiError } from '@/features/github-api/errors';
-import { STARRED_FIRST_PAGE } from '@/features/github-api/starred-api';
-import type { IsoDateTime, SyncState } from '@/shared/db/types';
-import { ok } from '@/shared/result';
-import type { CorpusSource, IncomingRepo } from './merge-repos';
+import type { SyncState } from '@/shared/db/types';
+import { runIncremental } from './corpus-incremental';
+import type { CorpusSource } from './merge-repos';
 import { purgeGoneRepos, reconcileSource } from './reconcile';
 import {
   CLEARED_RUN,
@@ -24,10 +23,12 @@ import {
   guarded,
   isAborted,
   isCheckpointFresh,
+  isSharedFailure,
   isUnfinished,
   laterOf,
   nowIso,
   summarize,
+  toPageWrite,
   toRun,
   writePage,
   type CorpusSyncDeps,
@@ -36,6 +37,7 @@ import {
   type SourceOutcome,
   type UnfinishedRun,
 } from './sync-run';
+import { EMPTY_TRAIL, nextProblem, walked, type WalkTrail } from './walk-guard';
 
 export {
   CHECKPOINT_MAX_AGE_MS,
@@ -55,9 +57,8 @@ export type {
   UnfinishedRun,
 } from './sync-run';
 
-interface Cursor {
+interface Cursor extends WalkTrail {
   readonly url: string | null;
-  readonly pages: number;
   readonly items: number;
 }
 
@@ -74,6 +75,7 @@ function freshFullRun(run: Run, state: SyncState, source: CorpusSource): Unfinis
     nextUrl: FIRST_PAGE[source],
     checkpointAt: nowIso(run),
     lastError: null,
+    skippedItems: 0,
   };
 }
 
@@ -113,16 +115,23 @@ async function fullStep(
   if (!page.success) {
     return { kind: 'stop', outcome: await stopFull(run, source, start, state, page.error) };
   }
-  const next = { ...state, nextUrl: page.data.nextUrl, checkpointAt: nowIso(run) };
-  const written = await writePage(run, source, start.runId, page.data.items, next);
+  const trail = walked(cursor, cursor.url, run.client.baseUrl);
+  const bad = nextProblem(page.data.nextUrl, trail, run.client.baseUrl, run.maxPages);
+  if (bad !== null) {
+    return { kind: 'stop', outcome: await failRun(run, source, 'full', state, bad) };
+  }
+  // A page that came back ends a series of secondary rate limits (review M4).
+  const next = {
+    ...state,
+    nextUrl: page.data.nextUrl,
+    checkpointAt: nowIso(run),
+    secondaryLimits: 0,
+  };
+  const written = await writePage(run, source, start.runId, toPageWrite(page.data), next);
   if (!written.success) {
     return { kind: 'stop', outcome: await failRun(run, source, 'full', state, written.error) };
   }
-  const moved = {
-    url: page.data.nextUrl,
-    pages: cursor.pages + 1,
-    items: cursor.items + page.data.items.length,
-  };
+  const moved = { ...trail, url: page.data.nextUrl, items: cursor.items + page.data.items.length };
   await run.onPage({
     source,
     mode: 'full',
@@ -130,7 +139,7 @@ async function fullStep(
     pages: moved.pages,
     items: moved.items,
   });
-  return { kind: 'next', state: next, cursor: moved };
+  return { kind: 'next', state: written.data ?? next, cursor: moved };
 }
 
 async function completeFull(
@@ -141,7 +150,7 @@ async function completeFull(
   cursor: Cursor,
 ): Promise<SourceOutcome> {
   // The run saw every page: only now may the repositories it did not see lose the source.
-  await reconcileSource(run.reconcile, source, start.runId);
+  await reconcileSource(run.reconcile, source, start.runId, { clean: state.skippedItems === 0 });
   const newest =
     source === 'starred'
       ? laterOf(state.highWaterMark, await run.repos.newestStarredAt(start.runId))
@@ -163,8 +172,9 @@ async function walkFull(
   source: CorpusSource,
   start: UnfinishedRun,
 ): Promise<SourceOutcome> {
-  let state: SyncState = await run.states.save({ ...start, phase: 'running' });
-  let cursor: Cursor = { url: start.nextUrl, pages: 0, items: 0 };
+  // A new start clears the last error: a 401 blocks scheduled syncs only while it is current (M2).
+  let state: SyncState = await run.states.save({ ...start, phase: 'running', lastError: null });
+  let cursor: Cursor = { ...EMPTY_TRAIL, url: start.nextUrl, items: 0 };
   while (cursor.url !== null) {
     const step = await fullStep(run, source, start, state, { ...cursor, url: cursor.url });
     if (step.kind === 'stop') {
@@ -183,14 +193,20 @@ async function runFullSource(run: Run, source: CorpusSource): Promise<SourceOutc
   return walkFull(run, source, resumable ? stored : freshFullRun(run, stored, source));
 }
 
-/** Runs every source that has an unfinished full run, in order; stops at the first that fails. */
+/**
+ * Runs every source that has an unfinished full run, in order. A cancel, or a failure that every
+ * source would repeat, stops it; a failure of one source alone does not (review M5).
+ */
 async function drain(run: Run): Promise<readonly SourceOutcome[]> {
   let outcomes: readonly SourceOutcome[] = [];
   for (const source of CORPUS_SOURCES) {
     if (isUnfinished(await run.states.load(source))) {
       const outcome = await runFullSource(run, source);
       outcomes = [...outcomes, outcome];
-      if (outcome.status !== 'completed') {
+      if (
+        outcome.status === 'cancelled' ||
+        (outcome.status === 'failed' && isSharedFailure(outcome.error))
+      ) {
         return outcomes;
       }
     }
@@ -217,90 +233,6 @@ async function fullSync(run: Run): Promise<CorpusSyncResult> {
   return drainAndPurge(run);
 }
 
-interface IncrementalCursor extends Cursor {
-  readonly newest: IsoDateTime | null;
-}
-
-type IncrementalStep =
-  | { readonly kind: 'next'; readonly cursor: IncrementalCursor }
-  | { readonly kind: 'stop'; readonly outcome: SourceOutcome };
-
-function newerThan(since: number | null): (item: IncomingRepo) => boolean {
-  return (item) =>
-    since === null || (item.starredAt !== null && Date.parse(item.starredAt) > since);
-}
-
-async function incrementalStep(
-  run: Run,
-  state: SyncState & { readonly runId: string },
-  since: number | null,
-  cursor: IncrementalCursor & { readonly url: string },
-): Promise<IncrementalStep> {
-  if (isAborted(run)) {
-    return { kind: 'stop', outcome: await cancelRun(run, 'starred', 'incremental') };
-  }
-  const page = await fetchPage(run, 'starred', cursor.url);
-  if (!page.success) {
-    const outcome = isAborted(run, page.error)
-      ? await cancelRun(run, 'starred', 'incremental')
-      : await failRun(run, 'starred', 'incremental', state, page.error);
-    return { kind: 'stop', outcome };
-  }
-  const fresh = page.data.items.filter(newerThan(since));
-  const written =
-    fresh.length === 0 ? ok(undefined) : await writePage(run, 'starred', state.runId, fresh, null);
-  if (!written.success) {
-    const outcome = await failRun(run, 'starred', 'incremental', state, written.error);
-    return { kind: 'stop', outcome };
-  }
-  const moved = {
-    url: fresh.length < page.data.items.length ? null : page.data.nextUrl,
-    pages: cursor.pages + 1,
-    items: cursor.items + fresh.length,
-    newest: fresh.reduce((newest, item) => laterOf(newest, item.starredAt), cursor.newest),
-  };
-  const progress = { pages: moved.pages, items: moved.items };
-  await run.onPage({ source: 'starred', mode: 'incremental', runId: state.runId, ...progress });
-  return { kind: 'next', cursor: moved };
-}
-
-/** New stars only: page 1 onwards until a star at or before the mark; the mark moves at the end. */
-async function runIncremental(run: Run): Promise<SourceOutcome> {
-  const stored = await run.states.load('starred');
-  const runId = run.newRunId();
-  const state = { ...stored, phase: 'running', mode: 'incremental', runId, nextUrl: null } as const;
-  await run.states.save({ ...state, checkpointAt: null, lastError: null });
-  const since = state.highWaterMark === null ? null : Date.parse(state.highWaterMark);
-  let cursor: IncrementalCursor = {
-    url: STARRED_FIRST_PAGE,
-    pages: 0,
-    items: 0,
-    newest: state.highWaterMark,
-  };
-  while (cursor.url !== null) {
-    const step = await incrementalStep(run, state, since, { ...cursor, url: cursor.url });
-    if (step.kind === 'stop') {
-      return step.outcome;
-    }
-    cursor = step.cursor;
-  }
-  const highWaterMark = cursor.newest;
-  await run.states.save({
-    ...state,
-    ...CLEARED_RUN,
-    highWaterMark,
-    lastSuccessAt: nowIso(run),
-    lastError: null,
-  });
-  return {
-    status: 'completed',
-    source: 'starred',
-    mode: 'incremental',
-    pages: cursor.pages,
-    items: cursor.items,
-  };
-}
-
 /**
  * A full sync of every source (PRD 3.5 "reconcile"): fresh checkpoints are resumed, the others
  * start from page 1. Each completed source marks its removals.
@@ -316,9 +248,21 @@ export function resumeSync(deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
   return guarded(run, () => drainAndPurge(run));
 }
 
+/** An incremental sync runs a full one when the last full sync is older than this (review M3). */
+export const FULL_SYNC_MAX_AGE_MS = 24 * 60 * 60_000;
+
+function isFullDue(run: Run, lastFullAt: string | null | undefined): boolean {
+  return (
+    lastFullAt === null ||
+    lastFullAt === undefined ||
+    run.clock.now() - Date.parse(lastFullAt) > FULL_SYNC_MAX_AGE_MS
+  );
+}
+
 /**
- * New stars only (PRD 3.5). The first sync, and a sync while a full run is unfinished, run the
- * full sync instead.
+ * New stars only (PRD 3.5). The first sync, a sync while a full run is unfinished, and a sync more
+ * than a day after the last full one run the full sync instead: a scheduled full sync that found
+ * the lock taken is not lost (review M3).
  */
 export function runIncrementalSync(deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
   const run = toRun(deps);
@@ -327,7 +271,7 @@ export function runIncrementalSync(deps: CorpusSyncDeps): Promise<CorpusSyncResu
     if (states.some(isUnfinished)) {
       return drainAndPurge(run);
     }
-    if (states[0]?.lastFullAt === null) {
+    if (isFullDue(run, states[0]?.lastFullAt)) {
       return fullSync(run);
     }
     return summarize([await runIncremental(run)]);

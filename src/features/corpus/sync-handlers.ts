@@ -23,9 +23,8 @@ export function createSyncHandlers(deps: SyncHandlerDeps): MessageHandlers<Messa
       // The run goes on after the answer; its result reaches the dashboard via sync.progress.
       return ok({ accepted: outcome.status === 'started' });
     },
-    'sync/cancel': () => Promise.resolve(ok({ accepted: scheduler.cancel() })),
+    'sync/cancel': async () => ok({ accepted: await scheduler.cancel() }),
     'sync/status': async () => ok(await scheduler.status()),
-    'repos/list': async ({ offset, limit }) =>
-      ok({ total: await repos.count(), items: await repos.list(offset, limit) }),
+    'repos/list': async (query) => ok(await repos.page(query)),
   };
 }

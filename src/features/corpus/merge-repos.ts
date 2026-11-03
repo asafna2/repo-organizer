@@ -68,6 +68,8 @@ export function mergeRepo(
 ): Repo {
   return {
     ...item.fields,
+    // A list without node_id (G6) keeps the id the other list stored (review L5).
+    nodeId: item.fields.nodeId ?? stored?.nodeId ?? null,
     starredAt: starredAtOf(stored, item, context.source),
     sources: withSource(stored?.sources ?? NO_SOURCES, context.source),
     seen: withSeen(stored?.seen ?? NOT_SEEN, context),
@@ -75,6 +77,14 @@ export function mergeRepo(
     status: 'active',
     goneAt: null,
   };
+}
+
+/**
+ * A stored record that the run saw in its list but could not validate in full (review H1): only
+ * `seen` changes, so reconcile does not count it as missing; its GitHub fields stay as they were.
+ */
+export function markSeen(stored: Repo, context: MergeContext): Repo {
+  return { ...stored, seen: withSeen(stored.seen, context) };
 }
 
 /** The records to write for a page: one per distinct incoming id. Inputs are never changed. */

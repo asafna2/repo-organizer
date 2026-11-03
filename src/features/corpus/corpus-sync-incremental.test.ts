@@ -119,6 +119,24 @@ describe('runIncrementalSync', () => {
     expect((await loadStates(testDb())).starred.lastFullAt).toBe(SYNC_NOW_ISO);
   });
 
+  it('runs a full sync instead when the last one is more than a day old (review M3)', async () => {
+    const owned = requestLog();
+    server.use(
+      starredHandler(starredItemsJson(10)),
+      userReposHandler([restRepoJson(900)], { onRequest: owned.onRequest }),
+    );
+    await seedState(testDb(), {
+      ...initialSyncState('starred'),
+      highWaterMark: starredAtOf(0),
+      lastFullAt: new Date(SYNC_NOW - 24 * 60 * 60_000 - 1).toISOString(),
+    });
+
+    const result = await runIncrementalSync(syncDeps(testDb()));
+
+    expect(result.outcomes.map((outcome) => outcome.mode)).toEqual(['full', 'full']);
+    expect(owned.pages()).toEqual([1]);
+  });
+
   it('resumes an unfinished full run instead of starting an incremental one', async () => {
     const log = requestLog();
     server.use(

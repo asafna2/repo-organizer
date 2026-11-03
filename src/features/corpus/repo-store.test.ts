@@ -23,7 +23,7 @@ describe('createRepoStore: writes', () => {
 
     const result = await store.putMany([storedRepo(1), broken, storedRepo(3)]);
 
-    expect(result).toEqual({ written: 2, skipped: 1 });
+    expect(result).toEqual({ written: 2, skipped: 1, skippedIds: [2] });
     expect(await store.count()).toBe(2);
     expect(log.entries()[0]).toMatchObject({ level: 'warn', context: { count: 1 } });
     expect(JSON.stringify(log.entries())).not.toContain('secret-name');

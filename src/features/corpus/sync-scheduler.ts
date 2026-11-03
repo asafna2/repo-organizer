@@ -22,34 +22,38 @@ import {
   type CorpusSyncResult,
   type PageProgress,
 } from './corpus-sync';
+import {
+  ALARM_FULL,
+  ALARM_FULL_RETRY,
+  ALARM_INCREMENTAL,
+  ALARM_RESUME,
+  FULL_RETRY_DELAY_MS,
+  RESUME_PERIOD_MINUTES,
+  ensureAlarms,
+  ensurePeriodic,
+  isAuthBlocked,
+  scheduleResume,
+  type AlarmsApi,
+} from './sync-alarms';
+import { adoptAccount, storedProfileLogin } from './sync-account';
+import { abandonUnfinished, settleLeftovers } from './sync-cancel';
 import { createSyncLock, type LockLease, type SyncLock } from './sync-lock';
 import { createProgressReporter, type ProgressReporter, type SyncProgress } from './sync-progress';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
 
-export const ALARM_INCREMENTAL = 'sync:incremental';
-export const ALARM_FULL = 'sync:full';
-export const ALARM_RESUME = 'sync:resume';
-export const INCREMENTAL_PERIOD_MINUTES = 6 * 60;
-export const FULL_PERIOD_MINUTES = 24 * 60;
-export const RESUME_PERIOD_MINUTES = 1;
+export {
+  ALARM_FULL,
+  ALARM_FULL_RETRY,
+  ALARM_INCREMENTAL,
+  ALARM_RESUME,
+  FULL_PERIOD_MINUTES,
+  INCREMENTAL_PERIOD_MINUTES,
+  RESUME_PERIOD_MINUTES,
+} from './sync-alarms';
+export type { AlarmInfo, AlarmsApi } from './sync-alarms';
+
 /** D16: a browser start runs a full sync when the last one is at least this old. */
 export const STARTUP_FULL_AFTER_MS = 12 * 60 * 60_000;
-
-export interface AlarmInfo {
-  readonly name: string;
-  readonly scheduledTime: number;
-  readonly periodInMinutes?: number;
-}
-
-/** The part of `browser.alarms` the scheduler uses. */
-export interface AlarmsApi {
-  readonly create: (
-    name: string,
-    info: { delayInMinutes?: number; periodInMinutes?: number; when?: number },
-  ) => Promise<void>;
-  readonly get: (name: string) => Promise<AlarmInfo | undefined>;
-  readonly clear: (name: string) => Promise<boolean>;
-}
 
 export interface SchedulerDeps {
   readonly db?: RepoOrganizerDb;
@@ -61,6 +65,8 @@ export interface SchedulerDeps {
   readonly logger?: Logger;
   readonly progress?: ProgressReporter;
   readonly newRunId?: () => string;
+  /** The login of the verified profile; the stored `auth.profile` by default (review L9). */
+  readonly getLogin?: () => Promise<string | null>;
 }
 
 /** `resume` continues unfinished full runs only. */
@@ -87,8 +93,11 @@ export interface SyncScheduler {
   readonly ensureAlarms: () => Promise<void>;
   /** A sync the user asked for ("Sync now", the dashboard opening, a new token). */
   readonly start: (kind: SyncKind) => Promise<StartOutcome>;
-  /** Cancels the sync of this context at its next page; false when none runs. */
-  readonly cancel: () => boolean;
+  /**
+   * Cancels the sync of this context at its next page; with no request in flight, abandons the
+   * unfinished runs and their resume alarm (review M6). False when there was nothing to cancel.
+   */
+  readonly cancel: () => Promise<boolean>;
   readonly isRunning: () => boolean;
   readonly status: () => Promise<SyncStatusSnapshot>;
   /** Adds the onInstalled, onStartup and onAlarm listeners; call once, synchronously. */
@@ -112,6 +121,7 @@ interface Context {
   readonly log: Logger;
   readonly progress: ProgressReporter;
   readonly newRunId: (() => string) | null;
+  readonly getLogin: () => Promise<string | null>;
   readonly states: SyncStateStore;
 }
 
@@ -127,12 +137,9 @@ function toContext(deps: SchedulerDeps): Context {
     log,
     progress: deps.progress ?? createProgressReporter(browser.storage.local, log),
     newRunId: deps.newRunId ?? null,
+    getLogin: deps.getLogin ?? storedProfileLogin,
     states: createSyncStateStore(db, log),
   };
-}
-
-function isAuthBlocked(states: readonly SyncState[]): boolean {
-  return states.some((state) => state.lastError?.code === 'auth');
 }
 
 function runKind(kind: SyncKind, deps: CorpusSyncDeps): Promise<CorpusSyncResult> {
@@ -140,37 +147,6 @@ function runKind(kind: SyncKind, deps: CorpusSyncDeps): Promise<CorpusSyncResult
     return runFullSync(deps);
   }
   return kind === 'incremental' ? runIncrementalSync(deps) : resumeSync(deps);
-}
-
-async function ensurePeriodic(alarms: AlarmsApi, name: string, minutes: number): Promise<void> {
-  const existing = await alarms.get(name);
-  if (existing?.periodInMinutes !== minutes) {
-    await alarms.create(name, { delayInMinutes: minutes, periodInMinutes: minutes });
-  }
-}
-
-async function ensureAlarms(ctx: Context): Promise<void> {
-  await ensurePeriodic(ctx.alarms, ALARM_INCREMENTAL, INCREMENTAL_PERIOD_MINUTES);
-  await ensurePeriodic(ctx.alarms, ALARM_FULL, FULL_PERIOD_MINUTES);
-  const states = await ctx.states.loadMany(CORPUS_SOURCES);
-  if (states.some(isUnfinished) && !isAuthBlocked(states)) {
-    await ensurePeriodic(ctx.alarms, ALARM_RESUME, RESUME_PERIOD_MINUTES);
-  } else {
-    await ctx.alarms.clear(ALARM_RESUME);
-  }
-}
-
-/** After a run: resume at the retry time while a full run is unfinished, else no resume alarm. */
-async function scheduleResume(ctx: Context, result: CorpusSyncResult): Promise<void> {
-  const states = await ctx.states.loadMany(CORPUS_SOURCES);
-  if (result.status === 'failed' && result.retryAt !== null && states.some(isUnfinished)) {
-    await ctx.alarms.create(ALARM_RESUME, {
-      when: result.retryAt,
-      periodInMinutes: RESUME_PERIOD_MINUTES,
-    });
-  } else {
-    await ctx.alarms.clear(ALARM_RESUME);
-  }
 }
 
 function iso(epochMs: number): string {
@@ -195,6 +171,7 @@ async function runLocked(
   lease: LockLease,
   signal: AbortSignal,
 ): Promise<CorpusSyncResult> {
+  await adoptAccount(ctx);
   const startedAt = iso(ctx.clock.now());
   let last: SyncProgress = {
     ...{ phase: 'running', kind, source: null, pages: 0, items: 0 },
@@ -212,7 +189,7 @@ async function runLocked(
     ...{ db: ctx.db, client, clock: ctx.clock, logger: ctx.log, signal, onPage },
     ...(ctx.newRunId === null ? {} : { newRunId: ctx.newRunId }),
   });
-  await scheduleResume(ctx, result);
+  await scheduleResume(ctx.alarms, ctx.states, result);
   await ctx.progress.report(finalProgress(last, result, ctx.clock.now()));
   return result;
 }
@@ -302,30 +279,59 @@ async function start(rt: Runtime, kind: SyncKind, scheduled: boolean): Promise<S
   return client === null ? { status: 'no-token' } : launch(rt, kind, client);
 }
 
-async function runScheduled(rt: Runtime, kind: SyncKind): Promise<void> {
+/** A scheduled sync. A full one that finds the lock taken tries again later (review M3). */
+async function runScheduled(rt: Runtime, kind: SyncKind): Promise<StartOutcome['status']> {
   const outcome = await start(rt, kind, true);
   if (outcome.status === 'started') {
     await outcome.done;
+  }
+  if (outcome.status === 'busy' && kind === 'full') {
+    await rt.ctx.alarms.create(ALARM_FULL_RETRY, {
+      when: rt.ctx.clock.now() + FULL_RETRY_DELAY_MS,
+    });
+  }
+  return outcome.status;
+}
+
+/** The retried full sync runs unless a full sync completed since it was put off. */
+async function retryFull(rt: Runtime): Promise<void> {
+  const { lastFullAt } = await rt.ctx.states.load('starred');
+  const since = lastFullAt === null ? null : rt.ctx.clock.now() - Date.parse(lastFullAt);
+  if (since === null || since > FULL_RETRY_DELAY_MS) {
+    await runScheduled(rt, 'full');
+  }
+}
+
+async function resumeOrClear(rt: Runtime): Promise<void> {
+  const unfinished = (await rt.ctx.states.loadMany(CORPUS_SOURCES)).some(isUnfinished);
+  const status = unfinished ? await runScheduled(rt, 'resume') : null;
+  if (status === null) {
+    await settleLeftovers(rt.ctx);
+  }
+  // Nothing to resume, or nothing that may run without the user: the worker stops waking up.
+  if (status === null || status === 'blocked' || status === 'no-token') {
+    await rt.ctx.alarms.clear(ALARM_RESUME);
   }
 }
 
 async function handleAlarm(rt: Runtime, alarm: { readonly name: string }): Promise<void> {
   if (alarm.name === ALARM_INCREMENTAL || alarm.name === ALARM_FULL) {
     await runScheduled(rt, alarm.name === ALARM_FULL ? 'full' : 'incremental');
-    return;
-  }
-  if (alarm.name !== ALARM_RESUME) {
-    return;
-  }
-  if ((await rt.ctx.states.loadMany(CORPUS_SOURCES)).some(isUnfinished)) {
-    await runScheduled(rt, 'resume');
-  } else {
-    await rt.ctx.alarms.clear(ALARM_RESUME);
+  } else if (alarm.name === ALARM_FULL_RETRY) {
+    await retryFull(rt);
+  } else if (alarm.name === ALARM_RESUME) {
+    await resumeOrClear(rt);
   }
 }
 
+/** Browser start or install: no run can be going on in this new worker (review L2). */
+async function prepare(rt: Runtime): Promise<void> {
+  await ensureAlarms(rt.ctx.alarms, rt.ctx.states);
+  await settleLeftovers(rt.ctx);
+}
+
 async function handleStartup(rt: Runtime): Promise<void> {
-  await ensureAlarms(rt.ctx);
+  await prepare(rt);
   const starred = await rt.ctx.states.load('starred');
   const lastFull = starred.lastFullAt === null ? null : Date.parse(starred.lastFullAt);
   if (lastFull === null || rt.ctx.clock.now() - lastFull >= STARTUP_FULL_AFTER_MS) {
@@ -351,12 +357,15 @@ export function createSyncScheduler(deps: SchedulerDeps = {}): SyncScheduler {
   const rt: Runtime = { ctx: toContext(deps), active: slot<AbortController | null>(null) };
   const events = tracker(rt.ctx.log);
   return {
-    ensureAlarms: () => ensureAlarms(rt.ctx),
+    ensureAlarms: () => ensureAlarms(rt.ctx.alarms, rt.ctx.states),
     start: (kind) => start(rt, kind, false),
-    cancel: () => {
+    cancel: async () => {
       const controller = rt.active.get();
-      controller?.abort();
-      return controller !== null;
+      if (controller !== null) {
+        controller.abort();
+        return true;
+      }
+      return abandonUnfinished(rt.ctx);
     },
     isRunning: () => rt.active.get() !== null,
     status: async () => ({
@@ -366,7 +375,7 @@ export function createSyncScheduler(deps: SchedulerDeps = {}): SyncScheduler {
     }),
     register: () => {
       browser.runtime.onInstalled.addListener(() => {
-        events.track(ensureAlarms(rt.ctx));
+        events.track(prepare(rt));
       });
       browser.runtime.onStartup.addListener(() => {
         events.track(handleStartup(rt));

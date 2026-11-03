@@ -214,4 +214,6 @@ export const he: Messages = {
   'settings.account.disconnect': 'ניתוק ושכחת הטוקן',
   'settings.account.disconnected': 'הטוקן נמחק מהדפדפן. הריפוזיטוריז נשארים.',
   'settings.openDashboard': 'פתיחת הלוח',
+  // Phase 2 review fixes (see en.ts).
+  'errors.sync.slowDown': 'GitHub ביקש להאט כמה פעמים ברצף. הסנכרון ימתין לריצה המתוזמנת הבאה.',
 };

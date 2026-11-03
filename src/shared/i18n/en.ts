@@ -218,6 +218,9 @@ export const en = {
   'settings.account.disconnect': 'Disconnect and forget the token',
   'settings.account.disconnected': 'The token was removed from this browser. Your repos stay.',
   'settings.openDashboard': 'Open the dashboard',
+  // Phase 2 review fixes (T2.18).
+  'errors.sync.slowDown':
+    'GitHub asked to slow down several times. Sync waits for the next scheduled run.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

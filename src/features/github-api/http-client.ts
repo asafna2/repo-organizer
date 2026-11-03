@@ -30,7 +30,13 @@ export const GITHUB_JSON = 'application/vnd.github+json';
 
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 const PRIMARY_FALLBACK_WAIT_MS = 60_000;
+/** GitHub's primary window is an hour; a reset further away is broken or hostile (security L2). */
+const MAX_RESET_WAIT_MS = 60 * 60_000;
 const DEFAULT_MAX_PAGES = 1000;
+/** A stalled request must not hold the sync lock (review L3). */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/** A page of 100 repositories is well under 1 MB; a larger body is refused (security L4). */
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 export interface SecondaryRetryPolicy {
   /** Retries done in place after a secondary rate limit. */
@@ -50,6 +56,8 @@ export interface GitHubClientOptions {
   readonly wait?: (ms: number) => Promise<void>;
   readonly clock?: Clock;
   readonly secondaryRetry?: SecondaryRetryPolicy;
+  /** A request that has not answered by then fails as a network error; 30 seconds by default. */
+  readonly requestTimeoutMs?: number;
 }
 
 export interface RequestOptions {
@@ -157,6 +165,7 @@ interface Context {
   readonly wait: (ms: number) => Promise<void>;
   readonly clock: Clock;
   readonly retry: SecondaryRetryPolicy;
+  readonly timeoutMs: number;
 }
 
 /** A path on the base, or an absolute URL already on it (Link headers, saved checkpoints). */
@@ -167,7 +176,7 @@ function resolveUrl(baseUrl: string, pathOrUrl: string): string | null {
   return pathOrUrl.startsWith(`${baseUrl}/`) ? pathOrUrl : null;
 }
 
-function requestInit(token: string, options: RequestOptions): RequestInit {
+function requestInit(token: string, options: RequestOptions, signal: AbortSignal): RequestInit {
   return {
     method: 'GET',
     headers: {
@@ -179,7 +188,11 @@ function requestInit(token: string, options: RequestOptions): RequestInit {
     // Gate G6 interim default (spike not run yet): no conditional requests, so the browser
     // cache must not revalidate with ETags on its own either.
     cache: 'no-store',
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    // No cookies, and no redirect: a URL resolved on the base stays the only one asked, so no
+    // other host can answer for the API (review L8, security L3).
+    credentials: 'omit',
+    redirect: 'error',
+    signal,
   };
 }
 
@@ -188,17 +201,28 @@ async function fetchOnce(
   url: string,
   options: RequestOptions,
 ): Promise<Result<Response, GitHubNetworkError>> {
+  const timeout = AbortSignal.timeout(context.timeoutMs);
+  const signal =
+    options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   try {
-    return ok(await context.fetch(url, requestInit(context.token, options)));
+    return ok(await context.fetch(url, requestInit(context.token, options, signal)));
   } catch (thrown) {
+    // A timeout is a network failure to retry, not the caller's cancel (review L3).
     const aborted =
       options.signal?.aborted === true ||
-      (thrown instanceof DOMException && thrown.name === 'AbortError');
+      (thrown instanceof DOMException && thrown.name === 'AbortError' && !timeout.aborted);
     return err(new GitHubNetworkError(aborted));
   }
 }
 
+function isOversized(response: Response): boolean {
+  return Number(response.headers.get('content-length') ?? 0) > MAX_BODY_BYTES;
+}
+
 async function readErrorMessage(response: Response): Promise<string | null> {
+  if (isOversized(response)) {
+    return null;
+  }
   try {
     const parsed = restErrorBodySchema.safeParse(await response.json());
     return parsed.success ? parsed.data.message : null;
@@ -223,7 +247,8 @@ async function toFailure(response: Response, attempt: number, now: number): Prom
   }
   const limit = classifyLimit(status, headers, await readErrorMessage(response));
   if (limit === 'primary') {
-    const resetAt = readRateLimit(headers).resetAt ?? now + PRIMARY_FALLBACK_WAIT_MS;
+    const reset = readRateLimit(headers).resetAt ?? now + PRIMARY_FALLBACK_WAIT_MS;
+    const resetAt = Math.min(reset, now + MAX_RESET_WAIT_MS);
     return { error: new GitHubRateLimitError(resetAt), retryInMs: null };
   }
   if (limit === 'secondary') {
@@ -280,6 +305,9 @@ async function readBody<T>(
   response: Response,
   schema: z.ZodType<T>,
 ): Promise<Result<T, GitHubValidationError>> {
+  if (isOversized(response)) {
+    return err(new GitHubValidationError(['(body)']));
+  }
   try {
     const parsed = schema.safeParse(await response.json());
     return parsed.success
@@ -351,6 +379,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     wait: options.wait ?? waitFor,
     clock: options.clock ?? systemClock,
     retry: options.secondaryRetry ?? DEFAULT_SECONDARY_RETRY,
+    timeoutMs: options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
   };
   return {
     baseUrl: context.baseUrl,

@@ -26,17 +26,38 @@ export const DB_VERSIONS: readonly DbVersion[] = [
 
 const isoDateTime = z.iso.datetime();
 
+/**
+ * Size caps a little above what GitHub allows (security review L4): a description, at most 20
+ * topics of 50 characters, a 39-character login plus a 100-character name. The GitHub REST
+ * schemas use the same caps, so a record that passed them is never refused here.
+ */
+export const REPO_FIELD_CAPS = {
+  nodeId: 100,
+  fullName: 140,
+  login: 100,
+  url: 2048,
+  description: 1000,
+  topics: 20,
+  topic: 50,
+  language: 100,
+} as const;
+
+/** A repository page on https://github.com; no other scheme or host (security review L4). */
+export const githubHtmlUrlSchema = z
+  .url({ protocol: /^https$/, hostname: /^github\.com$/ })
+  .max(REPO_FIELD_CAPS.url);
+
 export const repoRecordSchema: z.ZodType<Repo> = z
   .object({
     id: z.number().int().positive(),
     // Gate G6 interim default (spike not run yet): the node id may be missing until P9 backfills.
-    nodeId: z.string().min(1).nullable(),
-    fullName: z.string().min(3),
-    ownerLogin: z.string().min(1),
-    htmlUrl: z.url({ protocol: /^https?$/ }),
-    description: z.string().nullable(),
-    topics: z.array(z.string()).readonly(),
-    language: z.string().nullable(),
+    nodeId: z.string().min(1).max(REPO_FIELD_CAPS.nodeId).nullable(),
+    fullName: z.string().min(3).max(REPO_FIELD_CAPS.fullName),
+    ownerLogin: z.string().min(1).max(REPO_FIELD_CAPS.login),
+    htmlUrl: githubHtmlUrlSchema,
+    description: z.string().max(REPO_FIELD_CAPS.description).nullable(),
+    topics: z.array(z.string().max(REPO_FIELD_CAPS.topic)).max(REPO_FIELD_CAPS.topics).readonly(),
+    language: z.string().max(REPO_FIELD_CAPS.language).nullable(),
     stargazersCount: z.number().int().nonnegative(),
     isFork: z.boolean(),
     isArchived: z.boolean(),
@@ -58,8 +79,8 @@ export const syncStateSchema: z.ZodType<SyncState> = z
     key: z.enum(['starred', 'owned', 'lists', 'gist']),
     phase: z.enum(['idle', 'running', 'error']),
     mode: z.enum(['full', 'incremental']).nullable(),
-    runId: z.string().nullable(),
-    nextUrl: z.string().nullable(),
+    runId: z.string().max(100).nullable(),
+    nextUrl: z.string().max(REPO_FIELD_CAPS.url).nullable(),
     // Added in P2 part B, before v1 was released: rows written without it read as no checkpoint.
     checkpointAt: isoDateTime.nullable().default(null),
     highWaterMark: isoDateTime.nullable(),
@@ -70,8 +91,23 @@ export const syncStateSchema: z.ZodType<SyncState> = z
       .object({ code: z.string(), message: z.string(), at: isoDateTime })
       .readonly()
       .nullable(),
+    // Added by the Phase 2 review fixes, before v1 was released: rows without it read as 0.
+    skippedItems: z.number().int().nonnegative().default(0),
+    secondaryLimits: z.number().int().nonnegative().default(0),
   })
   .readonly();
+
+/** A non-extractable AES-GCM key that can encrypt and decrypt, as WebCrypto made it. */
+function isObfuscationKey(value: unknown): value is CryptoKey {
+  return (
+    typeof CryptoKey !== 'undefined' &&
+    value instanceof CryptoKey &&
+    value.algorithm.name === 'AES-GCM' &&
+    !value.extractable &&
+    value.usages.includes('encrypt') &&
+    value.usages.includes('decrypt')
+  );
+}
 
 export const metaEntrySchema: z.ZodType<MetaEntry> = z.discriminatedUnion('key', [
   z.object({ key: z.literal('deviceId'), value: z.string().min(1) }).readonly(),
@@ -82,6 +118,12 @@ export const metaEntrySchema: z.ZodType<MetaEntry> = z.discriminatedUnion('key',
         .object({ version: z.number().int().positive(), validatedAt: isoDateTime })
         .readonly(),
     })
+    .readonly(),
+  z
+    .object({ key: z.literal('obfuscationKey'), value: z.custom<CryptoKey>(isObfuscationKey) })
+    .readonly(),
+  z
+    .object({ key: z.literal('syncAccount'), value: z.string().min(1).max(REPO_FIELD_CAPS.login) })
     .readonly(),
 ]);
 
@@ -99,5 +141,7 @@ export function initialSyncState(key: SyncKey): SyncState {
     lastFullAt: null,
     lastSuccessAt: null,
     lastError: null,
+    skippedItems: 0,
+    secondaryLimits: 0,
   };
 }

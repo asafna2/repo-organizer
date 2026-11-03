@@ -1,13 +1,24 @@
-import { HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { restRepoJson, starredAtOf, starredItemsJson } from '../../../tests/fixtures/corpus';
-import { starredHandler, userReposHandler } from '../../../tests/msw/handlers/github-rest';
+import {
+  restRepoJson,
+  starredAtOf,
+  starredItemsJson,
+  storedRepo,
+} from '../../../tests/fixtures/corpus';
+import {
+  TEST_API,
+  linkHeaders,
+  starredHandler,
+  userReposHandler,
+} from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import {
   SYNC_NOW,
   SYNC_NOW_ISO,
   failOnce,
   loadStates,
+  pageOf,
   requestLog,
   seedState,
   starredPageUrl,
@@ -96,6 +107,57 @@ describe('runFullSync: requests and records', () => {
       ['owned', 1, 1],
     ]);
     expect(onPage.mock.calls[0]?.[0]).toMatchObject({ mode: 'full', runId: 'run-1' });
+  });
+});
+
+/**
+ * Owned repositories 1..count, served in the order the request asks for: oldest first by
+ * `created`, or newest push first by `pushed`. Repository `pushedId` is pushed right after page 1
+ * is served, so by `pushed` it jumps to page 1, which the walk has already read.
+ */
+function ownedReposPushedDuringWalk(count: number, pushedId: number): void {
+  const ids = Array.from({ length: count }, (_, index) => index + 1);
+  let pushed = false;
+  server.use(
+    http.get(`${TEST_API}/user/repos`, ({ request }) => {
+      const url = new URL(request.url);
+      const byPush = ids.toReversed();
+      const order =
+        url.searchParams.get('sort') !== 'pushed'
+          ? ids
+          : pushed
+            ? [pushedId, ...byPush.filter((id) => id !== pushedId)]
+            : byPush;
+      const page = pageOf(request);
+      pushed = pushed || page === 1;
+      const slice = order.slice((page - 1) * 100, page * 100);
+      return HttpResponse.json(
+        slice.map((id) => restRepoJson(id)),
+        { headers: linkHeaders(url, page, Math.ceil(count / 100)) },
+      );
+    }),
+  );
+}
+
+describe('runFullSync: the owned list', () => {
+  it('sees a repository pushed during the walk (a push does not reorder the list)', async () => {
+    const owned = { sources: { starred: false, owned: true }, starredAt: null } as const;
+    await createRepoStore(testDb()).putMany([
+      storedRepo(120, { ...owned, seen: { starredRunId: null, ownedRunId: 'run-0' } }),
+    ]);
+    server.use(starredHandler([]));
+    ownedReposPushedDuringWalk(250, 120);
+
+    const result = await runFullSync(syncDeps(testDb()));
+
+    expect(result.status).toBe('completed');
+    const repos = await createRepoStore(testDb()).findAll();
+    expect(repos).toHaveLength(250);
+    expect(new Set(repos.map((repo) => repo.seen.ownedRunId)).size).toBe(1);
+    expect(repos.find((repo) => repo.id === 120)).toMatchObject({
+      status: 'active',
+      sources: { owned: true },
+    });
   });
 });
 
