@@ -10,6 +10,7 @@ import type { RepoOrganizerDb } from '@/shared/db/db';
 import type {
   Folder,
   FolderItem,
+  FollowUp,
   ImportBatch,
   IsoDateTime,
   Link,
@@ -77,6 +78,7 @@ interface PlannedWrites {
 const tagKey = (tag: Tag) => tag.id;
 const repoTagKey = (record: RepoTag) => `${String(record.repoId)}:${record.tagId}`;
 const noteKey = (note: Note) => String(note.repoId);
+const followUpKey = (followUp: FollowUp) => String(followUp.repoId);
 const folderKey = (folder: Folder) => folder.id;
 const folderItemKey = (item: FolderItem) => itemKey(item);
 const linkKey = (link: Link) => link.id;
@@ -96,6 +98,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
   const tags = mergeByKey(current.tags, unified.tags, tagKey);
   const repoTags = mergeByKey(current.repoTags, movedTags, repoTagKey);
   const notes = mergeByKey(current.notes, incoming.notes, noteKey);
+  const followUps = mergeByKey(current.followUps, incoming.followUps, followUpKey);
   const tree = planFolderMerge(current, incoming);
   const links = mergeByKey(current.links, tree.links, linkKey);
   const savedRepos = mergeByKey(current.savedRepos, incoming.savedRepos, savedKey);
@@ -103,6 +106,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
   return {
     writes: {
       ...{ tags: tags.writes, repoTags: repoTags.writes, notes: notes.writes },
+      followUps: followUps.writes,
       ...{ folders: tree.folders.writes, folderItems: tree.folderItems.writes },
       links: links.writes,
       savedRepos: savedRepos.writes,
@@ -110,6 +114,7 @@ function planMerge(current: UserDataSnapshot, incoming: UserDataSnapshot): Plann
     },
     counts: {
       ...{ tags: mergeCounts(tags), repoTags: mergeCounts(repoTags), notes: mergeCounts(notes) },
+      followUps: mergeCounts(followUps),
       ...{ folders: mergeCounts(tree.folders), folderItems: mergeCounts(tree.folderItems) },
       links: mergeCounts(links),
       savedRepos: mergeCounts(savedRepos),
@@ -146,6 +151,7 @@ function planReplace(current: UserDataSnapshot, incoming: UserDataSnapshot): Pla
       tags: replaceCounts(current.tags, incoming.tags, tagKey),
       repoTags: replaceCounts(current.repoTags, incoming.repoTags, repoTagKey),
       notes: replaceCounts(current.notes, incoming.notes, noteKey),
+      followUps: replaceCounts(current.followUps, incoming.followUps, followUpKey),
       folders: replaceCounts(current.folders, incoming.folders, folderKey),
       folderItems: replaceCounts(current.folderItems, incoming.folderItems, folderItemKey),
       links: replaceCounts(current.links, incoming.links, linkKey),
@@ -162,6 +168,7 @@ function liveRecords(snapshot: UserDataSnapshot): UserDataSnapshot {
     tags: snapshot.tags.filter(isLive),
     repoTags: snapshot.repoTags.filter(isLive),
     notes: snapshot.notes.filter(isLive),
+    followUps: snapshot.followUps.filter(isLive),
     folders: snapshot.folders.filter(isLive),
     folderItems: snapshot.folderItems.filter(isLive),
     links: snapshot.links.filter(isLive),

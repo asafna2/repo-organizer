@@ -1,15 +1,16 @@
-// The JSON export file (FR-05, PRD 3.3; T3.10, T3.21, T4.09). Version 2 is the only version this
+// The JSON export file (FR-05, PRD 3.3; T3.10, T3.21, T4.09, T5.08). Version 2 is the only version this
 // build writes: version 1 was never released and is folded into it, and a v1 file imports with
 // empty links, saved repositories and import batches, its folders at the top level. A file is
 // checked whole before anything is written, in this order: its size (before JSON.parse); its
 // format and version (a future version is refused, never half-read); its top-level fields;
-// follow-ups, which this build cannot store yet (P5); every link URL (one forbidden scheme or
+// every link URL (one forbidden scheme or
 // credentials rejects the whole file); every record against the schema its store writes with
 // (folders get the tree fields older files lack first); then duplicate keys, tags on
 // repositories whose tag is missing and memberships or folder links whose folder is missing; and
 // last the folder tree itself. Errors name a record by collection, position and id only.
 import { z } from 'zod';
 import { folderItemRecordSchema, folderRecordSchema } from '@/features/folders/folder-schema';
+import { followUpRecordSchema } from '@/features/follow-ups/follow-up-schema';
 import { linkRecordSchema, normalizeLinkUrl } from '@/features/links/link-schema';
 import type { ExportFile, RepoRef } from '@/shared/db/types';
 import {
@@ -34,7 +35,6 @@ import {
   invalidRecord,
   malformed,
   tooLarge,
-  unsupportedContent,
   type ExportCollection,
   type ImportFileError,
 } from './import-errors';
@@ -124,7 +124,7 @@ export function recordIdOf(collection: ExportCollection, raw: unknown): string |
     const repoId = plainId(keys.repoId);
     return folderId === null || repoId === null ? null : `${folderId}:${repoId}`;
   }
-  const byRepo = collection === 'notes' || collection === 'savedRepos';
+  const byRepo = ['notes', 'followUps', 'savedRepos'].includes(collection);
   return plainId(byRepo ? keys.repoId : keys.id);
 }
 
@@ -157,13 +157,11 @@ function findForbiddenLink(links: readonly unknown[]): ImportFileError | null {
   return null;
 }
 
-function findUnsupported(envelope: Envelope): ImportFileError | null {
-  return envelope.followUps.length > 0 ? unsupportedContent('followUps') : null;
-}
-
 type FileParts<K extends keyof ExportFile> = Result<Pick<ExportFile, K>, ImportFileError>;
 
-function parseTagged(envelope: Envelope): FileParts<'repoRefs' | 'tags' | 'repoTags' | 'notes'> {
+type TaggedKeys = 'repoRefs' | 'tags' | 'repoTags' | 'notes' | 'followUps';
+
+function parseTagged(envelope: Envelope): FileParts<TaggedKeys> {
   const repoRefs = parseRecords('repoRefs', repoRefSchema, envelope.repoRefs);
   if (!repoRefs.success) {
     return repoRefs;
@@ -177,9 +175,16 @@ function parseTagged(envelope: Envelope): FileParts<'repoRefs' | 'tags' | 'repoT
     return repoTags;
   }
   const notes = parseRecords('notes', noteRecordSchema, envelope.notes);
-  return notes.success
-    ? ok({ repoRefs: repoRefs.data, tags: tags.data, repoTags: repoTags.data, notes: notes.data })
-    : notes;
+  if (!notes.success) {
+    return notes;
+  }
+  const followUps = parseRecords('followUps', followUpRecordSchema, envelope.followUps);
+  return followUps.success
+    ? ok({
+        ...{ repoRefs: repoRefs.data, tags: tags.data, repoTags: repoTags.data },
+        ...{ notes: notes.data, followUps: followUps.data },
+      })
+    : followUps;
 }
 
 function parseFolders(envelope: Envelope): FileParts<'folders' | 'folderItems'> {
@@ -224,7 +229,6 @@ function parseCollections(envelope: Envelope): Result<ExportFile, ImportFileErro
   return ok({
     ...{ format, schemaVersion: EXPORT_SCHEMA_VERSION, exportedAt, appVersion },
     ...tagged.data,
-    followUps: [],
     ...folders.data,
     ...linked.data,
   });
@@ -267,7 +271,7 @@ export function validateExportFile(value: unknown): Result<ParsedExportFile, Imp
   if (!envelope.success) {
     return envelope;
   }
-  const refusal = findUnsupported(envelope.data) ?? findForbiddenLink(envelope.data.links);
+  const refusal = findForbiddenLink(envelope.data.links);
   if (refusal !== null) {
     return err(refusal);
   }

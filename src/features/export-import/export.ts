@@ -1,5 +1,5 @@
-// The export (FR-05, T3.11, T3.21, T4.09): every user record of the Phase 3 tables and of the
-// Phase 4 folder tables, tombstones included (an import restores them exactly, and Gist sync
+// The export (FR-05, T3.11, T3.21, T4.09, T5.08): every user record of the Phase 3 tables, the
+// Phase 4 folder tables and the Phase 5 follow-ups, tombstones included (an import restores them exactly, and Gist sync
 // needs them later), as a version 2 export file. Deterministic: each collection is sorted by its key with a locale-free order, and
 // each record passes its store's schema again, which also puts its fields in schema order; the
 // same data therefore gives the same text, whatever order it was written in. Only IndexedDB user
@@ -7,6 +7,7 @@
 // GitHub metadata, which live elsewhere.
 import type { z } from 'zod';
 import { folderItemRecordSchema, folderRecordSchema } from '@/features/folders/folder-schema';
+import { followUpRecordSchema } from '@/features/follow-ups/follow-up-schema';
 import { linkRecordSchema } from '@/features/links/link-schema';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { ExportFile, FolderItem, IsoDateTime, RepoRef, RepoTag } from '@/shared/db/types';
@@ -96,7 +97,7 @@ function assembleFile(
     tags: canonical('tags', tagRecordSchema, snapshot.tags, byId),
     repoTags: canonical('repoTags', repoTagRecordSchema, snapshot.repoTags, byRepoTag),
     notes: canonical('notes', noteRecordSchema, snapshot.notes, byRepoId),
-    followUps: [],
+    followUps: canonical('followUps', followUpRecordSchema, snapshot.followUps, byRepoId),
     folders: canonical('folders', folderRecordSchema, snapshot.folders, byId),
     folderItems: canonical('folderItems', folderItemRecordSchema, snapshot.folderItems, byItem),
     links: canonical('links', linkRecordSchema, snapshot.links, byId),

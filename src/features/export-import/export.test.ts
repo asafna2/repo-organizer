@@ -146,6 +146,7 @@ describe('export: deterministic order', () => {
         tags: await testDb().tags.toArray(),
         repoTags: await testDb().repoTags.toArray(),
         notes: await testDb().notes.toArray(),
+        followUps: await testDb().followUps.toArray(),
         folders: await testDb().folders.toArray(),
         folderItems: await testDb().folderItems.toArray(),
         links: await testDb().links.toArray(),
