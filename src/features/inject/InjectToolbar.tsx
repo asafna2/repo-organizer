@@ -9,6 +9,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { ArrowIcon } from '@/shared/ui/icons';
 import { ownerImportRoute } from './content-routes';
+import { EyeOffIcon } from './inject-icons';
 import { useInjectServices, useTrusted } from './inject-services';
 
 /** Hides or shows the page; resolves to an error message key, or null when it worked. */
@@ -20,16 +21,6 @@ export interface InjectToolbarProps {
   /** The owner of an owner page (FR-19): the page's own login, never the viewer's. */
   readonly owner?: string | undefined;
   readonly onHide: PageAction;
-}
-
-function EyeOffIcon(): ReactElement {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" strokeWidth={2}>
-      <path d="M3 3l18 18" />
-      <path d="M10.6 6.2A9.7 9.7 0 0 1 12 6c5 0 8.5 4.5 9.5 6-.5.8-1.6 2.2-3.1 3.5M6.6 7.7C4.6 9 3.2 10.9 2.5 12c1 1.5 4.5 6 9.5 6 1.6 0 3-.4 4.3-1.1" />
-      <path d="M9.9 10a3 3 0 0 0 4.1 4.1" />
-    </svg>
-  );
 }
 
 function useStatus() {

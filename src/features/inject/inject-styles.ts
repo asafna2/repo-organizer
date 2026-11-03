@@ -121,7 +121,8 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
   border: 1px solid var(--ro-line); border-radius: 2px;
 }
 .ro-link-text { display: flex; flex: 1 1 auto; flex-direction: column; min-inline-size: 0; }
-.ro-link-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-link-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-sep::before { content: '\\00B7'; padding-inline: 4px; }
 .ro-kind {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   inline-size: 20px; block-size: 20px; border: 1px solid rgba(14, 14, 14, 0.45);
