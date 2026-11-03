@@ -1,8 +1,9 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { seedUserData } from '../../../tests/support/user-data';
+import { EMPTY_USER_DATA } from '@/features/search/repo-view';
 import { getDb } from '@/shared/db/db';
-import { useLiveUserData } from './use-live-user-data';
+import { useLiveUserData, type LiveUserData } from './use-live-user-data';
 import { createUserStores } from './user-stores';
 
 // The user data of the dashboard, live from IndexedDB: indexed by repository for the views, with
@@ -13,6 +14,13 @@ async function clearUserTables(): Promise<void> {
   await Promise.all(
     [db.tags, db.repoTags, db.notes, db.links, db.savedRepos].map((t) => t.clear()),
   );
+}
+
+/** Waits for the first read: before it the state is the empty placeholder. */
+async function firstRead(result: { readonly current: LiveUserData }): Promise<void> {
+  await waitFor(() => {
+    expect(result.current.data).not.toBe(EMPTY_USER_DATA);
+  });
 }
 
 beforeEach(async () => {
@@ -39,9 +47,8 @@ describe('useLiveUserData', () => {
 
   it('follows writes, and keeps the same object while nothing changes', async () => {
     const { result, rerender } = renderHook(() => useLiveUserData());
-    await waitFor(() => {
-      expect(result.current.data.noteByRepo.size).toBe(0);
-    });
+    await firstRead(result);
+    expect(result.current.data.noteByRepo.size).toBe(0);
     expect(result.current.hasData).toBe(false);
     const before = result.current.data;
     rerender();
@@ -61,18 +68,15 @@ describe('useLiveUserData', () => {
     await stores.notes.save(4, '');
     const { result } = renderHook(() => useLiveUserData());
 
-    await waitFor(() => {
-      expect(result.current.data.noteByRepo.size).toBe(0);
-    });
+    await firstRead(result);
+    expect(result.current.data.noteByRepo.size).toBe(0);
     expect(result.current.hasData).toBe(false);
   });
 
   it('delivers the writes of a sync at most once per interval', async () => {
     const stores = createUserStores(getDb());
     const { result } = renderHook(() => useLiveUserData({ throttleMs: 300 }));
-    await waitFor(() => {
-      expect(result.current.hasData).toBe(false);
-    });
+    await firstRead(result);
     const start = result.current.data;
 
     await stores.notes.save(1, 'one');
