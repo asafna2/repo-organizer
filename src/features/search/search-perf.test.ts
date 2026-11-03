@@ -4,10 +4,10 @@
 // median of five runs is compared with the budget.
 import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
-import type { Repo } from '@/shared/db/types';
+import type { Link, Repo, RepoTag, Tag } from '@/shared/db/types';
 import { DEFAULT_FILTERS } from './filters';
 import { DEFAULT_QUERY, type RepoQuery } from './query-state';
-import { buildRepoViews } from './repo-view';
+import { buildRepoViews, indexUserData } from './repo-view';
 import { queryRepos } from './search';
 
 const COUNT = 10_000;
@@ -43,7 +43,74 @@ function syntheticRepo(index: number): Repo {
   });
 }
 
-const views = buildRepoViews(Array.from({ length: COUNT }, (_, index) => syntheticRepo(index)));
+const META = { updatedAt: '2026-11-03T10:00:00.000Z', deletedAt: null, deviceId: 'device-perf' };
+const TAG_COUNT = 40;
+
+const tags: readonly Tag[] = Array.from({ length: TAG_COUNT }, (_, index) => ({
+  id: `tag-${String(index)}`,
+  name: `${word(index)}-${String(index)}`,
+  normalized: `${word(index)}-${String(index)}`,
+  color: null,
+  ...META,
+}));
+
+// Phase 3 user data on the synthetic corpus: two tags on half of the repositories, a note of a
+// few hundred characters on a third, two links on a fifth and the saved state on one in thirty.
+function userDataOf(index: number) {
+  const repoId = index + 1;
+  const tagIds =
+    index % 2 === 0
+      ? [`tag-${String(index % TAG_COUNT)}`, `tag-${String((index * 7) % TAG_COUNT)}`]
+      : [];
+  const body = `${word(index)} ${'הערה ארוכה על הפרויקט, '.repeat(10)} note ${String(index)}`;
+  const linkOf = (n: number): Link => ({
+    id: `link-${String(repoId)}-${String(n)}`,
+    repoId,
+    folderId: null,
+    url: `https://docs.example.com/research/${String(index)}/${String(n)}?view=full`,
+    title: `${word(index + n)} research ${String(n)}`,
+    position: 1024 * (n + 1),
+    createdAt: META.updatedAt,
+    ...META,
+  });
+  return {
+    repoTags: [...new Set(tagIds)].map((tagId): RepoTag => ({
+      repoId,
+      tagId,
+      origin: 'manual',
+      ...META,
+    })),
+    notes: index % 3 === 0 ? [{ repoId, body, ...META }] : [],
+    links: index % 5 === 0 ? [linkOf(0), linkOf(1)] : [],
+    savedRepos:
+      index % 30 === 0
+        ? [
+            {
+              repoId,
+              nodeId: null,
+              fullName: `example-org/r-${String(index)}`,
+              savedAt: META.updatedAt,
+              importBatchId: null,
+              ...META,
+            },
+          ]
+        : [],
+  };
+}
+
+const perRepo = Array.from({ length: COUNT }, (_, index) => userDataOf(index));
+const userData = indexUserData({
+  tags,
+  repoTags: perRepo.flatMap((data) => data.repoTags),
+  notes: perRepo.flatMap((data) => data.notes),
+  links: perRepo.flatMap((data) => data.links),
+  savedRepos: perRepo.flatMap((data) => data.savedRepos),
+});
+
+const views = buildRepoViews(
+  Array.from({ length: COUNT }, (_, index) => syntheticRepo(index)),
+  userData,
+);
 
 function medianMs(run: () => unknown): number {
   run();
@@ -76,6 +143,30 @@ const cases: readonly [string, RepoQuery][] = [
   [
     'a one-letter query that matches most repositories, sorted by last push',
     { ...DEFAULT_QUERY, text: 'r', sort: { key: 'pushed', direction: 'desc' } },
+  ],
+  [
+    'a Hebrew word of the notes with a two-tag "all" filter (Phase 3)',
+    {
+      ...DEFAULT_QUERY,
+      text: 'הפרויקט',
+      filters: { ...DEFAULT_FILTERS, tags: ['tag-2', 'tag-14'], tagMode: 'all' },
+    },
+  ],
+  [
+    'a link host and title query over saved and starred repositories (Phase 3)',
+    {
+      ...DEFAULT_QUERY,
+      text: 'docs.example research',
+      filters: { ...DEFAULT_FILTERS, sources: ['starred', 'saved'], gone: 'any' },
+    },
+  ],
+  [
+    'the untagged repositories with any tag filter mode, by name (Phase 3)',
+    {
+      ...DEFAULT_QUERY,
+      filters: { ...DEFAULT_FILTERS, untagged: true },
+      sort: { key: 'name', direction: 'asc' },
+    },
   ],
 ];
 

@@ -2,6 +2,7 @@
 // owned). Filters that need user data (untagged, overdue, folder, the saved source and owners)
 // arrive with that data in later phases. Booleans are not indexed (A29), so every filter runs in
 // memory on RepoView, as one predicate compiled per query.
+import type { Tag } from '@/shared/db/types';
 import type { RepoView } from './repo-view';
 
 /** `only`: just the repositories that have the property; `exclude`: just those that lack it. */
@@ -9,8 +10,20 @@ export const TRI_STATES = ['any', 'only', 'exclude'] as const;
 export type TriState = (typeof TRI_STATES)[number];
 
 /** The GitHub lists a repository comes from. The saved source (FR-19) joins in Phase 3. */
-export const SOURCE_FILTERS = ['starred', 'owned'] as const;
+export const SOURCE_FILTERS = ['starred', 'owned', 'saved'] as const;
 export type SourceFilter = (typeof SOURCE_FILTERS)[number];
+
+export const TAG_MODES = ['any', 'all'] as const;
+export type TagMode = (typeof TAG_MODES)[number];
+
+export interface TagFacet {
+  readonly tag: Tag;
+  readonly count: number;
+}
+
+export function tagFacets(views: readonly RepoView[]): readonly TagFacet[] {
+  throw new Error(`not implemented: ${String(views.length)}`);
+}
 
 export interface RepoFilters {
   readonly fork: TriState;
@@ -22,6 +35,9 @@ export interface RepoFilters {
   readonly languages: readonly string[];
   /** Any of these sources; empty means any source. */
   readonly sources: readonly SourceFilter[];
+  readonly tags: readonly string[];
+  readonly tagMode: TagMode;
+  readonly untagged: boolean;
 }
 
 export const DEFAULT_FILTERS: RepoFilters = {
@@ -31,6 +47,9 @@ export const DEFAULT_FILTERS: RepoFilters = {
   gone: 'exclude',
   languages: [],
   sources: [],
+  tags: [],
+  tagMode: 'any',
+  untagged: false,
 };
 
 export type RepoPredicate = (view: RepoView) => boolean;

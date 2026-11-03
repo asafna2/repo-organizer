@@ -22,6 +22,9 @@ const FULL_QUERY: RepoQuery = {
     gone: 'any',
     languages: ['TypeScript', 'C++'],
     sources: ['starred', 'owned'],
+    tags: [],
+    tagMode: 'any',
+    untagged: false,
   },
   sort: { key: 'stars', direction: 'asc' },
 };
@@ -136,12 +139,42 @@ describe('parseQuery', () => {
     expect(parseQuery(`lang=${many.join(',')}`).filters.languages).toEqual(many.slice(0, 20));
   });
 
-  it('keeps known sources only, each once, in a fixed order', () => {
+  it('keeps known sources only, each once, in a fixed order (saved joins in Phase 3)', () => {
     expect(parseQuery('source=owned,saved,starred,owned').filters.sources).toEqual([
       'starred',
       'owned',
+      'saved',
     ]);
     expect(parseQuery('source=everything').filters.sources).toEqual([]);
+  });
+
+  it('reads the tag filter: valid ids each once, at most 20, the mode and untagged', () => {
+    const many = Array.from({ length: 30 }, (_, index) => `tag-${String(index)}`);
+
+    expect(parseQuery('tags=t-1,bad%20id,t-2,t-1,&tagmode=all&untagged=1').filters).toMatchObject({
+      tags: ['t-1', 't-2'],
+      tagMode: 'all',
+      untagged: true,
+    });
+    expect(parseQuery(`tags=${many.join(',')}`).filters.tags).toEqual(many.slice(0, 20));
+    expect(parseQuery(`tags=${'x'.repeat(65)}`).filters.tags).toEqual([]);
+    expect(parseQuery('tagmode=most&untagged=yes').filters).toMatchObject({
+      tagMode: 'any',
+      untagged: false,
+    });
+  });
+
+  it('writes the tag filter after the Phase 2 parameters, and reads it back', () => {
+    const query = withFilters({
+      gone: 'any',
+      tags: ['t-1', 't-2'],
+      tagMode: 'all',
+      untagged: true,
+    });
+
+    expect(serializeQuery(query)).toBe('gone=any&tags=t-1,t-2&tagmode=all&untagged=1');
+    expect(parseQuery(serializeQuery(query))).toEqual(query);
+    expect(serializeQuery(withFilters({ sources: ['saved'] }))).toBe('source=saved');
   });
 
   it('never throws on malformed input', () => {

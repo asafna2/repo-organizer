@@ -114,7 +114,10 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
   const { q, sort, dir, source, lang, fork, archived, private: isPrivate, gone } = parsed;
   return {
     text: q,
-    filters: { fork, archived, private: isPrivate, gone, languages: lang, sources: source },
+    filters: {
+      ...DEFAULT_FILTERS,
+      ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
+    },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };
 }
