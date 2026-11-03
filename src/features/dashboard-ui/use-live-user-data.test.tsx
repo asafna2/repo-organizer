@@ -1,0 +1,86 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { seedUserData } from '../../../tests/support/user-data';
+import { getDb } from '@/shared/db/db';
+import { useLiveUserData } from './use-live-user-data';
+import { createUserStores } from './user-stores';
+
+// The user data of the dashboard, live from IndexedDB: indexed by repository for the views, with
+// the tag vocabulary, and a new object only when a write changed something.
+
+async function clearUserTables(): Promise<void> {
+  const db = getDb();
+  await Promise.all(
+    [db.tags, db.repoTags, db.notes, db.links, db.savedRepos].map((t) => t.clear()),
+  );
+}
+
+beforeEach(async () => {
+  await clearUserTables();
+});
+
+describe('useLiveUserData', () => {
+  it('indexes the live records by repository and lists the live tags', async () => {
+    await seedUserData(getDb());
+    const { result } = renderHook(() => useLiveUserData());
+
+    await waitFor(() => {
+      expect(result.current.hasData).toBe(true);
+    });
+    const { data, tags } = result.current;
+    expect(tags.map((tag) => tag.name)).toEqual(['kept']);
+    expect(data.tagsByRepo.get(1)?.map((tag) => tag.name)).toEqual(['kept']);
+    expect(data.tagsByRepo.has(5)).toBe(false);
+    expect(data.noteByRepo.get(2)).toBe('a note');
+    expect(data.linksByRepo.get(3)).toEqual([{ title: 'example.com', host: 'example.com' }]);
+    expect(data.savedAtByRepo.has(4)).toBe(true);
+    expect(result.current.failed).toBe(false);
+  });
+
+  it('follows writes, and keeps the same object while nothing changes', async () => {
+    const { result, rerender } = renderHook(() => useLiveUserData());
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.size).toBe(0);
+    });
+    expect(result.current.hasData).toBe(false);
+    const before = result.current.data;
+    rerender();
+    expect(result.current.data).toBe(before);
+
+    await createUserStores(getDb()).notes.save(9, 'written later');
+
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.get(9)).toBe('written later');
+    });
+    expect(result.current.hasData).toBe(true);
+  });
+
+  it('counts tombstones as no data', async () => {
+    const stores = createUserStores(getDb());
+    await stores.notes.save(4, 'soon gone');
+    await stores.notes.save(4, '');
+    const { result } = renderHook(() => useLiveUserData());
+
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.size).toBe(0);
+    });
+    expect(result.current.hasData).toBe(false);
+  });
+
+  it('delivers the writes of a sync at most once per interval', async () => {
+    const stores = createUserStores(getDb());
+    const { result } = renderHook(() => useLiveUserData({ throttleMs: 300 }));
+    await waitFor(() => {
+      expect(result.current.hasData).toBe(false);
+    });
+    const start = result.current.data;
+
+    await stores.notes.save(1, 'one');
+    await stores.notes.save(2, 'two');
+
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.size).toBe(2);
+    });
+    expect(result.current.data).not.toBe(start);
+  });
+});
