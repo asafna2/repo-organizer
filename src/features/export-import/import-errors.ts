@@ -114,6 +114,22 @@ export function unsupportedContent(collection: ExportCollection): ImportFileErro
   };
 }
 
+/** An import or an undo that could not finish. Either way nothing was changed. */
+export type ImportError =
+  | ImportFileError
+  | { readonly code: 'storage'; readonly messageKey: MessageKey }
+  | { readonly code: 'backup-not-found'; readonly messageKey: MessageKey };
+
+export const IMPORT_STORAGE_ERROR: ImportError = {
+  code: 'storage',
+  messageKey: 'errors.import.storage',
+};
+
+export const BACKUP_NOT_FOUND: ImportError = {
+  code: 'backup-not-found',
+  messageKey: 'errors.import.backupNotFound',
+};
+
 function recordParams(record: ImportRecordRef, t: Translate): TranslateParams {
   return {
     collection: t(COLLECTION_LABELS[record.collection]),
@@ -123,7 +139,7 @@ function recordParams(record: ImportRecordRef, t: Translate): TranslateParams {
 }
 
 /** The values of the placeholders of `error.messageKey`: `t(error.messageKey, params)`. */
-export function importErrorParams(error: ImportFileError, t: Translate): TranslateParams {
+export function importErrorParams(error: ImportError, t: Translate): TranslateParams {
   switch (error.code) {
     case 'too-large':
       return { max: error.maxMb };
