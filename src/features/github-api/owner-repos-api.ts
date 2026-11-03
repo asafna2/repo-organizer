@@ -60,6 +60,20 @@ async function fetchOwner(
   return answer.success ? ok(answer.data.data) : answer;
 }
 
+export interface OwnerRepos {
+  readonly owner: Owner;
+  /** The asked repositories that the owner lists, by id. */
+  readonly repos: ReadonlyMap<number, GitHubRepoFields>;
+}
+
+/** T7.23 stub: specified by owner-repos-api.test.ts. */
+export const collectOwnerRepos: (
+  client: GitHubClient,
+  login: string,
+  ids: ReadonlySet<number>,
+) => Promise<Result<OwnerRepos, GitHubApiError>> = () =>
+  Promise.resolve(err(new GitHubValidationError(['stub'])));
+
 /** One page (1 to 50) of the public repositories of the owner `login`. */
 export async function listOwnerRepos(
   client: GitHubClient,

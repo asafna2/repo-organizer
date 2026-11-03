@@ -9,7 +9,7 @@ import { TEST_API, linkHeaders } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { failureOf, successOf, testClient } from '../../../tests/support/github-client';
 import { GitHubHttpError, GitHubValidationError } from './errors';
-import { listOwnerRepos, ownerReposPath } from './owner-repos-api';
+import { collectOwnerRepos, listOwnerRepos, ownerReposPath } from './owner-repos-api';
 
 function serveOwner(login: string, type: 'User' | 'Organization', total: number) {
   let lists: readonly string[] = [];
@@ -161,5 +161,62 @@ describe('listOwnerRepos', () => {
     expect(await failureOf(listOwnerRepos(testClient(), 'example-org', 51))).toBeInstanceOf(
       GitHubValidationError,
     );
+  });
+});
+
+// T7.23: an import checks the chosen repositories against the owner's own listing, so the page
+// never names what gets starred or saved; the owner type is asked once for all the pages.
+describe('collectOwnerRepos', () => {
+  it('pages until every asked repository is found, asking the owner type once', async () => {
+    const lists = serveOwner('example-org', 'Organization', 250);
+    let owners = 0;
+    server.use(
+      http.get(`${TEST_API}/users/example-org`, () => {
+        owners += 1;
+        return HttpResponse.json({ login: 'example-org', id: 7, type: 'Organization' });
+      }),
+    );
+
+    const found = await successOf(
+      collectOwnerRepos(testClient(), 'example-org', new Set([3, 150])),
+    );
+
+    expect(found.owner).toEqual({ login: 'example-org', type: 'Organization' });
+    expect([...found.repos.keys()].toSorted((a, b) => a - b)).toEqual([3, 150]);
+    expect(found.repos.get(150)).toMatchObject({ fullName: 'example-org/repo-150' });
+    expect(lists()).toHaveLength(2);
+    expect(owners).toBe(1);
+  });
+
+  it('reads to the end of the listing for a repository the owner does not list', async () => {
+    const lists = serveOwner('example-user', 'User', 120);
+
+    const found = await successOf(
+      collectOwnerRepos(testClient(), 'example-user', new Set([5, 999])),
+    );
+
+    expect([...found.repos.keys()]).toEqual([5]);
+    expect(lists()).toEqual([
+      '/users/example-user/repos?type=owner&sort=full_name&direction=asc&per_page=100&page=1',
+      '/users/example-user/repos?type=owner&sort=full_name&direction=asc&per_page=100&page=2',
+    ]);
+  });
+
+  it('refuses an invalid login before any request, and passes a failed page on', async () => {
+    server.use(
+      http.get(`${TEST_API}/users/example-org`, () =>
+        HttpResponse.json({ login: 'example-org', id: 7, type: 'Organization' }),
+      ),
+      http.get(`${TEST_API}/orgs/example-org/repos`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    );
+
+    expect(await failureOf(collectOwnerRepos(testClient(), '../x', new Set([1])))).toBeInstanceOf(
+      GitHubValidationError,
+    );
+    expect(
+      await failureOf(collectOwnerRepos(testClient(), 'example-org', new Set([1]))),
+    ).toBeInstanceOf(GitHubHttpError);
   });
 });
