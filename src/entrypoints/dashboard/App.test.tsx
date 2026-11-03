@@ -45,7 +45,8 @@ describe('dashboard App', () => {
       he['dashboard.placeholder.title'],
     );
     expect(screen.getByText(he['app.shortName'])).toBeDefined();
-    expect(screen.getByText('גרסה 0.1.0')).toBeDefined();
+    // The version is a string parameter, so it sits in a bidi isolate (U+2068 ... U+2069).
+    expect(screen.getByText('גרסה ⁨0.1.0⁩')).toBeDefined();
     expect(screen.getByRole<HTMLInputElement>('radio', { name: he['theme.system'] }).checked).toBe(
       true,
     );
