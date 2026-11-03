@@ -8,9 +8,13 @@ export const POSITION_STEP = 1024;
 /** Below this gap a midpoint is not used and the owner is renumbered. */
 export const MIN_POSITION_GAP = 1e-6;
 
-export interface LinkOrderFields {
+/** What a move needs of a record: folders (P4) use the same positions as links. */
+export interface PositionedRecord {
   readonly id: string;
   readonly position: number;
+}
+
+export interface LinkOrderFields extends PositionedRecord {
   readonly createdAt: string;
 }
 
@@ -38,7 +42,7 @@ export function orderLinks<T extends LinkOrderFields>(links: readonly T[]): read
 }
 
 /** The position of a link added after the ordered links. */
-export function positionAtEnd(ordered: readonly LinkOrderFields[]): number {
+export function positionAtEnd(ordered: readonly Pick<PositionedRecord, 'position'>[]): number {
   const last = ordered.at(-1);
   return last === undefined ? POSITION_STEP : last.position + POSITION_STEP;
 }
@@ -57,7 +61,7 @@ function positionBetween(before: number | null, after: number | null): number | 
 
 /** How to move link `id` of the ordered links to `toIndex` (kept in range); null: no such link. */
 export function planMove(
-  ordered: readonly LinkOrderFields[],
+  ordered: readonly PositionedRecord[],
   id: string,
   toIndex: number,
 ): MovePlan | null {
