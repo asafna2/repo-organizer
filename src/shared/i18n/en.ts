@@ -221,6 +221,10 @@ export const en = {
   // Phase 2 review fixes (T2.18).
   'errors.sync.slowDown':
     'GitHub asked to slow down several times. Sync waits for the next scheduled run.',
+  // Phase 2 UI review fixes (T2.18).
+  'empty.error.title': 'Your repositories could not be read',
+  'empty.error.body':
+    'This browser refused to read the local database. Reload the page to try again.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

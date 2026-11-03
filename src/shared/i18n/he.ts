@@ -216,4 +216,7 @@ export const he: Messages = {
   'settings.openDashboard': 'פתיחת הלוח',
   // Phase 2 review fixes (see en.ts).
   'errors.sync.slowDown': 'GitHub ביקש להאט כמה פעמים ברצף. הסנכרון ימתין לריצה המתוזמנת הבאה.',
+  // Phase 2 UI review fixes (see en.ts).
+  'empty.error.title': 'לא ניתן היה לקרוא את הריפוזיטוריז',
+  'empty.error.body': 'הדפדפן לא הצליח לקרוא את מסד הנתונים המקומי. כדאי לטעון את הדף מחדש.',
 };

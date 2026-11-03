@@ -30,10 +30,15 @@ export interface LibraryPaneProps {
   readonly onOpen: (id: number) => void;
   readonly now: number;
   readonly banner: ReactNode;
+  /** The stored repositories could not be read (review L11). */
+  readonly readFailed?: boolean;
 }
 
 function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: () => void }) {
   const { views, shown } = props;
+  if (props.readFailed === true) {
+    return <EmptyState kind="error" onClear={onClear} />;
+  }
   if (views === null) {
     return <EmptyState kind="loading" onClear={onClear} />;
   }

@@ -14,7 +14,7 @@ import { scopeCounts, scopeOf, withScope } from './library-scopes';
 import { RepoDetails } from './RepoDetails';
 import { TAB_ORDER_ITEM } from './use-grid-navigation';
 import { useHashState } from './use-hash-state';
-import { useLiveRepos } from './use-live-repos';
+import { useLiveRepos, type LiveReposOptions } from './use-live-repos';
 
 export interface DashboardScreenProps {
   readonly listMode: ListMode;
@@ -24,10 +24,20 @@ export interface DashboardScreenProps {
   readonly onNavigate: (route: string) => void;
 }
 
-/** Reads the table again when a sync stops, in case liveQuery missed a write (A20). */
-function refreshKeyOf(sync: SyncStatusState): string {
+/** While a sync runs, the library reads the table at most this often (review M2). */
+export const SYNC_READ_INTERVAL_MS = 1500;
+
+/**
+ * Reads the table again when a sync stops, in case liveQuery missed a write (A20), and reads it
+ * at most once per interval while a sync writes page after page (review M2).
+ */
+function liveOptionsOf(sync: SyncStatusState): LiveReposOptions {
   const { progress } = sync;
-  return progress === null || progress.phase === 'running' ? '' : progress.updatedAt;
+  const running = progress?.phase === 'running';
+  return {
+    refreshKey: progress === null || running ? '' : progress.updatedAt,
+    throttleMs: running ? SYNC_READ_INTERVAL_MS : 0,
+  };
 }
 
 /** The repo open in the details pane; closing it gives the focus back to the list (review M3). */
@@ -45,7 +55,7 @@ function useOpenRepo(views: readonly RepoView[] | null) {
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
   const { start } = sync;
-  const { repos } = useLiveRepos({ refreshKey: refreshKeyOf(sync) });
+  const { repos, failed } = useLiveRepos(liveOptionsOf(sync));
   const views = useMemo(() => (repos === null ? null : buildRepoViews(repos)), [repos]);
   const { query, setQuery } = useHashState();
   const shown = useMemo(() => (views === null ? [] : queryRepos(views, query)), [views, query]);
@@ -77,6 +87,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           onListModeChange={props.onListModeChange}
           openId={open?.id ?? null}
           onOpen={setOpenId}
+          readFailed={failed}
           banner={sync.authFailed ? <TokenInvalidBanner onReconnect={reconnect} /> : null}
         />
         {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
