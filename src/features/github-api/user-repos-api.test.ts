@@ -19,9 +19,10 @@ function paramsOf(request: Request | undefined): URLSearchParams {
 }
 
 describe('userReposPath', () => {
-  it('asks for owned repositories of every visibility, newest push first, 100 per page', () => {
+  it('asks for owned repositories of every visibility, oldest first, 100 per page', () => {
+    // A push does not move a repository in this order, so a walk never misses one (review M1).
     expect(USER_REPOS_FIRST_PAGE).toBe(
-      '/user/repos?affiliation=owner&visibility=all&sort=pushed&direction=desc&per_page=100',
+      '/user/repos?affiliation=owner&visibility=all&sort=created&direction=asc&per_page=100',
     );
   });
 
