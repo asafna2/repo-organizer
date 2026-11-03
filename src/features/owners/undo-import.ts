@@ -71,12 +71,16 @@ type StarStep = { readonly kind: 'next' } | { readonly kind: 'failed' } | RunOut
 
 const NEXT: StarStep = { kind: 'next' };
 
+/** Why a batch cannot be undone now. */
+export type UndoBlock =
+  'errors.ownerImport.undone' | 'errors.ownerImport.otherDevice' | 'errors.ownerImport.pending';
+
 /** Why a batch cannot be undone now, or null. An undo under way may always go on. */
 export function undoBlockOf(
   batch: ImportBatch,
   deviceId: string,
   undoing: boolean,
-): MessageKey | null {
+): UndoBlock | null {
   if (batch.undoneAt !== null) {
     return 'errors.ownerImport.undone';
   }

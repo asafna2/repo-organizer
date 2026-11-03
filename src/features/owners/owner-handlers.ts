@@ -2,10 +2,11 @@
 // an owner's repositories comes from the API through the stored token (owner-repos-api.ts), only
 // for the owner of the sender's page and never for the viewer's own profile, one page of at most
 // 100 rows per message. A row carries only what the picker shows, marked when the repository is
-// already starred or saved, so the picker can disable it. The import itself (owner/import,
-// owner/importStatus, owner/undoImport) is not built yet (T7.23).
+// already starred or saved, so the picker can disable it, and the answer says whether the token
+// may star (T7.23: without Starring write every row is saved only, D45). The import itself
+// (owner/import, owner/importStatus, owner/undoImport) is answered by import-handlers.ts.
+import { storedCanWriteStars, storedProfileLogin } from '@/features/corpus/sync-account';
 import { storedTokenClient } from '@/features/corpus/sync-clients';
-import { storedProfileLogin } from '@/features/corpus/sync-account';
 import { GitHubHttpError } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { listOwnerRepos } from '@/features/github-api/owner-repos-api';
@@ -25,6 +26,8 @@ export interface OwnerHandlerDeps {
   readonly rest?: () => Promise<GitHubClient | null>;
   /** The login of the stored auth.profile, or null. */
   readonly viewerLogin?: () => Promise<string | null>;
+  /** `auth.profile.canWriteStars`. */
+  readonly canWriteStars?: () => Promise<boolean>;
 }
 
 async function rowsOf(
@@ -55,6 +58,7 @@ export function createOwnerHandlers(
   const db = deps.db ?? getDb();
   const rest = deps.rest ?? storedTokenClient;
   const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
+  const canWriteStars = deps.canWriteStars ?? storedCanWriteStars;
   return {
     'owner/listRepos': async ({ login, page }, { sender }) => {
       if (!isSenderOwnerPage(sender, login, await viewerLogin())) {
@@ -74,6 +78,7 @@ export function createOwnerHandlers(
         rows: await rowsOf(db, listed.data.items),
         hasNext: listed.data.hasNext,
         skipped: listed.data.invalid,
+        canWriteStars: await canWriteStars(),
       });
     },
   };
