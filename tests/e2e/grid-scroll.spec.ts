@@ -131,8 +131,8 @@ test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and 
   expect(cards.maxItems).toBeLessThanOrEqual(MAX_CARDS);
   expect.soft(cards.longTasks.filter((duration) => duration > LONG_TASK_LIMIT_MS)).toEqual([]);
 
-  await page.getByRole('button', { name: en['view.compact'] }).click();
-  await expect(page.getByRole('button', { name: en['view.compact'] })).toHaveAttribute(
+  await page.getByRole('button', { name: en['view.compact'], exact: true }).click();
+  await expect(page.getByRole('button', { name: en['view.compact'], exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -143,7 +143,7 @@ test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and 
   expect(rows.maxItems).toBeLessThanOrEqual(MAX_ROWS);
   expect.soft(rows.longTasks.filter((duration) => duration > LONG_TASK_LIMIT_MS)).toEqual([]);
 
-  await page.getByRole('button', { name: en['view.cards'] }).click();
+  await page.getByRole('button', { name: en['view.cards'], exact: true }).click();
   await expect(page.getByRole('list', { name: en['grid.label'] })).toBeVisible();
   expect(await page.locator('[data-nav-index]').count()).toBeLessThanOrEqual(MAX_CARDS);
 });
