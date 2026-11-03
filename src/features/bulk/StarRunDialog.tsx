@@ -10,7 +10,16 @@ import { useT } from '@/shared/i18n/use-t';
 import { formatClockTime } from '@/shared/time/clock-time';
 import { Dialog } from '@/shared/ui/Dialog';
 import type { RepoFailure } from './star-write';
+import { UnrecordedRepos } from './UnrecordedRepos';
 import type { StarRunMode, StarRunResult, StarRunState, StarRunner } from './use-star-run';
+
+/** Recording what a run changed on GitHub but not here (review M2). */
+export interface RecordControl {
+  readonly onRecord: () => void;
+  readonly recording: boolean;
+  /** Why the last record failed, translated; null when it did not. */
+  readonly error: string | null;
+}
 
 export interface StarRunReportProps {
   readonly mode: StarRunMode;
@@ -20,25 +29,8 @@ export interface StarRunReportProps {
   readonly keepSaved?: boolean;
   /** Records what changed on GitHub but not here (review M2). */
   readonly onRecord?: () => void;
-}
-
-function Names({
-  ids,
-  nameOf,
-}: {
-  readonly ids: readonly number[];
-  readonly nameOf: (id: number) => string;
-}) {
-  const named = ids.map(nameOf).filter((name) => name !== '');
-  return named.length === 0 ? null : (
-    <ul className="flex flex-col font-mono text-[13px]">
-      {named.map((name) => (
-        <li key={name}>
-          <bdi dir="ltr">{name}</bdi>
-        </li>
-      ))}
-    </ul>
-  );
+  readonly recording?: boolean;
+  readonly recordError?: string | null;
 }
 
 function Failures({ failed }: { readonly failed: readonly RepoFailure[] }) {
@@ -67,7 +59,8 @@ function Count({ messageKey, count }: { readonly messageKey: MessageKey; readonl
   return count === 0 ? null : <p>{t(messageKey, { count })}</p>;
 }
 
-export function StarRunReport({ result, nameOf }: StarRunReportProps): ReactElement {
+export function StarRunReport(props: StarRunReportProps): ReactElement {
+  const { result, nameOf, mode, keepSaved = true } = props;
   const { t, locale } = useT();
   if (!result.success) {
     return (
@@ -89,8 +82,13 @@ export function StarRunReport({ result, nameOf }: StarRunReportProps): ReactElem
           {t('bulk.report.restarred', { count: report.restarred.length })}
         </p>
       )}
-      <Count messageKey="bulk.report.unrecorded.remove" count={report.unrecorded.length} />
-      <Names ids={report.unrecorded} nameOf={nameOf} />
+      <UnrecordedRepos
+        {...{ mode, keepSaved, nameOf }}
+        ids={report.unrecorded}
+        onRecord={props.onRecord}
+        recording={props.recording === true}
+        error={props.recordError ?? null}
+      />
       {'notStarred' in report ? (
         <Count messageKey="bulk.report.notStarred" count={report.notStarred.length} />
       ) : (
@@ -114,6 +112,9 @@ export interface StarRunDialogProps {
   readonly runner: StarRunner;
   /** After the run ended and the dialog was closed. */
   readonly onClose: (mode: StarRunMode, result: StarRunResult) => void;
+  /** The unstar keeps them saved in the extension (D49). */
+  readonly keepSaved?: boolean;
+  readonly record?: RecordControl;
 }
 
 function Running({
@@ -146,7 +147,8 @@ function Running({
   );
 }
 
-export function StarRunDialog({ runner, onClose }: StarRunDialogProps): ReactElement | null {
+export function StarRunDialog(props: StarRunDialogProps): ReactElement | null {
+  const { runner, onClose, keepSaved = true, record } = props;
   const { t } = useT();
   const { state } = runner;
   if (state.phase === 'idle') {
@@ -169,6 +171,14 @@ export function StarRunDialog({ runner, onClose }: StarRunDialogProps): ReactEle
             mode={state.mode}
             result={state.result}
             nameOf={(id) => state.names.get(id) ?? ''}
+            keepSaved={keepSaved}
+            {...(record === undefined
+              ? {}
+              : {
+                  onRecord: record.onRecord,
+                  recording: record.recording,
+                  recordError: record.error,
+                })}
           />
           {/* The run's controls went away: the focus moves to Close. */}
           <button type="button" autoFocus onClick={close} className={`${PRIMARY} self-start`}>

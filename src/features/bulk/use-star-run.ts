@@ -73,11 +73,15 @@ export function useStarRun() {
   const reset = useCallback(() => {
     setState({ phase: 'idle' });
   }, []);
+  /** The result after the report recorded what the run could not (review M2). */
+  const replace = useCallback((result: StarRunResult) => {
+    setState((current) => (current.phase === 'done' ? { ...current, result } : current));
+  }, []);
   /** The names of the run's repositories, when they come after its start (an undo reads them). */
   const name = useCallback((names: ReadonlyMap<number, string>) => {
     setState((current) => (current.phase === 'idle' ? current : { ...current, names }));
   }, []);
-  return { state, start, cancel, reset, name };
+  return { state, start, cancel, reset, name, replace };
 }
 
 export type StarRunner = ReturnType<typeof useStarRun>;

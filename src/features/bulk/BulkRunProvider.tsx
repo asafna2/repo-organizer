@@ -31,8 +31,9 @@ import type { BulkPlan } from './bulk-types';
 import { outcomeOfRun } from './star-run-outcome';
 import { StarRunDialog } from './StarRunDialog';
 import type { BulkOutcome } from './UndoStatus';
+import { recordUnrecorded } from './unstar-retry';
 import { runUnstar, undoUnstar, type UnstarDeps } from './unstar-runner';
-import { useStarRun, type StarRunMode, type StarRunResult } from './use-star-run';
+import { useStarRun, type StarRunMode, type StarRunResult, type StarRunner } from './use-star-run';
 
 export interface BulkRunProviderProps {
   /** The page's database; getDb() by default. */
@@ -85,14 +86,61 @@ function unstarEntryId(result: StarRunResult): string | null {
   return result.success && 'done' in result.data ? result.data.entryId : null;
 }
 
+/** What the page keeps of the current run, besides its state. */
+interface RunInfo {
+  /** The entry an undo started from; null for an unstar, whose report names its own. */
+  readonly entryId: string | null;
+  readonly keepSaved: boolean;
+  /** The run's entry as it was when the run ended: the status keeps Undo while it is there (M1). */
+  readonly ended: UndoEntry | null;
+}
+
+const NO_RUN: RunInfo = { entryId: null, keepSaved: true, ended: null };
+
+function keepSavedOf(plan: BulkPlan): boolean {
+  const action = plan.steps[0]?.action;
+  return action?.kind === 'unstar' ? action.keepSaved : true;
+}
+
+/** Review M2: records from the report what the run changed on GitHub but not here. */
+function useRecord(services: Services, runner: StarRunner, info: { current: RunInfo }) {
+  const { t } = useT();
+  const [state, setState] = useState({ recording: false, error: null as string | null });
+  const onRecord = (): void => {
+    const run = runner.state;
+    if (run.phase !== 'done' || state.recording) {
+      return;
+    }
+    setState({ recording: true, error: null });
+    const { entryId, keepSaved } = info.current;
+    const context = { mode: run.mode, entryId, keepSaved, names: run.names };
+    void recordUnrecorded(services.db, { meta: services.meta }, context, run.result)
+      .then(async (recorded) => {
+        runner.replace(recorded.result);
+        const ended = await entryNow(services.db, entryId ?? unstarEntryId(recorded.result));
+        info.current = { ...info.current, ended };
+        setState({ recording: false, error: recorded.error === null ? null : t(recorded.error) });
+      })
+      .catch(() => {
+        setState({ recording: false, error: t('errors.userData.storage') });
+      });
+  };
+  return {
+    control: { onRecord, ...state },
+    clear: () => setState({ recording: false, error: null }),
+  };
+}
+
 /** Starts the runs on GitHub; the outcome of each goes to the status when its dialog closes. */
 function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) {
   const { t, locale } = useT();
   const runner = useStarRun();
   const { start, reset, name } = runner;
   const { db } = services;
-  // The run's entry as it was when the run ended: the status keeps Undo while it is there (M1).
-  const ended = useRef<UndoEntry | null>(null);
+  const info = useRef<RunInfo>(NO_RUN);
+  // The report's wording follows it, so it is state as well as part of the info.
+  const [keepSaved, setKeepSaved] = useState(true);
+  const record = useRecord(services, runner, info);
   const deps = useCallback(
     (signal: AbortSignal, onProgress: (done: number, total: number) => void): UnstarDeps => {
       const { meta, client, canWriteStars, wait } = services;
@@ -102,9 +150,11 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   );
   const unstar = useCallback(
     (plan: BulkPlan) => {
+      info.current = { ...NO_RUN, keepSaved: keepSavedOf(plan) };
+      setKeepSaved(keepSavedOf(plan));
       start('unstar', namesOf(plan), async (signal, onProgress) => {
         const result = await runUnstar(db, plan, deps(signal, onProgress));
-        ended.current = await entryNow(db, unstarEntryId(result));
+        info.current = { ...info.current, ended: await entryNow(db, unstarEntryId(result)) };
         return result;
       });
     },
@@ -112,10 +162,11 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   );
   const restar = useCallback(
     async (entryId: string) => {
+      info.current = { ...NO_RUN, entryId };
       // The dialog opens at once; the names of the entry follow (review M2).
       start('restar', new Map(), async (signal, onProgress) => {
         const result = await undoUnstar(db, entryId, deps(signal, onProgress));
-        ended.current = await entryNow(db, entryId);
+        info.current = { ...info.current, ended: await entryNow(db, entryId) };
         return result;
       });
       name(await restarNames(db, entryId));
@@ -124,16 +175,17 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   );
   const finish = (_mode: StarRunMode, result: StarRunResult): void => {
     reset();
-    setStatus(outcomeOfRun(result, { t, locale, entry: ended.current }));
+    record.clear();
+    setStatus(outcomeOfRun(result, { t, locale, entry: info.current.ended }));
   };
-  return { runner, unstar, restar, finish };
+  return { runner, unstar, restar, finish, record: record.control, keepSaved };
 }
 
 export function BulkRunProvider(props: BulkRunProviderProps): ReactElement {
   const { t } = useT();
   const services = useServices(props);
   const [status, setStatus] = useState<BulkOutcome | null>(null);
-  const { runner, unstar, restar, finish } = useRuns(services, setStatus);
+  const { runner, unstar, restar, finish, record, keepSaved } = useRuns(services, setStatus);
   const undo = useCallback(
     async (entryId: string, label: UndoLabel): Promise<void> => {
       if (label.action === 'unstar') {
@@ -148,7 +200,7 @@ export function BulkRunProvider(props: BulkRunProviderProps): ReactElement {
   return (
     <BulkRunsContext value={value}>
       {props.children}
-      <StarRunDialog runner={runner} onClose={finish} />
+      <StarRunDialog runner={runner} onClose={finish} keepSaved={keepSaved} record={record} />
     </BulkRunsContext>
   );
 }
