@@ -38,7 +38,7 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'inject.note.title': 'הערה',
   'inject.note.field': 'הערה על הריפו',
   'inject.note.save': 'שמירה',
-  'inject.note.saved': 'נשמר',
+  'inject.note.saved': 'ההערה נשמרה',
   'inject.links.title': 'קישורים',
   'inject.links.add': 'קישור',
   'inject.links.addLabel': 'הוספת קישור',
@@ -81,9 +81,9 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'settings.diagnostics.anchor.html-color-mode':
     'מצב הצבע של GitHub לא נמצא, ולכן נעשה שימוש במצב של המערכת',
   'settings.diagnostics.seen': {
-    one: 'נראה פעם אחת, לאחרונה ב-{date}',
-    two: 'נראה פעמיים, לאחרונה ב-{date}',
-    other: 'נראה {count} פעמים, לאחרונה ב-{date}',
+    one: 'פעם אחת, לאחרונה ב-{date}',
+    two: 'פעמיים, לאחרונה ב-{date}',
+    other: '{count} פעמים, לאחרונה ב-{date}',
   },
   'settings.diagnostics.clear': 'ניקוי הרשימה',
 };
