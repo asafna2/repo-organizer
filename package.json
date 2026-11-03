@@ -33,8 +33,10 @@
     "*.{json,css,yml,yaml,html}": "prettier --write"
   },
   "dependencies": {
+    "dexie": "4.4.7",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
