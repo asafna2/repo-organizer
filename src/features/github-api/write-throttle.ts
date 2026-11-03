@@ -13,6 +13,7 @@ import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import type { Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { GitHubRateLimitError, GitHubSecondaryRateLimitError, type GitHubApiError } from './errors';
+import type { GitHubClient } from './http-client';
 import {
   EMPTY_THROTTLE_STATE,
   WRITE_BUDGET,
@@ -231,3 +232,8 @@ export function getWriteThrottle(): WriteThrottle {
   shared ??= createWriteThrottle();
   return shared;
 }
+
+/** T7.23 stub: specified by write-throttle.test.ts. */
+export const reportingWrites: (client: GitHubClient, throttle: WriteThrottle) => GitHubClient = (
+  client,
+) => client;

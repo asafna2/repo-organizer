@@ -9,12 +9,13 @@ import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { testClient } from '../../../tests/support/github-client';
 import { GitHubHttpError, GitHubRateLimitError, GitHubSecondaryRateLimitError } from './errors';
-import { starRepo } from './starred-api';
+import { isRepoStarred, starRepo, unstarRepo } from './starred-api';
 import {
   WRITE_LOCK_KEY,
   WRITE_THROTTLE_KEY,
   createWriteThrottle,
   getWriteThrottle,
+  reportingWrites,
   type WriteThrottleOptions,
 } from './write-throttle';
 
@@ -228,6 +229,56 @@ describe('the shared write bucket', () => {
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(await second).toEqual({ kind: 'granted', at: NOW + 1000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports every PUT and DELETE answer of a client it wraps, never a GET', async () => {
+    const limited = () =>
+      HttpResponse.json(
+        { message: 'You have exceeded a secondary rate limit.' },
+        { status: 403, headers: { 'retry-after': '30' } },
+      );
+    server.use(
+      http.get(`${TEST_API}/user/starred/:owner/:repo`, limited),
+      http.delete(`${TEST_API}/user/starred/:owner/:repo`, limited),
+    );
+    const { throttle } = context();
+    const client = reportingWrites(
+      testClient({ secondaryRetry: { maxRetries: 0, maxWaitMs: 0 } }),
+      throttle,
+    );
+
+    await isRepoStarred(client, 'example-org/repo-1');
+    expect(await stored()).toBeUndefined();
+
+    await unstarRepo(client, 'example-org/repo-1');
+    expect(await stored()).toMatchObject({ strikes: 1, pausedUntil: NOW + 60_000 });
+    expect(client.baseUrl).toBe(TEST_API);
+  });
+
+  it('ends a long wait for a slot as soon as the signal aborts (real timers)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      vi.setSystemTime(NOW);
+      await fakeBrowser.storage.local.set({
+        [WRITE_THROTTLE_KEY]: { v: 1, grants: [], pausedUntil: NOW + 600_000, strikes: 1 },
+      });
+      const throttle = createWriteThrottle({ storage: fakeBrowser.storage.local, logger: quiet });
+      const controller = new AbortController();
+      let outcome: unknown = null;
+      const taking = throttle.take({ signal: controller.signal }).then((value) => {
+        outcome = value;
+      });
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(outcome).toBeNull();
+      controller.abort();
+      await taking;
+
+      expect(outcome).toEqual({ kind: 'aborted' });
+      expect(await stored()).toMatchObject({ grants: [] });
     } finally {
       vi.useRealTimers();
     }
