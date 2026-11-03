@@ -17,6 +17,18 @@ export interface FollowUpActions {
   readonly remove: (repoId: number) => Promise<Result<void, FollowUpError>>;
 }
 
+/** Refreshes the reminders after a write; a failure is logged, never thrown. */
+export async function refreshReminders(
+  reminders: ReminderRefresh,
+  log: Logger = sharedLogger,
+): Promise<void> {
+  try {
+    await reminders.refresh();
+  } catch {
+    log.warn('The reminders could not be refreshed after a change of follow-ups.');
+  }
+}
+
 export function createFollowUpActions(
   store: FollowUpStore,
   reminders: ReminderRefresh,
@@ -25,11 +37,7 @@ export function createFollowUpActions(
   const refreshed = async <T>(edit: Promise<Result<T, FollowUpError>>) => {
     const result = await edit;
     if (result.success) {
-      try {
-        await reminders.refresh();
-      } catch {
-        log.warn('The reminders could not be refreshed after a follow-up edit.');
-      }
+      await refreshReminders(reminders, log);
     }
     return result;
   };
