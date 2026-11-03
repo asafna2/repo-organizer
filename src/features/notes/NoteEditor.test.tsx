@@ -7,23 +7,27 @@ import { err, ok } from '@/shared/result';
 import { NOTE_AUTOSAVE_MS, NoteEditor } from './NoteEditor';
 import type { NoteStore } from './note-store';
 
-// T3.09: the note autosaves 800 ms after the last change, keeps what the user types while the
-// stored note changes under it, saves a pending change when the editor closes, and runs in its
-// own direction (dir="auto").
+// T3.09: the note autosaves 800 ms after the last change, saves a pending change when the field
+// loses the focus, the editor closes or the page hides, and runs in its own direction
+// (dir="auto"). These tests use a store without IndexedDB and fake timers; the live behavior
+// against the database is in NoteEditor-live.test.tsx.
 
-function fakeStore(fails = false) {
-  const save = vi.fn<NoteStore['save']>((repoId, body) =>
+type EditorStore = Pick<NoteStore, 'get' | 'save'>;
+
+function fakeStore(stored = '', fails = false) {
+  const note = (repoId: number, body: string) =>
+    body.trim() === ''
+      ? null
+      : { repoId, body, updatedAt: '2026-11-03T10:00:00.000Z', deletedAt: null, deviceId: 'd' };
+  const get = vi.fn<EditorStore['get']>((repoId) => Promise.resolve(note(repoId, stored)));
+  const save = vi.fn<EditorStore['save']>((repoId, body) =>
     Promise.resolve(
       fails
         ? err({ code: 'storage' as const, messageKey: 'errors.userData.storage' as const })
-        : ok(
-            body.trim() === ''
-              ? null
-              : { repoId, body, updatedAt: '', deletedAt: null, deviceId: 'device-test' },
-          ),
+        : ok(note(repoId, body)),
     ),
   );
-  return { save };
+  return { get, save };
 }
 
 function field(name: string = en['details.note']): HTMLElement {
@@ -36,18 +40,30 @@ async function advance(ms: number): Promise<void> {
   });
 }
 
+/** Renders the editor and lets its first read land (liveQuery starts it on a timer). */
+async function renderEditor(store: EditorStore, locale: 'en' | 'he' = 'en') {
+  const view = renderIn(locale, <NoteEditor repoId={4} store={store} />);
+  await advance(0);
+  return view;
+}
+
+function setVisibility(state: DocumentVisibilityState): void {
+  // eslint-disable-next-line functional/immutable-data -- jsdom keeps the page visible.
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  setVisibility('visible');
 });
 
 describe('NoteEditor', () => {
-  it('shows the stored note in a labelled field that follows its own direction', () => {
-    const store = fakeStore();
-    renderIn('en', <NoteEditor repoId={4} initial="Check the license" store={store} />);
+  it('shows the stored note in a labelled field that follows its own direction', async () => {
+    await renderEditor(fakeStore('Check the license'));
 
     expect(field()).toHaveProperty('value', 'Check the license');
     expect(field().getAttribute('dir')).toBe('auto');
@@ -57,7 +73,7 @@ describe('NoteEditor', () => {
 
   it('saves 800 ms after the last change, once', async () => {
     const store = fakeStore();
-    renderIn('en', <NoteEditor repoId={4} initial="" store={store} />);
+    await renderEditor(store);
 
     fireEvent.change(field(), { target: { value: 'Check' } });
     await advance(NOTE_AUTOSAVE_MS - 100);
@@ -73,21 +89,9 @@ describe('NoteEditor', () => {
     expect(screen.getByText(en['note.saved'])).toBeDefined();
   });
 
-  it('keeps the typed text when the stored note changes under it', async () => {
-    const store = fakeStore();
-    const view = renderIn('en', <NoteEditor repoId={4} initial="old" store={store} />);
-    fireEvent.change(field(), { target: { value: 'typing' } });
-
-    view.rerender(<NoteEditor repoId={4} initial="saved elsewhere" store={store} />);
-
-    expect(field()).toHaveProperty('value', 'typing');
-    await advance(NOTE_AUTOSAVE_MS);
-    expect(store.save).toHaveBeenCalledWith(4, 'typing');
-  });
-
   it('saves a pending change at once when the field loses the focus or closes', async () => {
     const store = fakeStore();
-    const view = renderIn('en', <NoteEditor repoId={4} initial="" store={store} />);
+    const view = await renderEditor(store);
     fireEvent.change(field(), { target: { value: 'on blur' } });
     fireEvent.blur(field());
     await advance(0);
@@ -101,9 +105,26 @@ describe('NoteEditor', () => {
     expect(store.save).toHaveBeenCalledTimes(2);
   });
 
-  it('does not save when nothing changed', async () => {
+  it('saves a pending change at once when the page is hidden or left', async () => {
     const store = fakeStore();
-    const view = renderIn('en', <NoteEditor repoId={4} initial="same" store={store} />);
+    await renderEditor(store);
+    fireEvent.change(field(), { target: { value: 'hidden' } });
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await advance(0);
+    expect(store.save).toHaveBeenLastCalledWith(4, 'hidden');
+
+    fireEvent.change(field(), { target: { value: 'left' } });
+    window.dispatchEvent(new Event('pagehide'));
+    await advance(0);
+
+    expect(store.save).toHaveBeenLastCalledWith(4, 'left');
+    expect(store.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not save when nothing changed', async () => {
+    const store = fakeStore('same');
+    const view = await renderEditor(store);
     fireEvent.blur(field());
     view.unmount();
     await advance(NOTE_AUTOSAVE_MS);
@@ -111,9 +132,45 @@ describe('NoteEditor', () => {
     expect(store.save).not.toHaveBeenCalled();
   });
 
+  it('shows nothing to edit before the first read, so an empty field never replaces a note', async () => {
+    const read = Promise.withResolvers<null>();
+    const store = { ...fakeStore(), get: vi.fn<EditorStore['get']>(() => read.promise) };
+    renderIn('en', <NoteEditor repoId={4} store={store} />);
+    await advance(0);
+
+    expect(screen.queryByRole('textbox')).toBeNull();
+    read.resolve(null);
+    await advance(0);
+    expect(field()).toHaveProperty('value', '');
+  });
+
+  it('says when the note cannot be read, and offers no field', async () => {
+    const store = {
+      ...fakeStore(),
+      get: vi.fn<EditorStore['get']>(() => Promise.reject(new Error('closed'))),
+    };
+    renderIn('en', <NoteEditor repoId={4} store={store} />);
+    await advance(0);
+
+    expect(plain(screen.getByRole('alert').textContent)).toBe(en['errors.notes.read']);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('announces each finished save in a status region that stays on the page', async () => {
+    await renderEditor(fakeStore());
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+
+    fireEvent.change(field(), { target: { value: 'Check' } });
+    expect(status.textContent).toBe('');
+    await advance(NOTE_AUTOSAVE_MS);
+
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe(en['note.announce.saved']);
+  });
+
   it('says when a save failed', async () => {
-    const store = fakeStore(true);
-    renderIn('en', <NoteEditor repoId={4} initial="" store={store} />);
+    await renderEditor(fakeStore('', true));
     fireEvent.change(field(), { target: { value: 'lost?' } });
 
     await advance(NOTE_AUTOSAVE_MS);
@@ -123,7 +180,7 @@ describe('NoteEditor', () => {
 
   it('works in Hebrew', async () => {
     const store = fakeStore();
-    renderIn('he', <NoteEditor repoId={4} initial="" store={store} />);
+    await renderEditor(store, 'he');
     fireEvent.change(field(he['details.note']), { target: { value: 'לבדוק את הרישיון' } });
 
     await advance(NOTE_AUTOSAVE_MS);

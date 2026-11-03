@@ -440,6 +440,9 @@ export const en = {
     'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
   'export.tooLargeForImport':
     'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
+  // Phase 3 UI review fixes (2026-11-03).
+  'note.announce.saved': 'Note saved.',
+  'errors.notes.read': 'The note could not be read in this browser. Reload the page to try again.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
