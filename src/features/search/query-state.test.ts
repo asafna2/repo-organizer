@@ -242,7 +242,9 @@ describe('parseHash and formatHash', () => {
     expect(parseHash('#?q=x').route).toBe(DEFAULT_ROUTE);
     expect(parseHash('#settings').route).toBe(DEFAULT_ROUTE);
     expect(parseHash('#/a b').route).toBe(DEFAULT_ROUTE);
-    expect(parseHash(`#/${'r'.repeat(120)}`).route).toBe(DEFAULT_ROUTE);
+    expect(parseHash(`#/${'r'.repeat(220)}`).route).toBe(DEFAULT_ROUTE);
+    // The repository route carries dots and up to 146 characters (`/repo/<owner>/<name>`).
+    expect(parseHash('#/repo/example-org/next.js').route).toBe('/repo/example-org/next.js');
   });
 
   it('keeps a question mark inside the query text', () => {

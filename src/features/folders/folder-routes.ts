@@ -14,11 +14,18 @@ export type LibraryPage =
   | { readonly kind: 'folder'; readonly id: string }
   | { readonly kind: 'triage' }
   // Phase 5 (T5.07): the follow-up view at `#/due`.
-  | { readonly kind: 'due' };
+  | { readonly kind: 'due' }
+  // Security review M3: a repository's details at `#/repo/<owner>/<name>`.
+  | { readonly kind: 'repo'; readonly fullName: string };
 
 /** The route of folder `id`. */
 export function folderRoute(id: string): string {
   return `/folders/${id}`;
+}
+
+/** The route of the repository `owner/name`. */
+export function repoPageRoute(fullName: string): string {
+  return `/repo/${fullName}`;
 }
 
 /** What a route of the library page shows. */
