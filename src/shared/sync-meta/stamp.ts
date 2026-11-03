@@ -19,6 +19,10 @@ export const MAX_STAMP_SKEW_MS = 24 * 60 * 60_000;
 export interface Stamper {
   /** A stamp after the clock's now, after every stamp given before, and after `previous`. */
   readonly next: (previous?: IsoDateTime | null) => IsoDateTime;
+  /** Learns a stamp given elsewhere on this device (the stored high-water mark, review M4). */
+  readonly observe: (stamp: IsoDateTime | null) => void;
+  /** The last stamp given or observed; null before the first. */
+  readonly last: () => IsoDateTime | null;
 }
 
 function epochOf(stamp: IsoDateTime | null | undefined): number | null {
@@ -86,5 +90,11 @@ export function createStamper(
       last = stamp;
       return stamp;
     },
+    observe: (stamp) => {
+      if (isValidStamp(stamp) && (last === null || Date.parse(stamp) > Date.parse(last))) {
+        last = stamp;
+      }
+    },
+    last: () => last,
   };
 }

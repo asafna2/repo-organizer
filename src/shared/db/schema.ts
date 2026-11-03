@@ -140,6 +140,7 @@ export const metaEntrySchema: z.ZodType<MetaEntry> = z.discriminatedUnion('key',
   z
     .object({ key: z.literal('syncAccount'), value: z.string().min(1).max(REPO_FIELD_CAPS.login) })
     .readonly(),
+  z.object({ key: z.literal('lastStamp'), value: isoDateTime }).readonly(),
 ]);
 
 /** The state of a sync source that has never run. */
