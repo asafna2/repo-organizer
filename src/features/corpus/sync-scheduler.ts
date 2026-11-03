@@ -7,9 +7,8 @@
 // the same API base, for the saved repository refresh of a full sync (T3.24), comes from the same
 // token. After a 401, scheduled syncs wait until the user starts one (a new token, "Sync now").
 import { browser } from 'wxt/browser';
-import { createTokenStore } from '@/features/auth/token-store';
-import { createGraphQLClient, type GraphQLClient } from '@/features/github-api/graphql-client';
-import { createGitHubClient, type GitHubClient } from '@/features/github-api/http-client';
+import type { GraphQLClient } from '@/features/github-api/graphql-client';
+import type { GitHubClient } from '@/features/github-api/http-client';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { SyncState } from '@/shared/db/types';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -39,6 +38,7 @@ import {
 } from './sync-alarms';
 import { adoptAccount, storedProfileLogin } from './sync-account';
 import { abandonUnfinished, settleLeftovers } from './sync-cancel';
+import { storedTokenClient, storedTokenGraphQLClient } from './sync-clients';
 import { createSyncLock, type LockLease, type SyncLock } from './sync-lock';
 import { createProgressReporter, type ProgressReporter, type SyncProgress } from './sync-progress';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
@@ -53,6 +53,7 @@ export {
   RESUME_PERIOD_MINUTES,
 } from './sync-alarms';
 export type { AlarmInfo, AlarmsApi } from './sync-alarms';
+export { storedTokenClient, storedTokenGraphQLClient } from './sync-clients';
 
 /** D16: a browser start runs a full sync when the last one is at least this old. */
 export const STARTUP_FULL_AFTER_MS = 12 * 60 * 60_000;
@@ -108,23 +109,6 @@ export interface SyncScheduler {
   readonly register: () => void;
   /** Settles when the work started by browser events so far has finished. */
   readonly idle: () => Promise<void>;
-}
-
-/** A client with the token from storage.local, or null when none is stored or readable. */
-export async function storedTokenClient(): Promise<GitHubClient | null> {
-  const token = await createTokenStore().loadToken();
-  return token.success && token.data !== null ? createGitHubClient({ token: token.data }) : null;
-}
-
-/**
- * A GraphQL client with the token from storage.local, or null without one (T3.24). It takes the
- * REST client's API base, so both clients reach the same host (security review M1).
- */
-export async function storedTokenGraphQLClient(rest: GitHubClient): Promise<GraphQLClient | null> {
-  const token = await createTokenStore().loadToken();
-  return token.success && token.data !== null
-    ? createGraphQLClient({ token: token.data, baseUrl: rest.baseUrl })
-    : null;
 }
 
 interface Context {
