@@ -4,7 +4,9 @@
 // the parsed `protocol` is trusted: http and https pass, every other scheme (javascript, data,
 // file, chrome, blob, about, chrome-extension, ...) is refused in any case and after any spaces.
 // A URL with a user name or a password is refused too. The stored value is the parser's `href`,
-// at most 2,048 characters; a title has at most 200, and an empty title becomes the hostname.
+// at most 2,048 characters; a title has at most 200, and an empty title becomes the hostname. A
+// title loses its control characters and bidi controls, which could reorder or hide the text
+// around it, on every path: the store and a file record alike (review M6).
 import { z } from 'zod';
 import type { Link } from '@/shared/db/types';
 import {
@@ -26,6 +28,10 @@ const ALLOWED_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
 const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
 const HOST_AND_PORT = /^[^:/?#\s]+:\d+(?:[/?#]|$)/u;
 const WHITESPACE_RUNS = /\s+/gu;
+const SPACE_RUNS = / {2,}/gu;
+// Control characters, and the bidi marks, embeddings, overrides and isolates (U+061C, U+200E,
+// U+200F, U+202A-U+202E, U+2066-U+2069). Other format characters (ZWJ in emoji) stay.
+const TITLE_INVISIBLE = /[\p{Cc}؜‎‏‪-‮⁦-⁩]/gu;
 
 function parseUrl(text: string): URL | null {
   try {
@@ -66,12 +72,21 @@ export function linkHost(url: string): string {
   return parseUrl(url)?.hostname ?? '';
 }
 
-/** The title trimmed with single spaces; an empty one becomes the hostname of `url`. */
+/** The title trimmed with single spaces, without control and bidi characters. */
+export function cleanLinkTitle(title: string): string {
+  return title
+    .replace(WHITESPACE_RUNS, ' ')
+    .replace(TITLE_INVISIBLE, '')
+    .replace(SPACE_RUNS, ' ')
+    .trim();
+}
+
+/** The clean title (cleanLinkTitle); an empty one becomes the hostname of `url`. */
 export function normalizeLinkTitle(
   title: string | undefined,
   url: string,
 ): Result<string, 'title-too-long'> {
-  const clean = (title ?? '').replace(WHITESPACE_RUNS, ' ').trim();
+  const clean = cleanLinkTitle(title ?? '');
   if (clean.length > LINK_TITLE_MAX) {
     return err('title-too-long');
   }
@@ -116,7 +131,7 @@ export const linkRecordSchema: z.ZodType<Link> = z
     repoId: repoIdSchema.nullable(),
     folderId: recordIdSchema.nullable(),
     url: storedUrlSchema,
-    title: z.string().min(1).max(LINK_TITLE_MAX),
+    title: z.string().transform(cleanLinkTitle).pipe(z.string().min(1).max(LINK_TITLE_MAX)),
     position: z.number(),
     createdAt: isoDateTimeSchema,
     ...syncMetaShape,
