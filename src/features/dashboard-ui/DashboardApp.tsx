@@ -7,6 +7,7 @@ import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status'
 import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { CapturePage } from '@/features/links/CapturePage';
+import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import type { Settings, SettingsPatch } from '@/features/settings/settings-schema';
@@ -30,9 +31,19 @@ export const ROUTES = {
   settings: '/settings',
   /** T7.18: the context menu's capture of a tab. */
   capture: '/capture',
+  /** T7.22: the import from an owner page, `#/owner-import/<login>`. */
+  ownerImport: '/owner-import/',
 } as const;
 
-type Page = 'loading' | 'library' | 'onboarding' | 'settings' | 'capture';
+type Page = 'loading' | 'library' | 'onboarding' | 'settings' | 'capture' | 'owner-import';
+
+/** The pages of Phase 7 that need a token: the tab capture and the owner import. */
+function connectedPageFor(route: string): Page {
+  if (route === ROUTES.capture) {
+    return 'capture';
+  }
+  return route.startsWith(ROUTES.ownerImport) ? 'owner-import' : 'library';
+}
 
 function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.settings) {
@@ -44,7 +55,7 @@ function pageFor(route: string, auth: AuthStatus): Page {
   if (auth !== 'connected') {
     return auth === 'missing' ? 'onboarding' : 'loading';
   }
-  return route === ROUTES.capture ? 'capture' : 'library';
+  return connectedPageFor(route);
 }
 
 interface ShellProps {
@@ -70,12 +81,20 @@ function useOnboardingRedirect(
   }, [auth, route, navigate]);
 }
 
-/** Phase 7: the page of the context menu's tab capture (T7.18). */
+/** Phase 7: the context menu's tab capture (T7.18) and the import from an owner page (T7.22). */
 function PhaseSevenPages(props: {
   readonly page: Page;
+  readonly route: string;
   readonly navigate: (route: string) => void;
 }): ReactElement | null {
-  return props.page === 'capture' ? <CapturePage onNavigate={props.navigate} /> : null;
+  if (props.page === 'capture') {
+    return <CapturePage onNavigate={props.navigate} />;
+  }
+  if (props.page !== 'owner-import') {
+    return null;
+  }
+  const login = props.route.slice(ROUTES.ownerImport.length);
+  return <OwnerImportRoute key={login} login={login} onNavigate={props.navigate} />;
 }
 
 function Shell({ settings, update, error }: ShellProps): ReactElement {
@@ -122,7 +141,7 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
       {page === 'settings' ? (
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
       ) : null}
-      <PhaseSevenPages page={page} navigate={navigate} />
+      <PhaseSevenPages page={page} route={route} navigate={navigate} />
       <DashboardFooter />
     </div>
   );
