@@ -31,6 +31,10 @@ interface Feedback {
   readonly error: MessageKey | null;
 }
 
+interface Failure {
+  readonly messageKey: MessageKey;
+}
+
 const OPTION =
   'flex min-h-11 cursor-pointer items-center px-3 text-sm aria-selected:bg-inv aria-selected:text-inv';
 
@@ -40,38 +44,48 @@ function usePicker(props: TagPickerProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [feedback, setFeedback] = useState<Feedback>({ announcement: '', error: null });
-  const busy = useRef(false);
+  // Writes run one after the other, so a tag entered while the previous one is still being saved
+  // is queued, never dropped.
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const options = open ? tagOptions(text, props.current, props.vocabulary) : [];
 
-  const run = async (write: () => Promise<Result<string, { readonly messageKey: MessageKey }>>) => {
-    if (busy.current) {
-      return;
-    }
-    busy.current = true;
-    const result = await write();
-    busy.current = false;
-    setFeedback(
-      result.success
-        ? { announcement: result.data, error: null }
-        : { announcement: '', error: result.error.messageKey },
-    );
+  const run = (write: () => Promise<Result<string, Failure>>, onFailure = () => {}) => {
+    const next = queue.current.then(async () => {
+      const result = await write();
+      setFeedback(
+        result.success
+          ? { announcement: result.data, error: null }
+          : { announcement: '', error: result.error.messageKey },
+      );
+      if (!result.success) {
+        onFailure();
+      }
+    });
+    queue.current = next.catch(() => undefined);
+    return next;
   };
 
-  const choose = (option: TagOption) =>
-    run(async () => {
-      const tag = option.kind === 'tag' ? ok(option.tag) : await props.tagStore.ensure(option.name);
-      if (!tag.success) {
-        return tag;
-      }
-      const added = await props.repoTagStore.add(props.repoId, tag.data.id);
-      if (!added.success) {
-        return added;
-      }
-      setText('');
-      setOpen(false);
-      setActive(-1);
-      return ok(t('tags.picker.added', { name: tag.data.name }));
-    });
+  // The field is free at once for the next tag; a refused name comes back into an empty field.
+  const choose = (option: TagOption) => {
+    setText('');
+    setOpen(false);
+    setActive(-1);
+    const typed = option.kind === 'create' ? option.name : '';
+    return run(
+      async () => {
+        const tag =
+          option.kind === 'tag' ? ok(option.tag) : await props.tagStore.ensure(option.name);
+        if (!tag.success) {
+          return tag;
+        }
+        const added = await props.repoTagStore.add(props.repoId, tag.data.id);
+        return added.success ? ok(t('tags.picker.added', { name: tag.data.name })) : added;
+      },
+      () => {
+        setText((current) => (current === '' ? typed : current));
+      },
+    );
+  };
 
   const remove = (tag: Tag) =>
     run(async () => {
