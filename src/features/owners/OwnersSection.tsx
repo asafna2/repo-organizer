@@ -3,7 +3,8 @@
 // from all three sources, largest first, the 8 largest shown and the rest behind a "more" button.
 // The section's icon is a building, not the folders' folder, since nobody makes these groups by
 // hand. Choosing an owner filters the library (the hash's `owner`); the current one is inverted
-// and its count takes the highlight as the active state (D50).
+// and its count takes the highlight as the active state (D50). An owner chosen from 'more' keeps
+// the list open until the user asks for fewer (Phase 4 review L4: 'Show fewer' always works).
 import { useId, useMemo, useState, type ReactElement } from 'react';
 import { SIDEBAR_BUTTON, SIDEBAR_HEADING } from '@/features/folders/folder-ui';
 import type { RepoView } from '@/features/search/repo-view';
@@ -56,9 +57,10 @@ export function OwnersSection({
   const { t } = useT();
   const headingId = useId();
   const groups = useMemo(() => ownerGroups(views ?? []), [views]);
-  const [open, setOpen] = useState(false);
+  // null: open while the current owner is one of 'more'; then what the user chose.
+  const [open, setOpen] = useState<boolean | null>(null);
   const currentKey = current?.toLowerCase() ?? null;
-  const showMore = open || groups.more.some((group) => group.login.toLowerCase() === currentKey);
+  const showMore = open ?? groups.more.some((group) => group.login.toLowerCase() === currentKey);
   if (groups.shown.length === 0) {
     return null;
   }
