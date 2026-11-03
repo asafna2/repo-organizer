@@ -12,7 +12,27 @@ import {
   FONT_FACES,
   FONT_LICENSES,
 } from '../../scripts/build-checks.ts';
-import { MANIFEST_EXPECTATIONS } from '../../scripts/manifest-expectations.ts';
+import {
+  MANIFEST_EXPECTATIONS,
+  type ManifestExpectation,
+} from '../../scripts/manifest-expectations.ts';
+
+// The checks are tested against fixed expectations with no grants, so these tests do not change
+// when a phase adds a permission. The real expectations are pinned in their own test below.
+const NO_GRANTS: ManifestExpectation = {
+  extensionPagesCsp: EXTENSION_PAGES_CSP,
+  permissions: [],
+  host_permissions: [],
+  optional_permissions: [],
+  optional_host_permissions: [],
+  web_accessible_resources: [],
+  content_scripts: [],
+};
+const BARE = { 'chrome-mv3': NO_GRANTS, 'edge-mv3': NO_GRANTS, 'firefox-mv3': NO_GRANTS };
+
+function check(): readonly string[] {
+  return checkBuild(outputDir, BUILD_TARGETS, BARE);
+}
 
 let outputDir = '';
 
@@ -61,7 +81,7 @@ afterEach(() => {
 
 describe('build checks', () => {
   it('pass for a complete build of chrome, edge and firefox', () => {
-    expect(checkBuild(outputDir)).toEqual([]);
+    expect(check()).toEqual([]);
   });
 
   it('report a target that was not built', () => {
@@ -74,7 +94,7 @@ describe('build checks', () => {
     rmSync(join(outputDir, 'edge-mv3', 'assets', 'heebo-latin-700-normal-AbC123.woff2'));
     write('edge-mv3', 'assets/heebo-latin-400-normal-AbC123.woff', 'wOFF');
 
-    expect(checkBuild(outputDir)).toEqual([
+    expect(check()).toEqual([
       'edge-mv3: no woff2 file for heebo-latin-700-normal',
       'edge-mv3: unexpected font file assets/heebo-latin-400-normal-AbC123.woff: ' +
         'only the woff2 faces of fonts.css ship',
@@ -85,7 +105,7 @@ describe('build checks', () => {
     rmSync(join(outputDir, 'firefox-mv3', 'licenses', 'Heebo-OFL.txt'));
     write('chrome-mv3', 'licenses/SpaceMono-OFL.txt', 'All rights reserved');
 
-    expect(checkBuild(outputDir)).toEqual([
+    expect(check()).toEqual([
       'chrome-mv3: missing or wrong OFL license licenses/SpaceMono-OFL.txt',
       'firefox-mv3: missing or wrong OFL license licenses/Heebo-OFL.txt',
     ]);
@@ -95,7 +115,7 @@ describe('build checks', () => {
     writeManifest('chrome-mv3', "script-src 'self'; object-src 'self'");
     write('edge-mv3', 'manifest.json', JSON.stringify({ manifest_version: 3 }));
 
-    expect(checkBuild(outputDir)).toEqual([
+    expect(check()).toEqual([
       expect.stringMatching(/^chrome-mv3: content_security_policy\.extension_pages is "script-src/),
       expect.stringMatching(/^edge-mv3: content_security_policy\.extension_pages is missing/),
     ]);
@@ -104,23 +124,35 @@ describe('build checks', () => {
   it('report a missing manifest', () => {
     rmSync(join(outputDir, 'firefox-mv3', 'manifest.json'));
 
-    expect(checkBuild(outputDir)).toEqual(['firefox-mv3: no manifest.json']);
+    expect(check()).toEqual(['firefox-mv3: no manifest.json']);
   });
 
-  it('expect a CSP that allows the extension only, with font-src last', () => {
+  it('expect a CSP that allows the extension only, plus connections to the GitHub API', () => {
     const directives = EXTENSION_PAGES_CSP.split(';').map((directive) => directive.trim());
 
-    expect(directives).toEqual(
-      expect.arrayContaining([
-        "default-src 'self'",
-        "script-src 'self'",
-        "object-src 'self'",
-        "base-uri 'none'",
-        "form-action 'none'",
-      ]),
-    );
-    // The dev CSP in wxt.config.ts appends the dev server to the last directive.
-    expect(directives.at(-1)).toBe("font-src 'self'");
+    expect(directives).toEqual([
+      "default-src 'self'",
+      "script-src 'self'",
+      "object-src 'self'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "connect-src 'self' https://api.github.com",
+      "font-src 'self'",
+    ]);
+  });
+
+  it('pin the phase 2 grants in every browser: storage, alarms and the GitHub API host only', () => {
+    BUILD_TARGETS.forEach((target) => {
+      const expected = MANIFEST_EXPECTATIONS[target];
+
+      expect(expected.extensionPagesCsp).toBe(EXTENSION_PAGES_CSP);
+      expect(expected.permissions).toEqual(['storage', 'unlimitedStorage', 'alarms']);
+      expect(expected.host_permissions).toEqual(['https://api.github.com/*']);
+      expect(expected.optional_permissions).toEqual([]);
+      expect(expected.optional_host_permissions).toEqual([]);
+      expect(expected.web_accessible_resources).toEqual([]);
+      expect(expected.content_scripts).toEqual([]);
+    });
   });
 
   it('report a permission, host, page resource or content script nobody expects', () => {
@@ -137,7 +169,7 @@ describe('build checks', () => {
       content_scripts: [{ matches: ['https://example.invalid/*'], js: ['x.js'] }],
     });
 
-    expect(checkBuild(outputDir)).toEqual([
+    expect(check()).toEqual([
       'chrome-mv3: permissions is ["tabs"], expected []',
       'chrome-mv3: host_permissions is ["https://example.invalid/*"], expected []',
       'edge-mv3: optional_permissions is ["notifications"], expected []',
@@ -149,8 +181,8 @@ describe('build checks', () => {
 
   it('compare each target with its own expectations, in any order', () => {
     const expectations = {
-      ...MANIFEST_EXPECTATIONS,
-      'chrome-mv3': { ...MANIFEST_EXPECTATIONS['chrome-mv3'], permissions: ['storage', 'alarms'] },
+      ...BARE,
+      'chrome-mv3': { ...NO_GRANTS, permissions: ['storage', 'alarms'] },
     };
     writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, { permissions: ['alarms', 'storage'] });
 
@@ -177,7 +209,7 @@ describe('build checks', () => {
     write('chrome-mv3', 'dashboard.html', '<link href="https://fonts.googleapis.com/css2">');
     write('firefox-mv3', 'assets/extra.css', '@import url(//fonts.gstatic.com/x.woff2);');
 
-    expect(checkBuild(outputDir)).toEqual([
+    expect(check()).toEqual([
       'chrome-mv3: dashboard.html mentions a Google font host',
       'firefox-mv3: assets/extra.css mentions a Google font host',
     ]);
@@ -186,6 +218,6 @@ describe('build checks', () => {
   it('report console.log in a production bundle', () => {
     write('edge-mv3', 'background.js', 'console.log("debug")');
 
-    expect(checkBuild(outputDir)).toEqual(['edge-mv3: background.js calls console.log']);
+    expect(check()).toEqual(['edge-mv3: background.js calls console.log']);
   });
 });

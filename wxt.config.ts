@@ -5,18 +5,22 @@ import { defineConfig } from 'wxt';
 // this for P10 (3.9); it moved to P1 so the Firefox build passes web-ext lint in CI.
 const FIREFOX_ADDON_ID = 'repo-organizer@example.invalid';
 
-// D54, PRD 3.10: extension pages load scripts, styles, images, fonts and connections from the
-// extension only, with no <base> and no form submissions. scripts/manifest-expectations.ts pins
-// this exact string, and `pnpm check:build` compares it with every build.
-const EXTENSION_PAGES_CSP =
-  "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; " +
-  "form-action 'none'; font-src 'self'";
+// D54, PRD 3.10: extension pages load scripts, styles, images and fonts from the extension only,
+// connect only to the extension and the GitHub API (P2: REST; later GraphQL and Gists), with no
+// <base> and no form submissions. The MV3 extension_pages CSP also governs the service worker.
+// scripts/manifest-expectations.ts pins this exact string, and `pnpm check:build` compares it
+// with every build.
+const GITHUB_API_ORIGIN = 'https://api.github.com';
+const CSP_BASE =
+  "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none'";
+const EXTENSION_PAGES_CSP = `${CSP_BASE}; connect-src 'self' ${GITHUB_API_ORIGIN}; font-src 'self'`;
 // During `wxt` (serve) the pages also load from the dev server. WXT adds its origin to script-src
-// by itself, but not to font-src (the last directive above: the fonts), style-src (Vite injects
-// the CSS as <style> elements) or connect-src (the HMR socket). Builds never ship this.
+// by itself, but not to font-src (the fonts), style-src (Vite injects the CSS as <style>
+// elements) or connect-src (the HMR socket). Each directive appears once, because a repeated
+// directive is ignored by the browser. Builds never ship this.
 const DEV_EXTENSION_PAGES_CSP =
-  `${EXTENSION_PAGES_CSP} http://localhost:*; style-src 'self' 'unsafe-inline'; ` +
-  "connect-src 'self' http://localhost:* ws://localhost:*";
+  `${CSP_BASE}; connect-src 'self' ${GITHUB_API_ORIGIN} http://localhost:* ws://localhost:*; ` +
+  "style-src 'self' 'unsafe-inline'; font-src 'self' http://localhost:*";
 
 // PRD 3.9 and D1: one code base for Chrome, Edge and Firefox, Manifest V3 everywhere (A24).
 export default defineConfig({

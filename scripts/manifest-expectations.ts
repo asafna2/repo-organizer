@@ -8,13 +8,13 @@ export const BUILD_TARGETS = ['chrome-mv3', 'edge-mv3', 'firefox-mv3'] as const;
 export type BuildTarget = (typeof BUILD_TARGETS)[number];
 
 /**
- * D54, PRD 3.10: scripts, styles, images, fonts and connections come from the extension only;
- * no `<base>` and no form submissions. font-src stays last: the dev CSP in wxt.config.ts adds
- * the dev server to it.
+ * D54, PRD 3.10: scripts, styles, images and fonts come from the extension only; connections go
+ * only to the extension and the GitHub API (P2); no `<base>` and no form submissions. The dev CSP
+ * in wxt.config.ts is written out separately and is never checked here (builds never ship it).
  */
 export const EXTENSION_PAGES_CSP =
   "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; " +
-  "form-action 'none'; font-src 'self'";
+  "form-action 'none'; connect-src 'self' https://api.github.com; font-src 'self'";
 
 export const PINNED_MANIFEST_KEYS = [
   'permissions',
@@ -31,11 +31,12 @@ export type ManifestExpectation = Readonly<Record<PinnedManifestKey, readonly un
   readonly extensionPagesCsp: string;
 };
 
-// Phase 1: no permissions, hosts, page resources or content scripts in any browser.
-const PHASE_1: ManifestExpectation = {
+// Phase 2 (PRD 3.9): storage.local, IndexedDB quota headroom and alarms; the only host is the
+// GitHub API. Still no optional grants, page resources or content scripts in any browser.
+const PHASE_2: ManifestExpectation = {
   extensionPagesCsp: EXTENSION_PAGES_CSP,
-  permissions: [],
-  host_permissions: [],
+  permissions: ['storage', 'unlimitedStorage', 'alarms'],
+  host_permissions: ['https://api.github.com/*'],
   optional_permissions: [],
   optional_host_permissions: [],
   web_accessible_resources: [],
@@ -43,7 +44,7 @@ const PHASE_1: ManifestExpectation = {
 };
 
 export const MANIFEST_EXPECTATIONS: Readonly<Record<BuildTarget, ManifestExpectation>> = {
-  'chrome-mv3': PHASE_1,
-  'edge-mv3': PHASE_1,
-  'firefox-mv3': PHASE_1,
+  'chrome-mv3': PHASE_2,
+  'edge-mv3': PHASE_2,
+  'firefox-mv3': PHASE_2,
 };
