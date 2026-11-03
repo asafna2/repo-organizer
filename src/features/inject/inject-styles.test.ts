@@ -1,0 +1,37 @@
+// @vitest-environment jsdom
+// T7.27 (D53): the quiet variant follows GitHub's color mode through `data-mode`, sets no font
+// (GitHub's own font reaches the shadow root by inheritance), and lays out with logical
+// properties only (FR-16), so Hebrew and English share it.
+import { describe, expect, it } from 'vitest';
+import { INJECT_CSS, createInjectStyleSheet } from './inject-styles';
+
+describe('the injected stylesheet', () => {
+  it('has a palette for each of GitHub color modes', () => {
+    expect(INJECT_CSS).toContain(".ro-frame[data-mode='light']");
+    expect(INJECT_CSS).toContain(".ro-frame[data-mode='dark']");
+    expect(INJECT_CSS).toContain('color-scheme: dark');
+  });
+
+  it('sets no font family: the text keeps GitHub font', () => {
+    expect(INJECT_CSS).not.toMatch(/font-family/u);
+    expect(INJECT_CSS).not.toMatch(/@font-face|@import|url\(/u);
+  });
+
+  it('uses no physical side (left, right, margin-left, text-align: left)', () => {
+    expect(INJECT_CSS).not.toMatch(/(?<![\w-])(?:left|right)\s*:/u);
+    expect(INJECT_CSS).not.toMatch(/(?:margin|padding|border)-(?:left|right)/u);
+    expect(INJECT_CSS).not.toMatch(/text-align:\s*(?:left|right)/u);
+  });
+
+  it('gives every sticker tone of the tags its fill', () => {
+    expect(INJECT_CSS).toContain("[data-tone='rose'] { background: #FFB3C1; }");
+    expect(INJECT_CSS).toContain("[data-tone='sky'] { background: #AFCBFF; }");
+  });
+
+  it('builds a constructed sheet from the text', () => {
+    const sheet = createInjectStyleSheet('.ro-mark { inline-size: 9px; }');
+
+    expect(sheet).toBeInstanceOf(CSSStyleSheet);
+    expect(sheet.cssRules).toHaveLength(1);
+  });
+});
