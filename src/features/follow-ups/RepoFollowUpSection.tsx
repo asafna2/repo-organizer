@@ -132,7 +132,7 @@ function OpenActions(props: {
     <>
       <OpenFollowUp fireAt={fireAt} reason={props.reason} now={now} onDone={section.done} />
       <div className="flex flex-wrap items-start gap-2">
-        <SnoozeMenu now={now} onSnooze={section.snooze} />
+        <SnoozeMenu now={now} fireAt={fireAt} onSnooze={section.snooze} />
         <button type="button" onClick={section.remove} className={`${PICK_BUTTON} px-4`}>
           {t('followUps.remove')}
         </button>

@@ -158,6 +158,7 @@ function DueRow(
       <div className="flex flex-wrap items-start gap-2">
         <SnoozeMenu
           now={now}
+          fireAt={item.fireAt}
           onSnooze={(until) => {
             actions.snooze(item, until);
           }}

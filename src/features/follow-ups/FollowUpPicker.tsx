@@ -103,15 +103,16 @@ function CustomDate(props: {
   );
 }
 
-/** The four quick picks as buttons, in a labelled group. */
+/** The quick picks (all four by default) as buttons, in a labelled group. */
 export function QuickPicks(props: {
   readonly label: string;
+  readonly picks?: readonly QuickPick[];
   readonly onPick: (pick: QuickPick) => void;
 }): ReactElement {
   const { t } = useT();
   return (
     <div role="group" aria-label={props.label} className="grid grid-cols-2 gap-2">
-      {QUICK_PICKS.map((pick) => (
+      {(props.picks ?? QUICK_PICKS).map((pick) => (
         <button
           key={pick}
           type="button"
