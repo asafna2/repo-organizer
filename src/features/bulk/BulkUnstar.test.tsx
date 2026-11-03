@@ -134,6 +134,8 @@ describe('unstar with the Starring write permission', () => {
 
     fireEvent.click(within(bulkStatus()).getByRole('button', { name: en['bulk.undo'] }));
     const restar = dialogNamed(en['bulk.run.title.restar']);
+    // The undo counts too, from its start.
+    expect(await within(restar).findByText(/^[01] of 2 done$/u)).toBeDefined();
     expect(
       await within(restar).findByText('Starred 2 repositories again.', {}, { timeout: 5000 }),
     ).toBeDefined();

@@ -48,6 +48,29 @@ describe('runUnstar and undoUnstar: stops and progress', () => {
     ]);
   });
 
+  it('reports the progress of the undo from its start, with the number to star again', async () => {
+    starredEndpoint();
+    const report = await run(true);
+    let progress: readonly (readonly [number, number])[] = [];
+
+    await undoUnstar(
+      testDb(),
+      report.entryId ?? '',
+      runnerDeps({
+        onProgress: (completed, total) => {
+          progress = [...progress, [completed, total]];
+        },
+      }),
+    );
+
+    expect(progress).toEqual([
+      [0, 3],
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+  });
+
   it('stops the undo at a 403 and keeps the rest in the entry', async () => {
     starredEndpoint({ 'PUT example-org/repo-1': 403 });
     const report = await run(true);
