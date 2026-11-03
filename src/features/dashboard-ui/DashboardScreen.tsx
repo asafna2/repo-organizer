@@ -50,6 +50,13 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     start('incremental');
   }, [start]);
 
+  const reconnect = () => {
+    onNavigate('/onboarding');
+  };
+  const close = () => {
+    setOpenId(null);
+  };
+
   return (
     <div className="flex flex-auto flex-wrap items-stretch">
       <LibraryNav
@@ -66,25 +73,9 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           onListModeChange={props.onListModeChange}
           openId={open?.id ?? null}
           onOpen={setOpenId}
-          banner={
-            sync.authFailed ? (
-              <TokenInvalidBanner
-                onReconnect={() => {
-                  onNavigate('/onboarding');
-                }}
-              />
-            ) : null
-          }
+          banner={sync.authFailed ? <TokenInvalidBanner onReconnect={reconnect} /> : null}
         />
-        {open === null ? null : (
-          <RepoDetails
-            repo={open}
-            now={now}
-            onClose={() => {
-              setOpenId(null);
-            }}
-          />
-        )}
+        {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
       </main>
     </div>
   );

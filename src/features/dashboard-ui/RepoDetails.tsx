@@ -38,6 +38,26 @@ function Facts({ repo, now }: { readonly repo: RepoView; readonly now: number })
   );
 }
 
+function TopBar({ repo, onClose }: Omit<RepoDetailsProps, 'now'>): ReactElement {
+  const { t } = useT();
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <SourceIcons repo={repo} />
+        <RepoFlags repo={repo} />
+      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        className="inline-flex size-11 cursor-pointer items-center justify-center text-ink"
+      >
+        <CloseIcon />
+        <span className="sr-only">{t('details.close')}</span>
+      </button>
+    </div>
+  );
+}
+
 export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElement {
   const { t } = useT();
   return (
@@ -45,20 +65,7 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
       aria-label={t('details.label')}
       className="flex min-w-0 flex-[1_1_360px] flex-col gap-3 border-s-2 border-frame bg-bg p-6"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <SourceIcons repo={repo} />
-          <RepoFlags repo={repo} />
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex size-11 cursor-pointer items-center justify-center text-ink"
-        >
-          <CloseIcon />
-          <span className="sr-only">{t('details.close')}</span>
-        </button>
-      </div>
+      <TopBar repo={repo} onClose={onClose} />
       <h2 className="font-normal">
         <bdi
           dir="ltr"
