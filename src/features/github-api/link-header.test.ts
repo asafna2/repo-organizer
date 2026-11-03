@@ -8,6 +8,12 @@ const FIRST = `${API}/user/starred?sort=created&direction=desc&per_page=100&page
 const PREV = `${API}/user/starred?sort=created&direction=desc&per_page=100&page=3`;
 
 describe('parseLinkHeader', () => {
+  it('skips a header longer than 8 KB instead of parsing it (security review L4)', () => {
+    const long = `<https://api.example.test/items?page=2&pad=${'x'.repeat(8200)}>; rel="next"`;
+
+    expect(parseLinkHeader(long)).toEqual({});
+  });
+
   it('reads the next and last pages from a GitHub Link header', () => {
     const header = `<${NEXT}>; rel="next", <${LAST}>; rel="last"`;
 

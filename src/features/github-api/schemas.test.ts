@@ -80,6 +80,15 @@ describe('restRepoSchema', () => {
     ['a negative star count', { stargazers_count: -1 }],
     ['a private flag that is not a boolean', { private: 'yes' }],
     ['topics that are not strings', { topics: [1, 2] }],
+    // Security review L4: sizes GitHub never sends, and links that leave github.com.
+    ['a description over 1,000 characters', { description: 'd'.repeat(1001) }],
+    ['more than 20 topics', { topics: Array.from({ length: 21 }, (_, i) => `topic-${String(i)}`) }],
+    ['a topic over 50 characters', { topics: ['t'.repeat(51)] }],
+    ['a full_name over 140 characters', { full_name: `example-user/${'n'.repeat(130)}` }],
+    ['an owner login over 100 characters', { owner: { login: 'l'.repeat(101) } }],
+    ['a language over 100 characters', { language: 'L'.repeat(101) }],
+    ['an html_url over plain http', { html_url: 'http://github.com/example-user/x' }],
+    ['an html_url on another host', { html_url: 'https://github.example.test/example-user/x' }],
   ])('rejects a repository with %s', (_label, patch) => {
     expect(restRepoSchema.safeParse({ ...objectAt(ownedItems, 0), ...patch }).success).toBe(false);
   });
@@ -147,6 +156,10 @@ describe('restListSchema', () => {
     expect(restListSchema.safeParse(starredItems).success).toBe(true);
     expect(restListSchema.safeParse({ message: 'Not Found' }).success).toBe(false);
     expect(restListSchema.safeParse(null).success).toBe(false);
+  });
+
+  it('rejects a page of more than the 100 items asked for (security review L4)', () => {
+    expect(restListSchema.safeParse(Array.from({ length: 101 }, () => ({}))).success).toBe(false);
   });
 });
 

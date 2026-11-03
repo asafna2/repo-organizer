@@ -28,6 +28,15 @@ describe('readRateLimit', () => {
     });
   });
 
+  it('reads a number of more than 10 digits as unknown (security review L2)', () => {
+    const headers = new Headers({
+      'x-ratelimit-reset': '86400000000000',
+      'x-ratelimit-used': '1'.repeat(11),
+    });
+
+    expect(readRateLimit(headers)).toMatchObject({ resetAt: null, used: null });
+  });
+
   it('reads absent or malformed headers as unknown', () => {
     const headers = new Headers({ 'x-ratelimit-remaining': 'many', 'x-ratelimit-limit': '-1' });
 
@@ -52,6 +61,14 @@ describe('retryAfterMs', () => {
 
     expect(retryAfterMs(new Headers({ 'retry-after': later }), NOW)).toBe(90_000);
     expect(retryAfterMs(new Headers({ 'retry-after': earlier }), NOW)).toBe(0);
+  });
+
+  it('waits at most 15 minutes, however long retry-after asks for (security review L2)', () => {
+    const nextWeek = new Date(NOW + 7 * 24 * 60 * 60_000).toUTCString();
+
+    expect(retryAfterMs(new Headers({ 'retry-after': '86400' }), NOW)).toBe(15 * 60_000);
+    expect(retryAfterMs(new Headers({ 'retry-after': nextWeek }), NOW)).toBe(15 * 60_000);
+    expect(retryAfterMs(new Headers({ 'retry-after': '9'.repeat(400) }), NOW)).toBeNull();
   });
 
   it('is null when the header is absent or unreadable', () => {

@@ -81,6 +81,18 @@ describe('createGitHubClient: requests', () => {
     expect(headers?.get('if-none-match')).toBeNull();
   });
 
+  it('sends no cookies, follows no redirect and bypasses the browser cache', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(Response.json([])));
+
+    await client({ fetch }).getJson('/items', itemsSchema);
+
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+    });
+  });
+
   it('sends another Accept header and If-None-Match when asked', async () => {
     const seen = vi.fn<(request: Request) => void>();
     server.use(pagedList('/items', [], { onRequest: seen }));
@@ -194,16 +206,32 @@ describe('createGitHubClient: errors', () => {
   it.each([403, 429])(
     'maps %i with x-ratelimit-remaining 0 to GitHubRateLimitError with resetAt',
     async (status) => {
+      const now = Date.UTC(2026, 10, 3, 9, 30, 0);
+      const resetSeconds = now / 1000 + 1200;
       sequence('/items', [
-        () => answer(status, { message: 'API rate limit exceeded' }, rateLimitHeaders(0)),
+        () =>
+          answer(status, { message: 'API rate limit exceeded' }, rateLimitHeaders(0, resetSeconds)),
       ]);
 
-      const error = await failureOf(client().getJson('/items', itemsSchema));
+      const error = await failureOf(
+        client({ clock: fixedClock(now) }).getJson('/items', itemsSchema),
+      );
 
       expect(error).toBeInstanceOf(GitHubRateLimitError);
-      expect(error).toMatchObject({ resetAt: 1_900_000_000_000 });
+      expect(error).toMatchObject({ resetAt: resetSeconds * 1000 });
     },
   );
+
+  it('waits at most an hour for a reset time further away (security review L2)', async () => {
+    const now = Date.UTC(2026, 10, 3, 9, 30, 0);
+    sequence('/items', [() => answer(403, null, rateLimitHeaders(0, now / 1000 + 86_400))]);
+
+    const error = await failureOf(
+      client({ clock: fixedClock(now) }).getJson('/items', itemsSchema),
+    );
+
+    expect(error).toMatchObject({ resetAt: now + 60 * 60_000 });
+  });
 
   it('waits one minute after a primary limit that has no reset header', async () => {
     const now = Date.UTC(2026, 10, 3, 9, 30, 0);
@@ -270,6 +298,49 @@ describe('createGitHubClient: errors', () => {
 
     expect(error).toBeInstanceOf(GitHubNetworkError);
     expect(error).toMatchObject({ aborted: true });
+  });
+
+  it('gives up on a request that does not answer in time, as a network error', async () => {
+    server.use(http.get(`${TEST_API}/stalled`, () => new Promise<Response>(() => undefined)));
+
+    const error = await failureOf(
+      client({ requestTimeoutMs: 20 }).getJson('/stalled', itemsSchema),
+    );
+
+    expect(error).toBeInstanceOf(GitHubNetworkError);
+    expect(error).toMatchObject({ aborted: false });
+  });
+
+  it('refuses a redirect, so no other host answers for the API (security review L3)', async () => {
+    server.use(
+      http.get(
+        `${TEST_API}/moved`,
+        () =>
+          new HttpResponse(null, {
+            status: 302,
+            headers: { location: 'https://elsewhere.example.test/items' },
+          }),
+      ),
+      http.get('https://elsewhere.example.test/items', () => HttpResponse.json([{ n: 1 }])),
+    );
+
+    const error = await failureOf(client().getJson('/moved', itemsSchema));
+
+    expect(error).toBeInstanceOf(GitHubNetworkError);
+    expect(error).toMatchObject({ aborted: false });
+  });
+
+  it('refuses a body larger than the client reads', async () => {
+    const fetch = () =>
+      Promise.resolve(
+        new Response('[]', {
+          headers: { 'content-type': 'application/json', 'content-length': '9000000' },
+        }),
+      );
+
+    const error = await failureOf(client({ fetch }).getJson('/items', itemsSchema));
+
+    expect(error).toBeInstanceOf(GitHubValidationError);
   });
 
   it('never puts the token into an error', async () => {
