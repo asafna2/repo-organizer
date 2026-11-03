@@ -1,13 +1,17 @@
 // Hides the token at rest with AES-GCM, using a key that is itself stored locally (PRD 3.10).
 // This is obfuscation, not secrecy: anyone with access to the browser profile or the extension's
 // developer tools can recover the token. It only prevents casual exposure, for example in a
-// screenshot or while debugging storage, and the interface says so.
+// screenshot or while debugging storage, and the interface says so. The key is non-extractable
+// and lives in the extension's IndexedDB, never next to the ciphertext in storage.local, which
+// content scripts can read (security review M2).
 import { err, ok, type Result } from '@/shared/result';
-import type { ObfuscatedToken } from './token-schema';
+import { AUTH_TOKEN_KEY, type ObfuscatedToken } from './token-schema';
 
 const ALGORITHM = 'AES-GCM';
 const IV_BYTES = 12;
 const KEY_USAGES: readonly KeyUsage[] = ['encrypt', 'decrypt'];
+/** Binds a ciphertext to its storage slot and format, so two slots cannot swap (review L7). */
+const ADDITIONAL_DATA = new TextEncoder().encode(`${AUTH_TOKEN_KEY}:v1`);
 
 export type TokenStorageFailure = 'storage' | 'crypto' | 'invalid';
 
@@ -29,29 +33,16 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 }
 
+/** A new 256-bit key that WebCrypto never lets out: it can only encrypt and decrypt. */
 export function createObfuscationKey(): Promise<CryptoKey> {
-  return crypto.subtle.generateKey({ name: ALGORITHM, length: 256 }, true, KEY_USAGES);
-}
-
-export async function exportObfuscationKey(key: CryptoKey): Promise<string> {
-  return toBase64(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
-}
-
-export async function importObfuscationKey(
-  encoded: string,
-): Promise<Result<CryptoKey, TokenStorageError>> {
-  try {
-    const raw = fromBase64(encoded);
-    return ok(await crypto.subtle.importKey('raw', raw, ALGORITHM, true, KEY_USAGES));
-  } catch {
-    return err(new TokenStorageError('crypto'));
-  }
+  return crypto.subtle.generateKey({ name: ALGORITHM, length: 256 }, false, KEY_USAGES);
 }
 
 export async function obfuscateToken(token: string, key: CryptoKey): Promise<ObfuscatedToken> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const encoded = new TextEncoder().encode(token);
-  const data = await crypto.subtle.encrypt({ name: ALGORITHM, iv }, key, encoded);
+  const params = { name: ALGORITHM, iv, additionalData: ADDITIONAL_DATA };
+  const data = await crypto.subtle.encrypt(params, key, encoded);
   return { v: 1, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
 }
 
@@ -60,12 +51,8 @@ export async function revealToken(
   key: CryptoKey,
 ): Promise<Result<string, TokenStorageError>> {
   try {
-    const iv = fromBase64(stored.iv);
-    const plain = await crypto.subtle.decrypt(
-      { name: ALGORITHM, iv },
-      key,
-      fromBase64(stored.data),
-    );
+    const params = { name: ALGORITHM, iv: fromBase64(stored.iv), additionalData: ADDITIONAL_DATA };
+    const plain = await crypto.subtle.decrypt(params, key, fromBase64(stored.data));
     return ok(new TextDecoder().decode(plain));
   } catch {
     return err(new TokenStorageError('crypto'));

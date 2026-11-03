@@ -76,6 +76,18 @@ export const syncStateSchema: z.ZodType<SyncState> = z
   })
   .readonly();
 
+/** A non-extractable AES-GCM key that can encrypt and decrypt, as WebCrypto made it. */
+function isObfuscationKey(value: unknown): value is CryptoKey {
+  return (
+    typeof CryptoKey !== 'undefined' &&
+    value instanceof CryptoKey &&
+    value.algorithm.name === 'AES-GCM' &&
+    !value.extractable &&
+    value.usages.includes('encrypt') &&
+    value.usages.includes('decrypt')
+  );
+}
+
 export const metaEntrySchema: z.ZodType<MetaEntry> = z.discriminatedUnion('key', [
   z.object({ key: z.literal('deviceId'), value: z.string().min(1) }).readonly(),
   z
@@ -85,6 +97,9 @@ export const metaEntrySchema: z.ZodType<MetaEntry> = z.discriminatedUnion('key',
         .object({ version: z.number().int().positive(), validatedAt: isoDateTime })
         .readonly(),
     })
+    .readonly(),
+  z
+    .object({ key: z.literal('obfuscationKey'), value: z.custom<CryptoKey>(isObfuscationKey) })
     .readonly(),
 ]);
 

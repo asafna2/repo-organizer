@@ -6,7 +6,13 @@ import { err, ok, type Result } from '@/shared/result';
 
 export const AUTH_TOKEN_KEY = 'auth.token';
 export const AUTH_PROFILE_KEY = 'auth.profile';
+/**
+ * Where builds before the review fix kept the key, in storage.local next to the ciphertext. The
+ * token store only reads it to remove it (security review M2).
+ */
 export const OBFUSCATION_KEY_KEY = 'crypto.obfuscationKey';
+/** The `meta` entry of the extension IndexedDB that holds the non-extractable key. */
+export const OBFUSCATION_KEY_ENTRY = 'obfuscationKey';
 
 /**
  * A personal access token as pasted: trimmed, then 20 to 255 letters, digits or underscores.
@@ -38,12 +44,9 @@ export function parseToken(raw: unknown): Result<GitHubToken, InvalidTokenError>
 
 /** `auth.token`: AES-GCM ciphertext and IV in base64. Hidden, not secret (PRD 3.10). */
 export const obfuscatedTokenSchema = z
-  .object({ v: z.literal(1), iv: z.base64(), data: z.base64() })
+  .object({ v: z.literal(1), iv: z.base64().max(64), data: z.base64().max(1024) })
   .readonly();
 export type ObfuscatedToken = z.output<typeof obfuscatedTokenSchema>;
-
-/** `crypto.obfuscationKey`: a raw 256-bit AES key in base64 (44 characters). */
-export const obfuscationKeySchema = z.base64().length(44);
 
 /** `auth.profile`: what verification found. Gists (P8) and Lists (P4, P9) are checked later. */
 export const authProfileSchema = z

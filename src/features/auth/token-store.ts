@@ -1,26 +1,28 @@
-// The token and the verified profile in storage.local (PRD 3.4, 3.10). `auth.token` holds the
-// token obfuscated, never as plain text; `crypto.obfuscationKey` holds the key; `auth.profile`
-// what verification found. Every read goes through Zod, and an unreadable value counts as absent
-// and leaves a value-free diagnostic. The token is never logged and never put into a message.
+// The token and the verified profile (PRD 3.4, 3.10). `auth.token` in storage.local holds the
+// token obfuscated, never as plain text, and `auth.profile` what verification found. The key is a
+// non-extractable CryptoKey in the extension's IndexedDB (`meta` entry `obfuscationKey`), out of
+// reach of content scripts, which can read storage.local (security review M2). Every read goes
+// through Zod, and an unreadable value counts as absent and leaves a value-free diagnostic. The
+// token is never logged and never put into a message.
 import { browser } from 'wxt/browser';
+import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import { metaEntrySchema } from '@/shared/db/schema';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { tryCatchAsync, type Result } from '@/shared/result';
 import {
   TokenStorageError,
   createObfuscationKey,
-  exportObfuscationKey,
-  importObfuscationKey,
   obfuscateToken,
   revealToken,
 } from './token-obfuscation';
 import {
   AUTH_PROFILE_KEY,
   AUTH_TOKEN_KEY,
+  OBFUSCATION_KEY_ENTRY,
   OBFUSCATION_KEY_KEY,
   authProfileSchema,
   githubTokenSchema,
   obfuscatedTokenSchema,
-  obfuscationKeySchema,
   type AuthProfile,
   type GitHubToken,
 } from './token-schema';
@@ -44,38 +46,61 @@ export interface TokenStore {
 
 export interface TokenStoreOptions {
   readonly storage?: LocalStorageArea;
+  /** The extension IndexedDB that holds the key; `getDb()` by default. */
+  readonly db?: RepoOrganizerDb;
   readonly logger?: Logger;
 }
 
 interface Deps {
   readonly storage: LocalStorageArea;
+  readonly db: RepoOrganizerDb;
   readonly log: Logger;
 }
 
-async function readKey({ storage, log }: Deps): Promise<CryptoKey | null> {
-  const stored = (await storage.get([OBFUSCATION_KEY_KEY]))[OBFUSCATION_KEY_KEY];
+async function readKey({ db, log }: Deps): Promise<CryptoKey | null> {
+  const stored = await db.meta.get(OBFUSCATION_KEY_ENTRY);
   if (stored === undefined) {
     return null;
   }
-  const encoded = obfuscationKeySchema.safeParse(stored);
-  const key = encoded.success ? await importObfuscationKey(encoded.data) : null;
-  if (key === null || !key.success) {
+  const entry = metaEntrySchema.safeParse(stored);
+  if (!entry.success || entry.data.key !== 'obfuscationKey') {
     log.warn('The stored obfuscation key is unreadable and was ignored.', {
-      key: OBFUSCATION_KEY_KEY,
+      key: OBFUSCATION_KEY_ENTRY,
     });
     return null;
   }
-  return key.data;
+  return entry.data.value;
 }
 
+/** The stored key, or a new one; two saves at once still end up with a single key. */
 async function keyForWriting(deps: Deps): Promise<CryptoKey> {
   const existing = await readKey(deps);
   if (existing !== null) {
     return existing;
   }
+  // WebCrypto is not IndexedDB: the key is made before the transaction, which a non-Dexie await
+  // would end.
   const created = await createObfuscationKey();
-  await deps.storage.set({ [OBFUSCATION_KEY_KEY]: await exportObfuscationKey(created) });
-  return created;
+  return deps.db.transaction('rw', deps.db.meta, async () => {
+    const raced = await readKey(deps);
+    if (raced !== null) {
+      return raced;
+    }
+    await deps.db.meta.put({ key: 'obfuscationKey', value: created });
+    return created;
+  });
+}
+
+/** A key and a token that a build before the review fix left in storage.local are removed. */
+async function dropLegacy({ storage, log }: Deps): Promise<void> {
+  const stored = await storage.get([OBFUSCATION_KEY_KEY]);
+  if (stored[OBFUSCATION_KEY_KEY] === undefined) {
+    return;
+  }
+  await storage.remove([OBFUSCATION_KEY_KEY, AUTH_TOKEN_KEY]);
+  log.warn('Removed a token saved by an older build; the token must be connected again.', {
+    key: OBFUSCATION_KEY_KEY,
+  });
 }
 
 function ignoreToken(log: Logger, reason: 'schema' | 'key' | 'crypto'): null {
@@ -84,6 +109,7 @@ function ignoreToken(log: Logger, reason: 'schema' | 'key' | 'crypto'): null {
 }
 
 async function loadToken(deps: Deps): Promise<GitHubToken | null> {
+  await dropLegacy(deps);
   const stored = (await deps.storage.get([AUTH_TOKEN_KEY]))[AUTH_TOKEN_KEY];
   if (stored === undefined) {
     return null;
@@ -99,6 +125,12 @@ async function loadToken(deps: Deps): Promise<GitHubToken | null> {
   const revealed = await revealToken(record.data, key);
   const token = revealed.success ? githubTokenSchema.safeParse(revealed.data) : null;
   return token?.success === true ? token.data : ignoreToken(deps.log, 'crypto');
+}
+
+async function saveToken(deps: Deps, token: GitHubToken): Promise<void> {
+  await dropLegacy(deps);
+  const key = await keyForWriting(deps);
+  await deps.storage.set({ [AUTH_TOKEN_KEY]: await obfuscateToken(token, key) });
 }
 
 async function loadProfile({ storage, log }: Deps): Promise<AuthProfile | null> {
@@ -117,15 +149,12 @@ async function loadProfile({ storage, log }: Deps): Promise<AuthProfile | null> 
 export function createTokenStore(options: TokenStoreOptions = {}): TokenStore {
   const deps: Deps = {
     storage: options.storage ?? browser.storage.local,
+    db: options.db ?? getDb(),
     log: options.logger ?? sharedLogger,
   };
   const failure = () => new TokenStorageError('storage');
   return {
-    saveToken: (token) =>
-      tryCatchAsync(async () => {
-        const key = await keyForWriting(deps);
-        await deps.storage.set({ [AUTH_TOKEN_KEY]: await obfuscateToken(token, key) });
-      }, failure),
+    saveToken: (token) => tryCatchAsync(() => saveToken(deps, token), failure),
     loadToken: () => tryCatchAsync(() => loadToken(deps), failure),
     clearToken: () =>
       tryCatchAsync(() => deps.storage.remove([AUTH_TOKEN_KEY, AUTH_PROFILE_KEY]), failure),

@@ -100,5 +100,14 @@ export interface SchemaInfoEntry {
   readonly value: { readonly version: number; readonly validatedAt: IsoDateTime };
 }
 
-export type MetaEntry = DeviceIdEntry | SchemaInfoEntry;
+/**
+ * The AES-GCM key that hides the token in storage.local (PRD 3.10). It is non-extractable and lives
+ * only here, in the extension origin's IndexedDB, which content scripts cannot open (review M2).
+ */
+export interface ObfuscationKeyEntry {
+  readonly key: 'obfuscationKey';
+  readonly value: CryptoKey;
+}
+
+export type MetaEntry = DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry;
 export type MetaKey = MetaEntry['key'];
