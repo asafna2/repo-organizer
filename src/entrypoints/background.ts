@@ -10,6 +10,7 @@ import { createInjectHandlers } from '@/features/inject/inject-handlers';
 import { createCaptureHandlers } from '@/features/links/capture';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
+import { createOwnerHandlers } from '@/features/owners/owner-handlers';
 import { createSavedHandlers } from '@/features/saved/saved-handlers';
 import { getDb } from '@/shared/db/db';
 import { createMessageRouter, listenForMessages } from '@/shared/messaging/router';
@@ -47,6 +48,8 @@ export default defineBackground(() => {
         ...createLinkHandlers(),
         ...createSavedHandlers(),
         ...createCaptureHandlers(),
+        // FR-19: the repositories of an owner page, for its picker.
+        ...createOwnerHandlers(),
       },
     }),
   );

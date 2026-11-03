@@ -1,9 +1,22 @@
-// The background's answers to the owner page messages (T7.21, FR-19). Stub: specified by
-// owner-handlers.test.ts.
+// The background's answers to the owner page messages (T7.21, FR-19, PRD 3.2, 3.10). The list of
+// an owner's repositories comes from the API through the stored token (owner-repos-api.ts), only
+// for the owner of the sender's page and never for the viewer's own profile, one page of at most
+// 100 rows per message. A row carries only what the picker shows, marked when the repository is
+// already starred or saved, so the picker can disable it. The import itself (owner/import,
+// owner/importStatus, owner/undoImport) is not built yet (T7.23).
+import { storedTokenClient } from '@/features/corpus/sync-clients';
+import { storedProfileLogin } from '@/features/corpus/sync-account';
+import { GitHubHttpError } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
-import type { RepoOrganizerDb } from '@/shared/db/db';
+import { listOwnerRepos } from '@/features/github-api/owner-repos-api';
+import { isSenderOwnerPage } from '@/features/inject/sender-page';
+import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import type { GitHubRepoFields } from '@/shared/db/types';
 import type { MessageDefinitions } from '@/shared/messaging/protocol';
+import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import type { MessageHandlers } from '@/shared/messaging/router';
+import { err, ok } from '@/shared/result';
+import { isLive } from '@/shared/sync-meta/sync-meta';
 
 export interface OwnerHandlerDeps {
   /** The shared database by default. */
@@ -14,6 +27,54 @@ export interface OwnerHandlerDeps {
   readonly viewerLogin?: () => Promise<string | null>;
 }
 
-export const createOwnerHandlers: (
-  deps?: OwnerHandlerDeps,
-) => MessageHandlers<MessageDefinitions> = () => ({});
+async function rowsOf(
+  db: RepoOrganizerDb,
+  items: readonly GitHubRepoFields[],
+): Promise<readonly OwnerRepoRow[]> {
+  const ids = items.map((item) => item.id);
+  const [rows, saved] = await Promise.all([db.repos.bulkGet(ids), db.savedRepos.bulkGet(ids)]);
+  return items.map((item, index) => {
+    const row = rows[index];
+    const save = saved[index];
+    const starred = row?.status === 'active' && row.sources.starred;
+    const isSaved = save !== undefined && isLive(save);
+    return {
+      id: item.id,
+      name: item.fullName.slice(item.fullName.indexOf('/') + 1),
+      description: item.description,
+      isFork: item.isFork,
+      isArchived: item.isArchived,
+      state: starred ? 'starred' : isSaved ? 'saved' : 'new',
+    };
+  });
+}
+
+export function createOwnerHandlers(
+  deps: OwnerHandlerDeps = {},
+): MessageHandlers<MessageDefinitions> {
+  const db = deps.db ?? getDb();
+  const rest = deps.rest ?? storedTokenClient;
+  const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
+  return {
+    'owner/listRepos': async ({ login, page }, { sender }) => {
+      if (!isSenderOwnerPage(sender, login, await viewerLogin())) {
+        return err('errors.ownerImport.notOwnerPage');
+      }
+      const client = await rest();
+      if (client === null) {
+        return err('errors.sync.noToken');
+      }
+      const listed = await listOwnerRepos(client, login, page);
+      if (!listed.success) {
+        const missing = listed.error instanceof GitHubHttpError && listed.error.status === 404;
+        return err(missing ? 'errors.ownerImport.notFound' : listed.error.messageKey);
+      }
+      return ok({
+        ownerType: listed.data.owner.type,
+        rows: await rowsOf(db, listed.data.items),
+        hasNext: listed.data.hasNext,
+        skipped: listed.data.invalid,
+      });
+    },
+  };
+}
