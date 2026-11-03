@@ -1,10 +1,12 @@
 // The actions of the bulk bar (T6.08, FR-10): tag, folder and follow-up open their picker; save
-// and unsave go straight to the preview; unstar asks in its own confirmation (T6.13) and needs the
-// Starring write permission: without it the button is disabled and one line says why. Every local
-// action reaches the database only from the preview's Apply (no apply without a preview), through
-// applyBulkPlan, which records its undo entry in the same transaction; the outcome goes to the
-// status with "Undo". An unstar hands its plan to the bulk area, which runs it on GitHub.
+// and unsave go straight to the preview; suggest tags opens the auto-tag review (T6.10); unstar
+// asks in its own confirmation (T6.13) and needs the Starring write permission: without it the
+// button is disabled and one line says why. Every local action reaches the database only from the
+// preview's Apply (no apply without a preview), through applyBulkPlan, which records its undo entry
+// in the same transaction; the outcome goes to the status with Undo. An unstar hands its plan to
+// the bulk area, which runs it on GitHub.
 import { useId, useState, type ReactElement, type ReactNode } from 'react';
+import { AutoTagReview } from '@/features/auto-tag/AutoTagReview';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { applyBulkPlan } from './bulk-apply';
@@ -32,7 +34,8 @@ type Step =
   | { readonly kind: 'idle' }
   | { readonly kind: 'pick'; readonly picker: Picker }
   | { readonly kind: 'preview'; readonly plan: BulkPlan }
-  | { readonly kind: 'unstar' };
+  | { readonly kind: 'unstar' }
+  | { readonly kind: 'autoTag' };
 
 const IDLE: Step = { kind: 'idle' };
 
@@ -149,6 +152,8 @@ function StepDialog(props: BulkActionsProps & { readonly steps: Steps }): ReactE
           }}
         />
       );
+    case 'autoTag':
+      return <AutoTagReview {...{ targets, onPlanned: toPreview, onClose: close }} />;
     case 'unstar':
       return (
         <UnstarConfirm
@@ -180,6 +185,9 @@ export function BulkActions(props: BulkActionsProps): ReactElement {
       <ActionButton onClick={() => preview({ kind: 'save' })}>{t('bulk.action.save')}</ActionButton>
       <ActionButton onClick={() => preview({ kind: 'unsave' })}>
         {t('bulk.action.unsave')}
+      </ActionButton>
+      <ActionButton onClick={() => setStep({ kind: 'autoTag' })}>
+        {t('bulk.action.autoTag')}
       </ActionButton>
       <UnstarButton onClick={() => setStep({ kind: 'unstar' })} />
       <StepDialog {...props} steps={steps} />
