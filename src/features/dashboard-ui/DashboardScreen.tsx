@@ -29,6 +29,8 @@ export interface DashboardScreenProps {
   readonly onNavigate: (route: string) => void;
   /** The Phase 3 user data (tags, notes, links, saves) joined into the views; none by default. */
   readonly userData?: RepoUserData;
+  /** Whether any live user data exists (the export reminder, T3.13). */
+  readonly hasUserData?: boolean;
 }
 
 /** While a sync runs, the library reads the table at most this often (review M2). */
@@ -36,9 +38,10 @@ export const SYNC_READ_INTERVAL_MS = 1500;
 
 /**
  * Reads the table again when a sync stops, in case liveQuery missed a write (A20), and reads it
- * at most once per interval while a sync writes page after page (review M2).
+ * at most once per interval while a sync writes page after page (review M2). The user data of
+ * Phase 3 follows the same rhythm (LibraryRoute).
  */
-function liveOptionsOf(sync: SyncStatusState): LiveReposOptions {
+export function liveOptionsOf(sync: SyncStatusState): LiveReposOptions {
   const { progress } = sync;
   const running = progress?.phase === 'running';
   return {
