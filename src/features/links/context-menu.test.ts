@@ -8,7 +8,10 @@ import { CAPTURE_PENDING_KEY } from './capture';
 import {
   SAVE_LINK_MENU_ID,
   handleMenuClick,
+  listenForSaveLinkMenu,
   registerSaveLinkMenu,
+  type ListeningMenusApi,
+  type MenuClickInfo,
   type MenusApi,
 } from './context-menu';
 
@@ -52,6 +55,48 @@ describe('registerSaveLinkMenu', () => {
       id: SAVE_LINK_MENU_ID,
       title: 'Save as a link to a repository…',
       contexts: ['page', 'link'],
+    });
+  });
+});
+
+describe('listenForSaveLinkMenu', () => {
+  function listeningMenus() {
+    const { menus, calls } = fakeMenus();
+    let clicked: ((info: MenuClickInfo, tab?: { readonly title?: string }) => void) | null = null;
+    const withClicks: ListeningMenusApi = {
+      ...menus,
+      onClicked: {
+        addListener: (listener) => {
+          clicked = listener;
+        },
+      },
+    };
+    return { menus: withClicks, calls, click: () => clicked };
+  }
+
+  it('registers the item on install and on startup, in the stored language', async () => {
+    const { menus, calls } = listeningMenus();
+    listenForSaveLinkMenu({ menus, locale: () => Promise.resolve('en'), openDashboard: vi.fn() });
+
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+    await fakeBrowser.runtime.onStartup.trigger();
+    await vi.waitFor(() => {
+      expect(calls()).toHaveLength(4);
+    });
+    expect(menus.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Save as a link to a repository…' }),
+    );
+  });
+
+  it('handles a click on the item', async () => {
+    const { menus, click } = listeningMenus();
+    const openDashboard = vi.fn(() => Promise.resolve());
+    listenForSaveLinkMenu({ menus, locale: () => Promise.resolve('he'), openDashboard });
+
+    click()?.({ menuItemId: SAVE_LINK_MENU_ID, pageUrl: 'https://example.test/a' }, { title: 'A' });
+
+    await vi.waitFor(() => {
+      expect(openDashboard).toHaveBeenCalledWith('#/capture');
     });
   });
 });

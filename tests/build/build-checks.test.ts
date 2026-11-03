@@ -146,7 +146,14 @@ describe('build checks', () => {
       const expected = MANIFEST_EXPECTATIONS[target];
 
       expect(expected.extensionPagesCsp).toBe(EXTENSION_PAGES_CSP);
-      expect(expected.permissions).toEqual(['storage', 'unlimitedStorage', 'alarms']);
+      // P7 (FR-17, D12, D40): activeTab and contextMenus for the tab capture, never tabs.
+      expect(expected.permissions).toEqual([
+        'storage',
+        'unlimitedStorage',
+        'alarms',
+        'activeTab',
+        'contextMenus',
+      ]);
       expect(expected.host_permissions).toEqual(['https://api.github.com/*']);
       // PRD 3.6, A26: asked for only when the user turns reminders on; the badge works without.
       expect(expected.optional_permissions).toEqual(['notifications']);

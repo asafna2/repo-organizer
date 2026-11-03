@@ -34,6 +34,23 @@ export interface MenuClickDeps extends CaptureDeps {
   readonly openDashboard: (route?: DashboardRoute) => Promise<void>;
 }
 
+export interface ListeningMenusApi extends MenusApi {
+  readonly onClicked: {
+    readonly addListener: (
+      listener: (info: MenuClickInfo, tab?: { readonly title?: string }) => void,
+    ) => void;
+  };
+}
+
+export interface MenuListenerDeps {
+  readonly menus?: ListeningMenusApi;
+  readonly locale?: () => Promise<Locale>;
+  readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
+}
+
+/** Stub: specified by context-menu.test.ts. */
+export const listenForSaveLinkMenu: (deps?: MenuListenerDeps) => void = () => undefined;
+
 /** Replaces every item of this extension with the one save item, titled in `locale`. */
 export async function registerSaveLinkMenu(menus: MenusApi, locale: Locale): Promise<void> {
   await menus.removeAll();

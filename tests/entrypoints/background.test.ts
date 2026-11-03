@@ -3,7 +3,8 @@
 // (T5.05). The real modules run; registerFollowUpReminders is only wrapped in a spy to count its
 // calls. Entrypoints are left out of the coverage (D7), so this checks what main() registers. It
 // lives here, not next to background.ts: WXT takes every file in src/entrypoints for an entrypoint.
-import { describe, expect, it, vi } from 'vitest';
+// Phase 7: the fake browser has no contextMenus, so the test gives it one that records listeners.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import background from '../../src/entrypoints/background';
 import {
@@ -11,10 +12,22 @@ import {
   CHECK_PERIOD_MINUTES,
   registerFollowUpReminders,
 } from '../../src/features/follow-ups/reminder-scheduler';
+import { githubSender } from '../support/inject';
 
 vi.mock(import('../../src/features/follow-ups/reminder-scheduler'), async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, registerFollowUpReminders: vi.fn(actual.registerFollowUpReminders) };
+});
+
+let menuClicks: readonly unknown[] = [];
+
+beforeEach(() => {
+  menuClicks = [];
+  vi.spyOn(fakeBrowser.contextMenus.onClicked, 'addListener').mockImplementation((listener) => {
+    menuClicks = [...menuClicks, listener];
+  });
+  vi.spyOn(fakeBrowser.contextMenus, 'removeAll').mockResolvedValue(undefined);
+  vi.spyOn(fakeBrowser.contextMenus, 'create').mockReturnValue('save-as-link');
 });
 
 describe('the background service worker', () => {
@@ -29,6 +42,35 @@ describe('the background service worker', () => {
     await result.value.idle();
     expect(await fakeBrowser.alarms.get(ALARM_CHECK)).toMatchObject({
       periodInMinutes: CHECK_PERIOD_MINUTES,
+    });
+  });
+
+  it('listens for the save-as-link menu once and creates it on install (P7)', async () => {
+    background.main();
+
+    expect(menuClicks).toHaveLength(1);
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+    await vi.waitFor(() => {
+      expect(fakeBrowser.contextMenus.create).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'save-as-link', contexts: ['page', 'link'] }),
+      );
+    });
+  });
+
+  it('answers the content script on github.com (P7)', async () => {
+    background.main();
+    const sendResponse = vi.fn();
+
+    const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
+      { type: 'tags/search', payload: { query: '' } },
+      githubSender('/example-user?tab=stars'),
+      sendResponse,
+    );
+
+    expect(returned).toEqual([true]);
+
+    await vi.waitFor(() => {
+      expect(sendResponse).toHaveBeenCalledWith({ success: true, data: { tags: [] } });
     });
   });
 });
