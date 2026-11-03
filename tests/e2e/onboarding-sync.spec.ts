@@ -63,6 +63,22 @@ test('connects a token, syncs, then searches and filters the library', async ({
   await page.getByRole('button', { name: new RegExp(`^${en['nav.mine']}`) }).click();
   await expect(page.getByRole('heading', { level: 1, name: en['head.mine.title'] })).toBeVisible();
 
+  // Right to left, a left-to-right name lines up with the inline end of its card (Main.dc.html).
+  await page.getByRole('button', { name: en['filters.clear'] }).first().click();
+  await waitForRepos(page, repos.length, 5_000);
+  const toHebrew = `${en['language.toggle.label']} ${en['language.toggle.aria']}`;
+  await page.getByRole('button', { name: toHebrew, exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const gap = await page
+    .locator('ul article h3 bdi')
+    .first()
+    .evaluate((bdi) => {
+      const range = document.createRange();
+      range.selectNodeContents(bdi.lastElementChild ?? bdi);
+      return bdi.getBoundingClientRect().right - range.getBoundingClientRect().right;
+    });
+  expect(Math.abs(gap)).toBeLessThan(2);
+
   expect(realGitHub).toEqual([]);
   expect(github?.requests()).toEqual(expect.arrayContaining(['GET /user', 'GET /user/starred']));
 });
