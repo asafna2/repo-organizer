@@ -50,6 +50,8 @@ export interface LockStorage {
 export interface SyncLockOptions {
   /** The Web Locks name; `corpus-sync` by default. */
   readonly name?: string;
+  /** The storage.local key of the fallback lease; `sync.lock` by default. */
+  readonly key?: string;
   /** `navigator.locks` by default; null uses the storage fallback. */
   readonly locks?: WebLocks | null;
   /** `browser.storage.local` by default. */
