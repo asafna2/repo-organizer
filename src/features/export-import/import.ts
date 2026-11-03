@@ -1,38 +1,125 @@
+// The import and its undo (FR-05, T3.12, T3.21). An import runs in one Dexie transaction over the
+// six user tables, the backups and the corpus: it backs up the user data as it is (a whole export
+// file; the newest three are kept), then writes the plan of import-preview.ts, merge or replace.
+// A failure anywhere rolls back everything, the backup included, so a failed import changes
+// nothing. Undo restores a backup the same way, as a replace, after checking the stored file
+// again. Callers parse the file first (export-file-schema.ts): a refused file never gets here.
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { Logger } from '@/shared/logger';
-import type { Result } from '@/shared/result';
-import type { Clock } from '@/shared/time/clock';
-import type { ParsedExportFile } from './export-file-schema';
-import type { ImportError } from './import-errors';
-import type { ImportMode, ImportPreview } from './import-preview';
+import { logger as sharedLogger, type Logger } from '@/shared/logger';
+import { err, ok, type Result } from '@/shared/result';
+import { systemClock, type Clock } from '@/shared/time/clock';
+import { putBackup } from './backup-store';
+import { validateExportFile, type ParsedExportFile } from './export-file-schema';
+import { buildExportFile, readRepoRefs } from './export';
+import { BACKUP_NOT_FOUND, IMPORT_STORAGE_ERROR, type ImportError } from './import-errors';
+import {
+  planImport,
+  readKnownRepoIds,
+  type ImportMode,
+  type ImportPlan,
+  type ImportPreview,
+} from './import-preview';
+import { readUserData, userDataTables, type UserDataSnapshot } from './user-data-snapshot';
 
 export interface ImportOptions {
+  /** The extension version, written into the backup file. */
   readonly appVersion: string;
   readonly clock?: Clock;
+  /** Backup ids; `crypto.randomUUID()` by default. */
   readonly newId?: () => string;
   readonly logger?: Logger;
 }
 
 export interface ImportOutcome {
+  /** The backup taken before the import: pass it to `undoImport`. */
   readonly backupId: string;
+  /** What the import did. */
   readonly preview: ImportPreview;
 }
 
-export function importUserData(
+async function writeRecords(db: RepoOrganizerDb, records: UserDataSnapshot): Promise<void> {
+  await db.tags.bulkPut([...records.tags]);
+  await db.repoTags.bulkPut([...records.repoTags]);
+  await db.notes.bulkPut([...records.notes]);
+  await db.links.bulkPut([...records.links]);
+  await db.savedRepos.bulkPut([...records.savedRepos]);
+  await db.importBatches.bulkPut([...records.importBatches]);
+}
+
+async function clearUserData(db: RepoOrganizerDb): Promise<void> {
+  await Promise.all(userDataTables(db).map((table) => table.clear()));
+}
+
+async function writePlan(db: RepoOrganizerDb, plan: ImportPlan): Promise<void> {
+  if (plan.clearFirst) {
+    await clearUserData(db);
+  }
+  await writeRecords(db, plan.writes);
+}
+
+/** Imports a parsed file: backup first, then the plan, all in one transaction. */
+export async function importUserData(
   db: RepoOrganizerDb,
   parsed: ParsedExportFile,
   mode: ImportMode,
   options: ImportOptions,
 ): Promise<Result<ImportOutcome, ImportError>> {
-  throw new Error(
-    `not implemented: ${typeof db} ${typeof parsed} ${typeof mode} ${typeof options}`,
-  );
+  const clock = options.clock ?? systemClock;
+  const newId = options.newId ?? (() => crypto.randomUUID());
+  const meta = { exportedAt: new Date(clock.now()).toISOString(), appVersion: options.appVersion };
+  const tables = [...userDataTables(db), db.backups, db.repos];
+  try {
+    return await db.transaction(
+      'rw',
+      tables,
+      async (): Promise<Result<ImportOutcome, ImportError>> => {
+        const current = await readUserData(db);
+        const backupFile = buildExportFile(current, await readRepoRefs(db, current), meta);
+        if (!backupFile.success) {
+          return err(IMPORT_STORAGE_ERROR);
+        }
+        const backup = await putBackup(
+          db,
+          { id: newId(), reason: 'import', file: backupFile.data },
+          clock,
+        );
+        const plan = planImport(current, await readKnownRepoIds(db), parsed, mode);
+        await writePlan(db, plan);
+        return ok({ backupId: backup.id, preview: plan.preview });
+      },
+    );
+  } catch {
+    (options.logger ?? sharedLogger).warn('An import failed and was rolled back.', { mode });
+    return err(IMPORT_STORAGE_ERROR);
+  }
 }
 
-export function undoImport(
+/** Restores the user data of a backup (undo of the import that took it). */
+export async function undoImport(
   db: RepoOrganizerDb,
   backupId: string,
   options: Pick<ImportOptions, 'logger'> = {},
 ): Promise<Result<void, ImportError>> {
-  throw new Error(`not implemented: ${typeof db} ${typeof backupId} ${typeof options}`);
+  try {
+    return await db.transaction(
+      'rw',
+      [...userDataTables(db), db.backups],
+      async (): Promise<Result<void, ImportError>> => {
+        const backup = await db.backups.get(backupId);
+        if (backup === undefined) {
+          return err(BACKUP_NOT_FOUND);
+        }
+        const parsed = validateExportFile(backup.file);
+        if (!parsed.success) {
+          return parsed;
+        }
+        await clearUserData(db);
+        await writeRecords(db, parsed.data.file);
+        return ok(undefined);
+      },
+    );
+  } catch {
+    (options.logger ?? sharedLogger).warn('Undo of an import failed and was rolled back.');
+    return err(IMPORT_STORAGE_ERROR);
+  }
 }
