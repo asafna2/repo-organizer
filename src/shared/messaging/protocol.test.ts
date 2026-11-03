@@ -111,6 +111,57 @@ describe('classifySender', () => {
     expect(classifySender(sender, policy)).toBe(expected);
   });
 
+  // Phase 7 security: the origin Chrome reports wins over the URL, the URL is parsed (never
+  // matched as a prefix) where the origin is missing, and only the top frame is a content script.
+  it.each<[string, SenderInfo, string | null]>([
+    [
+      'github.com by origin and URL',
+      { id: ID, origin: 'https://github.com', url: 'https://github.com/example-org/toolkit' },
+      'github-content',
+    ],
+    [
+      'the top frame of github.com',
+      { id: ID, frameId: 0, url: 'https://github.com/example-user?tab=stars' },
+      'github-content',
+    ],
+    [
+      'a subframe on github.com',
+      { id: ID, frameId: 3, origin: 'https://github.com', url: 'https://github.com/x/y' },
+      null,
+    ],
+    [
+      'a foreign origin with a github.com URL',
+      { id: ID, origin: 'https://example.test', url: 'https://github.com/x/y' },
+      null,
+    ],
+    [
+      'a github.com origin with a foreign URL',
+      { id: ID, origin: 'https://github.com', url: 'https://example.test/x' },
+      null,
+    ],
+    ['an opaque origin', { id: ID, origin: 'null', url: 'https://github.com/x/y' }, null],
+    ['a URL with a port', { id: ID, url: 'https://github.com:8443/x/y' }, null],
+    ['a URL with credentials', { id: ID, url: 'https://user@github.com/x/y' }, null],
+    ['an unparsable URL', { id: ID, url: 'https://github.com/%%%' }, 'github-content'],
+    ['a relative URL', { id: ID, url: '/example-org/toolkit' }, null],
+    [
+      'another extension with a github.com origin',
+      { id: 'other-extension', origin: 'https://github.com', url: 'https://github.com/x/y' },
+      null,
+    ],
+  ])('classifies %s', (_label, sender, expected) => {
+    expect(classifySender(sender, policy)).toBe(expected);
+  });
+
+  it('keeps an extension page an extension page whatever its frame', () => {
+    expect(
+      classifySender(
+        { id: ID, frameId: 0, url: `${ORIGIN}popup.html`, origin: ORIGIN.slice(0, -1) },
+        policy,
+      ),
+    ).toBe('extension-page');
+  });
+
   it('accepts no extension page when the extension origin is unknown', () => {
     expect(
       classifySender(

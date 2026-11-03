@@ -115,6 +115,10 @@ export type MessageResponse<T> = Result<T, MessageKey>;
 export interface SenderInfo {
   readonly id?: string;
   readonly url?: string;
+  /** The origin of the sending document (Chrome); missing in some browsers. */
+  readonly origin?: string;
+  /** 0 for the top frame of a tab. */
+  readonly frameId?: number;
 }
 
 export interface SenderPolicy {
