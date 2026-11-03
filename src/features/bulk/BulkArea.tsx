@@ -1,7 +1,7 @@
 // The bulk area of the library column (FR-10, T6.08, Main.dc.html), between the controls and the
-// grid: "select all shown" while the list shows anything, the bulk bar with its actions while
-// something is selected, and the status of the last action with its Undo, which stays when the
-// selection is cleared.
+// grid: "select all shown" while the list shows anything, with the lasting link to the undo
+// history (D21) at the end of its row; the bulk bar with its actions while something is selected;
+// and the status of the last action with its Undo, which stays when the selection is cleared.
 import { useMemo, useState, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -10,7 +10,7 @@ import { BulkActions } from './BulkActions';
 import { BulkBar } from './BulkBar';
 import { useBulkRuns } from './bulk-runs';
 import { StarRunDialog } from './StarRunDialog';
-import { UndoStatus, type BulkOutcome } from './UndoStatus';
+import { HISTORY_ROUTE, UndoStatus, type BulkOutcome } from './UndoStatus';
 import type { BulkSelection } from './use-bulk-selection';
 
 export interface BulkAreaProps {
@@ -48,6 +48,19 @@ function SelectAll({ bulk }: { readonly bulk: BulkSelection }): ReactElement {
   );
 }
 
+/** The lasting way to the undo history (D21), also after a reload. */
+function HistoryLink(): ReactElement {
+  const { t } = useT();
+  return (
+    <a
+      href={`#${HISTORY_ROUTE}`}
+      className="ms-auto inline-flex min-h-11 items-center text-sm font-bold text-ink underline underline-offset-4"
+    >
+      {t('bulk.undo.history')}
+    </a>
+  );
+}
+
 export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
   const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   // The runs on GitHub live here, not in the bar: the bar goes when the selection empties.
@@ -58,7 +71,10 @@ export function BulkArea({ bulk, shown, now }: BulkAreaProps): ReactElement {
   }, [shown, bulk.selectedIds]);
   return (
     <div className="flex flex-col gap-2.5">
-      {shown.length === 0 ? null : <SelectAll bulk={bulk} />}
+      <div className="flex flex-wrap items-center gap-x-4">
+        {shown.length === 0 ? null : <SelectAll bulk={bulk} />}
+        <HistoryLink />
+      </div>
       {bulk.count === 0 ? null : (
         <BulkBar count={bulk.count} onClear={bulk.clear}>
           <BulkActions targets={targets} now={now} onOutcome={setOutcome} onUnstar={runs.unstar} />

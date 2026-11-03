@@ -52,10 +52,7 @@ function useTagRows(db: RepoOrganizerDb) {
   return { rows, failed };
 }
 
-/**
- * T6.06: delete and merge go through the undo log; the status after one offers Undo. The
- * options page has no undo history route, so the status links to none.
- */
+/** T6.06: delete and merge go through the undo log; the status after one offers Undo. */
 function useTagUndo(db: RepoOrganizerDb, tagActions: TagActions | undefined) {
   const { t } = useT();
   const deps = useMemo(() => ({ meta: uiSyncMeta(db) }), [db]);
@@ -92,7 +89,7 @@ export function TagManager({ db = getDb(), tagStore, tagActions }: TagManagerPro
         {t('tags.manager.title')}
       </h2>
       <p className="text-sm text-ink2">{t('history.tags')}</p>
-      <UndoStatus outcome={undo.outcome} onUndo={undo.undo} showHistory={false} />
+      <UndoStatus outcome={undo.outcome} onUndo={undo.undo} />
       {failed ? (
         <p role="alert" className="font-bold text-danger">
           {t('errors.tags.read')}
