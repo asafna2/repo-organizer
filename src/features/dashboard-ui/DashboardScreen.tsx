@@ -67,8 +67,9 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     start('incremental');
   }, [start]);
 
+  // Review L7: the banner leads straight to the token step.
   const reconnect = () => {
-    onNavigate('/onboarding');
+    onNavigate('/onboarding/token');
   };
 
   return (

@@ -19,7 +19,13 @@ import { DashboardFooter, DashboardHeader } from './DashboardHeader';
 import { DashboardScreen } from './DashboardScreen';
 import { useHashState } from './use-hash-state';
 
-export const ROUTES = { library: '/', onboarding: '/onboarding', settings: '/settings' } as const;
+export const ROUTES = {
+  library: '/',
+  onboarding: '/onboarding',
+  /** The token step of the onboarding, to replace a token (review L7). */
+  onboardingToken: '/onboarding/token',
+  settings: '/settings',
+} as const;
 
 type Page = 'loading' | 'library' | 'onboarding' | 'settings';
 
@@ -27,7 +33,7 @@ function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.settings) {
     return 'settings';
   }
-  if (route === ROUTES.onboarding) {
+  if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
   }
   return auth === 'connected' ? 'library' : auth === 'missing' ? 'onboarding' : 'loading';
@@ -77,6 +83,8 @@ function Shell({ settings, update }: ShellProps): ReactElement {
       ) : null}
       {page === 'onboarding' ? (
         <OnboardingWizard
+          key={route}
+          initialStep={route === ROUTES.onboardingToken ? 'token' : 'welcome'}
           onDone={() => {
             navigate(ROUTES.library);
           }}

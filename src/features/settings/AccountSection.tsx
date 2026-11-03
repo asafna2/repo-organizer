@@ -45,7 +45,8 @@ export function AccountSection({ onNavigate }: AccountSectionProps): ReactElemen
           <button
             type="button"
             onClick={() => {
-              onNavigate('/onboarding');
+              // Review L7: replacing a token starts on the token step.
+              onNavigate(connected ? '/onboarding/token' : '/onboarding');
             }}
             className={BUTTON}
           >

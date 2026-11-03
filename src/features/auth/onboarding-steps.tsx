@@ -61,7 +61,9 @@ export function WelcomeStep({ onStart }: { readonly onStart: () => void }): Reac
   return (
     <>
       <div className="flex flex-col gap-2.5">
-        <h1 className={TITLE}>{t('onboarding.welcome.title')}</h1>
+        <h1 tabIndex={-1} className={TITLE}>
+          {t('onboarding.welcome.title')}
+        </h1>
         <p className={INTRO}>{t('onboarding.welcome.body')}</p>
       </div>
       <div className="flex justify-end border-t border-line pt-6">
@@ -94,7 +96,9 @@ export function TokenStep({ onBack, onConnected }: TokenStepProps): ReactElement
   return (
     <>
       <div className="flex flex-col gap-2.5">
-        <h1 className={TITLE}>{t('onboarding.token.title')}</h1>
+        <h1 tabIndex={-1} className={TITLE}>
+          {t('onboarding.token.title')}
+        </h1>
         <p className={INTRO}>{t('onboarding.token.intro', { host: 'api.github.com' })}</p>
       </div>
       <TokenInstructions />
@@ -130,7 +134,9 @@ export function SyncStep({ onDone }: { readonly onDone: () => void }): ReactElem
   return (
     <>
       <div className="flex flex-col gap-2.5">
-        <h1 className={TITLE}>{t('onboarding.sync.title')}</h1>
+        <h1 tabIndex={-1} className={TITLE}>
+          {t('onboarding.sync.title')}
+        </h1>
         <p className={INTRO}>{t('onboarding.sync.body')}</p>
       </div>
       <SyncStatus now={now} getClient={noClient} />
