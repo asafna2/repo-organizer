@@ -25,7 +25,7 @@ const RATE_LIMIT = { cost: 1, remaining: 4999, resetAt: '2026-11-03T11:00:00Z' }
 
 /** A GraphQL endpoint answered by `answer`, with every parsed body passed to `onRequest`. */
 export function graphqlHandler(
-  answer: (body: GraphQLBody, request: Request) => Response,
+  answer: (body: GraphQLBody, request: Request) => Response | Promise<Response>,
   onRequest?: (body: GraphQLBody, request: Request) => void,
 ): HttpHandler {
   return http.post(GRAPHQL_URL, async ({ request }) => {
@@ -71,13 +71,30 @@ function answerAliases(graph: RepoGraph, variables: Readonly<Record<string, unkn
   return graphqlJson(errors.length === 0 ? { data } : { data, errors });
 }
 
+/** GitHub's answer to a `nodes(ids:)` or alias query, from `graph`. */
+export function answerFromGraph(graph: RepoGraph, body: GraphQLBody): Response {
+  const ids = body.variables.ids;
+  return Array.isArray(ids) ? answerNodes(graph, ids) : answerAliases(graph, body.variables);
+}
+
 /** Answers `nodes(ids:)` and repository aliases from `graph`, like GitHub. */
 export function repoGraphHandler(
   graph: RepoGraph,
   onRequest?: (body: GraphQLBody, request: Request) => void,
 ): HttpHandler {
-  return graphqlHandler(({ variables }) => {
-    const ids = variables.ids;
-    return Array.isArray(ids) ? answerNodes(graph, ids) : answerAliases(graph, variables);
-  }, onRequest);
+  return graphqlHandler((body) => answerFromGraph(graph, body), onRequest);
+}
+
+/** Collects the bodies of the GraphQL requests a handler saw. */
+export function graphqlLog(): {
+  readonly onRequest: (body: GraphQLBody) => void;
+  readonly bodies: () => readonly GraphQLBody[];
+} {
+  let bodies: readonly GraphQLBody[] = [];
+  return {
+    onRequest: (body) => {
+      bodies = [...bodies, body];
+    },
+    bodies: () => bodies,
+  };
 }
