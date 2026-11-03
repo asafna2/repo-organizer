@@ -43,6 +43,21 @@ export function isLive(record: Pick<SyncMeta, 'deletedAt'>): boolean {
   return record.deletedAt === null;
 }
 
+/**
+ * Last-write-wins order of two versions (PRD 3.7): negative when `a` is older than `b`. The later
+ * `updatedAt` wins, compared as instants, and on a tie the higher device id.
+ */
+export function compareSyncMeta(
+  a: Pick<SyncMeta, 'updatedAt' | 'deviceId'>,
+  b: Pick<SyncMeta, 'updatedAt' | 'deviceId'>,
+): number {
+  const time = Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+  if (time !== 0) {
+    return Math.sign(time);
+  }
+  return a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0;
+}
+
 /** The meta of a live write: a new record, an update or the revival of a tombstone. */
 export function liveMeta(meta: WriteMeta, previous?: SyncMeta | null): SyncMeta {
   return { updatedAt: meta.stamp(previous?.updatedAt), deletedAt: null, deviceId: meta.deviceId };
