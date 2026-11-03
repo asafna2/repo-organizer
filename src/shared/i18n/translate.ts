@@ -12,6 +12,11 @@ export const catalogs: Readonly<Record<Locale, Messages>> = { en, he };
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 
+// U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE: a string parameter in the
+// other direction (an English repo name in a Hebrew message) cannot reorder the text around it.
+const ISOLATE_START = '⁨';
+const ISOLATE_END = '⁩';
+
 function selectForm(forms: PluralForms, rules: Intl.PluralRules, count: unknown): string {
   return typeof count === 'number' ? (forms[rules.select(count)] ?? forms.other) : forms.other;
 }
@@ -25,11 +30,14 @@ function interpolate(
     return template;
   }
   return template.replace(PLACEHOLDER, (placeholder, name: string) => {
-    const value = params[name];
+    // Own parameters only: {toString} must not reach Object.prototype.
+    const value = Object.hasOwn(params, name) ? params[name] : undefined;
     if (value === undefined) {
       return placeholder;
     }
-    return typeof value === 'number' ? numbers.format(value) : value;
+    return typeof value === 'number'
+      ? numbers.format(value)
+      : `${ISOLATE_START}${value}${ISOLATE_END}`;
   });
 }
 
