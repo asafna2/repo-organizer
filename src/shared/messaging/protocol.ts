@@ -1,0 +1,87 @@
+// The runtime message protocol (PRD 3.2). On the wire a request is `{ type, payload }`: a
+// discriminated union on `type`. The router checks the envelope, then the payload against the
+// schema registered for that type, then the handler's data against the response schema. Every
+// answer is an ApiResponse whose `error` is an i18n message key. No message carries the token.
+//
+// To add a message: add an entry below (payload schema with size limits, response schema, and
+// the sender kinds allowed), register a handler in the background (`createMessageRouter`), and
+// call it from a page with `sendMessage(type, payload)`.
+import { z } from 'zod';
+import type { MessageKey } from '@/shared/i18n/en';
+import type { Result } from '@/shared/result';
+
+/** Extension pages (dashboard, options, popup), or the content script on github.com (P7). */
+export type SenderKind = 'extension-page' | 'github-content';
+
+export interface MessageDefinition {
+  /** The payload; use strict objects and size limits (PRD 3.2). */
+  readonly request: z.ZodType;
+  /** The `data` of a successful answer. */
+  readonly response: z.ZodType;
+  readonly senders: readonly SenderKind[];
+}
+
+export type Protocol = Readonly<Record<string, MessageDefinition>>;
+
+export const messageDefinitions = {
+  /** Dashboard: run a corpus sync now ("Sync now", PRD 3.5). */
+  'sync/start': {
+    request: z.strictObject({ mode: z.enum(['full', 'incremental']) }),
+    response: z.strictObject({ accepted: z.boolean() }),
+    senders: ['extension-page'],
+  },
+  /** Dashboard: stop the running sync at its next checkpoint. */
+  'sync/cancel': {
+    request: z.strictObject({}),
+    response: z.strictObject({ accepted: z.boolean() }),
+    senders: ['extension-page'],
+  },
+} as const satisfies Protocol;
+
+export type MessageDefinitions = typeof messageDefinitions;
+export type MessageType = keyof MessageDefinitions;
+/** What a handler receives: the parsed payload. */
+export type PayloadOf<P extends Protocol, T extends keyof P> = z.output<P[T]['request']>;
+/** What a handler returns as data, before the router validates it. */
+export type HandlerDataOf<P extends Protocol, T extends keyof P> = z.input<P[T]['response']>;
+/** What a page sends. */
+export type RequestPayload<T extends MessageType> = z.input<MessageDefinitions[T]['request']>;
+/** What a page receives. */
+export type ResponseData<T extends MessageType> = z.output<MessageDefinitions[T]['response']>;
+/** An ApiResponse whose error is an i18n key. */
+export type MessageResponse<T> = Result<T, MessageKey>;
+
+/** The fields of `runtime.MessageSender` the checks use. */
+export interface SenderInfo {
+  readonly id?: string;
+  readonly url?: string;
+}
+
+export interface SenderPolicy {
+  /** `browser.runtime.id` */
+  readonly runtimeId: string;
+  /** `browser.runtime.getURL('/')`, for example `chrome-extension://<id>/` */
+  readonly extensionOrigin: string;
+}
+
+export const GITHUB_PAGE_PREFIX = 'https://github.com/';
+
+export const envelopeSchema = z.strictObject({
+  type: z.string().min(1).max(64),
+  payload: z.unknown(),
+});
+
+/**
+ * PRD 3.2: a sender must carry this extension's id, and a URL of an extension page or of
+ * https://github.com/ (a content script). Anything else is foreign and gets null.
+ */
+export function classifySender(sender: SenderInfo, policy: SenderPolicy): SenderKind | null {
+  const { url } = sender;
+  if (sender.id === undefined || sender.id !== policy.runtimeId || url === undefined) {
+    return null;
+  }
+  if (policy.extensionOrigin.endsWith('/') && url.startsWith(policy.extensionOrigin)) {
+    return 'extension-page';
+  }
+  return url.startsWith(GITHUB_PAGE_PREFIX) ? 'github-content' : null;
+}

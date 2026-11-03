@@ -39,6 +39,26 @@ export const en = {
     one: 'Starred 1 day ago',
     other: 'Starred {count} days ago',
   },
+  // Phase 2: errors of the GitHub client, the token and messaging. Error values carry these keys
+  // (`messageKey`, or the `error` of a message response), never raw text or a token.
+  'errors.github.auth':
+    'GitHub did not accept the token. It may be wrong, expired or revoked. Your local data is safe.',
+  'errors.github.rateLimit': 'GitHub’s request limit was reached. Sync continues after {time}.',
+  'errors.github.secondaryRateLimit':
+    'GitHub asked to slow down. Sync tries again in a few minutes.',
+  'errors.github.notModified': 'Nothing changed on GitHub since the last check.',
+  'errors.github.network':
+    'GitHub could not be reached. Check the connection; sync tries again automatically.',
+  'errors.github.validation': 'GitHub sent data in an unexpected format. It was not saved.',
+  'errors.github.http': 'GitHub answered with an error (status {status}).',
+  'errors.auth.tokenFormat':
+    'This does not look like a GitHub token. Paste the whole token, without spaces.',
+  'errors.auth.storage': 'The token could not be saved in this browser. Try again.',
+  'errors.messaging.invalid': 'The request was not understood.',
+  'errors.messaging.forbidden': 'This page is not allowed to make that request.',
+  'errors.messaging.unsupported': 'This action is not available yet.',
+  'errors.messaging.unavailable': 'The extension’s background worker did not answer. Try again.',
+  'errors.messaging.failed': 'Something went wrong. Try again.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
