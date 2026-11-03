@@ -4,8 +4,12 @@
 // gives the kicker with the path from the top level (T4.16), the folder's name, the number of
 // repositories shown, what the folder is and its actions (T4.16, T4.17). A folder that does not
 // exist (deleted here or on another page) says so, with a way back; so does a folder that could
-// not be read (Phase 3 UI review M4), instead of loading forever.
-import type { ReactElement } from 'react';
+// not be read (Phase 3 UI review M4), instead of loading forever. Phase 4 review L2: a folder that
+// is live in the store but not in the tree yet (made a moment ago, before the next read) waits
+// instead of being called gone; and when the view moves from one folder to another (a new
+// subfolder, a breadcrumb, the parent after a deletion) while the focus was lost with the old
+// head, the new heading takes it.
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { LibraryPane, type LibraryPaneProps } from '@/features/dashboard-ui/LibraryPane';
 import { LinksSection } from '@/features/links/LinksSection';
@@ -14,7 +18,7 @@ import { FolderActions } from './FolderActions';
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { useFolderInfo } from './folder-context';
 import { folderRoute } from './folder-routes';
-import { folderPath, type FolderNode } from './folder-tree';
+import { folderPath, type FolderNode, type FolderTree } from './folder-tree';
 import { SECONDARY } from './folder-ui';
 
 export interface FolderViewProps extends Omit<LibraryPaneProps, 'head'> {
@@ -72,13 +76,27 @@ interface FolderHeadProps {
   readonly node: FolderNode;
   readonly count: number;
   readonly onNavigate: (route: string) => void;
+  /** The view came here from another folder: take the focus if the old head took it along. */
+  readonly arrived?: boolean;
+}
+
+/** Whether the focus went with an element that left the page (it fell to the body). */
+function focusLost(): boolean {
+  const active = document.activeElement;
+  return active === null || active === document.body || !active.isConnected;
 }
 
 export function FolderHead(props: FolderHeadProps): ReactElement {
   const { t } = useT();
   const { tree } = useFolderInfo();
   const { stores } = useLibraryServices();
-  const { node, count, onNavigate } = props;
+  const { node, count, onNavigate, arrived = false } = props;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (arrived && focusLost()) {
+      heading.current?.focus();
+    }
+  }, [arrived]);
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex min-h-[22px] flex-wrap items-center gap-x-1.5">
@@ -94,6 +112,8 @@ export function FolderHead(props: FolderHeadProps): ReactElement {
       </div>
       <div className="flex flex-wrap items-end gap-x-[18px] gap-y-1.5">
         <h1
+          ref={heading}
+          tabIndex={-1}
           dir="auto"
           className="font-display text-[clamp(40px,5vw,56px)] leading-[1.05] tracking-[-0.01em] [overflow-wrap:anywhere]"
         >
@@ -132,13 +152,67 @@ function FolderAbout({ node }: { readonly node: FolderNode }): ReactElement {
   );
 }
 
+/** Whether the view came to the folder shown from another folder (not on its first one). */
+function useArrival(id: string | null): boolean {
+  const [visit, setVisit] = useState<{ readonly id: string; readonly moved: boolean } | null>(null);
+  if (id !== null && visit?.id !== id) {
+    setVisit({ id, moved: visit !== null });
+  }
+  return visit !== null && visit.id === id && visit.moved;
+}
+
+/**
+ * Whether a folder that is not in the tree is live in the store (null while it is looked up),
+ * asked again whenever the tree changes.
+ */
+function useStoredLive(folderId: string, inTree: boolean, tree: FolderTree): boolean | null {
+  const { stores } = useLibraryServices();
+  const [found, setFound] = useState<{ readonly id: string; readonly live: boolean } | null>(null);
+  useEffect(() => {
+    if (inTree) {
+      return undefined;
+    }
+    let current = true;
+    const settle = (live: boolean): void => {
+      if (current) {
+        setFound({ id: folderId, live });
+      }
+    };
+    stores.folders.findById(folderId).then(
+      (folder) => {
+        settle(folder !== null);
+      },
+      () => {
+        settle(false);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [folderId, inTree, tree, stores.folders]);
+  return found?.id === folderId ? found.live : null;
+}
+
+function absenceOf(
+  info: { readonly ready: boolean; readonly failed: boolean },
+  live: boolean | null,
+): Absence {
+  if (info.failed) {
+    return 'failed';
+  }
+  return info.ready && live === false ? 'missing' : 'loading';
+}
+
 export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): ReactElement {
-  const { tree, ready, failed } = useFolderInfo();
+  const info = useFolderInfo();
+  const { tree } = info;
   const node = tree.byId.get(folderId);
+  const arrived = useArrival(node === undefined ? null : folderId);
+  const live = useStoredLive(folderId, node !== undefined, tree);
   if (node === undefined) {
     return (
       <MissingFolder
-        absence={failed ? 'failed' : ready ? 'missing' : 'loading'}
+        absence={absenceOf(info, live)}
         onBack={() => {
           onNavigate('/');
         }}
@@ -152,6 +226,7 @@ export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): 
       node={node}
       count={pane.shown.length}
       onNavigate={onNavigate}
+      arrived={arrived}
     />
   );
   return <LibraryPane {...pane} head={head} viewKey={folderId} />;
