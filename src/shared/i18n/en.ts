@@ -690,6 +690,14 @@ export const en = {
     'Unstarring may also take these repositories out of your GitHub Lists.',
   'bulk.warning.unstarResetsStarDate':
     'Undo stars them again, but GitHub then shows the day of the undo as their star date.',
+  // Phase 6 logic review fixes: one unstar run at a time, writes whose outcome is not known, and
+  // repositories GitHub cannot reach under their name.
+  'errors.bulk.busy':
+    'Stars are already being changed in another window. Try again when that is done.',
+  'errors.bulk.outcomeUnknown':
+    'GitHub could not be reached, so it is not known whether this change went through. The next sync will show it.',
+  'errors.bulk.repoMoved':
+    'GitHub could not find this repository under its name. It may have been renamed or moved.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

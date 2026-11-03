@@ -675,4 +675,9 @@ export const he: Messages = {
     'הסרת הכוכב עלולה להוציא את הריפוזיטוריז האלה גם מהרשימות שלך ב-GitHub.',
   'bulk.warning.unstarResetsStarDate':
     'ביטול הפעולה יסמן אותם שוב בכוכב, אבל GitHub יציג אז את יום הביטול כתאריך הכוכב שלהם.',
+  // Phase 6 logic review fixes (see en.ts).
+  'errors.bulk.busy': 'הכוכבים כבר משתנים בחלון אחר. אפשר לנסות שוב כשזה יסתיים.',
+  'errors.bulk.outcomeUnknown':
+    'לא הייתה גישה ל-GitHub, ולכן לא ידוע אם השינוי הזה בוצע. הסנכרון הבא יראה זאת.',
+  'errors.bulk.repoMoved': 'GitHub לא מצא את הריפו הזה בשם שלו. ייתכן ששמו השתנה או שהוא הועבר.',
 };

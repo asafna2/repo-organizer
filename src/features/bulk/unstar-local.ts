@@ -6,6 +6,7 @@
 // (record-restore.ts) and leave the entry, which is deleted once empty. A repository whose row or
 // save was changed since cannot be undone and leaves the entry too.
 import { withoutSource } from '@/features/corpus/reconcile';
+import { retireUnsourced } from '@/features/corpus/unsourced-repos';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { repoRecordSchema } from '@/shared/db/schema';
 import type { RecordPatch, RestarItem, UndoEntry } from '@/shared/db/undo-types';
@@ -19,15 +20,21 @@ import { runInverse, type InverseOutcome } from './record-restore';
 import { recordUndoEntry } from './undo-log';
 import { undoEntrySchema } from './undo-schema';
 
+/** Whether the repository is starred here now; the runner asks before each DELETE (M2). */
+export async function isStarredHere(db: RepoOrganizerDb, repoId: number): Promise<boolean> {
+  return (await db.repos.get(repoId))?.sources.starred === true;
+}
+
+/** The patches of the local unstar; null, with nothing written, when it is not starred here. */
 async function unstarLocally(
   db: RepoOrganizerDb,
   meta: WriteMeta,
   repoId: number,
   keepSaved: boolean,
-): Promise<readonly RecordPatch[]> {
+): Promise<readonly RecordPatch[] | null> {
   const row = await db.repos.get(repoId);
-  if (row === undefined) {
-    return [];
+  if (row === undefined || !row.sources.starred) {
+    return null;
   }
   const saved = await db.savedRepos.get(repoId);
   const savedLive = saved !== undefined && isLive(saved);
@@ -79,18 +86,37 @@ async function appendToEntry(
   return existing.id;
 }
 
-/** After a successful DELETE: the local change and its patches, in one transaction. */
+export interface RecordedUnstar {
+  /** The run's undo entry; unchanged when nothing was recorded. */
+  readonly entryId: string | null;
+  /** False when the repository was no longer starred here: nothing was written (M2). */
+  readonly recorded: boolean;
+}
+
+/**
+ * After a successful DELETE: the local change and its patches, in one transaction. A repository
+ * that is no longer starred here (a sync or another run got there first) gets no write and no
+ * undo item: the undo must never star what was not starred before the action.
+ */
 export function recordUnstar(
   ctx: UserStoreContext,
   clock: Clock,
   entryId: string | null,
   item: RestarItem,
   keepSaved: boolean,
-): Promise<Result<string, UserStoreError>> {
-  return guardedWrite(ctx, 'unstar.record', async (meta) => {
-    const patches = await unstarLocally(ctx.db, meta, item.repoId, keepSaved);
-    return ok(await appendToEntry(ctx, entryId, patches, item, clock.now()));
-  });
+): Promise<Result<RecordedUnstar, UserStoreError>> {
+  return guardedWrite(
+    ctx,
+    'unstar.record',
+    async (meta): Promise<Result<RecordedUnstar, never>> => {
+      const patches = await unstarLocally(ctx.db, meta, item.repoId, keepSaved);
+      if (patches === null) {
+        return ok({ entryId, recorded: false });
+      }
+      const id = await appendToEntry(ctx, entryId, patches, item, clock.now());
+      return ok({ entryId: id, recorded: true });
+    },
+  );
 }
 
 /** The patches of one repository in an unstar entry. */
@@ -131,12 +157,23 @@ async function withoutRepo(db: RepoOrganizerDb, entry: UndoEntry, repoId: number
   await db.undoLog.put(undoEntrySchema.parse({ ...withCount(entry, restar), inverse }));
 }
 
+/** The row turns gone when the settle left it with no source and no live save (L3). */
+async function retireRow(db: RepoOrganizerDb, repoId: number, at: number): Promise<void> {
+  const row = await db.repos.get(repoId);
+  if (row !== undefined) {
+    await retireUnsourced(db, [row], new Date(at).toISOString());
+  }
+}
+
 /**
  * After a successful PUT on undo, or (`restore` false) when the repository cannot be undone:
- * writes its patches back when asked, and takes the repository out of the entry.
+ * writes its patches back when asked, and takes the repository out of the entry. A patch that
+ * went stale since the check may leave the row without a source: it turns gone, as after the
+ * generic undo (review L3).
  */
 export function settleRepo(
   ctx: UserStoreContext,
+  clock: Clock,
   entryId: string,
   repoId: number,
   restore: boolean,
@@ -151,6 +188,9 @@ export function settleRepo(
       ? await runInverse(db, meta, patchesOf(entry, repoId))
       : { restored: 0, stale: [] };
     await withoutRepo(db, entry, repoId);
+    if (restore) {
+      await retireRow(db, repoId, clock.now());
+    }
     return ok(outcome);
   });
 }
