@@ -127,6 +127,18 @@ describe('import-lists: Lists become top-level folders (FR-14, T4.10)', () => {
   });
 });
 
+describe('import-lists: names that cannot be folder names', () => {
+  it('skips a list whose name is only invisible marks, counting its items as skipped', async () => {
+    server.use(listsGraphHandler([{ id: 'UL_9', name: '‏', items: fakeItems(2, 900) }]));
+
+    expect(await importLists(deps())).toMatchObject({
+      data: { status: 'imported', lists: 1, foldersCreated: 0, itemsAdded: 0, itemsSkipped: 2 },
+    });
+    expect(await testDb().folders.count()).toBe(0);
+    expect(await testDb().listsSnapshot.count()).toBe(1);
+  });
+});
+
 describe('import-lists: when it cannot run', () => {
   it('skips without writing when the token cannot read Lists (Gate G1 interim default)', async () => {
     server.use(listsDeniedHandler());

@@ -21,7 +21,7 @@ import {
 import { createGraphQLClient } from '@/features/github-api/graphql-client';
 import { fixedClock } from '@/shared/time/clock';
 import type { Result } from '@/shared/result';
-import { readViewerLists, type ListsRead, type ListsReadError } from './lists-read';
+import { MAX_LIST_PAGES, readViewerLists, type ListsRead, type ListsReadError } from './lists-read';
 
 const client = () =>
   createGraphQLClient({
@@ -162,6 +162,20 @@ describe('lists-read: failures', () => {
         }),
       ),
     );
+    expect(failed(await readViewerLists(client()))).toBeInstanceOf(GitHubValidationError);
+  });
+
+  it('gives up past the page limit of lists or of the items of one list', async () => {
+    const many = Array.from({ length: MAX_LIST_PAGES + 1 }, (_, index) => ({
+      id: `UL_${String(index)}`,
+      name: `List ${String(index)}`,
+      items: [],
+    }));
+    server.use(listsGraphHandler(many, { listsPerPage: 1 }));
+    expect(failed(await readViewerLists(client()))).toBeInstanceOf(GitHubValidationError);
+
+    const long = [{ id: 'UL_1', name: 'Long', items: fakeItems(MAX_LIST_PAGES + 1) }];
+    server.use(listsGraphHandler(long, { itemsPerPage: 1 }));
     expect(failed(await readViewerLists(client()))).toBeInstanceOf(GitHubValidationError);
   });
 

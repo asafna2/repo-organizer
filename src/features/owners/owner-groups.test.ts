@@ -51,8 +51,8 @@ describe('owner-groups (FR-20, T4.20)', () => {
   it('puts the largest first, breaks ties by name without case, and joins spellings of one login', () => {
     const views = buildRepoViews([
       ownedBy('beta'),
-      ownedBy('Alpha'),
       ownedBy('alpha'),
+      ownedBy('Alpha'),
       ownedBy('gamma'),
       ownedBy('gamma'),
       ownedBy('Delta'),
