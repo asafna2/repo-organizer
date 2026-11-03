@@ -11,6 +11,7 @@ import { FolderIcon } from '@/shared/ui/icons';
 import { useFolderInfo } from './folder-context';
 import { SIDEBAR_BUTTON, SIDEBAR_HEADING } from './folder-ui';
 import { FolderTree } from './FolderTree';
+import { ListsImportAction } from './ListsImportAction';
 import { NewFolderForm } from './NewFolderForm';
 import { countUnsorted } from './unsorted';
 import { useCollapsedFolders } from './use-collapsed-folders';
@@ -83,6 +84,7 @@ function FoldersSection(props: {
       )}
       <div className="flex flex-col gap-2 border-t border-line px-5 py-3">
         <NewFolderForm parentId={null} label={t('folders.new')} />
+        <ListsImportAction />
       </div>
     </section>
   );

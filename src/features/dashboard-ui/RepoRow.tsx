@@ -2,6 +2,7 @@
 // description beside them, then the language, the stars and the date. On narrow screens only the
 // name column and the date stay.
 import { memo, type ReactElement } from 'react';
+import { FolderChip } from '@/features/folders/FolderChip';
 import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -28,6 +29,9 @@ export const RepoRow = memo(function RepoRow({ repo, now }: RepoRowProps): React
         </bdi>
         <RepoFlags repo={repo} />
         <LinkCountChip count={repo.linkCount} compact />
+        <span className="hidden max-w-[9rem] min-w-0 flex-none text-[13px] lg:flex">
+          <FolderChip repo={repo} variant="row" />
+        </span>
         {repo.description === null ? null : (
           <span dir="auto" className="min-w-0 flex-1 truncate text-ink2">
             {repo.description}
