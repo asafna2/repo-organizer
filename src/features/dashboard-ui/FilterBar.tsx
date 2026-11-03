@@ -76,9 +76,20 @@ function withTriState(filters: RepoFilters, name: TriFilter, state: TriState): R
   return { ...filters, [name]: state };
 }
 
-/** One language at a time (FR-09); a hash with several shows the first one here. */
+/**
+ * One language at a time (FR-09); a hash with several shows the first one here. A language from
+ * the hash that no repository has is offered with a zero count, so the select shows the filter
+ * that applies instead of "All languages" (review L10).
+ */
+function withSelected(languages: readonly LanguageFacet[], selected: string | undefined) {
+  return selected === undefined || languages.some(({ language }) => language === selected)
+    ? languages
+    : [...languages, { language: selected, count: 0 }];
+}
+
 function LanguageField({ filters, languages, onChange }: FilterBarProps): ReactElement {
   const { t } = useT();
+  const offered = withSelected(languages, filters.languages[0]);
   return (
     <SelectField
       label={t('filters.language')}
@@ -89,7 +100,7 @@ function LanguageField({ filters, languages, onChange }: FilterBarProps): ReactE
       }}
     >
       <option value="">{t('filters.language.any')}</option>
-      {languages.map(({ language, count }) => (
+      {offered.map(({ language, count }) => (
         <option key={language} value={language}>
           {t('filters.language.option', { language, count })}
         </option>
