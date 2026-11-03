@@ -1,14 +1,21 @@
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { starredAtOf, starredItemsJson, storedRepo } from '../../../tests/fixtures/corpus';
+import {
+  restRepoJson,
+  starredAtOf,
+  starredItemsJson,
+  storedRepo,
+} from '../../../tests/fixtures/corpus';
 import {
   TEST_API,
+  rateLimitHeaders,
   starredHandler,
   userReposHandler,
 } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import {
   SYNC_NOW,
+  SYNC_NOW_ISO,
   loadStates,
   requestLog,
   seedState,
@@ -16,12 +23,13 @@ import {
   starredPageUrl,
   syncDeps,
 } from '../../../tests/support/corpus-sync';
-import { testClient } from '../../../tests/support/github-client';
+import { answer, testClient } from '../../../tests/support/github-client';
 import { initialSyncState } from '@/shared/db/schema';
 import { CHECKPOINT_MAX_AGE_MS, resumeSync, runFullSync, runIncrementalSync } from './corpus-sync';
 import { createRepoStore } from './repo-store';
 
 const testDb = setupTestDb();
+const SECONDARY_TEXT = 'You have exceeded a secondary rate limit. Please wait a few minutes.';
 
 describe('cancel during a request', () => {
   it('treats an aborted request as a cancel, not as a network failure', async () => {
@@ -96,6 +104,81 @@ describe('local database failures', () => {
 
     expect(result).toMatchObject({ status: 'failed', outcomes: [], retryAt: null });
     expect(result.error?.code).toBe('storage');
+  });
+});
+
+describe('a failure of one source', () => {
+  const notAccessible = () =>
+    answer(
+      403,
+      { message: 'Resource not accessible by personal access token' },
+      rateLimitHeaders(),
+    );
+
+  it('still writes the owned list when the starred list answers 403 (review M5)', async () => {
+    server.use(
+      http.get(`${TEST_API}/user/starred`, notAccessible),
+      userReposHandler([restRepoJson(900)]),
+    );
+
+    const result = await runFullSync(syncDeps(testDb()));
+
+    expect(result).toMatchObject({ status: 'failed', retryAt: null, error: { code: 'http' } });
+    expect(await createRepoStore(testDb()).findById(900)).not.toBeNull();
+    const { starred, owned } = await loadStates(testDb());
+    expect(starred).toMatchObject({ phase: 'error', runId: null, nextUrl: null });
+    expect(starred.lastError).toMatchObject({ code: 'http', message: 'errors.github.http' });
+    expect(owned).toMatchObject({ phase: 'idle', lastFullAt: SYNC_NOW_ISO });
+  });
+
+  it('runs no source after a failure that every source would repeat', async () => {
+    const owned = requestLog();
+    server.use(
+      http.get(`${TEST_API}/user/starred`, () => HttpResponse.error()),
+      userReposHandler([restRepoJson(900)], { onRequest: owned.onRequest }),
+    );
+
+    const result = await runFullSync(syncDeps(testDb()));
+
+    expect(result).toMatchObject({ status: 'failed', error: { code: 'network' } });
+    expect(owned.pages()).toEqual([]);
+  });
+});
+
+describe('secondary rate limits across resumes (review M4)', () => {
+  const slowDown = () => answer(403, { message: SECONDARY_TEXT }, rateLimitHeaders());
+
+  it('waits 1, 2 and then 4 minutes, then leaves the run to the next schedule', async () => {
+    server.use(http.get(`${TEST_API}/user/starred`, slowDown), userReposHandler([]));
+
+    const first = await runFullSync(syncDeps(testDb()));
+    const second = await resumeSync(syncDeps(testDb()));
+    const third = await resumeSync(syncDeps(testDb()));
+    const fourth = await resumeSync(syncDeps(testDb()));
+
+    expect([first, second, third].map((result) => result.retryAt)).toEqual([
+      SYNC_NOW + 60_000,
+      SYNC_NOW + 120_000,
+      SYNC_NOW + 240_000,
+    ]);
+    expect(fourth).toMatchObject({ status: 'failed', retryAt: null });
+  });
+
+  it('starts the backoff again after a page that succeeded', async () => {
+    let calls = 0;
+    server.use(starredHandler(starredItemsJson(150)), userReposHandler([]));
+    server.use(
+      http.get(`${TEST_API}/user/starred`, () => {
+        calls += 1;
+        return calls === 2 ? undefined : slowDown();
+      }),
+    );
+
+    await runFullSync(syncDeps(testDb()));
+    const resumed = await resumeSync(syncDeps(testDb()));
+
+    expect(calls).toBe(3);
+    expect(resumed.retryAt).toBe(SYNC_NOW + 60_000);
   });
 });
 
