@@ -6,6 +6,7 @@
 // no auth code (PRD 3.10, Phase 7).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, extname, join, relative, sep } from 'node:path';
+import { AUTH_SECRET_KEYS } from '../src/features/auth/auth-keys.ts';
 import {
   BUILD_TARGETS,
   MANIFEST_EXPECTATIONS,
@@ -72,14 +73,28 @@ function loopbackUrl(text: string): string | undefined {
 const TEXT_FILES: ReadonlySet<string> = new Set(['.css', '.html', '.js', '.json', '.mjs', '.txt']);
 
 // PRD 3.10, Phase 7: the content script runs on github.com and must never reach the token. The
-// ESLint rule stops a direct import of features/auth; these markers catch auth code that arrives
-// through a shared module. Only quoted keys count: message keys such as
-// "errors.auth.tokenFormat" contain the bare words.
+// ESLint rule stops a direct import of features/auth, and tests/static/content-script-closure
+// follows every import; these markers catch auth code in the built bundle whatever brought it.
+// Security review L2: the keys come from the auth module's own constants (auth-keys.ts imports
+// nothing, so Node reads it here), with any `:<version>` suffix. Only quoted keys count: message
+// keys such as "errors.auth.tokenFormat" contain the bare words. Any Authorization word (case
+// sensitive: the logger redacts a lower-case "authorization") and the API host count too.
 const CONTENT_SCRIPT_DIR = 'content-scripts/';
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** A quoted key, alone or followed by a `:` suffix such as `:v1` or `:${version}`. */
+function quotedKey(key: string): RegExp {
+  return new RegExp(`["'\`]${escapeRegExp(key)}(?:["'\`]|:)`);
+}
+
 const AUTH_MARKERS: readonly (readonly [string, RegExp])[] = [
-  ['the auth storage keys', /["'`]auth\.(?:token|profile|listsToken)(?::v1)?["'`]/],
-  ['the token obfuscation key', /["'`](?:crypto\.)?obfuscationKey["'`]/],
-  ['an Authorization header', /Bearer (?:\$\{|["'`])/],
+  ...AUTH_SECRET_KEYS.map((key): readonly [string, RegExp] => [`the key ${key}`, quotedKey(key)]),
+  ['a Bearer header', /Bearer (?:\$\{|["'`])/],
+  ['an Authorization header', /\bAuthorization\b/],
+  ['the GitHub API host', /api\.github\.com/],
 ];
 
 /** Every file under `root`, relative to it, with forward slashes. */

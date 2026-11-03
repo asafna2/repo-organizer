@@ -4,15 +4,13 @@
 import { z } from 'zod';
 import { err, ok, type Result } from '@/shared/result';
 
-export const AUTH_TOKEN_KEY = 'auth.token';
-export const AUTH_PROFILE_KEY = 'auth.profile';
-/**
- * Where builds before the review fix kept the key, in storage.local next to the ciphertext. The
- * token store only reads it to remove it (security review M2).
- */
-export const OBFUSCATION_KEY_KEY = 'crypto.obfuscationKey';
-/** The `meta` entry of the extension IndexedDB that holds the non-extractable key. */
-export const OBFUSCATION_KEY_ENTRY = 'obfuscationKey';
+// The keys live in auth-keys.ts, which imports nothing, so the build check can read them too.
+export {
+  AUTH_PROFILE_KEY,
+  AUTH_TOKEN_KEY,
+  OBFUSCATION_KEY_ENTRY,
+  OBFUSCATION_KEY_KEY,
+} from './auth-keys';
 
 /**
  * A personal access token as pasted: trimmed, then 20 to 255 letters, digits or underscores.
