@@ -47,8 +47,15 @@ const PHASE_2: ManifestExpectation = {
 // on; without it the due count shows on the badge alone.
 const PHASE_5: ManifestExpectation = { ...PHASE_2, optional_permissions: ['notifications'] };
 
+// Phase 7 (PRD 3.1, 3.9, D26, D53): one content script on github.com only. The injected UI uses
+// GitHub's font and Shadow DOM styles, so there are still no page resources.
+const PHASE_7: ManifestExpectation = {
+  ...PHASE_5,
+  content_scripts: [{ matches: ['https://github.com/*'], js: ['content-scripts/github.js'] }],
+};
+
 export const MANIFEST_EXPECTATIONS: Readonly<Record<BuildTarget, ManifestExpectation>> = {
-  'chrome-mv3': PHASE_5,
-  'edge-mv3': PHASE_5,
-  'firefox-mv3': PHASE_5,
+  'chrome-mv3': PHASE_7,
+  'edge-mv3': PHASE_7,
+  'firefox-mv3': PHASE_7,
 };

@@ -1,8 +1,9 @@
 // T1.18, D54: checks on the built extensions in .output/<target>, run by `pnpm check:build` at the
 // end of `pnpm build:all`. The bundled woff2 faces and their OFL licenses are present, no other
 // font format ships, the manifest has exactly the CSP, permissions, hosts, page resources and
-// content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, and
-// the production bundles never call console.log (ER-4, D35).
+// content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, the
+// production bundles never call console.log (ER-4, D35), and the content script bundles carry
+// no auth code (PRD 3.10, Phase 7).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, extname, join, relative, sep } from 'node:path';
 import {
@@ -69,6 +70,17 @@ function loopbackUrl(text: string): string | undefined {
     .map((hostname) => `http://${hostname}`)[0];
 }
 const TEXT_FILES: ReadonlySet<string> = new Set(['.css', '.html', '.js', '.json', '.mjs', '.txt']);
+
+// PRD 3.10, Phase 7: the content script runs on github.com and must never reach the token. The
+// ESLint rule stops a direct import of features/auth; these markers catch auth code that arrives
+// through a shared module. Only quoted keys count: message keys such as
+// "errors.auth.tokenFormat" contain the bare words.
+const CONTENT_SCRIPT_DIR = 'content-scripts/';
+const AUTH_MARKERS: readonly (readonly [string, RegExp])[] = [
+  ['the auth storage keys', /["'`]auth\.(?:token|profile|listsToken)(?::v1)?["'`]/],
+  ['the token obfuscation key', /["'`](?:crypto\.)?obfuscationKey["'`]/],
+  ['an Authorization header', /Bearer (?:\$\{|["'`])/],
+];
 
 /** Every file under `root`, relative to it, with forward slashes. */
 function listFiles(root: string): readonly string[] {
@@ -181,6 +193,41 @@ function scriptProblems(file: string, text: string): readonly string[] {
   ];
 }
 
+/** The script files the manifest's content_scripts list. */
+function listedContentScripts(manifest: unknown): readonly string[] {
+  const entries = field(manifest, 'content_scripts');
+  return Array.isArray(entries)
+    ? entries.flatMap((entry: unknown) => {
+        const js = field(entry, 'js');
+        return Array.isArray(js) ? js.filter((file) => typeof file === 'string') : [];
+      })
+    : [];
+}
+
+function readManifest(root: string, files: readonly string[]): unknown {
+  return files.includes('manifest.json')
+    ? JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
+    : null;
+}
+
+function authProblems(root: string, files: readonly string[]): readonly string[] {
+  const listed = listedContentScripts(readManifest(root, files));
+  const scripts = files.filter(
+    (file) =>
+      listed.includes(file) || (file.startsWith(CONTENT_SCRIPT_DIR) && extname(file) === '.js'),
+  );
+  return scripts.flatMap((file) => {
+    const text = readFileSync(join(root, file), 'utf8');
+    const found = AUTH_MARKERS.filter(([, marker]) => marker.test(text)).map(([name]) => name);
+    return found.length === 0
+      ? []
+      : [
+          `${file} carries auth code (${found.join(', ')}); ` +
+            'the content script must never reach the token',
+        ];
+  });
+}
+
 function contentProblems(root: string, files: readonly string[]): readonly string[] {
   return files
     .filter((file) => TEXT_FILES.has(extname(file)))
@@ -210,6 +257,7 @@ export function checkTarget(
     ...licenseProblems(root, files),
     ...manifestProblems(root, files, expectation),
     ...contentProblems(root, files),
+    ...authProblems(root, files),
   ].map((problem) => `${target}: ${problem}`);
 }
 
