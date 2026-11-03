@@ -169,6 +169,40 @@ describe('TagPicker', () => {
     expect(await stores.tags.list()).toEqual([]);
   });
 
+  it('keeps the next tag a fast typist enters while the first one is still saving', async () => {
+    const release = Promise.withResolvers<undefined>();
+    const slow = {
+      add: vi.fn<UserStores['repoTags']['add']>(async (repoId, tagId) => {
+        await release.promise;
+        return stores.repoTags.add(repoId, tagId);
+      }),
+      remove: stores.repoTags.remove,
+    };
+    renderIn(
+      'en',
+      <TagPicker
+        repoId={1}
+        current={[]}
+        vocabulary={[]}
+        tagStore={stores.tags}
+        repoTagStore={slow}
+      />,
+    );
+    type('first');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(input()).toHaveProperty('value', '');
+    type('second');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    type('third, still typing');
+
+    release.resolve(undefined);
+
+    await waitFor(async () => {
+      expect(await tagNamesOf(1)).toEqual(['first', 'second']);
+    });
+    expect(input()).toHaveProperty('value', 'third, still typing');
+  });
+
   it('tags in Hebrew from the keyboard in a right-to-left page', async () => {
     renderIn(
       'he',
