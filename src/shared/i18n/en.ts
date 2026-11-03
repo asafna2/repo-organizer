@@ -63,6 +63,29 @@ export const en = {
   'errors.sync.storage':
     'The repositories could not be saved in this browser. Sync tries again later; nothing was lost.',
   'errors.sync.noToken': 'Connect a GitHub token first, then sync.',
+  // Phase 3, part A: the user data stores (tags, notes, links, saved repositories). Their typed
+  // errors carry these keys as `messageKey`.
+  'errors.userData.storage': 'The change could not be saved in this browser. Try again.',
+  'errors.userData.invalid': 'The change could not be saved: its data has an unexpected format.',
+  'errors.tags.empty': 'Type a name for the tag.',
+  'errors.tags.tooLong': 'A tag name can have up to {max} characters.',
+  'errors.tags.exists': 'A tag with this name already exists.',
+  'errors.tags.mergeSuggested': 'A tag named {name} already exists. Merge the two tags?',
+  'errors.tags.notFound': 'This tag no longer exists.',
+  'errors.tags.sameTag': 'A tag cannot be merged into itself.',
+  'errors.notes.tooLong': 'A note can have up to {max} characters.',
+  'errors.links.empty': 'Paste or type a link.',
+  'errors.links.invalid': 'This is not a web address.',
+  'errors.links.scheme': 'Only links that start with http or https can be saved.',
+  'errors.links.credentials': 'Links with a user name or a password cannot be saved.',
+  'errors.links.tooLong': 'A link can have up to {max} characters.',
+  'errors.links.titleTooLong': 'A link title can have up to {max} characters.',
+  'errors.links.limit': 'A repository or a folder can have up to {max} links.',
+  'errors.links.duplicate': 'This link is already saved here.',
+  'errors.links.notFound': 'This link no longer exists.',
+  'errors.saved.alreadySourced':
+    'This repository is already starred or yours, so there is no need to save it.',
+  'errors.saved.notSaved': 'This repository is not saved in the extension.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

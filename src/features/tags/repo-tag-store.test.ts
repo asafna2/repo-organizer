@@ -13,14 +13,15 @@ import { createTagStore } from './tag-store';
 
 const testDb = setupTestDb();
 
+/** Three tags made by a store with its own stamper, so the tagging stamps start at USER_NOW. */
 async function setup() {
-  const deps = testStoreDeps(testDb(), 'tag');
-  const tags = createTagStore(testDb(), deps);
+  const tags = createTagStore(testDb(), testStoreDeps(testDb(), 'tag'));
   let ids: readonly string[] = [];
   for (const name of ['alpha', 'beta', 'gamma']) {
     const result = await tags.create(name);
     ids = [...ids, result.success ? result.data.id : 'missing'];
   }
+  const deps = testStoreDeps(testDb(), 'unused');
   return { ...deps, tags, ids, repoTags: createRepoTagStore(testDb(), deps) };
 }
 
