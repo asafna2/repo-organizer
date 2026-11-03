@@ -2,8 +2,10 @@
 // all sources (unsorted.ts), newest star first like the library, without those skipped in this
 // session; skips live in memory only, so a reload brings them back. The current repository keeps
 // its place by id; when it leaves the queue (it was tagged, filed or skipped) the next one takes
-// its place. Moving wraps around. The progress counts the repositories this session has seen in
-// the queue and how many of them are no longer unsorted.
+// its place. Phase 4 review M1: the place is pinned to the repository shown, during render, so a
+// newer star sorting in above it (a sync, another tab) never swaps the card under the user's
+// typing. Moving wraps around. The progress counts the repositories this session has seen in the
+// queue and how many of them are no longer unsorted.
 import { useMemo, useState } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { DEFAULT_SORT, sortRepos } from '@/features/search/sort';
@@ -50,6 +52,9 @@ export function useTriageQueue(views: readonly RepoView[] | null): TriageQueue {
   const found = queue.findIndex((view) => view.id === place.id);
   const index = found >= 0 ? found : Math.max(0, Math.min(place.index, queue.length - 1));
   const current = queue[index] ?? null;
+  if (current !== null && (place.id !== current.id || place.index !== index)) {
+    setPlace({ id: current.id, index });
+  }
   const waiting = new Set(unsorted.map((view) => view.id));
   const moveTo = (to: number): void => {
     const count = queue.length;
