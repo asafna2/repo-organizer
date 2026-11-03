@@ -108,6 +108,12 @@ describe('linkInputSchema (the Zod boundary for UI, import and messages)', () =>
     });
   });
 
+  it('refuses a title over 200 characters on the title path', () => {
+    const parsed = linkInputSchema.safeParse({ url: 'example.com', title: 'x'.repeat(201) });
+
+    expect(parsed.error?.issues[0]).toMatchObject({ message: 'title-too-long', path: ['title'] });
+  });
+
   it('refuses a forbidden scheme with the issue as the message', () => {
     const parsed = linkInputSchema.safeParse({ url: ' JavaScript:alert(1)' });
 
