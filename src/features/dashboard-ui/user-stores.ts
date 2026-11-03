@@ -7,7 +7,11 @@ import { createSavedStore, type SavedStore } from '@/features/saved/saved-store'
 import { createRepoTagStore, type RepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore, type TagStore } from '@/features/tags/tag-store';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import { createSyncMetaSource, type SyncMetaSource } from '@/shared/sync-meta/sync-meta';
+import {
+  createSyncMetaSource,
+  getSyncMeta,
+  type SyncMetaSource,
+} from '@/shared/sync-meta/sync-meta';
 
 export interface UserStores {
   readonly db: RepoOrganizerDb;
@@ -18,11 +22,15 @@ export interface UserStores {
   readonly saved: SavedStore;
 }
 
-// One source per database of this page (pages use getDb(); tests may open others).
+// Pages use getDb() and share the context's one source (getSyncMeta); tests may open other
+// databases, which get one source each.
 let sources: readonly { readonly db: RepoOrganizerDb; readonly meta: SyncMetaSource }[] = [];
 
 /** The SyncMetaSource of this page for `db`: the same one on every call. */
 export function uiSyncMeta(db: RepoOrganizerDb = getDb()): SyncMetaSource {
+  if (db === getDb()) {
+    return getSyncMeta();
+  }
   const known = sources.find((entry) => entry.db === db);
   if (known !== undefined) {
     return known.meta;
