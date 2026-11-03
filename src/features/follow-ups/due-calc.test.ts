@@ -82,6 +82,9 @@ describe('a custom date (PRD 3.6)', () => {
     [{ date: '03/12/2026' }],
     [{ date: '2026-12-01', time: '24:00' }],
     [{ date: '2026-12-01', time: '9:5' }],
+    // A half-typed year (review L6): Date.UTC would read 0075 as 1975.
+    [{ date: '0075-06-01' }],
+    [{ date: '0999-12-31' }],
   ])('refuses %j', (input) => {
     expect(customDueAt(input, JERUSALEM)).toEqual({
       success: false,
