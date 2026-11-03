@@ -20,12 +20,21 @@ export const REPOS_PAGE_LIMIT = 500;
 /** Extension pages (dashboard, options, popup), or the content script on github.com (P7). */
 export type SenderKind = 'extension-page' | 'github-content';
 
+/**
+ * What a content script message spends of its tab's budget (security review M3,
+ * content-budget.ts): a change of user data or settings, a request with the token, a new tab or
+ * a moved dashboard, or a diagnostic report. Reads cost nothing.
+ */
+export type ContentCost = 'write' | 'token' | 'open' | 'report';
+
 export interface MessageDefinition {
   /** The payload; use strict objects and size limits (PRD 3.2). */
   readonly request: z.ZodType;
   /** The `data` of a successful answer. */
   readonly response: z.ZodType;
   readonly senders: readonly SenderKind[];
+  /** What a message from the content script spends (M3); none for reads. */
+  readonly cost?: readonly ContentCost[];
 }
 
 export type Protocol = Readonly<Record<string, MessageDefinition>>;
@@ -143,6 +152,8 @@ export interface SenderInfo {
   readonly origin?: string;
   /** 0 for the top frame of a tab. */
   readonly frameId?: number;
+  /** The tab of a content script; its id keys the budget of security review M3. */
+  readonly tab?: { readonly id?: number };
 }
 
 export interface SenderPolicy {

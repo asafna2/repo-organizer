@@ -74,6 +74,33 @@ describe('the background service worker', () => {
     });
   });
 
+  it('gives each github.com tab a budget of 20 writes a minute (security review M3)', async () => {
+    background.main();
+    const create = async (index: number, tabId: number): Promise<unknown> => {
+      const sendResponse = vi.fn();
+      const returned: unknown = await fakeBrowser.runtime.onMessage.trigger(
+        { type: 'tags/create', payload: { name: `tag-${String(index)}` } },
+        githubSender('/example-user?tab=stars', tabId),
+        sendResponse,
+      );
+      expect(returned).toEqual([true]);
+      await vi.waitFor(() => {
+        expect(sendResponse).toHaveBeenCalledOnce();
+      });
+      return sendResponse.mock.calls[0]?.[0];
+    };
+    let answers: readonly unknown[] = [];
+    for (let index = 0; index < 21; index += 1) {
+      answers = [...answers, await create(index, 5)];
+    }
+
+    expect(answers.slice(0, 20).every((answer) => (answer as { success: boolean }).success)).toBe(
+      true,
+    );
+    expect(answers[20]).toEqual({ success: false, error: 'errors.inject.busy' });
+    expect(await create(21, 6)).toMatchObject({ success: true });
+  });
+
   it('answers the owner import messages of the dashboard only (T7.23, security review M3)', async () => {
     background.main();
     const fromDashboard = vi.fn();

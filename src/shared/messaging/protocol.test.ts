@@ -77,6 +77,36 @@ describe('messageDefinitions', () => {
     expect(Object.hasOwn(messageDefinitions, 'saved/remove')).toBe(false);
   });
 
+  // Security review M3: what each content script message spends of its tab's budget.
+  it('gives every change from github.com its budget cost', () => {
+    const costs = Object.fromEntries(
+      Object.entries(messageDefinitions)
+        .filter(([, definition]) =>
+          (definition.senders as readonly string[]).includes('github-content'),
+        )
+        .map(([type, definition]) => [type, 'cost' in definition ? definition.cost : []]),
+    );
+
+    expect(costs).toEqual({
+      'annotations/byFullNames': [],
+      'annotations/get': [],
+      'annotations/update': ['write'],
+      'dashboard/open': ['open'],
+      'folders/list': [],
+      'inject/context': [],
+      'inject/diagnostic': ['report'],
+      'inject/hidePage': ['write'],
+      'links/add': ['write'],
+      'links/listByOwner': [],
+      'links/open': ['open'],
+      'links/update': ['write'],
+      'owner/listRepos': ['token'],
+      'saved/add': ['write', 'token'],
+      'tags/create': ['write'],
+      'tags/search': [],
+    });
+  });
+
   it('accepts owner/listRepos from extension pages too, for the dashboard import (T7.23)', () => {
     expect(messageDefinitions['owner/listRepos'].senders).toEqual([
       'github-content',

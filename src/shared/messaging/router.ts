@@ -36,8 +36,20 @@ export type MessageHandlers<P extends Protocol> = {
   readonly [T in keyof P]?: MessageHandler<P, T>;
 };
 
+/**
+ * Decides, after the payload parsed, whether a message may run now (security review M3: the
+ * budget of a github.com tab); null admits it, a message key refuses it.
+ */
+export type Admission = (
+  definition: MessageDefinition,
+  payload: unknown,
+  call: HandlerContext,
+) => MessageKey | null;
+
 export interface RouterOptions<P extends Protocol> {
   readonly handlers: MessageHandlers<P>;
+  /** Every message is admitted without one. */
+  readonly admit?: Admission;
   /** `browser.runtime.id` by default. */
   readonly runtimeId?: string;
   /** `browser.runtime.getURL('/')` by default. */

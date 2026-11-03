@@ -19,13 +19,14 @@ import { storedRepo } from '../fixtures/corpus';
 export const RUNTIME_ID = fakeBrowser.runtime.id;
 export const EXTENSION_ORIGIN = fakeBrowser.runtime.getURL('/');
 
-/** The top frame of a github.com page, as Chrome reports it. */
-export function githubSender(pathAndQuery: string): SenderInfo {
+/** The top frame of a github.com page, as Chrome reports it; with `tabId`, its tab too. */
+export function githubSender(pathAndQuery: string, tabId?: number): SenderInfo {
   return {
     id: RUNTIME_ID,
     url: `https://github.com${pathAndQuery}`,
     origin: 'https://github.com',
     frameId: 0,
+    ...(tabId === undefined ? {} : { tab: { id: tabId } }),
   };
 }
 
