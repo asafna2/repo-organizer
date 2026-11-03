@@ -5,19 +5,14 @@
 // again. Security review M3: ending a saved state is not a message; the panel opens the
 // dashboard for it.
 import { storedTokenClient, storedTokenGraphQLClient } from '@/features/corpus/sync-clients';
-import type { UserStores } from '@/features/dashboard-ui/user-stores';
 import type { GraphQLClient } from '@/features/github-api/graphql-client';
 import { isSenderRepoPage } from '@/features/inject/sender-page';
-import { createLinkStore } from '@/features/links/link-store';
-import { createNoteStore } from '@/features/notes/note-store';
-import { createRepoTagStore } from '@/features/tags/repo-tag-store';
-import { createTagStore } from '@/features/tags/tag-store';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UserStoreDeps } from '@/shared/db/user-store';
 import type { MessageDefinitions } from '@/shared/messaging/protocol';
 import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok } from '@/shared/result';
-import { saveRepoByName } from './save-by-name';
+import { saveRepoByName, type SaveByNameDeps } from './save-by-name';
 import { createSavedStore } from './saved-store';
 
 export interface SavedHandlerDeps {
@@ -33,15 +28,9 @@ async function storedGraphQLClient(): Promise<GraphQLClient | null> {
   return rest === null ? null : storedTokenGraphQLClient(rest);
 }
 
-function storesOf(db: RepoOrganizerDb, deps: UserStoreDeps): UserStores {
-  return {
-    db,
-    tags: createTagStore(db, deps),
-    repoTags: createRepoTagStore(db, deps),
-    notes: createNoteStore(db, deps),
-    links: createLinkStore(db, deps),
-    saved: createSavedStore(db, deps),
-  };
+/** The stores the save needs: the database and the saved store, not the dashboard's whole set. */
+function storesOf(db: RepoOrganizerDb, deps: UserStoreDeps): SaveByNameDeps['stores'] {
+  return { db, saved: createSavedStore(db, deps) };
 }
 
 export function createSavedHandlers(

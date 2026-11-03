@@ -19,7 +19,8 @@ export type SaveByNameOutcome =
   | { readonly kind: 'exists'; readonly repoId: number; readonly fullName: string };
 
 export interface SaveByNameDeps {
-  readonly stores: UserStores;
+  /** The dashboard passes all of its stores; the background's saved/add builds these two only. */
+  readonly stores: Pick<UserStores, 'db' | 'saved'>;
   readonly graphql: () => Promise<GraphQLClient | null>;
 }
 
