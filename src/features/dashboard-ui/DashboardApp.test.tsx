@@ -188,6 +188,17 @@ describe('DashboardApp', () => {
     expect(document.activeElement).toBe(card);
   });
 
+  // Review L11: a database that cannot be read is an error, not an empty library.
+  it('says the repositories could not be read instead of showing an empty library', async () => {
+    await connect();
+    vi.spyOn(getDb().repos, 'toArray').mockRejectedValue(new Error('The database is broken.'));
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(screen.queryByText(he['empty.none.title'])).toBeNull();
+  });
+
   it('shows the token banner after GitHub rejected the token, leading to a new token', async () => {
     await connect();
     await seedRepos();
