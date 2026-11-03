@@ -40,6 +40,7 @@ describe('runUnstar and undoUnstar: stops and progress', () => {
     expect(report.done).toEqual([1]);
     expect(report.notAttempted).toEqual([2, 4]);
     expect(report.stoppedBy).toBeNull();
+    expect(report.cancelled).toBe(true);
     expect(progress).toEqual([
       [1, 3],
       [2, 3],
@@ -55,6 +56,8 @@ describe('runUnstar and undoUnstar: stops and progress', () => {
 
     expect(undone.success && undone.data).toEqual({
       restarred: [],
+      unrecorded: [],
+      cancelled: false,
       failed: [
         {
           repoId: 1,

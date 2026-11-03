@@ -120,6 +120,8 @@ describe('runUnstar', () => {
     expect(report).toEqual({
       entryId: null,
       done: [],
+      unrecorded: [],
+      notStarred: [],
       failed: [
         {
           repoId: 1,
@@ -129,6 +131,7 @@ describe('runUnstar', () => {
       ],
       notAttempted: [2, 4],
       stoppedBy: { messageKey: 'errors.bulk.noStarPermission' },
+      cancelled: false,
     });
     expect(harness.requests()).toHaveLength(1);
     expect(await testDb().undoLog.count()).toBe(0);
@@ -211,7 +214,15 @@ describe('undoUnstar', () => {
 
     expect(undone).toEqual({
       success: true,
-      data: { restarred: [1, 2, 4], failed: [], stale: [], notAttempted: [], stoppedBy: null },
+      data: {
+        restarred: [1, 2, 4],
+        unrecorded: [],
+        failed: [],
+        stale: [],
+        notAttempted: [],
+        stoppedBy: null,
+        cancelled: false,
+      },
     });
     expect(harness.requests().map((request) => `${request.method} ${request.name}`)).toEqual([
       'PUT example-org/repo-1',

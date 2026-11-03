@@ -15,6 +15,7 @@ import {
   GitHubSecondaryRateLimitError,
   type GitHubApiError,
 } from '@/features/github-api/errors';
+import type { SyncLock } from '@/features/corpus/sync-lock';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { starRepo, unstarRepo } from '@/features/github-api/starred-api';
 import { githubFailure, NO_TOKEN, type ActionFailure } from '@/features/saved/star-repo';
@@ -41,6 +42,8 @@ export interface UnstarDeps extends UndoLogDeps {
   /** Stops the run before the next request; the rest is reported as not tried. */
   readonly signal?: AbortSignal;
   readonly onProgress?: (completed: number, total: number) => void;
+  /** One run or undo at a time (review M2); `bulk-stars` over Web Locks by default. */
+  readonly lock?: SyncLock;
 }
 
 export interface RepoFailure {
@@ -53,23 +56,34 @@ export interface UnstarReport {
   /** The undo entry of the run; null when nothing was unstarred. */
   readonly entryId: string | null;
   readonly done: readonly number[];
+  /** Unstarred on GitHub, but the local change could not be written: the run stopped there. */
+  readonly unrecorded: readonly number[];
+  /** No longer starred here when the run came to them: left as they are, with no undo. */
+  readonly notStarred: readonly number[];
   readonly failed: readonly RepoFailure[];
   readonly notAttempted: readonly number[];
-  /** Why the run stopped early; null when it went through. */
+  /** Why the run stopped early; null when it went through or was cancelled. */
   readonly stoppedBy: ActionFailure | null;
+  /** The signal stopped the run; the rest is in `notAttempted`. */
+  readonly cancelled: boolean;
 }
 
 export interface RestarReport {
   readonly restarred: readonly number[];
+  /** Starred again on GitHub, but the local state could not be written: the undo stopped there. */
+  readonly unrecorded: readonly number[];
   readonly failed: readonly RepoFailure[];
   /** Changed since the unstar (starred again and synced, saved or unsaved): left alone. */
   readonly stale: readonly number[];
   readonly notAttempted: readonly number[];
   readonly stoppedBy: ActionFailure | null;
+  /** The signal stopped the undo; the rest is in `notAttempted` and stays in the entry. */
+  readonly cancelled: boolean;
 }
 
 export interface UnstarError {
-  readonly code: 'no-permission' | 'no-token' | 'not-unstar' | 'gone';
+  /** `busy`: another unstar run or undo is going (review M2). */
+  readonly code: 'no-permission' | 'no-token' | 'not-unstar' | 'gone' | 'busy';
   readonly messageKey: MessageKey;
 }
 
@@ -182,9 +196,12 @@ export async function runUnstar(
   let report: UnstarReport = {
     entryId: null,
     done: [],
+    unrecorded: [],
+    notStarred: [],
     failed: [],
     notAttempted: [],
     stoppedBy: null,
+    cancelled: false,
   };
   for (const [index, change] of step.changes.entries()) {
     report = stopped(runner, report.stoppedBy)
@@ -240,10 +257,12 @@ export async function undoUnstar(
   const runner = runnerOf(db, deps, client.data);
   let report: RestarReport = {
     restarred: [],
+    unrecorded: [],
     failed: [],
     stale: [],
     notAttempted: [],
     stoppedBy: null,
+    cancelled: false,
   };
   for (const item of entry.restar) {
     report = stopped(runner, report.stoppedBy)

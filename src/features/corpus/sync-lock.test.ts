@@ -225,6 +225,24 @@ describe('createSyncLock with the storage fallback (TTL)', () => {
     });
   });
 
+  it('keeps a lease under its own key, beside the lease of the corpus sync', async () => {
+    const corpus = fallbackLock({ owner: 'corpus' });
+    const bulk = fallbackLock({ key: 'bulk.lock', owner: 'bulk' });
+
+    const outcome = await corpus.runExclusive(async () =>
+      bulk.runExclusive(async () => ({
+        corpus: await storedLease(),
+        bulk: (await fakeBrowser.storage.local.get('bulk.lock'))['bulk.lock'],
+      })),
+    );
+
+    expect(outcome).toMatchObject({
+      acquired: true,
+      value: { acquired: true, value: { corpus: { owner: 'corpus' }, bulk: { owner: 'bulk' } } },
+    });
+    expect(await fakeBrowser.storage.local.get(['bulk.lock', SYNC_LOCK_KEY])).toEqual({});
+  });
+
   it('falls back to the storage lease when the browser has no Web Locks', async () => {
     vi.stubGlobal('navigator', {});
     const lock = createSyncLock({

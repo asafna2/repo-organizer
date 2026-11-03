@@ -54,6 +54,8 @@ export interface SyncLockOptions {
   readonly locks?: WebLocks | null;
   /** `browser.storage.local` by default. */
   readonly storage?: LockStorage;
+  /** The storage.local key of the fallback lease; `sync.lock` by default. */
+  readonly key?: string;
   readonly clock?: Clock;
   readonly ttlMs?: number;
   /** This context's id in the lease; random by default. */
