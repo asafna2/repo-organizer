@@ -1150,6 +1150,7 @@ github_ext/
   - ה-UI המוזרק "שקט", מסומן בריבוע קטן, ועוקב אחרי מצב הצבע של GitHub בלי קשר להגדרת הערכה של התוסף.
   - כל משטח עובד באנגלית (LTR) ובעברית (RTL).
 - **כללי הנדסה בשלב:** ענף `feat/p7-github-injections`. Zod על כל הודעה מה-content script ומה-popup, ועל כל תשובת API לרשימת הבעלים. `react/no-danger`. security-reviewer. DoD 5.0.
+- **חלוקה לשני חצאים (2026-11-03):** חצי הלוגיקה (ענף `wip/p7a`) בנה את `page-detect`, `selectors` (על לכידות אנונימיות), `nav-observer`, `annotations-client`, `inject-settings`, `github-color-mode`, את ה-content script עם router שלא מרכיב UI, את ה-handlers ב-background (`annotations/*`, `tags/*`, `folders/list`, `dashboard/open`, `inject/*`, `links/*`, `saved/*`, `capture/activeTab`, `owner/listRepos`), את תפריט ההקשר ואת `owner-repos-api`, וההרשאות `activeTab` ו-`contextMenus` נוספו ל-manifest. חצי ה-UI ממשיך מכאן: `mount.ts` ורכיבי ה-Shadow root (`StarsTabBadges`, `ReposTabBadges`, `RepoPagePanel`, `RepoPageLinks`, `RepoPageSaved`, `InjectToolbar`, `OwnerPicker`, `ImportPreview`) בווריאנט השקט, ה-popup עם `CaptureForm` (והסרת `action.onClicked`), `Diagnostics.tsx`, ה-workflow של DOM drift וכל בדיקות ה-E2E של השלב (T7.11, T7.19, T7.25, T7.28). T7.23 (ה-throttle המשותף, הייבוא, ה-runner וה-undo) עוד פתוח. ה-UI המוזרק לא יקבל `web_accessible_resources` (בדיקת ה-build נכשלת אם יופיעו), ולכן הסגנונות נכנסים ל-Shadow root כטקסט ולא כקובץ CSS של WXT במצב `ui`.
 
 ### Phase 8 — Gist sync (High · 20–28 שעות)
 
