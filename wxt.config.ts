@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 
 // Firefox requires an add-on ID for Manifest V3 (web-ext lint: ADDON_ID_REQUIRED). The PRD planned
@@ -8,6 +9,7 @@ const FIREFOX_ADDON_ID = 'repo-organizer@example.invalid';
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  vite: () => ({ plugins: [tailwindcss()] }),
   manifestVersion: 3,
   // Explicit imports only: every module states where `browser` and `define*` come from.
   imports: false,
