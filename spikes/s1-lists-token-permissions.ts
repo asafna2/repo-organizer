@@ -223,7 +223,10 @@ export async function runMatrix(run: Run): Promise<readonly Row[]> {
   await sweep(base);
   await starForTest(run);
   const own = await sequential(run.entries, (entry) => ownPass(base, entry));
-  const ops = await sequential(run.entries, async (entry, index) => own[index]?.ops ?? fixturePass(base, entry));
+  // If no token made the read fixture (for example a transient error), the first own create that worked makes the lists.
+  const ownCreator = run.entries.find((_, index) => own[index]?.create.status === 'ok') ?? null;
+  const fxBase: Base = { ...base, creator: base.creator ?? ownCreator };
+  const ops = await sequential(run.entries, async (entry, index) => own[index]?.ops ?? fixturePass(fxBase, entry));
   const missing = skipped('not run');
   return run.entries.map((_, index) => ({
     read: reads[index] ?? missing,
