@@ -91,7 +91,9 @@ describe('dashboard App', () => {
 
     const shown = cards();
     expect(shown).toHaveLength(3);
-    expect(shown.map((card) => card.getAttribute('aria-current'))).toEqual(['true', null, null]);
+    expect(shown.map((card) => card.dataset.selected)).toEqual(['true', undefined, undefined]);
+    // Selected means the bulk selection (FR-10), which is not the card open in the details pane.
+    expect(shown.filter((card) => card.hasAttribute('aria-current'))).toEqual([]);
     expect(within(shown[0] ?? document.body).getByRole('heading').textContent).toBe(
       'example-org/repo-organizer',
     );
