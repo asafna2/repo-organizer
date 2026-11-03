@@ -4,7 +4,7 @@
 // page and the toolbar at the start of an owner page. Rendering again duplicates nothing. "Hide"
 // removes everything at once and leaves only "Show"; a switched-off surface shows nothing; a
 // missing anchor leaves the page as it is and is reported once.
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { githubDomDocument, type GitHubDomFixture } from '../../../tests/fixtures/github-dom';
 import { servicesOf, summaryOf, type SendMock } from '../../../tests/support/inject-ui';
@@ -311,5 +311,55 @@ describe('createInjectionApp on the other surfaces', () => {
     });
 
     expect(app).toBeNull();
+  });
+});
+
+describe('createInjectionApp after a change in the panel', () => {
+  const HELLO = summaryOf({ fullName: 'example-user/Hello-World' });
+  const PAGE: GitHubPage = {
+    kind: 'repo-page',
+    owner: 'example-user',
+    repo: 'Hello-World',
+    fullName: 'example-user/Hello-World',
+  };
+
+  function buttonNamed(root: ShadowRoot | undefined, text: string): HTMLElement {
+    const button = Array.from(root?.querySelectorAll('button') ?? []).find(
+      (each) => each.textContent.trim() === text,
+    );
+    if (button === undefined) {
+      throw new Error(`No button "${text}" in the panel.`);
+    }
+    return button;
+  }
+
+  it('asks for the summary again and keeps the panel open with the saved note', async () => {
+    const started = await start(livePage('repo-page'), {
+      ...ANSWERS,
+      'annotations/byFullNames': { items: [HELLO] },
+      'annotations/get': { annotation: { ...HELLO, note: 'Old note' } },
+      'links/listByOwner': { links: [] },
+      'annotations/update': { annotation: { ...HELLO, note: 'New note' } },
+    });
+    await show(started, PAGE);
+    const shadow = () => started.piece('panel:example-user/hello-world')?.shadow;
+
+    fireEvent.click(buttonNamed(shadow(), 'Show details'));
+    await waitFor(() => {
+      expect(shadow()?.querySelector('textarea')).not.toBeNull();
+    });
+    fireEvent.change(shadow()?.querySelector('textarea') ?? started.doc.body, {
+      target: { value: 'New note' },
+    });
+    fireEvent.click(buttonNamed(shadow(), 'Save'));
+    await waitFor(() => {
+      const asked = typesSent(started.send).filter((type) => type === 'annotations/byFullNames');
+      expect(asked).toHaveLength(2);
+    });
+    await act(() => started.app.settled());
+
+    expect(hosts(started.doc, 'panel')).toHaveLength(1);
+    expect(shadow()?.querySelector('textarea')?.value).toBe('New note');
+    expect(shadow()?.textContent).toContain('Hide details');
   });
 });

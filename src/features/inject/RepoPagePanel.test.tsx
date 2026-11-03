@@ -7,6 +7,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeSend, named, plain, renderInFrame, summaryOf } from '../../../tests/support/inject-ui';
+import { LinkAdder } from './RepoPageLinkAdder';
 import { RepoPagePanel } from './RepoPagePanel';
 
 const FULL_NAME = 'example-org/toolkit';
@@ -244,6 +245,52 @@ describe('RepoPagePanel links', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove links in the dashboard' }));
 
     expect(send).toHaveBeenCalledWith('dashboard/open', { route: `#/repo/${FULL_NAME}` });
+  });
+});
+
+describe('RepoPagePanel after a refused write', () => {
+  it('shows a busy answer quietly and lets the person save the same note again', async () => {
+    const send = fakeSend(ANSWERS);
+    const busyOnce: typeof send = vi.fn((type: string, payload: unknown) =>
+      type === 'annotations/update' &&
+      busyOnce.mock.calls.filter(([sent]) => sent === 'annotations/update').length === 1
+        ? Promise.resolve({ success: false, error: 'errors.inject.busy' })
+        : send(type, payload),
+    );
+    renderInFrame(
+      <RepoPagePanel fullName={FULL_NAME} summary={SUMMARY} onHide={vi.fn()} onChanged={vi.fn()} />,
+      { send: busyOnce },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Note on this repo' }), {
+      target: { value: 'Try again later' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Too many changes from github.com/u)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(busyOnce.mock.calls.filter(([type]) => type === 'annotations/update')).toHaveLength(2);
+  });
+});
+
+describe('LinkAdder', () => {
+  it('sends nothing for a submit the page made', async () => {
+    const send = fakeSend(ANSWERS);
+    renderInFrame(<LinkAdder fullName={FULL_NAME} onAdded={vi.fn()} />, {
+      send,
+      trusted: false,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a link' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Link address' }), {
+      target: { value: 'example.com/docs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    await Promise.resolve();
+
+    expect(send).not.toHaveBeenCalled();
   });
 });
 
