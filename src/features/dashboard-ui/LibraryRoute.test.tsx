@@ -80,7 +80,10 @@ describe('LibraryRoute', () => {
     ).toBeDefined();
   });
 
-  it('puts a tag typed in the details on the card at once', async () => {
+  // The card follows within the user data's read interval (review M8).
+  const WITHIN_A_READ = { timeout: USER_DATA_READ_INTERVAL_MS * 2 };
+
+  it('puts a tag typed in the details on the card within a read interval', async () => {
     renderRoute();
     const details = await openCard('example-org/atlas');
     const picker = within(details).getByRole('combobox', { name: en['tags.picker.label'] });
@@ -89,7 +92,7 @@ describe('LibraryRoute', () => {
 
     await waitFor(() => {
       expect(within(grid()).getByText('maps')).toBeDefined();
-    });
+    }, WITHIN_A_READ);
     expect(within(details).getByRole('button', { name: /Remove tag .?maps/u })).toBeDefined();
   });
 
@@ -102,7 +105,7 @@ describe('LibraryRoute', () => {
 
     await waitFor(() => {
       expect(within(grid()).getByText('1 link')).toBeDefined();
-    });
+    }, WITHIN_A_READ);
     expect(
       plain(within(details).getByRole('link', { name: /drive\.google\.com/u }).textContent),
     ).toContain('Google Drive');
