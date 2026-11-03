@@ -233,10 +233,12 @@ describe('RepoGrid in card mode (D52)', () => {
     );
 
     expect(onOpen).toHaveBeenCalledWith(2);
-    const current = screen
-      .getAllByRole('article')
-      .filter((card) => card.hasAttribute('aria-current'));
-    expect(current.map((card) => card.textContent)).toEqual([expect.stringContaining('repo-3')]);
+    // Review M3: on the button that takes the focus, so the open state is heard on focus.
+    expect(navButton(2)?.getAttribute('aria-current')).toBe('true');
+    expect(navButton(1)?.hasAttribute('aria-current')).toBe(false);
+    expect(screen.getAllByRole('article').some((card) => card.hasAttribute('aria-current'))).toBe(
+      false,
+    );
   });
 });
 

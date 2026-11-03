@@ -159,6 +159,35 @@ describe('DashboardApp', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
+  // Review M3: the details take the focus when they open, and give it back to the card.
+  it('moves the focus into the details, and back to the card on Escape or Close', async () => {
+    await connect();
+    await seedRepos();
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await waitFor(() => {
+      expect(cardNames()).toHaveLength(3);
+    });
+    const card = screen.getByRole('button', { name: /atlas/ });
+
+    card.focus();
+    fireEvent.click(card);
+    const details = await screen.findByRole('complementary', { name: he['details.label'] });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(details).getByRole('heading'));
+    });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    expect(screen.queryByRole('complementary', { name: he['details.label'] })).toBeNull();
+    expect(document.activeElement).toBe(card);
+
+    fireEvent.click(card);
+    fireEvent.click(await screen.findByRole('button', { name: he['details.close'] }));
+
+    expect(screen.queryByRole('complementary', { name: he['details.label'] })).toBeNull();
+    expect(document.activeElement).toBe(card);
+  });
+
   it('shows the token banner after GitHub rejected the token, leading to a new token', async () => {
     await connect();
     await seedRepos();
