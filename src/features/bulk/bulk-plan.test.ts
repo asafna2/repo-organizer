@@ -325,6 +325,58 @@ describe('planBulk: auto-tag assignments (T6.10)', () => {
     expect(result.name).toBeNull();
   });
 
+  it('merges assignments that come to one tag, so a new tag is created and counted once (L4)', () => {
+    const result = plan(
+      {
+        kind: 'autoTag',
+        assignments: [
+          { tag: { name: 'vim-script' }, repoIds: [1] },
+          { tag: { name: 'Vim Script' }, repoIds: [2] },
+          { tag: { name: 'react_native' }, repoIds: [3] },
+          { tag: { name: 'react' }, repoIds: [1] },
+        ],
+      },
+      [target(1), target(2), target(3), target(4, { tagIds: ['tag-react'] })],
+      { ...CONTEXT, tags: [...CONTEXT.tags, tag('tag-rn', 'React Native')] },
+    );
+
+    expect(result.steps.map((step) => step.action)).toEqual([
+      {
+        kind: 'addTag',
+        tag: { kind: 'new', name: 'vim-script', normalized: 'vim-script' },
+        origin: 'suggested',
+      },
+      {
+        kind: 'addTag',
+        tag: { kind: 'existing', id: 'tag-rn', name: 'React Native' },
+        origin: 'suggested',
+      },
+      {
+        kind: 'addTag',
+        tag: { kind: 'existing', id: 'tag-react', name: 'React' },
+        origin: 'suggested',
+      },
+    ]);
+    expect(result.steps.map((step) => step.changes.map((change) => change.repoId))).toEqual([
+      [1, 2],
+      [3],
+      [1],
+    ]);
+    expect(result.warnings).toEqual([{ code: 'creates-tag', count: 1 }]);
+  });
+
+  it('takes at most 30 tags of assignments (D20)', () => {
+    const assignments = Array.from({ length: 31 }, (_, index) => ({
+      tag: { name: `topic-${String(index)}` },
+      repoIds: [1],
+    }));
+
+    const result = plan({ kind: 'autoTag', assignments }, [target(1)]);
+
+    expect(result.steps).toHaveLength(30);
+    expect(result.warnings).toEqual([{ code: 'creates-tag', count: 30 }]);
+  });
+
   it('refuses no assignments, and a tag it cannot resolve', () => {
     expect(errorOf({ kind: 'autoTag', assignments: [] }, [target(1)])).toBe('empty');
     expect(

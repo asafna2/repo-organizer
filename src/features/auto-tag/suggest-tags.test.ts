@@ -132,6 +132,52 @@ describe('suggestTags', () => {
     ]);
   });
 
+  it('maps a hyphenated topic to the live tag spelled with a space (review L4)', () => {
+    const rn = tag('tag-rn', 'React Native');
+    const repos = [
+      source(1, ['react-native'], null, ['tag-rn']),
+      ...carrying('react-native', 5, 2),
+    ];
+
+    expect(suggestTags(repos, [rn])).toEqual([
+      {
+        name: 'React Native',
+        normalized: 'react native',
+        existingTagId: 'tag-rn',
+        kinds: ['topic'],
+        matchCount: 6,
+        repoIds: [2, 3, 4, 5, 6],
+      },
+    ]);
+  });
+
+  it('joins a language and a topic that differ only in separators into one term', () => {
+    const repos = [
+      ...Array.from({ length: 3 }, (_, index) => source(index + 1, [], 'Vim Script')),
+      ...carrying('vim-script', 2, 10),
+      ...carrying('vim_script', 1, 20),
+    ];
+
+    const suggestions = suggestTags(repos, []);
+
+    expect(suggestions.map((item) => [item.name, item.matchCount, item.kinds])).toEqual([
+      ['Vim Script', 6, ['language', 'topic']],
+    ]);
+  });
+
+  it('maps a Hebrew term to the Hebrew tag of the same key, separators folded, niqqud kept', () => {
+    const open = tag('tag-he', 'קוד פתוח');
+    const pointed = tag('tag-niqqud', 'עִבְרִית');
+    const repos = [...carrying('קוד-פתוח', 5, 1), ...carrying('עברית', 5, 10)];
+
+    const suggestions = suggestTags(repos, [open, pointed]);
+
+    expect(suggestions.map((item) => [item.name, item.existingTagId])).toEqual([
+      ['עברית', null],
+      ['קוד פתוח', 'tag-he'],
+    ]);
+  });
+
   it('drops a term whose every repository already has the tag', () => {
     const cli = tag('tag-cli', 'cli');
     const repos = Array.from({ length: 5 }, (_, index) =>
