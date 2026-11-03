@@ -16,6 +16,10 @@ export interface StarRunReportProps {
   readonly mode: StarRunMode;
   readonly result: StarRunResult;
   readonly nameOf: (repoId: number) => string;
+  /** An unstar kept them saved in the extension (D49). */
+  readonly keepSaved?: boolean;
+  /** Records what changed on GitHub but not here (review M2). */
+  readonly onRecord?: () => void;
 }
 
 function Names({
@@ -85,7 +89,7 @@ export function StarRunReport({ result, nameOf }: StarRunReportProps): ReactElem
           {t('bulk.report.restarred', { count: report.restarred.length })}
         </p>
       )}
-      <Count messageKey="bulk.report.unrecorded" count={report.unrecorded.length} />
+      <Count messageKey="bulk.report.unrecorded.remove" count={report.unrecorded.length} />
       <Names ids={report.unrecorded} nameOf={nameOf} />
       {'notStarred' in report ? (
         <Count messageKey="bulk.report.notStarred" count={report.notStarred.length} />

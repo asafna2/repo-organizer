@@ -208,15 +208,47 @@ describe('unstar with the Starring write permission', () => {
 });
 
 describe('the report of a run', () => {
+  const names = new Map([
+    [1, 'example-org/one'],
+    [2, 'example-org/two'],
+  ]);
+
+  it('offers to record what an undo starred again but could not record here (review M2)', () => {
+    const onRecord = vi.fn();
+    renderIn(
+      'en',
+      <StarRunReport
+        mode="restar"
+        onRecord={onRecord}
+        nameOf={(id) => names.get(id) ?? ''}
+        result={ok({
+          restarred: [],
+          unrecorded: [1],
+          failed: [],
+          stale: [],
+          notAttempted: [],
+          stoppedBy: null,
+          cancelled: false,
+        })}
+      />,
+    );
+
+    expect(plain(screen.getByText(/^Starred again on GitHub but not recorded/u).textContent)).toBe(
+      'Starred again on GitHub but not recorded in this browser: 1 repository. It stays in the undo entry until it is recorded here.',
+    );
+    expect(screen.getByText('example-org/one')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: en['bulk.report.record'] }));
+    expect(onRecord).toHaveBeenCalledTimes(1);
+  });
+
   it('names what changed on GitHub but not here, what failed and why it stopped', () => {
-    const names = new Map([
-      [1, 'example-org/one'],
-      [2, 'example-org/two'],
-    ]);
+    const onRecord = vi.fn();
     renderIn(
       'en',
       <StarRunReport
         mode="unstar"
+        keepSaved
+        onRecord={onRecord}
         nameOf={(id) => names.get(id) ?? ''}
         result={ok({
           entryId: 'entry-1',
@@ -237,10 +269,13 @@ describe('the report of a run', () => {
       />,
     );
 
-    expect(plain(screen.getByText(/^Changed on GitHub but not recorded/u).textContent)).toBe(
-      'Changed on GitHub but not recorded in this browser (the next sync shows it): 1 repository.',
+    // Review M2: outside Undo, and a keep-as-saved run offers to save them in the extension.
+    expect(plain(screen.getByText(/^Unstarred on GitHub but not recorded/u).textContent)).toBe(
+      'Unstarred on GitHub but not recorded in this browser: 1 repository. It is outside Undo, and the next sync takes it out of the library unless it is saved here.',
     );
     expect(screen.getByText('example-org/one')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: en['bulk.report.record.keep'] }));
+    expect(onRecord).toHaveBeenCalledTimes(1);
     expect(screen.getByText('1 could not be changed:')).toBeDefined();
     // The name is a string parameter, so t() wraps it in bidi isolates (plain() drops them).
     expect(plain(screen.getByText(/example-org\/two.?:/u).textContent)).toBe(

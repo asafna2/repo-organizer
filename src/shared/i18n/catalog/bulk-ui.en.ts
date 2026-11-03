@@ -188,11 +188,24 @@ export const bulkUiEn = {
     one: 'Starred 1 repository again.',
     other: 'Starred {count} repositories again.',
   },
-  'bulk.report.unrecorded': {
-    one: 'Changed on GitHub but not recorded in this browser (the next sync shows it): 1 repository.',
+  // Review M2: what a run changed on GitHub but could not record here, and the way to record it.
+  'bulk.report.unrecorded.keep': {
+    one: 'Unstarred on GitHub but not recorded in this browser: 1 repository. It is outside Undo, and the next sync takes it out of the library unless it is saved here.',
     other:
-      'Changed on GitHub but not recorded in this browser (the next sync shows it): {count} repositories.',
+      'Unstarred on GitHub but not recorded in this browser: {count} repositories. They are outside Undo, and the next sync takes them out of the library unless they are saved here.',
   },
+  'bulk.report.unrecorded.remove': {
+    one: 'Unstarred on GitHub but not recorded in this browser: 1 repository. It is outside Undo until it is recorded here.',
+    other:
+      'Unstarred on GitHub but not recorded in this browser: {count} repositories. They are outside Undo until they are recorded here.',
+  },
+  'bulk.report.unrecorded.restar': {
+    one: 'Starred again on GitHub but not recorded in this browser: 1 repository. It stays in the undo entry until it is recorded here.',
+    other:
+      'Starred again on GitHub but not recorded in this browser: {count} repositories. They stay in the undo entry until they are recorded here.',
+  },
+  'bulk.report.record.keep': 'Save these in the extension',
+  'bulk.report.record': 'Record these here',
   'bulk.report.notStarred': {
     one: '1 was no longer starred and was left as it is.',
     other: '{count} were no longer starred and were left as they are.',
