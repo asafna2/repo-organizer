@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { TRIAGE_KEYS, isEditableTarget, triageAction } from './triage-keys';
+
+// T4.08, FR-07: the keys of the triage queue: t tag, f folder, j and k next and previous, s skip
+// for this session, o open on GitHub. Typing in a field never triggers them, and neither does a
+// key with Ctrl, Meta or Alt (browser shortcuts).
+
+const plain = { ctrlKey: false, metaKey: false, altKey: false, editable: false };
+
+describe('triageAction', () => {
+  it('maps each letter to its action, in either case', () => {
+    expect(['t', 'f', 'j', 'k', 's', 'o'].map((key) => triageAction({ ...plain, key }))).toEqual([
+      'tag',
+      'folder',
+      'next',
+      'previous',
+      'skip',
+      'open',
+    ]);
+    expect(triageAction({ ...plain, key: 'J' })).toBe('next');
+    expect(TRIAGE_KEYS).toEqual({
+      tag: 't',
+      folder: 'f',
+      next: 'j',
+      previous: 'k',
+      skip: 's',
+      open: 'o',
+    });
+  });
+
+  it('ignores other keys, keys with modifiers and keys typed in a field', () => {
+    expect(triageAction({ ...plain, key: 'x' })).toBeNull();
+    expect(triageAction({ ...plain, key: 'Enter' })).toBeNull();
+    expect(triageAction({ ...plain, key: 't', ctrlKey: true })).toBeNull();
+    expect(triageAction({ ...plain, key: 'o', metaKey: true })).toBeNull();
+    expect(triageAction({ ...plain, key: 's', altKey: true })).toBeNull();
+    expect(triageAction({ ...plain, key: 's', editable: true })).toBeNull();
+  });
+});
+
+describe('isEditableTarget', () => {
+  it('finds fields and editable content, and nothing else', () => {
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    const button = document.createElement('button');
+
+    expect(isEditableTarget(document.createElement('input'))).toBe(true);
+    expect(isEditableTarget(document.createElement('textarea'))).toBe(true);
+    expect(isEditableTarget(document.createElement('select'))).toBe(true);
+    expect(isEditableTarget(editable)).toBe(true);
+    expect(isEditableTarget(button)).toBe(false);
+    expect(isEditableTarget(document.body)).toBe(false);
+    expect(isEditableTarget(null)).toBe(false);
+  });
+});
