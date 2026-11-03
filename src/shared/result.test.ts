@@ -96,7 +96,10 @@ describe('tryCatch', () => {
   });
 
   it('turns a thrown error into a failure through the mapper', () => {
-    const result = tryCatch(() => JSON.parse('{oops') as unknown, () => 'The file is not JSON.');
+    const result = tryCatch(
+      () => JSON.parse('{oops') as unknown,
+      () => 'The file is not JSON.',
+    );
 
     expect(result).toEqual(err('The file is not JSON.'));
   });
