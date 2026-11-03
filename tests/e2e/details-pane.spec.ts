@@ -2,7 +2,7 @@
 // opened card is in view, beside the list in a wide window and over it in a narrow one; it takes
 // the focus and gives it back to the card on Escape; and Tab reaches the list again after the
 // focus left it.
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { expect, test } from './fixtures';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -42,7 +42,13 @@ async function cardInViewAtRow(page: Page, row: number): Promise<string> {
   return index ?? '';
 }
 
-async function openAndCloseAtRow(page: Page, row: number): Promise<string> {
+/** Opens a card at row `row`: the pane is a column beside the list or a drawer over it. */
+async function openAndCloseAtRow(
+  page: Page,
+  row: number,
+  position: 'static' | 'fixed',
+  testInfo: TestInfo,
+): Promise<string> {
   const index = await cardInViewAtRow(page, row);
   const card = page.locator(`[data-nav-index="${index}"]`);
   await card.click();
@@ -51,6 +57,8 @@ async function openAndCloseAtRow(page: Page, row: number): Promise<string> {
   const heading = details.getByRole('heading');
   await expect(heading).toBeInViewport();
   await expect(heading).toBeFocused();
+  expect(await details.evaluate((pane) => getComputedStyle(pane).position)).toBe(position);
+  await page.screenshot({ path: testInfo.outputPath(`details-${position}.png`) });
 
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
@@ -61,16 +69,16 @@ async function openAndCloseAtRow(page: Page, row: number): Promise<string> {
 test('keeps the details of a card opened far down the list in view, wide and narrow', async ({
   page,
   extensionId,
-}) => {
+}, testInfo) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await connectMockToken(page, extensionId);
   await waitForRepos(page, COUNT);
 
-  await openAndCloseAtRow(page, 50);
+  await openAndCloseAtRow(page, 50, 'static', testInfo);
 
   await page.setViewportSize({ width: 1000, height: 800 });
-  const index = await openAndCloseAtRow(page, 60);
+  const index = await openAndCloseAtRow(page, 60, 'fixed', testInfo);
 
   // Review H2: the card keeps its place in the tab order after the focus leaves the list.
   await page.keyboard.press('Shift+Tab');
