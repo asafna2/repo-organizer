@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createLogger } from '@/shared/logger';
 import { manualClock } from '@/shared/time/clock';
 import { STAMP_STEP_MS, createStamper, nextStamp } from './stamp';
 
@@ -68,5 +69,49 @@ describe('createStamper', () => {
     const stamper = createStamper(manualClock(NOW - 1000), iso(NOW));
 
     expect(stamper.next()).toBe(iso(NOW + 1));
+  });
+});
+
+// Review M3, PRD 3.7: `+1 ms` protects against small clock skew only. A known stamp more than a
+// day ahead of the clock (a far-future `updatedAt` from a file, or a clock that was wrong for a
+// while) is ignored with a warning, so it cannot push every later stamp into the future.
+describe('stamps and large clock skew (review M3)', () => {
+  const DAY_MS = 24 * 60 * 60_000;
+
+  it('ignores a known stamp more than a day ahead of the clock', () => {
+    expect(nextStamp(NOW, [iso(NOW + DAY_MS)])).toBe(iso(NOW + DAY_MS + 1));
+    expect(nextStamp(NOW, [iso(NOW + DAY_MS + 1)])).toBe(iso(NOW));
+    expect(nextStamp(NOW, ['9999-12-31T23:59:59.999Z', iso(NOW + 5)])).toBe(iso(NOW + 6));
+  });
+
+  it('keeps stamping at the clock after a far-future previous stamp, and warns once per stamp', () => {
+    const logger = createLogger({ dev: false });
+    const stamper = createStamper(manualClock(NOW), null, logger);
+
+    expect(stamper.next('9999-12-31T23:59:59.999Z')).toBe(iso(NOW));
+    expect(stamper.next()).toBe(iso(NOW + 1));
+    const entries = logger.entries();
+    expect(entries.map((entry) => entry.level)).toEqual(['warn']);
+    expect(typeof entries[0]?.context?.aheadMs).toBe('number');
+  });
+
+  it('comes back to the clock after a clock that ran more than a day ahead is corrected', () => {
+    const clock = manualClock(NOW + 3 * DAY_MS);
+    const stamper = createStamper(clock);
+    stamper.next();
+    clock.set(NOW);
+
+    expect(stamper.next()).toBe(iso(NOW));
+  });
+
+  it('never remembers a stamp that is not a valid date-time, so it cannot poison later stamps', () => {
+    const endOfTime = Date.parse('9999-12-31T23:59:59.999Z');
+    const clock = manualClock(endOfTime);
+    const stamper = createStamper(clock);
+
+    expect(stamper.next()).toBe('9999-12-31T23:59:59.999Z');
+    expect(stamper.next()).toBe('9999-12-31T23:59:59.999Z');
+    clock.set(NOW);
+    expect(stamper.next()).toBe(iso(NOW));
   });
 });
