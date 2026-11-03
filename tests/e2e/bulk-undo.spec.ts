@@ -46,7 +46,7 @@ async function tagThroughThePreview(page: Page): Promise<void> {
   await selectBox(page, 'harbor-00003').click({ modifiers: ['Shift'] });
   await expect(bar(page).getByText('4 selected')).toBeVisible();
 
-  await bar(page).getByRole('button', { name: en['bulk.action.tag'] }).click();
+  await bar(page).getByRole('button', { name: en['bulk.action.tag'], exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Tags of 4 repositories' });
   await picker.getByRole('textbox', { name: en['bulk.tag.name'] }).fill(TAG);
   await picker.getByRole('button', { name: en['bulk.tag.addPreview'] }).click();
@@ -77,10 +77,10 @@ test('selects, tags through the preview, applies and undoes; unstars keeping the
   await expect(grid.getByText(TAG, { exact: true })).toHaveCount(0);
 
   // Unstar two of them, keeping them saved in the extension (the default).
-  await bar(page).getByRole('button', { name: en['bulk.clear'] }).click();
+  await bar(page).getByRole('button', { name: en['bulk.clear'], exact: true }).click();
   await selectBox(page, 'compass-00002').click();
   await selectBox(page, 'harbor-00003').click();
-  await bar(page).getByRole('button', { name: en['bulk.action.unstar'] }).click();
+  await bar(page).getByRole('button', { name: en['bulk.action.unstar'], exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Unstar 2 repositories on GitHub?' });
   await expect(confirm.getByRole('radio', { name: en['bulk.unstar.keep'] })).toBeChecked();
   await expect(confirm.getByText(en['bulk.warning.unstarMayLeaveLists'])).toBeVisible();
