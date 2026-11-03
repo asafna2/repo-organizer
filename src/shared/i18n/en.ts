@@ -449,6 +449,11 @@ export const en = {
   'errors.saved.github': 'GitHub answered with an error. Nothing was changed. Try again later.',
   'saved.add.notListed':
     'Its details are not in the library yet. It shows after the next sync of your repositories.',
+  'export.privacy':
+    'The file includes the names of your private repos and the address of every link, also share links that anyone who has them can open. Keep the file private.',
+  'export.lastExportNotSaved':
+    'The file was exported, but this browser could not save the time of the export, so the reminder may show again.',
+  'export.banner.dismiss': 'Close',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;
