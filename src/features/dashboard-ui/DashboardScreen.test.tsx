@@ -1,11 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { USER_NOW_ISO, TEST_DEVICE } from '../../../tests/support/user-data';
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
-import { indexUserData } from '@/features/search/repo-view';
+import { EMPTY_USER_DATA, indexUserData } from '@/features/search/repo-view';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { DashboardScreen } from './DashboardScreen';
@@ -84,5 +84,50 @@ describe('DashboardScreen and the Phase 3 user data', () => {
     renderIn('en', <DashboardScreen {...screenProps()} userDataFailed />);
 
     expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.userData.read']);
+  });
+});
+
+// The folder tree of Phase 4 comes from the same read as the Phase 3 user data. Until the first
+// read the screen gets EMPTY_USER_DATA, and a folder route or the triage queue waits; when the
+// read fails it stays empty, so the route says so instead of loading forever.
+describe('DashboardScreen and a failed user data read on the folder routes', () => {
+  it('says so on a folder route instead of loading or calling the folder missing', async () => {
+    window.history.replaceState(null, '', '#/folders/folder-1');
+    renderIn(
+      'en',
+      <DashboardScreen {...screenProps()} userData={EMPTY_USER_DATA} userDataFailed />,
+    );
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.userData.read']);
+    expect(screen.queryByText(en['folders.loading'])).toBeNull();
+    expect(screen.queryByText(en['folders.missing.title'])).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en['folders.missing.back'] }));
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it('says so in the triage queue instead of loading', async () => {
+    window.history.replaceState(null, '', '#/unsorted');
+    renderIn(
+      'en',
+      <DashboardScreen {...screenProps()} userData={EMPTY_USER_DATA} userDataFailed />,
+    );
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(en['errors.userData.read']);
+    expect(screen.queryByText(en['empty.loading'])).toBeNull();
+  });
+
+  it('still waits on both routes while the first read has not come', async () => {
+    window.history.replaceState(null, '', '#/folders/folder-1');
+    const { unmount } = renderIn(
+      'en',
+      <DashboardScreen {...screenProps()} userData={EMPTY_USER_DATA} />,
+    );
+    expect(await screen.findByText(en['folders.loading'])).toBeDefined();
+    unmount();
+
+    window.history.replaceState(null, '', '#/unsorted');
+    renderIn('en', <DashboardScreen {...screenProps()} userData={EMPTY_USER_DATA} />);
+    expect(await screen.findByText(en['empty.loading'])).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
