@@ -75,12 +75,34 @@ export function findMainContent(root: ParentNode): HTMLElement | null {
   return root.querySelector<HTMLElement>('main');
 }
 
-/** Where the toolbar of a list page goes (T7.08). Specified in selectors.test.ts. */
+/**
+ * Where the toolbar of a list page goes (before this element): the lowest element that holds the
+ * heading of every card, which is the list, or the heading of the only card; null without cards.
+ */
 export function findListSlot(cards: readonly RepoCard[]): Element | null {
-  return cards.length > 99 ? null : null;
+  const [first, ...rest] = cards;
+  if (first === undefined) {
+    return null;
+  }
+  if (rest.length === 0) {
+    return first.heading;
+  }
+  let list: Element | null = first.heading.parentElement;
+  while (list !== null && !rest.every((card) => list?.contains(card.heading) === true)) {
+    list = list.parentElement;
+  }
+  return list;
 }
 
-/** Where the panel of a repository page goes (T7.08). */
+/**
+ * Where the panel of a repository page goes (after this element): the header that holds the title
+ * anchor, else the title's heading or microdata name, else the anchor itself.
+ */
 export function findPanelSlot(title: HTMLAnchorElement): Element {
-  return title;
+  return (
+    title.closest('header') ??
+    title.closest(HEADINGS) ??
+    title.closest('[itemprop~="name"]') ??
+    title
+  );
 }
