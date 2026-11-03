@@ -1,46 +1,20 @@
 // T3.13, FR-05: the backup panel on the settings page. Export downloads every user record as the
 // JSON file of export.ts and stores `backup.lastExportAt`; the panel says when the last export
-// was. Import (ImportSection.tsx) reads a file with a preview, a backup and an undo.
+// was. Import (ImportSection.tsx) reads a file with a preview, a backup and an undo. Review M2
+// (PRD 3.10, R24): the Export button comes with the warning that the file holds the names of
+// private repositories and every link. Review M4: a status region that stays on the page
+// announces the export.
 import { useId, type ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { DownloadIcon } from '@/shared/ui/icons';
 import { formatRelativeTime } from '@/shared/time/relative-time';
 import { useNow } from '@/shared/time/use-now';
-import { MAX_IMPORT_MB } from './export-file-schema';
-import { COLLECTION_LABELS } from './import-errors';
+import { ExportOutcome, exportStatusText } from './ExportOutcome';
 import { ImportSection } from './ImportSection';
-import { useExport, type ExportDeps, type ExportPhase } from './use-export';
+import { useExport, type ExportDeps } from './use-export';
 import { useLastExport } from './use-last-export';
 
 export type { ExportDeps } from './use-export';
-
-function PhaseText({ phase }: { readonly phase: ExportPhase }): ReactElement | null {
-  const { t } = useT();
-  if (phase.kind === 'idle') {
-    return null;
-  }
-  if (phase.kind === 'failed') {
-    const { error } = phase;
-    const params =
-      error.code === 'invalid-data' ? { collection: t(COLLECTION_LABELS[error.collection]) } : {};
-    return (
-      <p role="alert" className="font-bold text-danger">
-        {t(error.messageKey, params)}
-      </p>
-    );
-  }
-  return (
-    <>
-      <p role="status">
-        {phase.kind === 'working' ? t('export.working') : null}
-        {phase.kind === 'done' ? t('export.done', { file: phase.fileName }) : null}
-      </p>
-      {phase.kind === 'done' && phase.tooLargeForImport ? (
-        <p className="font-bold">{t('export.tooLargeForImport', { max: MAX_IMPORT_MB })}</p>
-      ) : null}
-    </>
-  );
-}
 
 function LastExport(): ReactElement {
   const { t, locale } = useT();
@@ -57,6 +31,7 @@ function LastExport(): ReactElement {
 export function ExportImportPanel(props: ExportDeps): ReactElement {
   const { t } = useT();
   const headingId = useId();
+  const privacyId = useId();
   const exporter = useExport(props);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -69,14 +44,19 @@ export function ExportImportPanel(props: ExportDeps): ReactElement {
           type="button"
           onClick={() => void exporter.run()}
           disabled={exporter.phase.kind === 'working'}
+          aria-describedby={privacyId}
           className="inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 border-inv bg-inv px-4 font-bold text-inv"
         >
           <DownloadIcon className="size-[17px]" />
           <span>{t('export.action')}</span>
         </button>
         <LastExport />
+        <p id={privacyId} className="max-w-[64ch] basis-full text-sm">
+          {t('export.privacy')}
+        </p>
       </div>
-      <PhaseText phase={exporter.phase} />
+      <p role="status">{exportStatusText(exporter.phase, t)}</p>
+      <ExportOutcome phase={exporter.phase} />
       <ImportSection {...props} />
     </section>
   );
