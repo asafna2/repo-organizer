@@ -22,6 +22,7 @@ const BUTTON = 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-3 font-bo
 function Content(props: {
   readonly outcome: BulkOutcome;
   readonly onUndo: (entryId: string, label: UndoLabel) => void;
+  readonly showHistory: boolean;
 }): ReactElement {
   const { t } = useT();
   const { outcome } = props;
@@ -63,10 +64,18 @@ function Content(props: {
 export function UndoStatus(props: {
   readonly outcome: BulkOutcome | null;
   readonly onUndo: (entryId: string, label: UndoLabel) => void;
+  /** False where the undo history route is not on the page (the options page). */
+  readonly showHistory?: boolean;
 }): ReactElement {
   return (
     <div role="status" data-bulk-status="" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {props.outcome === null ? null : <Content outcome={props.outcome} onUndo={props.onUndo} />}
+      {props.outcome === null ? null : (
+        <Content
+          outcome={props.outcome}
+          onUndo={props.onUndo}
+          showHistory={props.showHistory ?? true}
+        />
+      )}
     </div>
   );
 }

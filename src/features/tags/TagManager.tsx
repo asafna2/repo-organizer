@@ -4,9 +4,12 @@
 // a change on the dashboard shows here at once.
 import { liveQuery } from 'dexie';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
-import type { TagActions } from '@/features/bulk/tag-actions';
-import { createUserStores } from '@/features/dashboard-ui/user-stores';
+import { undoLocal } from '@/features/bulk/bulk-runs';
+import { createTagActions, type TagActions } from '@/features/bulk/tag-actions';
+import { UndoStatus, type BulkOutcome } from '@/features/bulk/UndoStatus';
+import { createUserStores, uiSyncMeta } from '@/features/dashboard-ui/user-stores';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import type { UndoLabel } from '@/shared/db/undo-types';
 import { useT } from '@/shared/i18n/use-t';
 import { logger } from '@/shared/logger';
 import { isLive } from '@/shared/sync-meta/sync-meta';
@@ -49,21 +52,47 @@ function useTagRows(db: RepoOrganizerDb) {
   return { rows, failed };
 }
 
-export function TagManager({ db = getDb(), tagStore }: TagManagerProps): ReactElement {
+/**
+ * T6.06: delete and merge go through the undo log; the status after one offers Undo. The
+ * options page has no undo history route, so the status links to none.
+ */
+function useTagUndo(db: RepoOrganizerDb, tagActions: TagActions | undefined) {
+  const { t } = useT();
+  const deps = useMemo(() => ({ meta: uiSyncMeta(db) }), [db]);
+  const actions = useMemo(() => tagActions ?? createTagActions(db, deps), [db, deps, tagActions]);
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  const undo = (entryId: string): void => {
+    void undoLocal(db, deps, entryId, t).then(setOutcome);
+  };
+  const done = useCallback((entryId: string | null, label: UndoLabel) => {
+    setOutcome(entryId === null ? null : { kind: 'applied', entryId, label });
+  }, []);
+  return { actions, outcome, undo, done };
+}
+
+export function TagManager({ db = getDb(), tagStore, tagActions }: TagManagerProps): ReactElement {
   const { t } = useT();
   const headingId = useId();
   const store = useMemo(() => tagStore ?? createUserStores(db).tags, [db, tagStore]);
   const { rows, failed } = useTagRows(db);
+  const undo = useTagUndo(db, tagActions);
+  const { done } = undo;
   // Review M3: a deleted or merged tag's row goes away; the heading takes the focus.
   const heading = useRef<HTMLHeadingElement>(null);
-  const onGone = useCallback(() => {
-    heading.current?.focus();
-  }, []);
+  const onGone = useCallback(
+    (entryId: string | null, label: UndoLabel) => {
+      heading.current?.focus();
+      done(entryId, label);
+    },
+    [done],
+  );
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2 ref={heading} id={headingId} tabIndex={-1} className="font-display text-[26px]">
         {t('tags.manager.title')}
       </h2>
+      <p className="text-sm text-ink2">{t('history.tags')}</p>
+      <UndoStatus outcome={undo.outcome} onUndo={undo.undo} showHistory={false} />
       {failed ? (
         <p role="alert" className="font-bold text-danger">
           {t('errors.tags.read')}
@@ -74,7 +103,7 @@ export function TagManager({ db = getDb(), tagStore }: TagManagerProps): ReactEl
       ) : (
         <ul className="flex flex-col border-t border-line">
           {(rows ?? []).map((row) => (
-            <TagManagerRow key={row.tag.id} row={row} store={store} onGone={onGone} />
+            <TagManagerRow key={row.tag.id} {...{ row, store, onGone }} actions={undo.actions} />
           ))}
         </ul>
       )}

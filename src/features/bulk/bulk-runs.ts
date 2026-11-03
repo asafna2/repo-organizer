@@ -4,11 +4,12 @@
 // a local entry goes straight to the undo log. The outcome goes to the status.
 import { useT } from '@/shared/i18n/use-t';
 import type { Translate } from '@/shared/i18n/translate';
+import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { UndoLabel } from '@/shared/db/undo-types';
 import { useBulkServices } from './bulk-services';
 import type { BulkPlan } from './bulk-types';
 import { useStarRun, type StarRunMode, type StarRunResult } from './StarRunDialog';
-import { createUndoLog } from './undo-log';
+import { createUndoLog, type UndoLogDeps } from './undo-log';
 import type { BulkOutcome } from './UndoStatus';
 import { runUnstar, undoUnstar } from './unstar-runner';
 
@@ -28,6 +29,19 @@ export function outcomeOfRun(result: StarRunResult, t: Translate): BulkOutcome {
         entryId: report.entryId,
         label: { action: 'unstar', count: report.done.length, name: null, target: null },
       };
+}
+
+/** Undoes a local entry and says what came back (the status, the tag manager). */
+export async function undoLocal(
+  db: RepoOrganizerDb,
+  deps: UndoLogDeps,
+  entryId: string,
+  t: Translate,
+): Promise<BulkOutcome> {
+  const result = await createUndoLog(db, deps).undo(entryId);
+  return result.success
+    ? { kind: 'undone', restored: result.data.restored, stale: result.data.stale.length }
+    : { kind: 'error', message: t(result.error.messageKey) };
 }
 
 /** The names of the repositories an unstar plan changes, by id. */
@@ -60,15 +74,7 @@ export function useBulkRuns(onOutcome: (outcome: BulkOutcome) => void) {
       );
       return;
     }
-    void createUndoLog(db, deps)
-      .undo(entryId)
-      .then((result) => {
-        onOutcome(
-          result.success
-            ? { kind: 'undone', restored: result.data.restored, stale: result.data.stale.length }
-            : { kind: 'error', message: t(result.error.messageKey) },
-        );
-      });
+    void undoLocal(db, deps, entryId, t).then(onOutcome);
   };
   const finish = (_mode: StarRunMode, result: StarRunResult): void => {
     runner.reset();
