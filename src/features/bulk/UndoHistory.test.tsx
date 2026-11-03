@@ -64,6 +64,30 @@ describe('the undo history', () => {
     expect((await db.repoTags.toArray()).filter((tag) => tag.deletedAt === null)).toHaveLength(1);
   });
 
+  it('undoes once for a double click on a row (review L2)', async () => {
+    await seedViews(db, 2);
+    await apply('first', [1, 2]);
+    renderHistory();
+    const [row] = await rows();
+    const undo = within(row ?? document.body).getByRole<HTMLButtonElement>('button', {
+      name: en['bulk.undo'],
+    });
+    await waitFor(() => {
+      expect(undo.disabled).toBe(false);
+    });
+
+    fireEvent.click(undo);
+    fireEvent.click(undo);
+
+    await waitFor(() => {
+      expect(bulkStatusText()).toContain('Undone');
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(bulkStatusText()).not.toContain(plain(en['errors.bulk.undoGone']));
+  });
+
   it('says what was edited since the action and stays as it is', async () => {
     await seedViews(db, 2);
     await apply('research', [1, 2]);
