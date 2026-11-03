@@ -50,6 +50,7 @@ function Results(props: LibraryPaneProps): ReactElement {
       currentId={props.openId}
       onOpen={props.onOpen}
       now={props.now}
+      resetKey={JSON.stringify(props.query)}
     />
   );
 }

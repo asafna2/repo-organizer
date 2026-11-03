@@ -30,7 +30,7 @@ interface CardItemProps {
   readonly label: string;
   readonly now: number;
   readonly onOpen: (id: number) => void;
-  readonly onFocusItem: (index: number) => void;
+  readonly onFocusItem: (id: number) => void;
 }
 
 const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
@@ -52,7 +52,7 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
           onOpen(repo.id);
         }}
         onFocus={() => {
-          onFocusItem(index);
+          onFocusItem(repo.id);
         }}
         className="absolute inset-0 cursor-pointer"
       />
@@ -60,14 +60,14 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
   );
 });
 
-function CardGrid({ repos, currentId, onOpen, now }: RepoGridProps): ReactElement {
+function CardGrid({ repos, currentId, onOpen, now, resetKey = '' }: RepoGridProps): ReactElement {
   const { t } = useT();
   const listRef = useRef<HTMLUListElement>(null);
   const { width, offset } = useListGeometry(listRef);
   const columns = columnsFor(width);
   const itemWidth = cardWidth(width, columns);
-  const nav = useGridNavigation({ count: repos.length, columns, rowSize: ROW_SIZE, listRef });
-  const keepRow = nav.keepIndex === null ? null : Math.floor(nav.keepIndex / columns);
+  const nav = useGridNavigation({ items: repos, columns, rowSize: ROW_SIZE, listRef, resetKey });
+  const keepRow = Math.floor(nav.focusIndex / columns);
   const virtualizer = useVirtualRows({
     ...{ count: Math.ceil(repos.length / columns), rowSize: ROW_SIZE },
     ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow },
@@ -85,7 +85,7 @@ function CardGrid({ repos, currentId, onOpen, now }: RepoGridProps): ReactElemen
       aria-label={t('grid.label')}
       className="relative"
       style={{ blockSize: Math.max(0, virtualizer.getTotalSize() - CARD_GAP) }}
-      {...{ onKeyDown, onFocus: nav.onFocus, onBlur: nav.onBlur }}
+      onKeyDown={onKeyDown}
     >
       {virtualizer
         .getVirtualItems()

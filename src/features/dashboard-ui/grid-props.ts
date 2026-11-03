@@ -10,4 +10,6 @@ export interface RepoGridProps {
   readonly onOpen: (id: number) => void;
   /** The time the relative dates are measured from. */
   readonly now: number;
+  /** Changes with the query: the keyboard focus then starts over at the first item. */
+  readonly resetKey?: string;
 }

@@ -21,7 +21,7 @@ interface RowItemProps {
   readonly tabbable: boolean;
   readonly now: number;
   readonly onOpen: (id: number) => void;
-  readonly onFocusItem: (index: number) => void;
+  readonly onFocusItem: (id: number) => void;
 }
 
 const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
@@ -42,7 +42,7 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
           onOpen(repo.id);
         }}
         onFocus={() => {
-          onFocusItem(index);
+          onFocusItem(repo.id);
         }}
         className="flex size-full cursor-pointer items-center border-b border-line px-3 text-ink aria-[current=true]:bg-soft"
       >
@@ -67,17 +67,24 @@ function ListHeader(): ReactElement {
   );
 }
 
-export function CompactList({ repos, currentId, onOpen, now }: RepoGridProps): ReactElement {
+export function CompactList(props: RepoGridProps): ReactElement {
+  const { repos, currentId, onOpen, now, resetKey = '' } = props;
   const { t } = useT();
   const listRef = useRef<HTMLUListElement>(null);
   const { offset } = useListGeometry(listRef);
-  const nav = useGridNavigation({ count: repos.length, columns: 1, rowSize: ROW_HEIGHT, listRef });
+  const nav = useGridNavigation({
+    items: repos,
+    columns: 1,
+    rowSize: ROW_HEIGHT,
+    listRef,
+    resetKey,
+  });
   const virtualizer = useVirtualRows({
     count: repos.length,
     rowSize: ROW_HEIGHT,
     overscan: ROW_OVERSCAN,
     offset,
-    keepRow: nav.keepIndex,
+    keepRow: nav.focusIndex,
   });
 
   return (
@@ -94,8 +101,6 @@ export function CompactList({ repos, currentId, onOpen, now }: RepoGridProps): R
             virtualizer.scrollToIndex(next);
           }
         }}
-        onFocus={nav.onFocus}
-        onBlur={nav.onBlur}
       >
         {virtualizer.getVirtualItems().flatMap((row) => {
           const repo = repos[row.index];
