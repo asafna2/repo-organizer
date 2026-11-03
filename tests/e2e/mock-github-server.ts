@@ -28,7 +28,8 @@ export interface MockGitHub {
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   // Phase 3: POST for GraphQL (saved repositories, T3.24, T3.26) and PUT for a star (T3.25).
-  'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+  // Phase 6: DELETE for a bulk unstar (T6.11).
+  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'access-control-allow-headers':
     'Authorization, Accept, Content-Type, X-GitHub-Api-Version, If-None-Match',
   'access-control-allow-private-network': 'true',
@@ -126,7 +127,46 @@ function readBody(request: IncomingMessage): Promise<string> {
   });
 }
 
-function route(dataset: MockDataset, url: URL, response: ServerResponse): void {
+/**
+ * Phase 6 (T6.11): the stars the user removed through the mock (DELETE), until a PUT gives them
+ * back. The starred list leaves them out, and the check of one star answers 404 for them.
+ */
+interface StarState {
+  readonly isUnstarred: (fullName: string) => boolean;
+  readonly write: (method: string, fullName: string) => void;
+}
+
+function createStarState(): StarState {
+  let unstarred: ReadonlySet<string> = new Set();
+  return {
+    isUnstarred: (fullName) => unstarred.has(fullName.toLowerCase()),
+    write: (method, fullName) => {
+      const key = fullName.toLowerCase();
+      if (method === 'DELETE') {
+        unstarred = new Set([...unstarred, key]);
+      } else if (method === 'PUT') {
+        unstarred = new Set([...unstarred].filter((name) => name !== key));
+      }
+    },
+  };
+}
+
+function starredFor(dataset: MockDataset, stars: StarState): readonly unknown[] {
+  return Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)).filter(
+    (item) => !stars.isUnstarred(item.repo.full_name),
+  );
+}
+
+/** `PUT`, `DELETE` or `GET /user/starred/:owner/:repo`: a star write, or whether it is starred. */
+function starRoute(method: string, path: string, stars: StarState, response: ServerResponse) {
+  const fullName = decodeURIComponent(path.slice('/user/starred/'.length));
+  stars.write(method, fullName);
+  const starred = method !== 'GET' || !stars.isUnstarred(fullName);
+  send(response, starred ? 204 : 404, starred ? null : { message: 'Not Found' });
+}
+
+function route(dataset: MockDataset, request: RouteRequest, response: ServerResponse): void {
+  const { url, method, stars } = request;
   const path = url.pathname;
   if (path === '/user') {
     const scopes = dataset.starWrite === true ? { 'x-oauth-scopes': 'public_repo' } : {};
@@ -136,19 +176,22 @@ function route(dataset: MockDataset, url: URL, response: ServerResponse): void {
   } else if (path === '/user/repos') {
     sendPage(response, url, ownedFor(dataset, url));
   } else if (path === '/user/starred') {
-    sendPage(
-      response,
-      url,
-      Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)),
-    );
+    sendPage(response, url, starredFor(dataset, stars));
   } else if (path.startsWith('/user/starred/')) {
-    send(response, 204, null);
+    starRoute(method, path, stars, response);
   } else {
     send(response, 404, { message: 'Not Found' });
   }
 }
 
+interface RouteRequest {
+  readonly url: URL;
+  readonly method: string;
+  readonly stars: StarState;
+}
+
 function handler(dataset: MockDataset, seen: (line: string) => void) {
+  const stars = createStarState();
   return (request: IncomingMessage, response: ServerResponse): void => {
     const url = new URL(request.url ?? '/', E2E_API_BASE);
     seen(`${request.method ?? 'GET'} ${url.pathname}`);
@@ -161,7 +204,7 @@ function handler(dataset: MockDataset, seen: (line: string) => void) {
         send(response, 200, graphqlAnswer(body));
       });
     } else {
-      route(dataset, url, response);
+      route(dataset, { url, method: request.method ?? 'GET', stars }, response);
     }
   };
 }
