@@ -4,7 +4,7 @@
 // buttons do the same as the keys. An empty queue says so, and brings skipped repositories back
 // on request. Skips are never stored (D19). A failed read of the user data is said instead of
 // loading forever (Phase 3 UI review M4).
-import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -60,14 +60,18 @@ function runAction(action: TriageAction, queue: TriageQueue, areas: Areas, skip:
   moves[action]();
 }
 
-/** The queue's keys on the whole page, while the queue has a repository. */
+/**
+ * The queue's keys on the whole page, while the queue has a repository. The listener is set in a
+ * layout effect, in the same task as the render it reads: a key right after a new card shows
+ * never reaches the listener of the render before (with an empty queue, it did nothing).
+ */
 function useTriageKeys(
   queue: TriageQueue,
   tag: Areas['tag'],
   folder: Areas['folder'],
   skip: () => void,
 ): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const areas: Areas = { tag, folder };
     const onKey = (event: KeyboardEvent): void => {
       const editable = isEditableTarget(event.target);
