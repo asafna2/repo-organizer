@@ -7,6 +7,7 @@ import type { Access, Client, IdSet, TokenEnvName } from './lib/gh.ts';
 import {
   createClient, createIdSet, createRecorder, describeFailure, dig, formatTable, messageOf, out, sequential, yesNo,
 } from './lib/gh.ts';
+import { gistDescription as description, gistFileName as fileName, gistPath } from './lib/gists.ts';
 import type { SpikeContext } from './lib/runner.ts';
 import { runSpike } from './lib/runner.ts';
 
@@ -23,8 +24,6 @@ const LONG_TIMEOUT_MS = 120_000;
 
 type SizeFinding = Readonly<Record<string, unknown>>;
 
-const description = (runId: string, label: string): string => `zz-spike S7 ${runId} ${label}`;
-const fileName = (label: string): string => `zz-spike-${label}.txt`;
 const filler = (bytes: number): string => LINE.repeat(Math.ceil(bytes / LINE.length)).slice(0, bytes);
 
 function plan(ctx: SpikeContext): readonly string[] {
@@ -43,14 +42,14 @@ function plan(ctx: SpikeContext): readonly string[] {
 }
 
 async function inspect(client: Client, anonymous: Client, gistId: string, size: { readonly label: string; readonly bytes: number }): Promise<SizeFinding> {
-  const read = await client.rest('GET', `/gists/${gistId}`, { timeoutMs: LONG_TIMEOUT_MS });
+  const read = await client.rest('GET', gistPath(gistId), { timeoutMs: LONG_TIMEOUT_MS });
   const file = dig(read.body, 'files', fileName(size.label));
   const content = dig(file, 'content');
   const rawUrl = dig(file, 'raw_url');
   const raw = typeof rawUrl === 'string'
     ? await anonymous.rest('GET', rawUrl, { responseType: 'text', timeoutMs: LONG_TIMEOUT_MS })
     : null;
-  const unauthenticated = await anonymous.rest('GET', `/gists/${gistId}`, { timeoutMs: LONG_TIMEOUT_MS });
+  const unauthenticated = await anonymous.rest('GET', gistPath(gistId), { timeoutMs: LONG_TIMEOUT_MS });
   return {
     readStatus: read.status,
     truncated: dig(file, 'truncated') === true,
@@ -63,8 +62,9 @@ async function inspect(client: Client, anonymous: Client, gistId: string, size: 
   };
 }
 
+// gistPath refuses an id that is not plain hex; such an id stays tracked and is reported as left.
 async function deleteGist(client: Client, gistId: string, created: IdSet): Promise<boolean> {
-  const res = await client.rest('DELETE', `/gists/${gistId}`);
+  const res = await client.rest('DELETE', gistPath(gistId));
   if (res.ok) created.remove(gistId);
   return res.ok;
 }
