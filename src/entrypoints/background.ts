@@ -5,6 +5,12 @@ import { createSyncHandlers } from '@/features/corpus/sync-handlers';
 import { createSyncScheduler } from '@/features/corpus/sync-scheduler';
 import { registerFollowUpReminders } from '@/features/follow-ups/reminder-scheduler';
 import { createListsHandlers } from '@/features/github-lists/lists-handlers';
+import { createAnnotationHandlers } from '@/features/inject/annotation-handlers';
+import { createInjectHandlers } from '@/features/inject/inject-handlers';
+import { createCaptureHandlers } from '@/features/links/capture';
+import { listenForSaveLinkMenu } from '@/features/links/context-menu';
+import { createLinkHandlers } from '@/features/links/link-handlers';
+import { createSavedHandlers } from '@/features/saved/saved-handlers';
 import { getDb } from '@/shared/db/db';
 import { createMessageRouter, listenForMessages } from '@/shared/messaging/router';
 import { openDashboard } from '@/shared/navigation/open-dashboard';
@@ -13,8 +19,9 @@ import { openDashboard } from '@/shared/navigation/open-dashboard';
 // requires, and the worker keeps no long-lived state in memory: the sync checkpoint lives in
 // IndexedDB, progress and the lock fallback in storage.local.
 export default defineBackground(() => {
-  // D11, D12: until the popup arrives in P7, a click on the toolbar icon opens the dashboard tab,
-  // or brings it to the front when it is already open.
+  // D11, D12: until the popup of P7's UI half arrives, a click on the toolbar icon opens the
+  // dashboard tab, or brings it to the front when it is already open. The popup (T7.17) removes
+  // this listener: with action.default_popup set, onClicked no longer fires.
   browser.action.onClicked.addListener(() => {
     void openDashboard();
   });
@@ -26,11 +33,20 @@ export default defineBackground(() => {
   // T5.05, PRD 3.6: the follow-up reminders. The 15-minute check and the wake-up for the nearest
   // item, the catch-up on onStartup and onInstalled, the due badge and a click on a reminder.
   registerFollowUpReminders();
+  // T7.18 (FR-17, D40): the save-as-link context menu, created on install and on every start.
+  listenForSaveLinkMenu();
   listenForMessages(
     createMessageRouter({
       handlers: {
         ...createSyncHandlers({ scheduler, repos: createRepoStore(getDb()) }),
         ...createListsHandlers(),
+        // Phase 7: the github.com content script (annotations, tags, folders, the injection's
+        // context, links and saved state of the page's repository) and the tab capture.
+        ...createAnnotationHandlers(),
+        ...createInjectHandlers(),
+        ...createLinkHandlers(),
+        ...createSavedHandlers(),
+        ...createCaptureHandlers(),
       },
     }),
   );

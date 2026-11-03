@@ -4,10 +4,13 @@
 // click reaches the background with the clicked link, or the page and its tab title, under the
 // activeTab grant the click gives (A37): the URL is validated, kept as capture.pending
 // (capture.ts) and the dashboard opens at #/capture. A forbidden URL is never kept.
+import { browser } from 'wxt/browser';
+import { createSettingsStore } from '@/features/settings/settings-store';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Locale } from '@/shared/i18n/locale';
 import { createTranslator } from '@/shared/i18n/translate';
-import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
+import { logger } from '@/shared/logger';
+import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
 import { err, ok, type Result } from '@/shared/result';
 import { savePendingCapture, type CaptureDeps } from './capture';
 
@@ -48,8 +51,31 @@ export interface MenuListenerDeps {
   readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
 }
 
-/** Stub: specified by context-menu.test.ts. */
-export const listenForSaveLinkMenu: (deps?: MenuListenerDeps) => void = () => undefined;
+async function storedLocale(): Promise<Locale> {
+  return (await createSettingsStore().load()).locale;
+}
+
+/**
+ * Adds the menu's listeners synchronously (MV3): the item is (re)created on install and on every
+ * browser start (A38), and a click keeps the capture and opens #/capture.
+ */
+export function listenForSaveLinkMenu(deps: MenuListenerDeps = {}): void {
+  const menus = deps.menus ?? (browser.contextMenus as unknown as ListeningMenusApi);
+  const locale = deps.locale ?? storedLocale;
+  const open = deps.openDashboard ?? openDashboard;
+  const register = (): void => {
+    void locale()
+      .then((current) => registerSaveLinkMenu(menus, current))
+      .catch(() => {
+        logger.warn('The save-as-link menu could not be created.');
+      });
+  };
+  browser.runtime.onInstalled.addListener(register);
+  browser.runtime.onStartup.addListener(register);
+  menus.onClicked.addListener((info, tab) => {
+    void handleMenuClick(info, tab, { openDashboard: open });
+  });
+}
 
 /** Replaces every item of this extension with the one save item, titled in `locale`. */
 export async function registerSaveLinkMenu(menus: MenusApi, locale: Locale): Promise<void> {

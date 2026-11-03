@@ -48,9 +48,11 @@ const PHASE_2: ManifestExpectation = {
 const PHASE_5: ManifestExpectation = { ...PHASE_2, optional_permissions: ['notifications'] };
 
 // Phase 7 (PRD 3.1, 3.9, D26, D53): one content script on github.com only. The injected UI uses
-// GitHub's font and Shadow DOM styles, so there are still no page resources.
+// GitHub's font and Shadow DOM styles, so there are still no page resources. FR-17 (D12, D40):
+// activeTab and contextMenus save the clicked tab as a link; never tabs, and no new host.
 const PHASE_7: ManifestExpectation = {
   ...PHASE_5,
+  permissions: [...PHASE_5.permissions, 'activeTab', 'contextMenus'],
   content_scripts: [{ matches: ['https://github.com/*'], js: ['content-scripts/github.js'] }],
 };
 
