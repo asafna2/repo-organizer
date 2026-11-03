@@ -125,7 +125,9 @@ describe('UnsortedQueue', () => {
     }
 
     expect(await screen.findByRole('heading', { level: 2, name: en['triage.done.title'] }));
-    expect(plain(screen.getByText(/sorted$/u).textContent)).toBe('9 of 10 sorted');
+    expect(plain(screen.getByText(/^[0-9]+ of [0-9]+ sorted$/u).textContent)).toBe(
+      '9 of 10 sorted',
+    );
     const progress = screen.getByRole('progressbar', { name: en['triage.progressLabel'] });
     expect(progress.getAttribute('aria-valuenow')).toBe('9');
     expect(progress.getAttribute('aria-valuemax')).toBe('10');

@@ -20,9 +20,11 @@ import {
   folderInfoOf,
   type FolderInfo,
 } from '@/features/folders/folder-context';
+import { UNSORTED_ROUTE } from '@/features/folders/folder-routes';
 import { FolderSidebar } from '@/features/folders/FolderSidebar';
 import { FolderView } from '@/features/folders/FolderView';
 import { UnsortedHead } from '@/features/folders/UnsortedHead';
+import { UnsortedQueue } from '@/features/folders/UnsortedQueue';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
 import { languageFacets } from '@/features/search/filters';
 import {
@@ -109,7 +111,13 @@ function usePageFolders(userData: RepoUserData | undefined): FolderInfo {
 
 /** The head of the library's main column for the view in the hash; undefined: the library's. */
 function headOf(route: LibraryRouteState, count: number): ReactNode {
-  return route.query.filters.unsorted ? <UnsortedHead count={count} /> : undefined;
+  if (!route.query.filters.unsorted) {
+    return undefined;
+  }
+  const start = (): void => {
+    route.navigate(UNSORTED_ROUTE);
+  };
+  return <UnsortedHead count={count} onStartTriage={start} />;
 }
 
 /** The main column: a folder (`#/folders/:id`), or the library with the head of its view. */
@@ -169,6 +177,17 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     start('incremental');
   }, [start]);
 
+  if (route.page.kind === 'triage') {
+    const back = (): void => {
+      route.navigate('/');
+    };
+    return (
+      <FolderInfoProvider value={folderInfo}>
+        {/* The queue waits for the user data: before it, every repository looks unsorted. */}
+        <UnsortedQueue views={folderInfo.ready ? views : null} now={now} onBack={back} />
+      </FolderInfoProvider>
+    );
+  }
   const pane = {
     ...{ views, shown, facets, query, setQuery, now },
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },

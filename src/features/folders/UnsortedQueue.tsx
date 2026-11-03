@@ -1,0 +1,197 @@
+// T4.08, FR-07, NFR-09 (Triage.dc.html): the triage queue at `#/unsorted`. One unsorted repository
+// at a time, from every source, with the session's progress; the keys of triage-keys.ts work
+// anywhere on the page except in a field, where Escape leaves the field so they work again. The
+// buttons do the same as the keys. An empty queue says so, and brings skipped repositories back
+// on request. Skips are never stored (D19).
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useLibraryServices } from '@/features/dashboard-ui/library-services';
+import type { RepoView } from '@/features/search/repo-view';
+import { useT } from '@/shared/i18n/use-t';
+import { ArrowIcon } from '@/shared/ui/icons';
+import { useFolderInfo } from './folder-context';
+import { PRIMARY, SECONDARY } from './folder-ui';
+import { TriageCard } from './TriageCard';
+import { TRIAGE_KEYS, isEditableTarget, triageAction, type TriageAction } from './triage-keys';
+import { TriageButtons, TriageLegend } from './TriageControls';
+import { useTriageQueue, type TriageQueue } from './use-triage-queue';
+
+export interface UnsortedQueueProps {
+  /** Every repository as a view, or null while loading. */
+  readonly views: readonly RepoView[] | null;
+  readonly now: number;
+  readonly onBack: () => void;
+}
+
+interface Areas {
+  readonly tag: RefObject<HTMLDivElement | null>;
+  readonly folder: RefObject<HTMLDivElement | null>;
+}
+
+function runAction(action: TriageAction, queue: TriageQueue, areas: Areas, skip: () => void) {
+  const { current } = queue;
+  const moves: Readonly<Record<TriageAction, () => void>> = {
+    tag: () => areas.tag.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus(),
+    folder: () =>
+      areas.folder.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus(),
+    next: queue.next,
+    previous: queue.previous,
+    skip,
+    open: () => {
+      if (current !== null) {
+        window.open(current.htmlUrl, '_blank', 'noopener,noreferrer');
+      }
+    },
+  };
+  moves[action]();
+}
+
+/** The queue's keys on the whole page, while the queue has a repository. */
+function useTriageKeys(
+  queue: TriageQueue,
+  tag: Areas['tag'],
+  folder: Areas['folder'],
+  skip: () => void,
+): void {
+  useEffect(() => {
+    const areas: Areas = { tag, folder };
+    const onKey = (event: KeyboardEvent): void => {
+      const editable = isEditableTarget(event.target);
+      if (event.key === 'Escape' && editable && event.target instanceof HTMLElement) {
+        event.target.blur();
+        return;
+      }
+      const { ctrlKey, metaKey, altKey, key } = event;
+      const action = triageAction({ key, ctrlKey, metaKey, altKey, editable });
+      if (action !== null && queue.current !== null) {
+        event.preventDefault();
+        runAction(action, queue, areas, skip);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  });
+}
+
+function Progress({ queue, onBack }: { readonly queue: TriageQueue; readonly onBack: () => void }) {
+  const { t } = useT();
+  const share = queue.total === 0 ? 0 : Math.round((queue.sorted / queue.total) * 100);
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b-[3px] border-frame pb-3.5">
+      <button
+        type="button"
+        onClick={onBack}
+        className={`${SECONDARY} inline-flex items-center gap-2`}
+      >
+        <ArrowIcon className="size-[18px] rtl:rotate-180" />
+        <span>{t('triage.back')}</span>
+      </button>
+      <div className="ms-auto flex min-w-0 items-center gap-3">
+        <span className="text-sm text-ink2">
+          {t('triage.progress', { done: queue.sorted, total: queue.total })}
+        </span>
+        <div
+          role="progressbar"
+          aria-label={t('triage.progressLabel')}
+          aria-valuemin={0}
+          aria-valuemax={queue.total}
+          aria-valuenow={queue.sorted}
+          className="h-3.5 w-[220px] min-w-24 shrink border-[1.5px] border-frame bg-soft"
+        >
+          <div className="h-full bg-inv" style={{ inlineSize: `${String(share)}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QueueDone({
+  queue,
+  onBack,
+}: {
+  readonly queue: TriageQueue;
+  readonly onBack: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-col items-center gap-4 border-[1.5px] border-frame bg-card px-6 py-14 text-center">
+      <h2 className="font-display text-[36px] leading-[1.15] font-normal">
+        {t('triage.done.title')}
+      </h2>
+      <p className="max-w-[460px] text-base text-ink2">{t('triage.done.body')}</p>
+      {queue.skipped === 0 ? null : <p>{t('triage.done.skipped', { count: queue.skipped })}</p>}
+      <div className="flex flex-wrap justify-center gap-2.5">
+        <button type="button" onClick={onBack} className={PRIMARY}>
+          {t('triage.back')}
+        </button>
+        {queue.skipped === 0 ? null : (
+          <button type="button" onClick={queue.startOver} className={SECONDARY}>
+            {t('triage.startOver')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function UnsortedQueue({ views, now, onBack }: UnsortedQueueProps): ReactElement {
+  const { t } = useT();
+  const { stores } = useLibraryServices();
+  const { tree } = useFolderInfo();
+  const queue = useTriageQueue(views);
+  const tagArea = useRef<HTMLDivElement>(null);
+  const folderArea = useRef<HTMLDivElement>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const { current } = queue;
+  const skip = (): void => {
+    if (current !== null) {
+      setAnnouncement(t('triage.skipped', { name: current.fullName }));
+      queue.skip();
+    }
+  };
+  const file = (folderId: string): void => {
+    if (current !== null) {
+      const folder = tree.byId.get(folderId)?.folder.name ?? '';
+      void stores.folderItems.add(folderId, current.id).then((result) => {
+        setAnnouncement(
+          result.success ? t('triage.filed', { name: current.fullName, folder }) : '',
+        );
+      });
+    }
+  };
+  useTriageKeys(queue, tagArea, folderArea, skip);
+  return (
+    <main className="mx-auto flex w-full max-w-[960px] flex-col gap-[22px] px-5 pt-8 pb-14">
+      <Progress queue={queue} onBack={onBack} />
+      <h1 className="font-display text-[clamp(36px,5vw,48px)] leading-[1.05]">
+        {t('triage.title')}
+      </h1>
+      {views === null ? (
+        <p className="text-ink2">{t('empty.loading')}</p>
+      ) : current === null ? (
+        <QueueDone queue={queue} onBack={onBack} />
+      ) : (
+        <>
+          <TriageCard
+            key={current.id}
+            {...{
+              now,
+              onFile: file,
+              repo: current,
+              position: queue.position,
+              length: queue.length,
+            }}
+            tagArea={tagArea}
+            folderArea={folderArea}
+          />
+          <TriageButtons repo={current} keys={TRIAGE_KEYS} queue={queue} onSkip={skip} />
+          <TriageLegend />
+        </>
+      )}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+    </main>
+  );
+}
