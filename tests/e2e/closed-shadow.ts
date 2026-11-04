@@ -112,3 +112,53 @@ export async function clickButton(page: Page, label: string): Promise<void> {
     await cdp.detach();
   }
 }
+
+/**
+ * Which way each arrow (an svg with `className`) inside the pieces of `kind` points, in page
+ * order, by the same rule as direction-checks.ts `pointing`, which runs on each element (T7.28).
+ */
+export async function pieceArrows(
+  page: Page,
+  kind: string,
+  className: string,
+  pointing: (element: Element) => string,
+): Promise<readonly string[]> {
+  const root = await documentTree(page);
+  const arrows = hostsOf(root, kind)
+    .flatMap((host) => inside(host).flatMap(allNodes))
+    .filter((node) => node.nodeName.toLowerCase() === 'svg' && hasClass(node, className));
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const sides = arrows.map(async (arrow) => {
+      const { object } = (await cdp.send('DOM.resolveNode', {
+        backendNodeId: arrow.backendNodeId,
+      })) as { readonly object: { readonly objectId: string } };
+      const { result } = (await cdp.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: `function () { return (${pointing.toString()})(this); }`,
+        returnByValue: true,
+      })) as { readonly result: { readonly value: string } };
+      return result.value;
+    });
+    return await Promise.all(sides);
+  } finally {
+    await cdp.detach();
+  }
+}
+
+const LABELS = ['aria-label', 'title', 'placeholder', 'alt'] as const;
+
+/** T7.28: the text and labels with a Hebrew letter inside every injected piece. */
+export async function piecesInHebrew(page: Page): Promise<readonly string[]> {
+  const letter = /[֐-׿יִ-ﭏ]/u;
+  const root = await documentTree(page);
+  const nodes = allNodes(root)
+    .filter((node) => attribute(node, HOST_ATTRIBUTE) !== null)
+    .flatMap((host) => inside(host).flatMap(allNodes))
+    .filter((node) => attribute(node, 'lang') !== 'he');
+  const texts = nodes.flatMap((node) => [
+    ...(node.nodeType === TEXT_NODE ? [node.nodeValue] : []),
+    ...LABELS.map((name) => attribute(node, name) ?? ''),
+  ]);
+  return texts.filter((text) => letter.test(text)).map((text) => text.trim().slice(0, 80));
+}

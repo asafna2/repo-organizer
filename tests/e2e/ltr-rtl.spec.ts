@@ -4,17 +4,17 @@
 // injected UI. On each extension page: `lang` and `dir` on the document, no Hebrew letter in the
 // English UI outside user data and the elements marked Hebrew, no sideways scroll, and each
 // directional icon pointing the way the reading direction asks (forward to its end, back to its
-// start). The injected badges, toolbar and panel are checked as they render, for `lang` and `dir`
-// on their frame in the shadow root while GitHub's own page keeps its own, and for the page's
-// width (the orchestrator's scope: a fix of the injected UI follows). The context menu's title is
-// checked in T7.18.
+// start; "back to the library" in the settings header points back, like the triage's). The
+// injected badges, toolbar and panel (closed and open) are checked for `lang` and `dir` on their
+// frame in the shadow root while GitHub's own page keeps its own, for their arrows, for Hebrew
+// letters in English, and for the page's width. The context menu's title is checked in T7.18.
 import type { BrowserContext, Page } from '@playwright/test';
 import { en, type Messages } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
 import type { Locale } from '../../src/shared/i18n/locale';
 import { createTranslator } from '../../src/shared/i18n/translate';
-import { pieceFrames } from './closed-shadow';
-import { arrowOf, expectDocument, sideOf, sidewaysScroll } from './direction-checks';
+import { clickButton, pieceArrows, pieceFrames, piecesInHebrew } from './closed-shadow';
+import { arrowOf, expectDocument, pointing, sideOf, sidewaysScroll } from './direction-checks';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { MOCK_TOKEN, startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -117,14 +117,16 @@ async function triage(run: Run): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: c['triage.title'] })).toHaveCount(0);
 }
 
-/** The settings page, whose header arrow leads to the library (drawn like the onboarding's). */
+/** The settings page, whose header arrow goes back to the library, like the triage's. */
 async function settings(run: Run): Promise<void> {
   const { page, locale, c } = run;
   await page.getByRole('link', { name: c['header.settings'] }).click();
   await expect(page.getByRole('heading', { level: 1, name: c['settings.title'] })).toBeVisible();
   await expectDocument(page, locale, 'settings');
   const library = page.getByRole('link', { name: c['header.library'] });
-  expect(await arrowOf(library), 'the header leads to the library').toBe(sideOf(locale, 'end'));
+  expect(await arrowOf(library), 'the header goes back to the library').toBe(
+    sideOf(locale, 'start'),
+  );
   await library.click();
   await expect(page.getByRole('heading', { level: 1, name: c['head.all.title'] })).toBeVisible();
 }
@@ -193,23 +195,43 @@ async function expectGitHubPage(site: Page): Promise<void> {
   expect(await sidewaysScroll(site)).toBeLessThanOrEqual(0);
 }
 
+/** The English injected UI has no Hebrew letter outside user data (the mock library has none). */
+async function expectNoHebrew(site: Page, locale: Locale): Promise<void> {
+  if (locale === 'en') {
+    expect(await piecesInHebrew(site), 'Hebrew letters in the English injected UI').toEqual([]);
+  }
+}
+
 /**
- * The injected badges and toolbar on the stars tab, and the panel of a repository page, as they
- * render: their language and direction, and the page's width. A fix of the injected UI runs
- * after this one, so nothing here opens or edits a piece.
+ * The injected badges and toolbar on the stars tab, and the panel of a repository page, closed
+ * and open: their language and direction, the arrows of "Open dashboard" and "Edit in dashboard"
+ * (forward, to the end of the reading direction), no Hebrew letter in English, and the page's
+ * width.
  */
 async function injected(run: Run, context: BrowserContext): Promise<void> {
-  const { locale } = run;
+  const { locale, c } = run;
+  const end = sideOf(locale, 'end');
   const site = await context.newPage();
   await site.goto(STARS);
   await expect(site.locator('[data-repo-organizer="badge"]')).toHaveCount(2);
   await expectPieces(site, locale, 'badge', 2);
   await expectPieces(site, locale, 'toolbar', 1);
+  expect(await pieceArrows(site, 'toolbar', 'ro-forward', pointing), 'Open dashboard').toEqual([
+    end,
+  ]);
+  await expectNoHebrew(site, locale);
   await expectGitHubPage(site);
 
   await site.goto(REPO);
   await expect(site.locator('[data-repo-organizer="panel"]')).toHaveCount(1);
   await expectPieces(site, locale, 'panel', 1);
+  await clickButton(site, c['inject.panel.open']);
+  await expect
+    .poll(() => pieceArrows(site, 'panel', 'ro-forward', pointing), {
+      message: 'Edit in dashboard',
+    })
+    .toEqual([end]);
+  await expectNoHebrew(site, locale);
   await expectGitHubPage(site);
   await site.close();
 }
