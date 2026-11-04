@@ -24,6 +24,8 @@ export interface MockGitHub {
   readonly origin: string;
   /** `METHOD /path` of every request so far, oldest first. */
   readonly requests: () => readonly string[];
+  /** T7.25: the repositories a PUT starred that the dataset does not star, lower case. */
+  readonly starsAdded: () => readonly string[];
   readonly close: () => Promise<void>;
 }
 
@@ -130,41 +132,71 @@ function readBody(request: IncomingMessage): Promise<string> {
   });
 }
 
+/** A star a PUT gave a repository the dataset does not star (T7.25), and when. */
+interface AddedStar {
+  readonly key: string;
+  readonly at: number;
+}
+
 /**
  * Phase 6 (T6.11): the stars the user removed through the mock (DELETE), until a PUT gives them
- * back. The starred list leaves them out, and the check of one star answers 404 for them.
+ * back; T7.25: the stars a PUT gave other repositories (an owner import), until a DELETE takes
+ * them. The starred list follows both, and the check of one star answers by them.
  */
 interface StarState {
-  readonly isUnstarred: (fullName: string) => boolean;
+  readonly isStarred: (fullName: string) => boolean;
+  /** The added stars, newest first. */
+  readonly added: () => readonly AddedStar[];
   readonly write: (method: string, fullName: string) => void;
 }
 
-function createStarState(): StarState {
+function createStarState(dataset: MockDataset): StarState {
+  const base: ReadonlySet<string> = new Set(
+    Array.from({ length: dataset.starred }, (_, i) =>
+      starredItemJson(i).repo.full_name.toLowerCase(),
+    ),
+  );
   let unstarred: ReadonlySet<string> = new Set();
+  let added: readonly AddedStar[] = [];
+  const isBase = (key: string) => base.has(key);
   return {
-    isUnstarred: (fullName) => unstarred.has(fullName.toLowerCase()),
+    isStarred: (fullName) => {
+      const key = fullName.toLowerCase();
+      return isBase(key) ? !unstarred.has(key) : added.some((star) => star.key === key);
+    },
+    added: () => added,
     write: (method, fullName) => {
       const key = fullName.toLowerCase();
+      const others = added.filter((star) => star.key !== key);
       if (method === 'DELETE') {
         unstarred = new Set([...unstarred, key]);
+        added = others;
       } else if (method === 'PUT') {
         unstarred = new Set([...unstarred].filter((name) => name !== key));
+        added = isBase(key) ? others : [{ key, at: Date.now() }, ...others];
       }
     },
   };
 }
 
+/** The starred list, newest first: the added stars of TEAM_OWNER, then the dataset's. */
 function starredFor(dataset: MockDataset, stars: StarState): readonly unknown[] {
-  return Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)).filter(
-    (item) => !stars.isUnstarred(item.repo.full_name),
+  const team = Array.from({ length: dataset.team ?? 0 }, (_, i) => teamRepoJson(i));
+  const added = stars.added().flatMap(({ key, at }) => {
+    const repo = team.find((each) => each.full_name.toLowerCase() === key);
+    return repo === undefined ? [] : [{ starred_at: new Date(at).toISOString(), repo }];
+  });
+  const listed = Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)).filter(
+    (item) => stars.isStarred(item.repo.full_name),
   );
+  return [...added, ...listed];
 }
 
 /** `PUT`, `DELETE` or `GET /user/starred/:owner/:repo`: a star write, or whether it is starred. */
 function starRoute(method: string, path: string, stars: StarState, response: ServerResponse) {
   const fullName = decodeURIComponent(path.slice('/user/starred/'.length));
   stars.write(method, fullName);
-  const starred = method !== 'GET' || !stars.isUnstarred(fullName);
+  const starred = method !== 'GET' || stars.isStarred(fullName);
   send(response, starred ? 204 : 404, starred ? null : { message: 'Not Found' });
 }
 
@@ -210,8 +242,7 @@ function teamRoute(dataset: MockDataset, url: URL, response: ServerResponse): bo
   return false;
 }
 
-function handler(dataset: MockDataset, seen: (line: string) => void) {
-  const stars = createStarState();
+function handler(dataset: MockDataset, stars: StarState, seen: (line: string) => void) {
   return (request: IncomingMessage, response: ServerResponse): void => {
     const url = new URL(request.url ?? '/', E2E_API_BASE);
     seen(`${request.method ?? 'GET'} ${url.pathname}`);
@@ -242,8 +273,9 @@ function listen(server: Server): Promise<void> {
 /** Starts the mock on the E2E base (fixed: the E2E build has it baked in). */
 export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub> {
   let lines: readonly string[] = [];
+  const stars = createStarState(dataset);
   const server = createServer(
-    handler(dataset, (line) => {
+    handler(dataset, stars, (line) => {
       lines = [...lines, line];
     }),
   );
@@ -251,6 +283,7 @@ export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub>
   return {
     origin: E2E_API_BASE,
     requests: () => lines,
+    starsAdded: () => stars.added().map((star) => star.key),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

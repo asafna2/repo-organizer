@@ -4,12 +4,11 @@
 // problem is listed in Diagnostics; "Hide" removes everything at once (only "Show" stays, also
 // after a reload) and "Show" brings it back. The fixtures name other repositories, so the route
 // renames them to repositories of the mock library; a card outside the library gets no badge.
-import type { BrowserContext, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { clickButton, pieceTexts } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
+import { fixture, renamed, serveGitHub } from './github-pages';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
 
@@ -29,17 +28,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await github?.close();
 });
-
-function fixture(name: string): string {
-  return readFileSync(
-    fileURLToPath(new URL(`../fixtures/github-dom/${name}.html`, import.meta.url)),
-    'utf8',
-  );
-}
-
-function renamed(html: string, names: Readonly<Record<string, string>>): string {
-  return Object.entries(names).reduce((text, [from, to]) => text.replaceAll(from, to), html);
-}
 
 /** The page for a github.com URL: a fixture with the mock library's names, or nothing. */
 function pageFor(url: URL): string | null {
@@ -64,15 +52,6 @@ function pageFor(url: URL): string | null {
     : null;
 }
 
-async function serveGitHub(context: BrowserContext): Promise<void> {
-  await context.route('https://github.com/**', async (route) => {
-    const body = pageFor(new URL(route.request().url()));
-    await (body === null
-      ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
-      : route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body }));
-  });
-}
-
 function hosts(page: Page, kind?: string) {
   return page.locator(
     kind === undefined ? '[data-repo-organizer]' : `[data-repo-organizer="${kind}"]`,
@@ -85,7 +64,7 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   extensionId,
 }) => {
   test.setTimeout(120_000);
-  await serveGitHub(context);
+  await serveGitHub(context, pageFor);
   await connectMockToken(page, extensionId);
   await waitForRepos(page, COUNT);
   const site = await context.newPage();
