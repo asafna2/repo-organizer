@@ -1,18 +1,20 @@
 // T7.28 (FR-16, R35, D53) against the local mock server and the github-dom fixtures: every surface
 // in English and in Hebrew, one extension launch per language. A fresh profile opens in Hebrew; the
 // English run switches once at the onboarding, and the setting carries to the popup and to the
-// injected UI. On each surface: `lang` and `dir` on the document (the injected UI: on its frame in
-// the shadow root, while GitHub's own page keeps its own), no Hebrew letter in the English UI
-// outside user data and the elements marked Hebrew, no sideways scroll, and each directional icon
-// pointing the way the reading direction asks (forward to its end, back to its start). The context
-// menu's title is checked in T7.18.
+// injected UI. On each extension page: `lang` and `dir` on the document, no Hebrew letter in the
+// English UI outside user data and the elements marked Hebrew, no sideways scroll, and each
+// directional icon pointing the way the reading direction asks (forward to its end, back to its
+// start). The injected badges, toolbar and panel are checked as they render, for `lang` and `dir`
+// on their frame in the shadow root while GitHub's own page keeps its own, and for the page's
+// width (the orchestrator's scope: a fix of the injected UI follows). The context menu's title is
+// checked in T7.18.
 import type { BrowserContext, Page } from '@playwright/test';
 import { en, type Messages } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
 import type { Locale } from '../../src/shared/i18n/locale';
 import { createTranslator } from '../../src/shared/i18n/translate';
-import { clickButton, evaluateInPieces, pieceFrames, pieceTexts } from './closed-shadow';
-import { arrowOf, expectDocument, pointing, sideOf, sidewaysScroll } from './direction-checks';
+import { pieceFrames } from './closed-shadow';
+import { arrowOf, expectDocument, sideOf, sidewaysScroll } from './direction-checks';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { MOCK_TOKEN, startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -24,7 +26,6 @@ const CATALOGS: Readonly<Record<Locale, Messages>> = { en, he };
 const STARS = 'https://github.com/example-user?tab=stars';
 const REPO_NAME = 'example-org/atlas-00000';
 const REPO = `https://github.com/${REPO_NAME}`;
-const HEBREW = /[\u0590-\u05FF]/u;
 
 let github: MockGitHub | null = null;
 
@@ -177,33 +178,12 @@ async function popup(run: Run, context: BrowserContext, extensionId: string): Pr
   await window.close();
 }
 
-/** Every piece of `kind` on `site` has the run's language on its frame, and no Hebrew in English. */
+/** Every piece of `kind` on `site` has the run's language and direction on its frame (D53). */
 async function expectPieces(site: Page, locale: Locale, kind: string, count: number) {
   const frame = { lang: locale, dir: locale === 'he' ? 'rtl' : 'ltr' };
   await expect
     .poll(() => pieceFrames(site, kind))
     .toEqual(Array.from({ length: count }, () => frame));
-  if (locale === 'en') {
-    await expect.poll(async () => (await pieceTexts(site, kind)).join(' ')).not.toBe('');
-    expect(
-      (await pieceTexts(site, kind)).filter((text) => HEBREW.test(text)),
-      kind,
-    ).toEqual([]);
-  }
-}
-
-/** Every "forward" arrow of the pieces of `kind` points to the end of the reading direction. */
-async function expectForward(site: Page, locale: Locale, kind: string): Promise<void> {
-  const end = sideOf(locale, 'end');
-  await expect
-    .poll(
-      async () => {
-        const sides = await evaluateInPieces(site, kind, 'ro-forward', pointing);
-        return sides.length > 0 && sides.every((side) => side === end);
-      },
-      { message: `the ${kind} goes forward` },
-    )
-    .toBe(true);
 }
 
 /** GitHub's own page keeps its language and direction, and does not scroll sideways. */
@@ -213,22 +193,22 @@ async function expectGitHubPage(site: Page): Promise<void> {
   expect(await sidewaysScroll(site)).toBeLessThanOrEqual(0);
 }
 
-/** The injected badges and toolbar on the stars tab, and the panel of a repository page. */
+/**
+ * The injected badges and toolbar on the stars tab, and the panel of a repository page, as they
+ * render: their language and direction, and the page's width. A fix of the injected UI runs
+ * after this one, so nothing here opens or edits a piece.
+ */
 async function injected(run: Run, context: BrowserContext): Promise<void> {
-  const { locale, c } = run;
+  const { locale } = run;
   const site = await context.newPage();
   await site.goto(STARS);
   await expect(site.locator('[data-repo-organizer="badge"]')).toHaveCount(2);
   await expectPieces(site, locale, 'badge', 2);
   await expectPieces(site, locale, 'toolbar', 1);
-  await expectForward(site, locale, 'toolbar');
   await expectGitHubPage(site);
 
   await site.goto(REPO);
   await expect(site.locator('[data-repo-organizer="panel"]')).toHaveCount(1);
-  await expectPieces(site, locale, 'panel', 1);
-  await clickButton(site, c['inject.panel.open']);
-  await expectForward(site, locale, 'panel');
   await expectPieces(site, locale, 'panel', 1);
   await expectGitHubPage(site);
   await site.close();

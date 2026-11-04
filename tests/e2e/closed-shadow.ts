@@ -2,7 +2,7 @@
 // scripts cannot enter. DevTools can: these helpers read the flat tree through the Chrome DevTools
 // Protocol (`DOM.getDocument` with `pierce`), and click like a person, with a real mouse event at
 // the element's place on screen, so the click is trusted (`isTrusted`), as the contract demands.
-// T7.28: they also read the language of each piece's frame and run a function on its elements.
+// T7.28: they also read the language and direction of each piece's frame.
 import type { Page } from '@playwright/test';
 
 interface DomNode {
@@ -82,41 +82,6 @@ export async function pieceFrames(page: Page, kind: string): Promise<readonly Pi
       dir: frame === undefined ? null : attribute(frame, 'dir'),
     };
   });
-}
-
-/**
- * Runs `fn` on each element with the class `className` inside the pieces of `kind`, through
- * DevTools (closed roots). `fn` is sent as source, so it may use no names from outside itself.
- */
-export async function evaluateInPieces<T>(
-  page: Page,
-  kind: string,
-  className: string,
-  fn: (element: Element) => T,
-): Promise<readonly T[]> {
-  const root = await documentTree(page);
-  const targets = hostsOf(root, kind)
-    .flatMap(inside)
-    .flatMap(allNodes)
-    .filter((node) => hasClass(node, className));
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    return await Promise.all(
-      targets.map(async ({ backendNodeId }) => {
-        const { object } = (await cdp.send('DOM.resolveNode', { backendNodeId })) as {
-          readonly object: { readonly objectId: string };
-        };
-        const { result } = (await cdp.send('Runtime.callFunctionOn', {
-          objectId: object.objectId,
-          functionDeclaration: `function () { return (${fn.toString()})(this); }`,
-          returnByValue: true,
-        })) as { readonly result: { readonly value: T } };
-        return result.value;
-      }),
-    );
-  } finally {
-    await cdp.detach();
-  }
 }
 
 /** Clicks, with the mouse, the button inside an injected piece named by `label` or by its text. */
