@@ -8,11 +8,12 @@
 // permission), or after MAX_FORBIDDEN_STREAK in a row; otherwise it is about that repository.
 // One run or undo goes at a time: the `bulk-stars` lock, over Web Locks or the storage lease.
 //
-// No hourly cap yet (review L5): one write a second is 3,600 an hour, above the roughly 500 an
-// hour of GitHub's content-creation limit (PRD 3.8). Until P7's shared write bucket brings its
-// cap of 450 an hour to these writes too, a long run may meet a secondary rate limit; it then
-// stops, and the rest is reported as not tried, ready for a later run. The preview's time
-// estimate is one repository a second until then.
+// The hourly cap (review L5): since T7.23 the runner takes the slot of each write from the
+// bucket every GitHub write shares (github-api/write-throttle.ts: one a second, 60 a minute and
+// 450 an hour, below the roughly 500 an hour of GitHub's content-creation limit, PRD 3.8), and
+// each answer reports to it, so a rate limit pauses every writer. A secondary limit still stops
+// the run, and the rest is reported as not tried, ready for a later run. The preview's time
+// estimate is still one repository a second.
 import { createSyncLock, type SyncLock } from '@/features/corpus/sync-lock';
 import {
   GitHubAuthError,

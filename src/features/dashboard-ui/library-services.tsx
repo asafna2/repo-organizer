@@ -6,6 +6,7 @@ import { createContext, useContext, type ReactElement, type ReactNode } from 're
 import { storedTokenClient, storedTokenGraphQLClient } from '@/features/corpus/sync-clients';
 import type { GraphQLClient } from '@/features/github-api/graphql-client';
 import type { GitHubClient } from '@/features/github-api/http-client';
+import type { WriteThrottle } from '@/features/github-api/write-throttle';
 import type { Tag } from '@/shared/db/types';
 import { createUserStores, type UserStores } from './user-stores';
 
@@ -15,10 +16,15 @@ export interface GitHubAccess {
   /** A GraphQL client with the stored token on the REST client's base, or null without one. */
   readonly graphql: () => Promise<GraphQLClient | null>;
   /**
-   * The wait between two star writes (one a second, unstar-runner.ts); a real timer when absent.
-   * Tests pass their own, so a run does not take real seconds.
+   * The wait for a slot of the write bucket (one star write a second, unstar-runner.ts); a real
+   * timer when absent. Tests pass their own, so a run does not take real seconds.
    */
   readonly wait?: (ms: number) => Promise<void>;
+  /**
+   * The bucket every GitHub write shares (T7.23); when absent, the one on storage.local with the
+   * system clock. Tests pass one on a clock of their own.
+   */
+  readonly throttle?: WriteThrottle;
 }
 
 export interface LibraryServices {

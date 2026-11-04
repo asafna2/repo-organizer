@@ -41,7 +41,7 @@ export interface BulkRunProviderProps {
   readonly db?: RepoOrganizerDb;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars: boolean;
-  /** The REST client of the stored token and the wait between two writes. */
+  /** The REST client of the stored token, and the write bucket with its wait for a slot. */
   readonly github?: GitHubAccess;
   readonly children: ReactNode;
 }
@@ -58,18 +58,18 @@ export interface BulkRuns {
 
 const BulkRunsContext = createContext<BulkRuns | null>(null);
 
-interface Services extends Pick<UnstarDeps, 'client' | 'canWriteStars' | 'wait'> {
+interface Services extends Pick<UnstarDeps, 'client' | 'canWriteStars' | 'wait' | 'throttle'> {
   readonly db: RepoOrganizerDb;
   readonly meta: SyncMetaSource;
 }
 
 function useServices(props: BulkRunProviderProps): Services {
   const db = props.db ?? getDb();
-  const { rest, wait } = props.github ?? STORED_GITHUB;
+  const { rest, wait, throttle } = props.github ?? STORED_GITHUB;
   const { canWriteStars } = props;
   return useMemo(
-    () => ({ db, meta: uiSyncMeta(db), client: rest, canWriteStars, wait }),
-    [db, rest, canWriteStars, wait],
+    () => ({ db, meta: uiSyncMeta(db), client: rest, canWriteStars, wait, throttle }),
+    [db, rest, canWriteStars, wait, throttle],
   );
 }
 
@@ -144,8 +144,8 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   const record = useRecord(services, runner, info);
   const deps = useCallback(
     (signal: AbortSignal, onProgress: (done: number, total: number) => void): UnstarDeps => {
-      const { meta, client, canWriteStars, wait } = services;
-      return { meta, client, canWriteStars, wait, signal, onProgress };
+      const { meta, client, canWriteStars, wait, throttle } = services;
+      return { meta, client, canWriteStars, wait, throttle, signal, onProgress };
     },
     [services],
   );
