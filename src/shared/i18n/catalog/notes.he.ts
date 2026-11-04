@@ -11,4 +11,5 @@ export const notesHe: CatalogShape<typeof notesEn> = {
   'note.saving': 'שומר…',
   'note.announce.saved': 'ההערה נשמרה.',
   'errors.notes.read': 'לא ניתן היה לקרוא את ההערה בדפדפן הזה. כדאי לטעון את הדף מחדש.',
+  'errors.notes.noPreviousVersion': 'אין גרסה קודמת של ההערה הזו להחזיר.',
 };

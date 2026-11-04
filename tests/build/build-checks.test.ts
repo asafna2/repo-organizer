@@ -27,6 +27,7 @@ const NO_GRANTS: ManifestExpectation = {
   optional_host_permissions: [],
   web_accessible_resources: [],
   content_scripts: [],
+  externally_connectable: [],
 };
 const BARE = { 'chrome-mv3': NO_GRANTS, 'edge-mv3': NO_GRANTS, 'firefox-mv3': NO_GRANTS };
 
@@ -141,18 +142,159 @@ describe('build checks', () => {
     ]);
   });
 
-  it('pin the phase 5 grants in every browser: the phase 2 grants and optional notifications', () => {
+  it('pin the phase 7 grants in every browser: the github.com content script and no page resources', () => {
     BUILD_TARGETS.forEach((target) => {
       const expected = MANIFEST_EXPECTATIONS[target];
 
       expect(expected.extensionPagesCsp).toBe(EXTENSION_PAGES_CSP);
-      expect(expected.permissions).toEqual(['storage', 'unlimitedStorage', 'alarms']);
+      // P7 (FR-17, D12, D40): activeTab and contextMenus for the tab capture, never tabs.
+      expect(expected.permissions).toEqual([
+        'storage',
+        'unlimitedStorage',
+        'alarms',
+        'activeTab',
+        'contextMenus',
+      ]);
       expect(expected.host_permissions).toEqual(['https://api.github.com/*']);
       // PRD 3.6, A26: asked for only when the user turns reminders on; the badge works without.
       expect(expected.optional_permissions).toEqual(['notifications']);
       expect(expected.optional_host_permissions).toEqual([]);
+      // D53: the injected UI uses GitHub's font and Shadow DOM styles, so no page resources.
       expect(expected.web_accessible_resources).toEqual([]);
-      expect(expected.content_scripts).toEqual([]);
+      // T7.10, D26: one content script on github.com only. Security review L7: never on the
+      // pages that show a new token or take a password or a second factor.
+      expect(expected.content_scripts).toEqual([
+        {
+          matches: ['https://github.com/*'],
+          exclude_matches: [
+            'https://github.com/settings/*',
+            'https://github.com/login*',
+            'https://github.com/session',
+            'https://github.com/sessions/*',
+            'https://github.com/password_reset*',
+          ],
+          js: ['content-scripts/github.js'],
+        },
+      ]);
+      // Security review L7: no web page may message the background directly.
+      expect(expected.externally_connectable).toEqual([]);
+      // T7.17 (D12): the toolbar icon opens the popup, with its title.
+      expect(expected.action).toEqual({
+        default_title: '__MSG_actionTitle__',
+        default_popup: 'popup.html',
+      });
+    });
+  });
+
+  // T7.17: a build without the popup would leave the icon doing nothing (the click listener of
+  // the background is gone), so a missing or different action is reported.
+  it('report an action that is not the expected one', () => {
+    const action = { default_title: '__MSG_actionTitle__', default_popup: 'popup.html' };
+    const expectations = { ...BARE, 'chrome-mv3': { ...NO_GRANTS, action } };
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, { action });
+
+    expect(checkBuild(outputDir, ['chrome-mv3'], expectations)).toEqual([]);
+
+    writeManifest('chrome-mv3', EXTENSION_PAGES_CSP, {
+      action: { default_title: '__MSG_actionTitle__' },
+    });
+
+    expect(checkBuild(outputDir, ['chrome-mv3'], expectations)).toEqual([
+      'chrome-mv3: action is {"default_title":"__MSG_actionTitle__"}, ' +
+        'expected {"default_title":"__MSG_actionTitle__","default_popup":"popup.html"}',
+    ]);
+  });
+
+  describe('the content script bundles (PRD 3.10: the token stays out of github.com)', () => {
+    const CONTENT = { matches: ['https://github.com/*'], js: ['content-scripts/github.js'] };
+    const WITH_CONTENT = { ...NO_GRANTS, content_scripts: [CONTENT] };
+    const EXPECT_CONTENT = {
+      'chrome-mv3': WITH_CONTENT,
+      'edge-mv3': WITH_CONTENT,
+      'firefox-mv3': WITH_CONTENT,
+    };
+
+    function writeContentScript(target: string, file: string, code: string): void {
+      writeManifest(target, EXTENSION_PAGES_CSP, { content_scripts: [CONTENT] });
+      write(target, file, code);
+    }
+
+    function checkContent(): readonly string[] {
+      return checkBuild(outputDir, BUILD_TARGETS, EXPECT_CONTENT);
+    }
+
+    beforeEach(() => {
+      BUILD_TARGETS.forEach((target) => {
+        writeContentScript(
+          target,
+          'content-scripts/github.js',
+          '(()=>{const t="errors.auth.tokenFormat"})();',
+        );
+      });
+    });
+
+    it('pass a content script without auth code, also with auth words in message keys', () => {
+      expect(checkContent()).toEqual([]);
+    });
+
+    it('leave a lower-case authorization, as in a list of keys the logger redacts, alone', () => {
+      writeContentScript(
+        'chrome-mv3',
+        'content-scripts/github.js',
+        'const r=["authorization","auth.tokenFormat"],u="https://github.com/x";',
+      );
+
+      expect(checkContent()).toEqual([]);
+    });
+
+    it.each([
+      ['the token storage key', 'const k=`auth.token`;'],
+      ['the profile storage key', 'chrome.storage.local.get("auth.profile")'],
+      ['the Lists token key', "get('auth.listsToken')"],
+      ['the obfuscation additional data', 'new TextEncoder().encode(`auth.token:v1`)'],
+      ['the obfuscation key entry', 'db.meta.get("obfuscationKey")'],
+      ['the old obfuscation key', 'remove(["crypto.obfuscationKey"])'],
+      ['an Authorization template', 'h={Authorization:`Bearer ${e}`}'],
+      ['an Authorization concatenation', 'h={Authorization:"Bearer "+e}'],
+      // Security review L2: a renamed key, another header scheme, and the API host.
+      ['a later version of the token key', 'get("auth.token:v2")'],
+      ['a token key with a template version', 'k=`auth.token:${v}`'],
+      ['an Authorization header of the token scheme', 'h={Authorization:["token",t].join(" ")}'],
+      ['the API host', 'fetch("https://api.github.com/user")'],
+    ])('report %s in a content script bundle', (_label, code) => {
+      writeContentScript('edge-mv3', 'content-scripts/github.js', code);
+
+      expect(checkContent()).toEqual([
+        expect.stringMatching(
+          /^edge-mv3: content-scripts\/github\.js carries auth code \(.+\); the content script must never reach the token$/,
+        ),
+      ]);
+    });
+
+    it('check every file under content-scripts, also one the manifest does not list', () => {
+      write('chrome-mv3', 'content-scripts/extra.js', 'x=`auth.token`');
+
+      expect(checkContent()).toEqual([
+        expect.stringMatching(/^chrome-mv3: content-scripts\/extra\.js carries auth code/),
+      ]);
+    });
+
+    it('check a listed content script outside content-scripts too, and leave other bundles alone', () => {
+      writeManifest('firefox-mv3', EXTENSION_PAGES_CSP, {
+        content_scripts: [{ ...CONTENT, js: ['github-content.js'] }],
+      });
+      write('firefox-mv3', 'github-content.js', 'x=`auth.token`');
+      write('firefox-mv3', 'background.js', 'x=`auth.token`;h=`Bearer ${t}`');
+
+      expect(
+        checkBuild(outputDir, BUILD_TARGETS, {
+          ...EXPECT_CONTENT,
+          'firefox-mv3': {
+            ...NO_GRANTS,
+            content_scripts: [{ ...CONTENT, js: ['github-content.js'] }],
+          },
+        }),
+      ).toEqual([expect.stringMatching(/^firefox-mv3: github-content\.js carries auth code/)]);
     });
   });
 
@@ -177,6 +319,17 @@ describe('build checks', () => {
       'edge-mv3: optional_host_permissions is ["<all_urls>"], expected []',
       expect.stringMatching(/^firefox-mv3: web_accessible_resources is \[\{"resources"/),
       expect.stringMatching(/^firefox-mv3: content_scripts is \[\{"matches"/),
+    ]);
+  });
+
+  // Security review L7: matches: ['https://github.com/*'] here would give page scripts a channel.
+  it('report an externally_connectable key nobody expects', () => {
+    writeManifest('edge-mv3', EXTENSION_PAGES_CSP, {
+      externally_connectable: { matches: ['https://github.com/*'] },
+    });
+
+    expect(check()).toEqual([
+      'edge-mv3: externally_connectable is {"matches":["https://github.com/*"]}, expected []',
     ]);
   });
 

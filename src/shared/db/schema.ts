@@ -58,6 +58,10 @@ export const DB_VERSIONS: readonly DbVersion[] = [
     version: 5,
     stores: { undoLog: 'id, createdAt', undoItems: '[entryId+seq], entryId, [entryId+repoId]' },
   },
+  // Phase 7 (security review M3): the note of a repository as it was before a run of edits from a
+  // github.com page, for 14 days. Device state like the undo log: no SyncMeta, never exported or
+  // synced; `savedAt` orders the pruning.
+  { version: 6, stores: { noteVersions: 'repoId, savedAt' } },
 ];
 
 const isoDateTime = z.iso.datetime();

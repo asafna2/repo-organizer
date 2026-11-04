@@ -161,6 +161,79 @@ describe('DashboardApp', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
+  // T7.18: the context menu opens #/capture, which shows the capture of the pending tab, not the
+  // library, and starts no sync.
+  it('shows the capture of the pending tab at #/capture', async () => {
+    await connect();
+    await seedRepos();
+    window.history.replaceState(null, '', '#/capture');
+    const tab = {
+      url: 'https://example.com/research',
+      title: 'Research',
+      source: 'pending',
+      stripped: true,
+    };
+    const answers = defaultAnswers();
+    const seen = playBackground((message) =>
+      message.type === 'capture/activeTab' ? tab : answers(message),
+    );
+    render(<DashboardApp />);
+
+    expect(await screen.findByText(tab.url)).toBeDefined();
+    expect(screen.getByText(he['capture.source.pending'])).toBeDefined();
+    expect(screen.queryByRole('list', { name: he['grid.label'] })).toBeNull();
+    expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'sync/start' }));
+  });
+
+  // T7.22 (security review M3): the injected button of an owner page opens the import here.
+  it('shows the owner import of #/owner-import/<login>', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/owner-import/example-team');
+    const answers = defaultAnswers();
+    playBackground((message) =>
+      message.type === 'owner/listRepos'
+        ? { ownerType: 'Organization', rows: [], hasNext: false, skipped: 0, canWriteStars: true }
+        : message.type === 'owner/importStatus'
+          ? { status: null }
+          : answers(message),
+    );
+    render(<DashboardApp />);
+
+    const title = he['ownerImport.title'].replace('{login}', 'example-team');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: (name) => plain(name) === title }),
+    ).toBeDefined();
+    expect(screen.queryByRole('list', { name: he['grid.label'] })).toBeNull();
+  });
+
+  // Security review M3: the injected UI sends deletions to #/repo/<owner>/<name>.
+  it('opens the details of the repository of #/repo/<owner>/<name>', async () => {
+    await connect();
+    await seedRepos();
+    window.history.replaceState(null, '', '#/repo/Example-Org/atlas');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    const details = await screen.findByRole('complementary', { name: he['details.label'] });
+    expect(within(details).getByRole('heading', { level: 2 }).textContent).toBe(
+      'example-org/atlas',
+    );
+  });
+
+  it('says a repository of #/repo/... is not in the library, and offers to save it', async () => {
+    await connect();
+    await seedRepos();
+    window.history.replaceState(null, '', '#/repo/example-org/elsewhere');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    const said = he['repoRoute.missing'].replace('{name}', 'example-org/elsewhere');
+    expect(
+      await screen.findByText((_, element) => plain(element?.textContent) === said),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: he['repoRoute.save'] })).toBeDefined();
+  });
+
   // Review M3: the details take the focus when they open, and give it back to the card.
   it('moves the focus into the details, and back to the card on Escape or Close', async () => {
     await connect();

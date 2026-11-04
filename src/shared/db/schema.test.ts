@@ -58,7 +58,12 @@ describe('DB_VERSIONS', () => {
       version: 5,
       stores: { undoLog: 'id, createdAt', undoItems: '[entryId+seq], entryId, [entryId+repoId]' },
     });
-    expect(DB_VERSIONS).toHaveLength(5);
+  });
+
+  // Security review M3: the note from before edits on github.com, device state only.
+  it('adds the Phase 7 note versions in version 6, without changing earlier versions', () => {
+    expect(DB_VERSIONS[5]).toEqual({ version: 6, stores: { noteVersions: 'repoId, savedAt' } });
+    expect(DB_VERSIONS).toHaveLength(6);
   });
 
   it('lists versions in strictly increasing order, so later phases only append', () => {

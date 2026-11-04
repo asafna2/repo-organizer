@@ -243,6 +243,25 @@ describe('createSyncLock with the storage fallback (TTL)', () => {
     expect(await fakeBrowser.storage.local.get(['bulk.lock', SYNC_LOCK_KEY])).toEqual({});
   });
 
+  it('keeps the lease of a lock with its own key there, so two locks never meet (T7.23)', async () => {
+    const writes = fallbackLock({ name: 'github-writes', key: 'throttle.lock' });
+    await fakeBrowser.storage.local.set({
+      [SYNC_LOCK_KEY]: { owner: 'sync', runId: 'lease-s', expiresAt: NOW + SYNC_LOCK_TTL_MS },
+    });
+
+    const outcome = await writes.runExclusive(async () => {
+      const lease = (await fakeBrowser.storage.local.get('throttle.lock'))['throttle.lock'];
+      return lease;
+    });
+
+    expect(outcome).toMatchObject({
+      acquired: true,
+      value: { expiresAt: NOW + SYNC_LOCK_TTL_MS },
+    });
+    expect(await storedLease()).toMatchObject({ owner: 'sync', runId: 'lease-s' });
+    expect((await fakeBrowser.storage.local.get('throttle.lock'))['throttle.lock']).toBeUndefined();
+  });
+
   it('falls back to the storage lease when the browser has no Web Locks', async () => {
     vi.stubGlobal('navigator', {});
     const lock = createSyncLock({

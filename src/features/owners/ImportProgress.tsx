@@ -1,0 +1,114 @@
+// The progress and the undo of an owner import (T7.22, T7.23, FR-19, PRD 3.8): the status from the
+// background, read again every 1.5 seconds while stars are written, wait for the shared budget
+// (with when the next one may start) or an undo runs, and left alone once done or undone. Undo
+// is offered only when the background allows it; otherwise the reason shows (undoBlockedBy).
+import { useEffect, useState, type ReactElement } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useT } from '@/shared/i18n/use-t';
+import { sendMessage } from '@/shared/messaging/client';
+import type { ImportStatusView } from '@/shared/messaging/protocol-owners';
+import { formatRelativeTime } from '@/shared/time/relative-time';
+
+export const IMPORT_POLL_MS = 1500;
+
+export interface ImportProgressProps {
+  readonly login: string;
+  readonly initial: ImportStatusView;
+  readonly now: number;
+  readonly onAgain: () => void;
+}
+
+const MOVING: ReadonlySet<ImportStatusView['state']> = new Set(['running', 'waiting', 'undoing']);
+
+function useImportStatus(login: string, initial: ImportStatusView) {
+  const [status, setStatus] = useState(initial);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const moving = MOVING.has(status.state);
+  useEffect(() => {
+    if (!moving) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      void sendMessage('owner/importStatus', { login, batchId: status.batchId }).then((answer) => {
+        if (answer.success && answer.data.status !== null) {
+          setStatus(answer.data.status);
+        }
+      });
+    }, IMPORT_POLL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [login, moving, status.batchId]);
+  const undo = (): void => {
+    void sendMessage('owner/undoImport', { login, batchId: status.batchId }).then((answer) => {
+      if (answer.success) {
+        setStatus(answer.data.status);
+        setError(null);
+      } else {
+        setError(answer.error);
+      }
+    });
+  };
+  return { status, error, undo };
+}
+
+function StateLine({ status, now }: { readonly status: ImportStatusView; readonly now: number }) {
+  const { t, locale } = useT();
+  const when = (iso: string | null) =>
+    iso === null ? '' : (formatRelativeTime(iso, now, locale) ?? '');
+  const line =
+    status.state === 'waiting'
+      ? t('ownerImport.state.waiting', { time: when(status.nextWriteAt) })
+      : t(`ownerImport.state.${status.state}`);
+  return (
+    <div role="status" className="flex flex-col gap-1 text-sm">
+      <p className="font-bold">{line}</p>
+      <p className="text-ink2">{t('ownerImport.counts', status.counts)}</p>
+      {MOVING.has(status.state) && status.estimatedDoneAt !== null ? (
+        <p className="text-ink2">
+          {t('ownerImport.estimate', { time: when(status.estimatedDoneAt) })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function ImportProgress(props: ImportProgressProps): ReactElement {
+  const { t } = useT();
+  const { status, error, undo } = useImportStatus(props.login, props.initial);
+  const blocked = status.state === 'undone' ? null : status.undoBlockedBy;
+  return (
+    <section className="flex flex-col gap-3 border-[1.5px] border-frame bg-card p-4">
+      <h2 className="font-display text-[19px] font-normal">
+        {t('ownerImport.statusTitle', { login: props.login })}
+      </h2>
+      <StateLine status={status} now={props.now} />
+      {blocked === null ? null : <p className="text-sm text-ink2">{t(blocked)}</p>}
+      {error === null ? null : (
+        <p role="alert" className="text-sm font-bold text-danger">
+          {t(error)}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {status.canUndo ? (
+          <button
+            type="button"
+            onClick={undo}
+            className="inline-flex min-h-11 cursor-pointer items-center border-2 border-frame bg-bg px-4 font-bold text-ink"
+          >
+            {t('ownerImport.undo')}
+          </button>
+        ) : null}
+        {MOVING.has(status.state) ? null : (
+          <button
+            type="button"
+            onClick={props.onAgain}
+            className="inline-flex min-h-11 cursor-pointer items-center border-2 border-inv bg-inv px-4 font-bold text-inv"
+          >
+            {t('ownerImport.again', { login: props.login })}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,152 @@
+// The quiet variant of the injected UI (T7.27, D53): thin 1px neutral lines, small tags, a small
+// square mark on every piece, no heavy frames. Light or dark follows GitHub's color mode
+// (github-color-mode.ts) through `data-mode` on each piece's frame, never the extension's theme
+// (D51). No font is set anywhere: the text inherits GitHub's own font through the host (no
+// extension fonts in the page, so no web_accessible_resources). The sheet reaches each closed
+// shadow root through adoptedStyleSheets only (security review L8: no <style>, no <link>).
+// Layout uses logical properties only (FR-16), so the same rules serve Hebrew and English. The
+// highlight (D50) paints one state here, due today, through the same state selector as states.css;
+// highlight-scope.test.ts holds this file to it.
+import { HIGHLIGHT, STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
+
+/** The attribute on a piece's frame that picks the palette. */
+export const MODE_ATTRIBUTE = 'data-mode';
+
+const PALETTES = `
+.ro-frame[data-mode='light'] {
+  --ro-bg: #f6f7f9; --ro-surf: #ffffff; --ro-line: #d0d5db; --ro-ink: #1e2227;
+  --ro-muted: #59616b; --ro-dash: #8c949e; --ro-mark: #0e0e0e; --ro-danger-text: #c0261a;
+  --ro-focus: #0e0e0e; color-scheme: light;
+}
+.ro-frame[data-mode='dark'] {
+  --ro-bg: #0f1115; --ro-surf: #161a20; --ro-line: #2d333b; --ro-ink: #e6e8eb;
+  --ro-muted: #9ba3ae; --ro-dash: #6b737e; --ro-mark: #f2f2f2; --ro-danger-text: #ff7b6b;
+  --ro-focus: #f2f2f2; color-scheme: dark;
+}`;
+
+const BASE = `
+:host { display: block; }
+.ro-frame { --ro-hl: ${HIGHLIGHT.fill}; --ro-hl-ink: ${HIGHLIGHT.ink}; }
+.ro-frame {
+  box-sizing: border-box; color: var(--ro-ink); font-size: 12.5px; line-height: 1.45;
+  text-align: start; letter-spacing: normal;
+}
+.ro-frame *, .ro-frame *::before, .ro-frame *::after { box-sizing: border-box; }
+.ro-frame svg {
+  flex: none; inline-size: 13px; block-size: 13px; fill: none; stroke: currentColor;
+}
+.ro-frame svg.fill-current { fill: currentColor; }
+.ro-frame[dir='ltr'] svg.ro-forward { transform: scaleX(-1); }
+.ro-sr {
+  position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.ro-mark { flex: none; display: inline-block; inline-size: 9px; block-size: 9px; background: var(--ro-mark); }
+.ro-muted { color: var(--ro-muted); }
+.ro-error { color: var(--ro-danger-text); }
+.ro-strong { font-weight: 700; }
+.ro-grow { flex: 1 1 auto; }
+.ro-nowrap { white-space: nowrap; }
+`;
+
+const PIECES = `
+.ro-row, .ro-toolbar, .ro-panel, .ro-show {
+  border: 1px solid var(--ro-line); border-radius: 2px; background: var(--ro-surf);
+}
+.ro-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-block: 6px 2px;
+  padding-block: 3px; padding-inline: 6px 8px;
+}
+.ro-note {
+  flex: 1 1 140px; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ro-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-block: 8px;
+  padding-inline: 8px 0;
+}
+.ro-panel { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; padding: 0 10px 10px; }
+.ro-panel-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-inline: -10px;
+  padding-inline: 10px 0; border-block-end: 1px solid var(--ro-line);
+}
+.ro-section { display: flex; flex-direction: column; gap: 4px; }
+.ro-section-title {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px;
+  font-weight: 700; color: var(--ro-muted);
+}
+.ro-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ro-show { display: inline-flex; margin-block: 8px; }
+.ro-tag {
+  display: inline-flex; align-items: center; block-size: 18px; padding-inline: 6px;
+  border: 1px solid rgba(14, 14, 14, 0.45); border-radius: 2px; color: ${STICKER_INK};
+  font-size: 11.5px; font-weight: 500; white-space: nowrap;
+}
+.ro-due {
+  display: inline-flex; align-items: center; gap: 4px; block-size: 18px; padding-inline: 6px;
+  border: 1px solid var(--ro-line); border-radius: 2px; font-size: 11.5px; font-weight: 700;
+  white-space: nowrap;
+}
+.ro-due[data-state='overdue'] { border-color: transparent; background: #d42a18; color: #ffffff; }
+.ro-due[data-due='today'] {
+  border-color: var(--ro-hl-ink); background: var(--ro-hl); color: var(--ro-hl-ink);
+}
+.ro-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--ro-muted); white-space: nowrap; }
+`;
+
+const CONTROLS = `
+.ro-btn {
+  font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-block-size: 28px; padding-block: 0; padding-inline: 8px; border: 1px solid var(--ro-line);
+  border-radius: 2px; background: var(--ro-surf); color: var(--ro-ink); cursor: pointer;
+}
+.ro-btn[data-variant='dashed'] { border-style: dashed; border-color: var(--ro-dash); }
+.ro-btn[data-variant='plain'] { border-color: transparent; background: transparent; }
+.ro-btn[data-variant='link'] {
+  border-color: transparent; background: transparent; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.ro-btn[data-variant='icon'] {
+  inline-size: 36px; min-block-size: 36px; padding-inline: 0; border-color: transparent;
+  background: transparent; color: var(--ro-muted);
+}
+.ro-btn:disabled { cursor: default; opacity: 0.6; }
+.ro-btn:focus-visible, .ro-field:focus-visible {
+  outline: 2px solid var(--ro-focus); outline-offset: 1px;
+}
+.ro-field {
+  font: inherit; inline-size: 100%; padding-block: 4px; padding-inline: 6px;
+  border: 1px solid var(--ro-line); border-radius: 2px; background: var(--ro-bg); color: var(--ro-ink);
+}
+textarea.ro-field { min-block-size: 64px; resize: vertical; }
+.ro-form { display: flex; flex-direction: column; gap: 4px; }
+.ro-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ro-options { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ro-link-item {
+  display: flex; align-items: center; gap: 8px; padding-block: 3px; padding-inline: 6px;
+  border: 1px solid var(--ro-line); border-radius: 2px;
+}
+.ro-link-text { display: flex; flex: 1 1 auto; flex-direction: column; min-inline-size: 0; }
+.ro-link-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-sep::before { content: '\\00B7'; padding-inline: 4px; }
+.ro-kind {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  inline-size: 20px; block-size: 20px; border: 1px solid rgba(14, 14, 14, 0.45);
+  border-radius: 2px; color: ${STICKER_INK};
+}
+`;
+
+function toneRules(): string {
+  return Object.entries(STICKER_COLORS)
+    .map(([tone, color]) => `[data-tone='${tone}'] { background: ${color}; }`)
+    .join('\n');
+}
+
+/** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
+export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, toneRules()].join('\n');
+
+/** One constructed sheet, shared by every shadow root of the page. */
+export function createInjectStyleSheet(css: string = INJECT_CSS): CSSStyleSheet {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  return sheet;
+}

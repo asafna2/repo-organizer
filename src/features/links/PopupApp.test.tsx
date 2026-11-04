@@ -1,0 +1,69 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { createRepoStore } from '@/features/corpus/repo-store';
+import { getDb } from '@/shared/db/db';
+import { en } from '@/shared/i18n/en';
+import { he } from '@/shared/i18n/he';
+import type { CapturedTab } from '@/shared/messaging/protocol-library';
+import { ok } from '@/shared/result';
+import { PopupApp } from './PopupApp';
+
+// T7.17, D12, D51: the popup is the extension icon's small window: the brand, "Open dashboard"
+// and the capture form, in the language and theme of the settings, 400px wide.
+
+const TAB: CapturedTab = {
+  url: 'https://example.com/page',
+  title: 'Page',
+  source: 'tab',
+  stripped: false,
+};
+
+beforeEach(async () => {
+  fakeBrowser.reset();
+  await getDb().repos.clear();
+  await createRepoStore(getDb()).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);
+  document.documentElement.removeAttribute('data-theme');
+  // popup.html has a <title> (WXT's action tooltip); the jsdom document gets one too.
+  document.head.replaceChildren(document.createElement('title'));
+});
+
+function renderPopup() {
+  const openDashboard = vi.fn(() => Promise.resolve());
+  const close = vi.fn();
+  render(
+    <PopupApp
+      readTab={() => Promise.resolve(ok(TAB))}
+      openDashboard={openDashboard}
+      close={close}
+    />,
+  );
+  return { openDashboard, close };
+}
+
+describe('PopupApp', () => {
+  it('shows the brand and the capture in the saved language, and opens the dashboard', async () => {
+    await fakeBrowser.storage.local.set({ 'settings.v1': { locale: 'en', theme: 'dark' } });
+    const { openDashboard, close } = renderPopup();
+
+    expect(await screen.findByText(TAB.url)).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: en['capture.dialog'] })).toBeTruthy();
+    expect(document.documentElement.getAttribute('lang')).toBe('en');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    // The page's <title> is the action's localized tooltip placeholder (WXT); the page names itself.
+    expect(document.title).toBe(en['capture.dialog']);
+    fireEvent.click(screen.getByRole('button', { name: en['capture.openDashboard'] }));
+    await waitFor(() => {
+      expect(close).toHaveBeenCalledOnce();
+    });
+    expect(openDashboard).toHaveBeenCalledWith(undefined);
+  });
+
+  it('speaks Hebrew by default', async () => {
+    renderPopup();
+
+    expect(await screen.findByRole('dialog', { name: he['capture.dialog'] })).toBeTruthy();
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+  });
+});

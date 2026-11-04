@@ -1,13 +1,15 @@
 // The dashboard page (PRD 3.1, 3.11): the settings (language, theme and view mode, T2.19) wrap
 // every route; the route comes from the URL hash. Routes now: `/` the library (onboarding while
-// no token is connected), `/onboarding` and `/settings`. Later phases add their own routes here,
-// for example the unsorted queue (P4) and follow-ups (P5).
+// no token is connected), `/onboarding`, `/settings`, `/history` (P6), and `/capture` and
+// `/owner-import/<login>` (P7). Every page sits inside the bulk run provider of the shell.
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
 import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
+import { CapturePage } from '@/features/links/CapturePage';
+import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import type { Settings, SettingsPatch } from '@/features/settings/settings-schema';
@@ -31,9 +33,22 @@ export const ROUTES = {
   settings: '/settings',
   /** Phase 6: the undo history (D21, T6.08). */
   history: '/history',
+  /** T7.18: the context menu's capture of a tab. */
+  capture: '/capture',
+  /** T7.22: the import from an owner page, `#/owner-import/<login>`. */
+  ownerImport: '/owner-import/',
 } as const;
 
-type Page = 'loading' | 'library' | 'onboarding' | 'settings' | 'history';
+type Page =
+  'loading' | 'library' | 'onboarding' | 'settings' | 'history' | 'capture' | 'owner-import';
+
+/** The pages of Phase 7 that need a token: the tab capture and the owner import. */
+function connectedPageFor(route: string): Page {
+  if (route === ROUTES.capture) {
+    return 'capture';
+  }
+  return route.startsWith(ROUTES.ownerImport) ? 'owner-import' : 'library';
+}
 
 function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.settings || route === ROUTES.history) {
@@ -42,7 +57,10 @@ function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
   }
-  return auth === 'connected' ? 'library' : auth === 'missing' ? 'onboarding' : 'loading';
+  if (auth !== 'connected') {
+    return auth === 'missing' ? 'onboarding' : 'loading';
+  }
+  return connectedPageFor(route);
 }
 
 interface ShellProps {
@@ -66,6 +84,22 @@ function useOnboardingRedirect(
       navigate(ROUTES.onboarding, { replace: true });
     }
   }, [auth, route, navigate]);
+}
+
+/** Phase 7: the context menu's tab capture (T7.18) and the import from an owner page (T7.22). */
+function PhaseSevenPages(props: {
+  readonly page: Page;
+  readonly route: string;
+  readonly navigate: (route: string) => void;
+}): ReactElement | null {
+  if (props.page === 'capture') {
+    return <CapturePage onNavigate={props.navigate} />;
+  }
+  if (props.page !== 'owner-import') {
+    return null;
+  }
+  const login = props.route.slice(ROUTES.ownerImport.length);
+  return <OwnerImportRoute key={login} login={login} onNavigate={props.navigate} />;
 }
 
 function Shell({ settings, update, error }: ShellProps): ReactElement {
@@ -133,6 +167,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
       ) : null}
       {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
+      <PhaseSevenPages page={page} route={route} navigate={navigate} />
       <DashboardFooter />
     </div>
   );

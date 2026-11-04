@@ -42,4 +42,10 @@ export const linksEn = {
   'links.kind.video': 'Video',
   'links.kind.site': 'Website',
   'errors.links.read': 'The links could not be read in this browser. Reload the page to try again.',
+  // Phase 7 (T7.18, FR-17): saving the open tab as a link (capture.ts) and the context menu item
+  // (context-menu.ts), both in features/links.
+  'errors.capture.noTab': 'There is no open tab to save.',
+  'errors.capture.scheme': 'Only web pages (http or https) can be saved as links.',
+  'errors.capture.invalid': 'This address cannot be saved as a link.',
+  'contextMenu.saveLink': 'Save as a link to a repository…',
 } as const satisfies MessageCatalog;

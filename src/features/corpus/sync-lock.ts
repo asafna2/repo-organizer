@@ -2,8 +2,9 @@
 // dashboard. The lock is `navigator.locks.request('corpus-sync', { ifAvailable: true })` (A19),
 // which the browser frees by itself when the holder's context dies. Where Web Locks are missing,
 // a lease `{ owner, runId, expiresAt }` in storage.local (`sync.lock`) stands in: a holder renews
-// it after every page, and a lease left by a stopped worker expires after its TTL. Another job
-// that must run alone (the bulk unstar, Phase 6) passes its own lock name and lease key.
+// it after every page, and a lease left by a stopped worker expires after its TTL. Other jobs
+// that must run alone (the bulk unstar of Phase 6, the GitHub write bucket and the owner import
+// of T7.23) pass a lock name and a lease key of their own.
 import { browser } from 'wxt/browser';
 import { z } from 'zod';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -51,12 +52,12 @@ export interface LockStorage {
 export interface SyncLockOptions {
   /** The Web Locks name; `corpus-sync` by default. */
   readonly name?: string;
+  /** The storage.local key of the fallback lease; `sync.lock` by default. */
+  readonly key?: string;
   /** `navigator.locks` by default; null uses the storage fallback. */
   readonly locks?: WebLocks | null;
   /** `browser.storage.local` by default. */
   readonly storage?: LockStorage;
-  /** The storage.local key of the fallback lease; `sync.lock` by default. */
-  readonly key?: string;
   readonly clock?: Clock;
   readonly ttlMs?: number;
   /** This context's id in the lease; random by default. */

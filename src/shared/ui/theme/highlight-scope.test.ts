@@ -8,8 +8,15 @@ import {
   readSourceFile,
   readSourceFiles,
 } from '../../../../tests/helpers/source-files';
+import { INJECT_CSS } from '../../../features/inject/inject-styles';
 
-const HOME = ['shared/ui/theme/tokens.ts', 'shared/ui/theme/states.css'];
+// The injected UI on github.com cannot use states.css (closed shadow roots take their styles from
+// one constructed sheet, D53): its stylesheet is the third home, held to the same state check.
+const HOME = [
+  'shared/ui/theme/tokens.ts',
+  'shared/ui/theme/states.css',
+  'features/inject/inject-styles.ts',
+];
 
 const RULES: readonly (readonly [string, RegExp])[] = [
   ['the highlight color', /#d4ff3f/i],
@@ -108,6 +115,11 @@ describe('the highlight scope', () => {
 
     expect(selectorsUsing(css, 'var(--ro-hl').length).toBeGreaterThan(0);
     expect(paintsOutsideStates(css)).toEqual([]);
+  });
+
+  it('paints the injected UI only through the due-today state', () => {
+    expect(selectorsUsing(INJECT_CSS, 'var(--ro-hl')).toEqual([".ro-due[data-due='today']"]);
+    expect(paintsOutsideStates(INJECT_CSS)).toEqual([]);
   });
 });
 

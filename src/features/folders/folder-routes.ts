@@ -8,17 +8,26 @@ import { DUE_PAGE_ROUTE } from '@/features/follow-ups/due-route';
 export const UNSORTED_ROUTE = '/unsorted';
 
 const FOLDER_ROUTE = /^\/folders\/([\w-]{1,64})$/u;
+// A GitHub login (letters, digits and inner hyphens, up to 39), then a repository name.
+const REPO_ROUTE = /^\/repo\/([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?\/[\w.-]{1,100})$/iu;
 
 export type LibraryPage =
   | { readonly kind: 'library' }
   | { readonly kind: 'folder'; readonly id: string }
   | { readonly kind: 'triage' }
   // Phase 5 (T5.07): the follow-up view at `#/due`.
-  | { readonly kind: 'due' };
+  | { readonly kind: 'due' }
+  // Security review M3: a repository's details at `#/repo/<owner>/<name>`.
+  | { readonly kind: 'repo'; readonly fullName: string };
 
 /** The route of folder `id`. */
 export function folderRoute(id: string): string {
   return `/folders/${id}`;
+}
+
+/** The route of the repository `owner/name`. */
+export function repoPageRoute(fullName: string): string {
+  return `/repo/${fullName}`;
 }
 
 /** What a route of the library page shows. */
@@ -28,6 +37,10 @@ export function libraryPageOf(route: string): LibraryPage {
   }
   if (route === DUE_PAGE_ROUTE) {
     return { kind: 'due' };
+  }
+  const fullName = REPO_ROUTE.exec(route)?.[1];
+  if (fullName !== undefined) {
+    return { kind: 'repo', fullName };
   }
   const id = FOLDER_ROUTE.exec(route)?.[1];
   return id === undefined ? { kind: 'library' } : { kind: 'folder', id };
