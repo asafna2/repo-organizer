@@ -24,7 +24,7 @@ export default defineContentScript({
   async main() {
     const app = await createInjectionApp();
     if (app !== null) {
-      startInjection({ handlers: app.handlers, viewerLogin: app.viewerLogin });
+      startInjection({ handlers: app.handlers, viewerLogin: app.viewerLogin, stale: app.stale });
     }
   },
 });

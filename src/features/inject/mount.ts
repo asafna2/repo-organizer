@@ -146,6 +146,7 @@ export function createMounter(options: MounterOptions): Mounter {
       sweep();
     },
     keys: () => [...entries.keys()],
-    stale: () => false,
+    stale: () =>
+      [...entries.values()].some((entry) => !entry.host.isConnected || !entry.anchor.isConnected),
   };
 }

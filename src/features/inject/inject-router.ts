@@ -38,7 +38,10 @@ export function routePage(
 export function startInjection(options: InjectionOptions = {}): () => void {
   const handlers = options.handlers ?? {};
   const viewerLogin = options.viewerLogin ?? (() => null);
-  return observeNavigation((url, change) => {
-    routePage(url, viewerLogin(), handlers, change);
-  });
+  return observeNavigation(
+    (url, change) => {
+      routePage(url, viewerLogin(), handlers, change);
+    },
+    { stale: options.stale ?? (() => false) },
+  );
 }

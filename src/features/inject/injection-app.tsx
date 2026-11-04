@@ -1,9 +1,12 @@
 // The content script's controller (T7.08, T7.09, T7.27, PRD 3.1, 3.10). It asks the background for
 // `inject/context` (the token's login, the language, the switches of this page) at start and on
-// every navigation, then renders the surface of the page (surface-render.tsx). It follows GitHub's
-// color mode (D53) and reports a missing anchor or color mode once per page. "Hide" sends the key
-// of the page that was shown (security review L3) and removes everything at once; "Show" brings it
-// back. After a change in the panel, the summary of that repository is asked for again.
+// every navigation, then renders the surface of the page (surface-render.tsx). A navigation asks
+// for the summaries again (code review M2); new content at the same URL renders again with what
+// the page already has (H1), and a missing anchor is reported once per page, only when it is still
+// missing on the recheck (page-watch.ts). It follows GitHub's color mode (D53). "Hide" sends the
+// key of the page that was shown (security review L3) and removes everything at once; "Show"
+// brings it back. After a change in the panel, the summary of that repository is asked for again;
+// an answer that lands after the person left the page renders nothing (M1).
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger } from '@/shared/logger';
 import type { InjectDiagnosticReport } from '@/shared/messaging/protocol-inject';
@@ -13,7 +16,9 @@ import { defaultServices, type InjectServices } from './inject-services';
 import type { SurfaceHandlers } from './inject-router';
 import { createInjectStyleSheet } from './inject-styles';
 import { createMounter, type Mounter } from './mount';
+import type { PageChange } from './nav-observer';
 import { pageKeyOf, type GitHubPage } from './page-detect';
+import { createPageWatch } from './page-watch';
 import {
   renderHidden,
   renderSurface,
@@ -32,8 +37,7 @@ export interface InjectionAppDeps {
   ) => () => void;
 }
 
-/** How long after a navigation a still missing anchor is reported (code review H1). */
-export const REPORT_AFTER_MS = 2000;
+export { REPORT_AFTER_MS } from './page-watch';
 
 export interface InjectionApp {
   /** One handler per surface, for `startInjection` (inject-router.ts). */
@@ -73,12 +77,26 @@ interface Parts {
   readonly report: Report;
 }
 
+/**
+ * `navigation`: a new page (a fresh context, and the summaries asked again, code review M2);
+ * `content`: the same page with new DOM (its context and summaries kept); `refresh`: the same page
+ * after the person changed something (a fresh context, the changed summary asked again).
+ */
+type RenderKind = PageChange | 'refresh';
+
 interface Actions {
   readonly locale: () => InjectContext['locale'];
   readonly isLatest: (mine: number) => boolean;
-  readonly render: (page: GitHubPage) => void;
+  /** Code review M1: whether `page` is still the page on screen. */
+  readonly isShown: (page: GitHubPage) => boolean;
+  /** A missing anchor of render `mine`; reported only once the recheck is due (H1). */
+  readonly missed: (mine: number, surface: Surface, anchor: Anchor) => void;
+  readonly render: (page: GitHubPage, kind?: RenderKind) => void;
   readonly setHidden: (page: GitHubPage, hidden: boolean) => Promise<MessageKey | null>;
 }
+
+type Surface = InjectDiagnosticReport['surface'];
+type Anchor = InjectDiagnosticReport['anchor'];
 
 function scopeOf(parts: Parts, actions: Actions, page: GitHubPage, mine: number): RenderScope {
   return {
@@ -89,13 +107,15 @@ function scopeOf(parts: Parts, actions: Actions, page: GitHubPage, mine: number)
     document: parts.doc,
     isCurrent: () => actions.isLatest(mine),
     report: (surface, anchor) => {
-      parts.report(surface, anchor);
+      actions.missed(mine, surface, anchor);
     },
     onHide: () => actions.setHidden(page, true),
     onShow: () => actions.setHidden(page, false),
     onChanged: (fullName) => {
       parts.client.invalidate([fullName]);
-      actions.render(page);
+      if (actions.isShown(page)) {
+        actions.render(page, 'refresh');
+      }
     },
   };
 }
@@ -114,47 +134,109 @@ async function sendHidden(
   return answer.success ? null : answer.error;
 }
 
-function createController(parts: Parts, first: InjectContext) {
+/** "Hide" or "Show"; the page changes on screen only while it is still the page shown (M1). */
+async function hideOrShow(
+  parts: Parts,
+  actions: Actions,
+  page: GitHubPage,
+  hidden: boolean,
+  next: () => number,
+): Promise<MessageKey | null> {
+  const error = await sendHidden(parts, page, hidden);
+  if (error === null && actions.isShown(page) && hidden) {
+    renderHidden(scopeOf(parts, actions, page, next()), page);
+  } else if (error === null && actions.isShown(page)) {
+    actions.render(page, 'refresh');
+  }
+  return error;
+}
+
+/** The context of a render: kept for new content on the same page, else asked again. */
+function contextFor(parts: Parts, kind: RenderKind, known: InjectContext) {
+  return kind === 'content'
+    ? Promise.resolve({ success: true, data: known } as const)
+    : parts.services.send('inject/context', {});
+}
+
+interface RenderLoop {
+  readonly context: () => InjectContext;
+  readonly isLatest: (mine: number) => boolean;
+  /** Starts a newer render: every older one stops painting. */
+  readonly next: () => number;
+  readonly run: (
+    mine: number,
+    kind: RenderKind,
+    paint: (ctx: InjectContext) => Promise<void>,
+  ) => void;
+  readonly settled: () => Promise<void>;
+}
+
+/** The latest context and the order of renders: a slow answer never paints over a newer page. */
+function createRenderLoop(parts: Parts, first: InjectContext): RenderLoop {
   let context = first;
   let sequence = 0;
   let current: Promise<void> = Promise.resolve();
-  const actions: Actions = {
-    locale: () => context.locale,
+  return {
+    context: () => context,
     isLatest: (mine) => mine === sequence,
-    render: (page) => {
+    next: () => {
       sequence += 1;
-      const mine = sequence;
+      return sequence;
+    },
+    run: (mine, kind, paint) => {
       current = (async () => {
-        const answer = await parts.services.send('inject/context', {});
+        const answer = await contextFor(parts, kind, context);
         if (mine === sequence && !answer.success) {
           parts.mounter.clear();
         } else if (mine === sequence && answer.success) {
           context = answer.data;
-          await renderSurface(scopeOf(parts, actions, page, mine), page, context);
+          await paint(context);
         }
       })().catch(() => {
         logger.warn('An injection render failed.');
       });
     },
-    setHidden: async (page, hidden) => {
-      const error = await sendHidden(parts, page, hidden);
-      if (error === null && hidden) {
-        sequence += 1;
-        renderHidden(scopeOf(parts, actions, page, sequence), page);
-      } else if (error === null) {
-        actions.render(page);
+    settled: () => current,
+  };
+}
+
+function createController(parts: Parts, first: InjectContext) {
+  const loop = createRenderLoop(parts, first);
+  const watch = createPageWatch();
+  const actions: Actions = {
+    locale: () => loop.context().locale,
+    isLatest: loop.isLatest,
+    isShown: watch.isShown,
+    missed: (mine, surface, anchor) => {
+      if (watch.miss(mine)) {
+        parts.report(surface, anchor);
       }
-      return error;
     },
+    render: (page, kind = 'navigation') => {
+      if (kind === 'navigation') {
+        parts.client.invalidate();
+        watch.start(page, () => {
+          actions.render(page, 'content');
+        });
+      }
+      const mine = loop.next();
+      loop.run(mine, kind, async (context) => {
+        await renderSurface(scopeOf(parts, actions, page, mine), page, context);
+        watch.rendered(mine);
+      });
+    },
+    setHidden: (page, hidden) => hideOrShow(parts, actions, page, hidden, loop.next),
   };
   return {
     render: actions.render,
     leave: (): void => {
-      sequence += 1;
+      loop.next();
+      watch.stop();
       parts.mounter.clear();
     },
-    viewerLogin: () => context.viewerLogin,
-    settled: () => current,
+    stale: () => watch.missing() || parts.mounter.stale(),
+    viewerLogin: () => loop.context().viewerLogin,
+    settled: loop.settled,
   };
 }
 
@@ -199,7 +281,7 @@ export async function createInjectionApp(
       other: controller.leave,
     },
     viewerLogin: controller.viewerLogin,
-    stale: () => false,
+    stale: controller.stale,
     settled: controller.settled,
     stop: () => {
       stopMode();
