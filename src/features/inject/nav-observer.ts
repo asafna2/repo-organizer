@@ -16,8 +16,20 @@ function pageUrl(): string {
   return hash === '' ? href : href.slice(0, -hash.length);
 }
 
+/** `navigation`: a new URL (or the first page); `content`: new content at the same URL. */
+export type PageChange = 'navigation' | 'content';
+
+export interface NavigationOptions {
+  /** On a settle at the same URL: whether the last render needs another one. */
+  readonly stale?: () => boolean;
+}
+
 /** Calls `onPage(url)` once for the current page and once per later page; returns a stop. */
-export function observeNavigation(onPage: (url: string) => void): () => void {
+export function observeNavigation(
+  onPage: (url: string, change: PageChange) => void,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the stale check lands with its fix.
+  _options: NavigationOptions = {},
+): () => void {
   let rendered: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -29,7 +41,7 @@ export function observeNavigation(onPage: (url: string) => void): () => void {
     }
     rendered = url;
     try {
-      onPage(window.location.href);
+      onPage(window.location.href, 'navigation');
     } catch {
       logger.warn('An injection render failed.');
     }

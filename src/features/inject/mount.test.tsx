@@ -177,6 +177,29 @@ describe('createMounter', () => {
     expect(onField).toHaveBeenCalledTimes(1);
   });
 
+  // Code review H1: GitHub may remove a card or a header without a URL change; the observer then
+  // renders the page again, and the mount gets a fresh host.
+  it('is stale once a host or an anchor left the page, and fresh again after a mount', () => {
+    const { first, second } = page();
+    const mount = mounterOf();
+    const badge = { key: 'one', kind: 'badge', anchor: first, placement: 'after' } as const;
+    act(() => {
+      mount.mount(badge, '1');
+      mount.mount({ key: 'two', kind: 'badge', anchor: second, placement: 'after' }, '2');
+    });
+    expect(mount.stale()).toBe(false);
+
+    hosts()[0]?.remove();
+    expect(mount.stale()).toBe(true);
+    act(() => {
+      mount.mount(badge, '1');
+    });
+    expect(mount.stale()).toBe(false);
+
+    second.remove();
+    expect(mount.stale()).toBe(true);
+  });
+
   it('sweeps hosts it does not own, such as an empty copy from a page snapshot', () => {
     const { first } = page();
     const stale = document.createElement('div');

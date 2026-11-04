@@ -32,11 +32,16 @@ export interface InjectionAppDeps {
   ) => () => void;
 }
 
+/** How long after a navigation a still missing anchor is reported (code review H1). */
+export const REPORT_AFTER_MS = 2000;
+
 export interface InjectionApp {
   /** One handler per surface, for `startInjection` (inject-router.ts). */
   readonly handlers: SurfaceHandlers;
   /** The token's login from the latest context, so the router tells the viewer's own tabs apart. */
   readonly viewerLogin: () => string | null;
+  /** Whether the latest render missed its anchor or lost a piece (code review H1). */
+  readonly stale: () => boolean;
   /** Resolves once the latest render is done. */
   readonly settled: () => Promise<void>;
   readonly stop: () => void;
@@ -194,6 +199,7 @@ export async function createInjectionApp(
       other: controller.leave,
     },
     viewerLogin: controller.viewerLogin,
+    stale: () => false,
     settled: controller.settled,
     stop: () => {
       stopMode();

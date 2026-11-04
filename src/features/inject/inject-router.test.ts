@@ -42,12 +42,10 @@ describe('routePage', () => {
 
     routePage('https://github.com/example-org/toolkit', VIEWER, handlers);
 
-    expect(handlers['repo-page']).toHaveBeenCalledWith({
-      kind: 'repo-page',
-      owner: 'example-org',
-      repo: 'toolkit',
-      fullName: 'example-org/toolkit',
-    });
+    expect(handlers['repo-page']).toHaveBeenCalledWith(
+      { kind: 'repo-page', owner: 'example-org', repo: 'toolkit', fullName: 'example-org/toolkit' },
+      'navigation',
+    );
   });
 
   it('does nothing for a surface without a handler', () => {
@@ -80,6 +78,23 @@ describe('startInjection', () => {
     // Without a known viewer the stars tab is nobody's own, so nothing is routed to it.
     expect(handlers.other).toHaveBeenCalledOnce();
     expect(handlers['repos-tab']).toHaveBeenCalledOnce();
+  });
+
+  // Code review H1: new content at the same URL, or a stale render, reaches the same handler.
+  it('routes a stale page again as new content', async () => {
+    const handlers = spies();
+    let stale = false;
+    const stop = startInjection({ handlers, viewerLogin: () => VIEWER, stale: () => stale });
+
+    vi.advanceTimersByTime(NAV_SETTLE_MS);
+    stale = true;
+    document.body.append(document.createElement('div'));
+    await Promise.resolve();
+    vi.advanceTimersByTime(NAV_SETTLE_MS);
+    stop();
+
+    expect(handlers['stars-tab']).toHaveBeenNthCalledWith(1, expect.anything(), 'navigation');
+    expect(handlers['stars-tab']).toHaveBeenNthCalledWith(2, expect.anything(), 'content');
   });
 
   it('mounts nothing by default', () => {

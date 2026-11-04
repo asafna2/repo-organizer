@@ -38,6 +38,8 @@ export interface Mounter {
   /** Removes every piece at once ("hide", or a page without a surface). */
   readonly clear: () => void;
   readonly keys: () => readonly string[];
+  /** Whether a mounted host, or the anchor it was placed at, left the page. */
+  readonly stale: () => boolean;
 }
 
 export interface MounterOptions {
@@ -144,5 +146,6 @@ export function createMounter(options: MounterOptions): Mounter {
       sweep();
     },
     keys: () => [...entries.keys()],
+    stale: () => false,
   };
 }

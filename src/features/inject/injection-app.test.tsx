@@ -5,11 +5,12 @@
 // removes everything at once and leaves only "Show"; a switched-off surface shows nothing; a
 // missing anchor leaves the page as it is and is reported once.
 import { act, fireEvent, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { githubDomDocument, type GitHubDomFixture } from '../../../tests/fixtures/github-dom';
 import { servicesOf, summaryOf, type SendMock } from '../../../tests/support/inject-ui';
-import { createInjectionApp, type InjectionApp } from './injection-app';
+import { REPORT_AFTER_MS, createInjectionApp, type InjectionApp } from './injection-app';
 import { HOST_ATTRIBUTE, createMounter, type MountedPiece, type Mounter } from './mount';
+import type { PageChange } from './nav-observer';
 import type { GitHubPage } from './page-detect';
 
 const CONTEXT = {
@@ -95,10 +96,15 @@ async function start(
   return { app, doc, send, piece };
 }
 
-async function show(started: Started, page: GitHubPage): Promise<void> {
-  const handler = started.app.handlers[page.kind] as ((page: GitHubPage) => void) | undefined;
+async function show(
+  started: Started,
+  page: GitHubPage,
+  change: PageChange = 'navigation',
+): Promise<void> {
+  const handler = started.app.handlers[page.kind] as
+    ((page: GitHubPage, change: PageChange) => void) | undefined;
   await act(async () => {
-    handler?.(page);
+    handler?.(page, change);
     await started.app.settled();
   });
 }
@@ -226,12 +232,30 @@ describe('createInjectionApp on the stars tab', () => {
 });
 
 describe('createInjectionApp on a page without its anchors', () => {
-  it('leaves the page as it is and reports the missing list once', async () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Code review H1: a missing anchor is reported only when the recheck still misses it. */
+  async function recheck(started: Started): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(REPORT_AFTER_MS);
+      await started.app.settled();
+    });
+  }
+
+  it('leaves the page as it is and reports the missing list once, on the recheck', async () => {
     const doc = new DOMParser().parseFromString('<main><p>No cards here</p></main>', 'text/html');
     const before = doc.body.innerHTML;
     const started = await start(doc);
     await show(started, STARS);
-    await show(started, STARS);
+    expect(typesSent(started.send)).not.toContain('inject/diagnostic');
+    await recheck(started);
+    await show(started, STARS, 'content');
 
     expect(doc.body.innerHTML).toBe(before);
     const reports = started.send.mock.calls.filter(([type]) => type === 'inject/diagnostic');
@@ -249,6 +273,7 @@ describe('createInjectionApp on a page without its anchors', () => {
       repo: 'toolkit',
       fullName: 'example-org/toolkit',
     });
+    await recheck(started);
 
     expect(started.send).toHaveBeenCalledWith('inject/diagnostic', {
       surface: 'repo-page',
@@ -297,7 +322,7 @@ describe('createInjectionApp on the other surfaces', () => {
     const started = await start('stars-tab');
     await show(started, STARS);
     act(() => {
-      started.app.handlers.other?.({ kind: 'other' });
+      started.app.handlers.other?.({ kind: 'other' }, 'navigation');
     });
 
     expect(hosts(started.doc)).toEqual([]);
