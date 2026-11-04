@@ -17,6 +17,7 @@ import { I18nProvider } from '@/shared/i18n/use-t';
 import { sendContentMessage, type SendContent } from './content-send';
 import type { ColorMode } from './github-color-mode';
 import { MODE_ATTRIBUTE } from './inject-styles';
+import { createNoteDrafts, type NoteDrafts } from './note-drafts';
 
 export type Send = SendContent;
 
@@ -34,6 +35,8 @@ export interface InjectServices {
   readonly now: () => number;
   readonly timeZone: string;
   readonly mode: ModeStore;
+  /** Unsaved panel notes per repository (security review M-1: only Save writes). */
+  readonly drafts: NoteDrafts;
 }
 
 export function createModeStore(initial: ColorMode = 'light'): ModeStore {
@@ -65,6 +68,7 @@ export function defaultServices(mode: ModeStore = createModeStore()): InjectServ
     now: () => Date.now(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     mode,
+    drafts: createNoteDrafts(),
   };
 }
 
@@ -92,7 +96,8 @@ export interface InjectFrameProps {
 
 /**
  * The root of one piece: the services, the extension's language (`lang` and `dir` on this element
- * inside the shadow root, never on GitHub's page, D53) and GitHub's color mode.
+ * inside the shadow root, never on GitHub's page, D53) and GitHub's color mode. Security review
+ * M-1: never editable, whatever `contenteditable` the page puts on an ancestor of the host.
  */
 export function InjectFrame({ services, locale, children }: InjectFrameProps): ReactElement {
   const mode = useSyncExternalStore(services.mode.subscribe, services.mode.get);
@@ -103,6 +108,7 @@ export function InjectFrame({ services, locale, children }: InjectFrameProps): R
           className="ro-frame"
           lang={locale}
           dir={direction(locale)}
+          contentEditable={false}
           {...{ [MODE_ATTRIBUTE]: mode }}
         >
           {children}

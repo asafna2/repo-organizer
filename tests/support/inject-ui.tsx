@@ -7,6 +7,7 @@ import {
   type InjectServices,
   type Send,
 } from '../../src/features/inject/inject-services';
+import { createNoteDrafts } from '../../src/features/inject/note-drafts';
 import type { Locale } from '../../src/shared/i18n/locale';
 import type { AnnotationSummary } from '../../src/shared/messaging/protocol-inject';
 
@@ -71,6 +72,7 @@ export function servicesOf(send: SendMock, trusted = true): InjectServices {
     now: () => NOW,
     timeZone: 'UTC',
     mode: createModeStore('light'),
+    drafts: createNoteDrafts(),
   };
 }
 
