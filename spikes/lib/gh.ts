@@ -12,7 +12,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import type { TokenEnvName } from './core.ts';
-import { dig, isRecord, messageOf, redact, SpikeError, TEST_REPO_ENV, TOKEN_ENV_NAMES, UsageError } from './core.ts';
+import {
+  dig, isRecord, messageOf, out, redact, sequential, SpikeError, TEST_REPO_ENV, TOKEN_ENV_NAMES, UsageError,
+} from './core.ts';
 
 export * from './core.ts';
 
@@ -173,12 +175,23 @@ const KEPT_HEADERS: readonly string[] = [
 
 type Call = { readonly method: string; readonly target: string; readonly isMutation: boolean };
 
+// Error text keeps the path of fixed relative targets only. Absolute URLs (next-page
+// links, gist raw_url) are reduced to their host: their paths can name the account.
+function targetLabel(target: string): string {
+  if (target.startsWith('/')) return target.split('?')[0] ?? target;
+  try {
+    return new URL(target).host;
+  } catch {
+    return 'an invalid URL';
+  }
+}
+
 function assertAllowed(access: Access, call: Call): void {
   if (!access.network) {
-    throw new SpikeError(`Network is disabled in this mode; refused ${call.method} ${call.target}.`);
+    throw new SpikeError(`Network is disabled in this mode; refused ${call.method} ${targetLabel(call.target)}.`);
   }
   if (call.isMutation && access.mode !== 'confirm') {
-    throw new SpikeError(`Refused to send a mutation without --confirm (${call.method} ${call.target}).`);
+    throw new SpikeError(`Refused to send a mutation without --confirm (${call.method} ${targetLabel(call.target)}).`);
   }
 }
 
@@ -202,12 +215,20 @@ function buildHeaders(envName: TokenEnvName | null, url: URL, options: RestOptio
   return envName !== null && url.host === API_HOST ? { ...base, Authorization: `Bearer ${readToken(envName)}` } : base;
 }
 
-// The only network call site of the spikes.
+// fetch() reports most failures as "fetch failed" with the reason in error.cause.
+// Any URL in the text is dropped, so no path (which can name the account) is kept.
+function failureReason(error: unknown): string {
+  const cause = error instanceof Error && error.cause instanceof Error ? `: ${error.cause.message}` : '';
+  return `${messageOf(error)}${cause}`.replace(/https?:\/\/\S+/g, '<url>');
+}
+
+// The only network call site of the spikes. Redirects are refused (redirect: 'error'),
+// so a 3xx answer can never carry a request to a host outside ALLOWED_HOSTS.
 async function send(url: URL, init: RequestInit, timeoutMs: number): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    return await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
   } catch (error) {
-    throw new SpikeError(`Request to ${url.host}${url.pathname} failed: ${messageOf(error)}`);
+    throw new SpikeError(`Request to ${url.host} failed: ${failureReason(error)}`);
   }
 }
 
@@ -269,6 +290,39 @@ export function createClient(envName: TokenEnvName | null, access: Access): Clie
     return toGqlResult(await request(envName, access, call, { body: { query, variables } }));
   };
   return { envName, rest, graphql };
+}
+
+// ---------- one account for every token (LOW-9) ----------
+
+const VIEWER_ID = 'query { viewer { id } }';
+
+async function viewerId(client: Client): Promise<string | null> {
+  try {
+    const res = await client.graphql(VIEWER_ID);
+    const id = dig(res.data, 'viewer', 'id');
+    return res.ok && typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+// Read only. Compares the viewer id of every token; the ids are never printed or saved.
+// Different accounts always stop. strict (mutating spikes) also stops when an id cannot
+// be read; otherwise that is only reported.
+export async function requireSameAccount(clients: readonly Client[], strict: boolean): Promise<void> {
+  const unique = clients.filter((client, index) => clients.findIndex((other) => other.envName === client.envName) === index);
+  const ids = await sequential(unique, viewerId);
+  const known = new Set(ids.filter((id): id is string => id !== null));
+  const unknown = unique.filter((_, index) => ids[index] === null).map((client) => client.envName ?? 'anonymous');
+  if (known.size > 1) {
+    throw new SpikeError('The tokens belong to different GitHub accounts (ids are not shown). Use tokens of one account. Nothing was changed.');
+  }
+  if (unknown.length > 0 && strict) {
+    throw new SpikeError(`Could not read the account of ${unknown.join(', ')}, so the tokens may belong to different accounts. Nothing was changed.`);
+  }
+  out(unknown.length === 0
+    ? `Account check: all ${unique.length} tokens belong to the same account.`
+    : `Account check: could not confirm the account of ${unknown.join(', ')}; continuing (read only).`);
 }
 
 export function describeFailure(res: HttpResult | GqlResult): string {

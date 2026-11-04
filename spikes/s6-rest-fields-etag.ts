@@ -4,7 +4,10 @@
 // Only presence flags, statuses and rate-limit deltas are printed or saved.
 
 import type { Access, Client, HttpResult, TokenEnvName } from './lib/gh.ts';
-import { collectPages, createClient, describeFailure, dig, formatTable, isRecord, out, pageItems, pagesTruncated, yesNo } from './lib/gh.ts';
+import {
+  collectPages, createClient, describeFailure, dig, formatTable, isRecord, out, pageItems, pagesTruncated, requireSameAccount,
+  yesNo,
+} from './lib/gh.ts';
 import type { SpikeContext } from './lib/runner.ts';
 import { runSpike } from './lib/runner.ts';
 
@@ -21,6 +24,8 @@ type Times = { readonly id: number; readonly updated: number; readonly pushed: n
 
 function plan(): readonly string[] {
   return [
+    'Read only: check that both tokens belong to one account (viewer ids are compared, never printed; different',
+    '  accounts stop the run, an account that cannot be read is only reported).',
     `Fields: GET ${STARRED_PAGE_1} (Accept: ${STAR_ACCEPT}) with ${STAR_TOKEN},`,
     `  and GET ${OWNED} with ${REPOS_TOKEN}.`,
     `  Record whether every item has: ${FIELDS.join(', ')} (and starred_at on starred items).`,
@@ -142,6 +147,7 @@ function print(fields: Readonly<Record<string, unknown>>, etag: Readonly<Record<
 async function execute(_ctx: SpikeContext, access: Access): Promise<Readonly<Record<string, unknown>>> {
   const star = createClient(STAR_TOKEN, access);
   const repos = createClient(REPOS_TOKEN, access);
+  await requireSameAccount([star, repos], false);
   const fields = await fieldCheck(star, repos);
   const etag = await etagCheck(star);
   const since = await sinceCheck(repos);
