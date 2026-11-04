@@ -71,7 +71,7 @@ describe('owner/listRepos', () => {
       fullName: 'example-org/repo-2',
     });
 
-    const answer = await ask(router(db), ORG_PAGE, 'owner/listRepos', {
+    const answer = await ask(router(db), DASHBOARD_SENDER, 'owner/listRepos', {
       login: 'example-org',
       page: 1,
     });
@@ -97,14 +97,17 @@ describe('owner/listRepos', () => {
     ]);
   });
 
+  // Security review L-5: the injected button only opens the dashboard, so no github.com page may
+  // spend the token on an owner's list, not even the page of that owner.
   it.each([
+    ['the page of that owner', ORG_PAGE, 'example-org'],
     ['the viewer own profile', githubSender('/example-user'), 'example-user'],
     ['the page of another owner', githubSender('/someone-else'), 'example-org'],
     ['a repository page', githubSender('/example-org/repo-1'), 'example-org'],
   ])('refuses a request from %s', async (_label, sender, login) => {
     expect(await ask(router(getDb()), sender, 'owner/listRepos', { login, page: 1 })).toEqual({
       success: false,
-      error: 'errors.ownerImport.notOwnerPage',
+      error: 'errors.messaging.forbidden',
     });
   });
 
@@ -135,8 +138,8 @@ describe('owner/listRepos', () => {
     );
     const routed = router(getDb());
 
-    await ask(routed, ORG_PAGE, 'owner/listRepos', { login: 'example-org', page: 1 });
-    await ask(routed, ORG_PAGE, 'owner/listRepos', { login: 'example-org', page: 2 });
+    await ask(routed, DASHBOARD_SENDER, 'owner/listRepos', { login: 'example-org', page: 1 });
+    await ask(routed, DASHBOARD_SENDER, 'owner/listRepos', { login: 'example-org', page: 2 });
 
     expect(owners).toBe(1);
   });
@@ -149,7 +152,7 @@ describe('owner/listRepos', () => {
       }),
     ).toEqual({ success: false, error: 'errors.messaging.forbidden' });
     expect(
-      await ask(router(getDb()), ORG_PAGE, 'owner/listRepos', { login: '../x', page: 1 }),
+      await ask(router(getDb()), DASHBOARD_SENDER, 'owner/listRepos', { login: '../x', page: 1 }),
     ).toEqual({ success: false, error: 'errors.messaging.invalid' });
   });
 
@@ -161,13 +164,13 @@ describe('owner/listRepos', () => {
     );
 
     expect(
-      await ask(router(getDb(), null), ORG_PAGE, 'owner/listRepos', {
+      await ask(router(getDb(), null), DASHBOARD_SENDER, 'owner/listRepos', {
         login: 'example-org',
         page: 1,
       }),
     ).toEqual({ success: false, error: 'errors.sync.noToken' });
     expect(
-      await ask(router(getDb()), githubSender('/nobody-here'), 'owner/listRepos', {
+      await ask(router(getDb()), DASHBOARD_SENDER, 'owner/listRepos', {
         login: 'nobody-here',
         page: 1,
       }),

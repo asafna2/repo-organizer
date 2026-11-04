@@ -20,6 +20,8 @@ const CONTENT_MESSAGES = { ...injectMessages, ...libraryMessages } as const;
 
 export type ContentMessageType = keyof typeof CONTENT_MESSAGES;
 
+export const CONTENT_MESSAGE_TYPES: readonly string[] = Object.keys(CONTENT_MESSAGES);
+
 const successSchema = z.object({ success: z.literal(true), data: z.unknown() });
 const failureSchema = z.object({ success: z.literal(false), error: z.string() });
 

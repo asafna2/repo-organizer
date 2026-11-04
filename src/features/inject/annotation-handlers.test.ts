@@ -353,7 +353,7 @@ describe('annotations/get and annotations/update', () => {
   });
 });
 
-describe('tags/search, tags/create and folders/list', () => {
+describe('tags/search and tags/create', () => {
   it('finds live tags by name, those that start with the query first', async () => {
     const db = getDb();
     const tags = createTagStore(db, testStoreDeps(db, 't'));
@@ -394,22 +394,11 @@ describe('tags/search, tags/create and folders/list', () => {
     expect(again).toEqual(first);
   });
 
-  it('lists the live folders for a picker, without their memberships', async () => {
+  // Security review L-5: no injected surface lists folders, so a page cannot read the folder tree.
+  it('has no folders/list for a github.com page', async () => {
     const db = getDb();
-    await db.folders.bulkPut([
-      folderFixture('f-top', { name: 'Top', position: 2 }),
-      folderFixture('f-child', { name: 'Child', parentId: 'f-top', position: 1 }),
-      folderFixture('f-gone', { deletedAt: '2026-11-02T00:00:00.000Z' }),
-    ]);
+    await db.folders.bulkPut([folderFixture('f-top', { name: 'Top', position: 2 })]);
 
-    expect(await ask(router(db), STARS, 'folders/list', {})).toEqual({
-      success: true,
-      data: {
-        folders: [
-          { id: 'f-child', parentId: 'f-top', name: 'Child', position: 1 },
-          { id: 'f-top', parentId: null, name: 'Top', position: 2 },
-        ],
-      },
-    });
+    expect(await ask(router(db), STARS, 'folders/list', {})).toMatchObject({ success: false });
   });
 });

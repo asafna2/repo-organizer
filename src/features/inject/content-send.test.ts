@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { RequestPayload } from '@/shared/messaging/protocol';
-import { sendContentMessage } from './content-send';
+import { CONTENT_MESSAGE_TYPES, sendContentMessage, type ContentMessageType } from './content-send';
 
 /** Plays the background: answers every message with `response`. */
 function answerWith(response: unknown) {
@@ -18,6 +18,22 @@ function answerWith(response: unknown) {
   );
   return seen;
 }
+
+describe('the content messages', () => {
+  // Security review L-5: the sender's map is built from the types whose senders include the
+  // content script, so a type only extension pages may send never leaves a github.com page.
+  it('hold only the types a github.com page may send', async () => {
+    const seen = answerWith({ success: true, data: {} });
+
+    expect(CONTENT_MESSAGE_TYPES).toContain('annotations/update');
+    expect(CONTENT_MESSAGE_TYPES).not.toContain('capture/activeTab');
+    const extensionOnly: string = 'capture/activeTab';
+    const answer = await sendContentMessage(extensionOnly as ContentMessageType, {});
+
+    expect(answer).toEqual({ success: false, error: 'errors.messaging.unsupported' });
+    expect(seen).not.toHaveBeenCalled();
+  });
+});
 
 describe('sendContentMessage', () => {
   it('sends { type, payload } and returns the validated data', async () => {

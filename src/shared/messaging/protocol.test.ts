@@ -46,7 +46,7 @@ describe('messageDefinitions', () => {
   // Security review L9: a new type the content script may send is a reviewed change of this list,
   // not something a prefix lets through. M1, M3: no link URL leaves through links/listByOwner, and
   // no message deletes from github.com (links/remove and saved/remove are gone; a page opens the
-  // dashboard for that).
+  // dashboard for that). UI review L-5: owner/listRepos is the dashboard's, and folders/list is gone.
   it('accepts the content script on exactly the reviewed message types (Phase 7)', () => {
     const fromContent = Object.entries(messageDefinitions)
       .filter(([, definition]) =>
@@ -60,7 +60,6 @@ describe('messageDefinitions', () => {
       'annotations/get',
       'annotations/update',
       'dashboard/open',
-      'folders/list',
       'inject/context',
       'inject/diagnostic',
       'inject/hidePage',
@@ -68,13 +67,13 @@ describe('messageDefinitions', () => {
       'links/listByOwner',
       'links/open',
       'links/update',
-      'owner/listRepos',
       'saved/add',
       'tags/create',
       'tags/search',
     ]);
     expect(Object.hasOwn(messageDefinitions, 'links/remove')).toBe(false);
     expect(Object.hasOwn(messageDefinitions, 'saved/remove')).toBe(false);
+    expect(Object.hasOwn(messageDefinitions, 'folders/list')).toBe(false);
   });
 
   // Security review M3: what each content script message spends of its tab's budget.
@@ -92,7 +91,6 @@ describe('messageDefinitions', () => {
       'annotations/get': [],
       'annotations/update': ['write'],
       'dashboard/open': ['open'],
-      'folders/list': [],
       'inject/context': [],
       'inject/diagnostic': ['report'],
       'inject/hidePage': ['write'],
@@ -100,18 +98,14 @@ describe('messageDefinitions', () => {
       'links/listByOwner': [],
       'links/open': ['open'],
       'links/update': ['write'],
-      'owner/listRepos': ['token'],
       'saved/add': ['write', 'token'],
       'tags/create': ['write'],
       'tags/search': [],
     });
   });
 
-  it('accepts owner/listRepos from extension pages too, for the dashboard import (T7.23)', () => {
-    expect(messageDefinitions['owner/listRepos'].senders).toEqual([
-      'github-content',
-      'extension-page',
-    ]);
+  it('accepts owner/listRepos from extension pages only, for the dashboard import (L-5)', () => {
+    expect(messageDefinitions['owner/listRepos'].senders).toEqual(['extension-page']);
   });
 
   // Security review L9: a type defined in two parts would silently take the senders of the later.
