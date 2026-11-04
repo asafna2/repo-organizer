@@ -91,6 +91,17 @@ export type AnnotationDetail = z.output<typeof annotationDetailSchema>;
 export const DASHBOARD_ROUTE = /^#\/[a-z\d/_-]{0,64}$/iu;
 /** `#/repo/` and a 39-character login, a slash and a 100-character repository name. */
 const ROUTE_MAX = 160;
+const OWNER_IMPORT_ROUTE = '#/owner-import/';
+
+function isOwnerImportOpen(payload: unknown): boolean {
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'route' in payload &&
+    typeof payload.route === 'string' &&
+    payload.route.startsWith(OWNER_IMPORT_ROUTE)
+  );
+}
 
 const diagnosticReasonSchema = z.enum(['missing-anchor', 'missing-color-mode']);
 const diagnosticAnchorSchema = z.enum(['repo-cards', 'repo-title', 'main', 'html-color-mode']);
@@ -161,6 +172,8 @@ export const injectMessages = {
     response: z.strictObject({ opened: z.boolean() }),
     senders: ['github-content', 'extension-page'],
     cost: ['open'],
+    // UI security review L-4: the owner import route lists the owner with the token as it opens.
+    payloadCost: (payload) => (isOwnerImportOpen(payload) ? ['token'] : []),
   },
   /** The injection's context: the token's login, the language, the switches of the sender's page. */
   'inject/context': {

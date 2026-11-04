@@ -35,6 +35,8 @@ export interface MessageDefinition {
   readonly senders: readonly SenderKind[];
   /** What a message from the content script spends (M3); none for reads. */
   readonly cost?: readonly ContentCost[];
+  /** What this payload spends on top of `cost` (UI security review L-4); none by default. */
+  readonly payloadCost?: (payload: unknown) => readonly ContentCost[];
 }
 
 export type Protocol = Readonly<Record<string, MessageDefinition>>;

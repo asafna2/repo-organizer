@@ -125,7 +125,7 @@ export function contentAdmission(
   budget: ContentBudget,
 ): (definition: MessageDefinition, payload: unknown, call: HandlerContext) => MessageKey | null {
   return (definition, payload, { sender, senderKind }) => {
-    const costs = definition.cost ?? [];
+    const costs = [...(definition.cost ?? []), ...(definition.payloadCost?.(payload) ?? [])];
     if (senderKind !== 'github-content' || costs.length === 0) {
       return null;
     }
