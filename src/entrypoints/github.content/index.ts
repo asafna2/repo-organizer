@@ -21,6 +21,9 @@ export default defineContentScript({
     'https://github.com/sessions/*',
     'https://github.com/password_reset*',
   ],
+  // Security review L-1: no window.postMessage of WXT's start, which names the extension's id to
+  // every script of the page. main() takes no WXT context, so ending it changes nothing.
+  noScriptStartedPostMessage: true,
   async main() {
     const app = await createInjectionApp();
     if (app !== null) {
