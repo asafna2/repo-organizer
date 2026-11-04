@@ -45,6 +45,26 @@ export const EMPTY_THROTTLE_STATE: ThrottleState = {
   strikes: 0,
 };
 
+/**
+ * Security review L-6: the state as the clock allows it, no grant after `now` (the clock went back
+ * after a burst) and no pause beyond `now + MAX_PAUSE_MS` (a pause kept while the clock ran fast).
+ * Kept, so the grants age out an hour from now and the pause ends, instead of staying ahead for
+ * as long as the clock was off. The same state when nothing was off.
+ */
+export function clampToClock(state: ThrottleState, now: number): ThrottleState {
+  const ahead = state.grants.some((grant) => grant > now);
+  const pauseCap = now + MAX_PAUSE_MS;
+  const longPause = state.pausedUntil !== null && state.pausedUntil > pauseCap;
+  if (!ahead && !longPause) {
+    return state;
+  }
+  return {
+    ...state,
+    grants: state.grants.map((grant) => Math.min(grant, now)),
+    pausedUntil: longPause ? pauseCap : state.pausedUntil,
+  };
+}
+
 /** The grants that count at `now`, oldest first: a future one (the clock went back) as now. */
 function liveGrants(grants: readonly number[], now: number): readonly number[] {
   return grants

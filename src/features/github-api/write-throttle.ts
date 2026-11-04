@@ -19,6 +19,7 @@ import type { GitHubClient } from './http-client';
 import {
   EMPTY_THROTTLE_STATE,
   WRITE_BUDGET,
+  clampToClock,
   estimateDoneAt,
   nextSlot,
   throttleStateSchema,
@@ -132,11 +133,21 @@ function later(ctx: Context): Acquired {
   return { granted: false, retryAt: ctx.clock.now() + Math.max(ctx.budget.minIntervalMs, 1) };
 }
 
+/** Under the lock: the stored state clamped to the clock, kept when it changed (review L-6). */
+async function readClamped(ctx: Context, now: number): Promise<ThrottleState> {
+  const read = await readState(ctx);
+  const state = clampToClock(read, now);
+  if (state !== read) {
+    await ctx.storage.set({ [WRITE_THROTTLE_KEY]: state });
+  }
+  return state;
+}
+
 async function acquire(ctx: Context): Promise<Acquired> {
   try {
     const outcome = await locked(ctx, async (): Promise<Acquired> => {
-      const state = await readState(ctx);
       const now = ctx.clock.now();
+      const state = await readClamped(ctx, now);
       const slot = nextSlot(state, now, ctx.budget);
       if (slot > now) {
         return { granted: false, retryAt: slot };
@@ -204,8 +215,9 @@ function afterAnswer(
 async function report(ctx: Context, outcome: Result<unknown, GitHubApiError>): Promise<void> {
   try {
     await locked(ctx, async () => {
-      const state = await readState(ctx);
-      const next = afterAnswer(state, ctx.clock.now(), outcome);
+      const now = ctx.clock.now();
+      const state = await readClamped(ctx, now);
+      const next = afterAnswer(state, now, outcome);
       if (next !== state) {
         await ctx.storage.set({ [WRITE_THROTTLE_KEY]: next });
       }
