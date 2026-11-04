@@ -85,7 +85,8 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await site.goto(REPOS);
   await expect(hosts(site, 'badge')).toHaveCount(2);
 
-  // A repository page of the library: the panel after its header, with the summary.
+  // A repository page of the library: the panel before GitHub's React root (code review M3), with
+  // the summary.
   await site.goto(REPO);
   await expect(hosts(site, 'panel')).toHaveCount(1);
   await expect.poll(texts('panel')).toContain(en['inject.panel.open']);
