@@ -50,7 +50,7 @@ async function openFromToolbar(context: BrowserContext): Promise<Page> {
   await expect(site.locator('[data-repo-organizer="toolbar"]')).toHaveCount(1);
   // The button's text has bidi isolates around the login; pieceTexts drops them.
   const label = t('inject.owner.import', { login: TEAM_OWNER });
-  const shown = label.replace(/[⁨⁩]/gu, '');
+  const shown = label.replace(/[\u2068\u2069]/gu, '');
   // React renders inside the closed root after the host is placed: poll its text.
   await expect.poll(async () => (await pieceTexts(site, 'toolbar')).join(' ')).toContain(shown);
   await clickButton(site, label);
