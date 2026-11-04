@@ -55,7 +55,7 @@ export const injectUiEn = {
   'inject.links.none': 'No links yet',
   'settings.inject.title': 'On github.com',
   'settings.inject.intro':
-    'Repo Organizer shows your tags, notes and links on these github.com pages. It never shows your token there.',
+    'Repo Organizer shows your tags, notes and links on these github.com pages. It never shows your token there, and never asks for it.',
   'settings.inject.enabled': 'Show Repo Organizer on github.com',
   'settings.inject.surfaces': 'Pages',
   'settings.inject.surface.stars-tab': 'Your stars tab',

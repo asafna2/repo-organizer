@@ -54,7 +54,7 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'inject.links.none': 'עדיין אין קישורים',
   'settings.inject.title': 'ב-github.com',
   'settings.inject.intro':
-    'Repo Organizer מציג את התגים, ההערות והקישורים בדפים האלה של github.com, ולעולם לא מציג שם את הטוקן.',
+    'Repo Organizer מציג את התגים, ההערות והקישורים בדפים האלה של github.com. הוא לעולם לא מציג שם את הטוקן ולעולם לא מבקש אותו.',
   'settings.inject.enabled': 'הצגת Repo Organizer ב-github.com',
   'settings.inject.surfaces': 'דפים',
   'settings.inject.surface.stars-tab': 'טאב הכוכבים שלך',
