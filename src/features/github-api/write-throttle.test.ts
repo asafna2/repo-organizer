@@ -205,6 +205,38 @@ describe('the shared write bucket', () => {
     );
   });
 
+  // Security review L-6: a pause or grants stamped while the clock ran ahead would block every
+  // write until the wall time caught up; the stored state is clamped to the clock and kept.
+  it('clamps a pause far ahead of the clock to an hour, and keeps the clamp', async () => {
+    const { throttle, clock } = context();
+    await fakeBrowser.storage.local.set({
+      [WRITE_THROTTLE_KEY]: { v: 1, grants: [], pausedUntil: NOW + 10 * 3_600_000, strikes: 0 },
+    });
+
+    expect(await throttle.acquire()).toEqual({ granted: false, retryAt: NOW + 3_600_000 });
+    expect(await stored()).toMatchObject({ pausedUntil: NOW + 3_600_000 });
+    clock.advance(3_600_000);
+
+    expect(await throttle.acquire()).toEqual({ granted: true, at: NOW + 3_600_000 });
+  });
+
+  it('counts grants stamped in the future as now, keeps them so, and lets them age out', async () => {
+    const { throttle, clock } = context();
+    const ahead = NOW + 2 * 3_600_000;
+    const grants = Array.from({ length: 450 }, (_, index) => ahead + index);
+    await fakeBrowser.storage.local.set({
+      [WRITE_THROTTLE_KEY]: { v: 1, grants, pausedUntil: null, strikes: 0 },
+    });
+
+    expect(await throttle.acquire()).toEqual({ granted: false, retryAt: NOW + 3_600_000 });
+    expect((await stored()) as { grants: readonly number[] }).toMatchObject({
+      grants: Array.from({ length: 450 }, () => NOW),
+    });
+    clock.advance(3_600_000);
+
+    expect(await throttle.acquire()).toEqual({ granted: true, at: NOW + 3_600_000 });
+  });
+
   it('estimates when the next writes will all have started', async () => {
     const { throttle } = context();
 
