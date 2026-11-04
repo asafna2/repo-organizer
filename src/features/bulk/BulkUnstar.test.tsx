@@ -65,7 +65,10 @@ function release(): void {
 }
 
 const GITHUB = {
-  rest: () => Promise.resolve(testClient()),
+  // T7.23: the star writes go through the write client of the stored token. The read client has
+  // no token here, so a write sent through it would fail.
+  rest: () => Promise.resolve(null),
+  write: () => Promise.resolve(testClient()),
   graphql: () => Promise.resolve(null),
   wait: testWait,
   throttle: createWriteThrottle({ clock: bucketClock, wait: testWait }),
