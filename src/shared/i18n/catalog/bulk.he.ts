@@ -10,7 +10,7 @@ export const bulkHe: CatalogShape<typeof bulkEn> = {
   'errors.bulk.restarFailed': 'GitHub לא סימן שוב את הריפו הזה בכוכב (HTTP {status}).',
   'errors.bulk.undoGone': 'כבר אי אפשר לבטל את הפעולה הזו: היא בת יותר מ-7 ימים, או שכבר בוטלה.',
   'errors.bulk.needsGitHub':
-    'הפעולה הזו משנה את הכוכבים שלך ב-GitHub, ולכן היא רצה דרך GitHub, ריפו אחד בשנייה.',
+    'הפעולה הזו משנה את הכוכבים שלך ב-GitHub, ולכן היא רצה דרך GitHub, בתקציב שכל הכתיבות של התוסף ל-GitHub חולקות: אחת לשנייה, 60 לדקה ו-450 לשעה.',
   'bulk.warning.createsTag': {
     one: 'ייווצר תג חדש.',
     two: 'ייווצרו שני תגים חדשים.',

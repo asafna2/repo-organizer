@@ -211,13 +211,10 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
   'bulk.unstar.choice': 'אחרי הסרת הכוכב',
   'bulk.unstar.keep': 'להשאיר אותם שמורים בתוסף (מומלץ)',
   'bulk.unstar.remove': 'להסיר אותם מהספרייה; התגים, ההערות והקישורים שלהם נשמרים',
-  'bulk.unstar.estimate': {
-    one: 'הבקשות ל-GitHub נשלחות אחת לשנייה: בערך שנייה אחת.',
-    two: 'הבקשות ל-GitHub נשלחות אחת לשנייה: בערך שתי שניות.',
-    other: 'הבקשות ל-GitHub נשלחות אחת לשנייה: בערך {count} שניות.',
-  },
+  'bulk.unstar.estimate':
+    'כל הכתיבות של התוסף ל-GitHub חולקות תקציב אחד: אחת לשנייה, 60 לדקה ו-450 לשעה. זה ייקח בערך {duration}.',
   'bulk.unstar.hourly':
-    'GitHub מקבל בערך 450 בקשות כאלה בשעה, ולכן הריצה עלולה להיעצר במגבלה הזו; את השאר אפשר להסיר אחר כך.',
+    'יותר מ-450 בשעה: הריצה ממתינה לתקציב השעתי, ולכן צריך להשאיר את הדף הזה פתוח. אם GitHub עוצר אותה בכל זאת, את השאר אפשר להסיר אחר כך.',
   'bulk.unstar.confirm': {
     one: 'הסרת הכוכב מריפו אחד',
     two: 'הסרת הכוכב משני ריפוזיטוריז',
@@ -226,7 +223,8 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
   'bulk.run.title.unstar': 'מסירים כוכבים ב-GitHub',
   'bulk.run.title.restar': 'מסמנים שוב בכוכב ב-GitHub',
   'bulk.run.progress': '{done} מתוך {total} בוצעו',
-  'bulk.run.working': 'ריפו אחד בשנייה. ביטול עוצר לפני הריפו הבא; מה שכבר בוצע נשאר.',
+  'bulk.run.working':
+    'לכל היותר ריפו אחד בשנייה, בתוך תקציב הכתיבה המשותף. ביטול עוצר לפני הריפו הבא; מה שכבר בוצע נשאר.',
   'bulk.run.close': 'סגירה',
   'bulk.report.done': {
     one: 'הכוכב הוסר מריפו אחד.',
@@ -318,7 +316,7 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
     two: 'אפשר לבטל שני שינויים.',
     other: 'אפשר לבטל {count} שינויים.',
   },
-  'history.github': 'הביטול מסמן אותם שוב בכוכב ב-GitHub, אחד בשנייה.',
+  'history.github': 'הביטול מסמן אותם שוב בכוכב ב-GitHub, בתוך תקציב הכתיבה המשותף.',
   'history.none': 'כל מה שהפעולה שינתה נערך מאז, ולכן לא נשאר מה לבטל.',
   'history.back': 'חזרה לספרייה',
   'history.tags': 'אפשר לבטל מחיקה או מיזוג של תג בהיסטוריית הפעולות.',

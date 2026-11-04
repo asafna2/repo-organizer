@@ -3,7 +3,7 @@
 // together or not at all (a failed write rolls both back). First it checks what every step needs
 // (a live tag or folder: the plan may be older than a delete), so a refusal writes nothing; then
 // each step writes only what is not already so. A plan that changes nothing records no entry. An
-// unstar goes to GitHub, one repository a second, so it is the unstar runner's, not this.
+// unstar goes to GitHub, in the shared write bucket, so it is the unstar runner's, not this.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { RecordPatch } from '@/shared/db/undo-types';
 import { guardedWrite, userStoreContext, type UserStoreError } from '@/shared/db/user-store';

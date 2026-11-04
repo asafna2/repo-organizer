@@ -169,13 +169,12 @@ export const bulkUiEn = {
   'bulk.unstar.choice': 'After unstarring',
   'bulk.unstar.keep': 'Keep them saved in the extension (recommended)',
   'bulk.unstar.remove': 'Remove them from the library; their tags, notes and links stay',
-  'bulk.unstar.estimate': {
-    one: 'GitHub is asked once a second: about 1 second.',
-    other: 'GitHub is asked once a second: about {count} seconds.',
-  },
+  // T7.23 (PRD 3.8): the write bucket every GitHub write of the extension shares.
+  'bulk.unstar.estimate':
+    'Every GitHub write of the extension shares one budget: one a second, 60 a minute and 450 an hour. This takes about {duration}.',
   // Review L1 (PRD 3.8): GitHub takes about 450 star writes an hour.
   'bulk.unstar.hourly':
-    'GitHub takes about 450 of these an hour, so the run may stop at that limit; the rest can be unstarred later.',
+    'More than 450 in an hour: the run waits for the hourly budget, so keep this page open. If GitHub stops it anyway, the rest can be unstarred later.',
   'bulk.unstar.confirm': {
     one: 'Unstar 1 repository',
     other: 'Unstar {count} repositories',
@@ -184,7 +183,7 @@ export const bulkUiEn = {
   'bulk.run.title.restar': 'Starring again on GitHub',
   'bulk.run.progress': '{done} of {total} done',
   'bulk.run.working':
-    'One repository a second. Cancel stops before the next one; what is done stays.',
+    'At most one repository a second, within the shared write budget. Cancel stops before the next one; what is done stays.',
   'bulk.run.close': 'Close',
   'bulk.report.done': {
     one: 'Unstarred 1 repository.',
@@ -264,7 +263,7 @@ export const bulkUiEn = {
     one: '1 change can be undone.',
     other: '{count} changes can be undone.',
   },
-  'history.github': 'Undo stars them again on GitHub, one a second.',
+  'history.github': 'Undo stars them again on GitHub, within the shared write budget.',
   'history.none': 'Everything it changed was edited since, so nothing is left to undo.',
   'history.back': 'Back to the library',
   'history.tags': 'Deleting or merging a tag can be undone in the undo history.',

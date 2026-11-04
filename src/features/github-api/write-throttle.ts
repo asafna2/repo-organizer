@@ -241,7 +241,11 @@ export function createWriteThrottle(options: WriteThrottleOptions = {}): WriteTh
     nextSlotAt: async () => nextSlot(await readState(ctx), ctx.clock.now(), ctx.budget),
     estimateDoneAt: async (count) =>
       estimateDoneAt(await readState(ctx), ctx.clock.now(), count, ctx.budget),
-    estimateWaitMs: () => Promise.resolve(0),
+    estimateWaitMs: async (count) => {
+      const state = await readState(ctx);
+      const now = ctx.clock.now();
+      return estimateDoneAt(state, now, count, ctx.budget) - now;
+    },
   };
 }
 

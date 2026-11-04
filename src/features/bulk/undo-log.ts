@@ -51,7 +51,7 @@ export interface UndoOutcome {
 
 export interface UndoReport extends UndoOutcome {
   readonly entry: UndoEntry;
-  /** An unstar: the undo stars again on GitHub first (undoUnstar), one repository a second. */
+  /** An unstar: the undo stars again on GitHub first (undoUnstar), in the shared write bucket. */
   readonly needsGitHub: boolean;
   /** How many records (for an unstar, repositories) the undo would write back now. */
   readonly undoable: number;

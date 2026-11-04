@@ -12,8 +12,8 @@
 // bucket every GitHub write shares (github-api/write-throttle.ts: one a second, 60 a minute and
 // 450 an hour, below the roughly 500 an hour of GitHub's content-creation limit, PRD 3.8), and
 // each answer reports to it, so a rate limit pauses every writer. A secondary limit still stops
-// the run, and the rest is reported as not tried, ready for a later run. The preview's time
-// estimate is still one repository a second.
+// the run, and the rest is reported as not tried, ready for a later run. The confirmation's time
+// estimate comes from the same bucket (UnstarConfirm.tsx, `estimateWaitMs`).
 import { createSyncLock, type SyncLock } from '@/features/corpus/sync-lock';
 import {
   GitHubAuthError,
