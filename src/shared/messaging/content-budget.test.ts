@@ -118,6 +118,19 @@ describe('contentAdmission', () => {
     ).toBe(null);
   });
 
+  // Security review L-4: the owner import route lists the owner with the token as it opens, so a
+  // page that opens it spends a token request as well as an open; other routes spend an open.
+  it('charges a token request as well as an open for the owner import route', () => {
+    const open = messageDefinitions['dashboard/open'];
+    const limits = { ...noBudget(), opens: 10, tokenReads: 1, tokenReadsAllTabs: 30 };
+    const admit = contentAdmission(createContentBudget({ clock: manualClock(NOW), limits }));
+    const from = { sender: tab(4), senderKind: 'github-content' } as const;
+
+    expect(admit(open, { route: '#/owner-import/example-org' }, from)).toBe(null);
+    expect(admit(open, { route: '#/owner-import/example-team' }, from)).toBe('errors.inject.busy');
+    expect(admit(open, { route: '#/due' }, from)).toBe(null);
+  });
+
   it('refuses a change from a content script that names no tab', () => {
     const admit = contentAdmission(budgetAt().budget);
 
