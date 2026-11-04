@@ -178,6 +178,27 @@ describe('unstar with the Starring write permission', () => {
     expect(writes).toEqual([]);
   });
 
+  it('estimates by the same rules on an empty bucket when the stored budget cannot be read', async () => {
+    const broken = {
+      ...GITHUB,
+      throttle: {
+        ...GITHUB.throttle,
+        estimateWaitMs: () => Promise.reject(new Error('The storage is gone.')),
+      },
+    };
+    const views = await seedViews(db, 3);
+    renderIn('en', <BulkPane db={db} views={views} github={broken} canWriteStars />);
+    selectRepo(1);
+    selectRepo(2);
+
+    fireEvent.click(barButton(en['bulk.action.unstar']));
+
+    const confirm = dialogNamed('Unstar 2 repositories on GitHub?');
+    expect(
+      await within(confirm).findByText(t('bulk.unstar.estimate', { duration: '2 seconds' })),
+    ).toBeDefined();
+  });
+
   it('unstars keeping them saved, reports it, and the undo stars them again', async () => {
     const views = await seedViews(db, 3);
     renderIn('en', <BulkPane db={db} views={views} github={GITHUB} canWriteStars />);
