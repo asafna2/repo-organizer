@@ -154,19 +154,35 @@ describe('findListSlot and findPanelSlot (T7.08)', () => {
     expect(findListSlot([])).toBeNull();
   });
 
-  it('puts the panel of a repository page after the header that holds its title', () => {
+  // Code review M3: a host inside GitHub's React root breaks its hydration, so the panel goes
+  // before that root (or the turbo-frame), outside the DOM React manages.
+  it('puts the panel of a repository page before the React root that holds its title', () => {
     const title = findRepoTitle(githubDomDocument('repo-page'), 'example-user/Hello-World');
     const slot = title === null ? null : findPanelSlot(title);
 
-    expect(slot?.tagName).toBe('HEADER');
-    expect(title !== null && slot?.contains(title) === true).toBe(true);
+    expect(slot?.anchor.tagName).toBe('REACT-APP');
+    expect(slot?.placement).toBe('before');
+    expect(title !== null && slot?.anchor.contains(title) === true).toBe(true);
   });
 
-  it('falls back to the title itself on a page without a header or heading', () => {
-    const anchor = document.createElement('a');
-    anchor.setAttribute('href', '/example-org/toolkit');
-    document.createElement('div').append(anchor);
+  function titleIn(markup: string): HTMLAnchorElement {
+    const anchor = new DOMParser().parseFromString(markup, 'text/html').querySelector('a');
+    if (anchor === null) {
+      throw new Error('The markup has no title anchor.');
+    }
+    return anchor;
+  }
 
-    expect(findPanelSlot(anchor)).toBe(anchor);
+  it('falls back to the turbo-frame, then after the header, then after the title', () => {
+    const framed = titleIn('<turbo-frame><header><a href="/o/r">r</a></header></turbo-frame>');
+    const headed = titleIn('<header><strong><a href="/o/r">r</a></strong></header>');
+    const bare = titleIn('<a href="/example-org/toolkit">toolkit</a>');
+
+    expect(findPanelSlot(framed)).toEqual({
+      anchor: framed.closest('turbo-frame'),
+      placement: 'before',
+    });
+    expect(findPanelSlot(headed)).toEqual({ anchor: headed.closest('header'), placement: 'after' });
+    expect(findPanelSlot(bare)).toEqual({ anchor: bare, placement: 'after' });
   });
 });

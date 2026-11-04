@@ -94,15 +94,20 @@ export function findListSlot(cards: readonly RepoCard[]): Element | null {
   return list;
 }
 
+export interface PanelSlot {
+  readonly anchor: Element;
+  readonly placement: 'before' | 'after';
+}
+
 /**
- * Where the panel of a repository page goes (after this element): the header that holds the title
- * anchor, else the title's heading or microdata name, else the anchor itself.
+ * Where the panel of a repository page goes: after the header that holds the title anchor, else
+ * the title's heading or microdata name, else the anchor itself.
  */
-export function findPanelSlot(title: HTMLAnchorElement): Element {
-  return (
+export function findPanelSlot(title: HTMLAnchorElement): PanelSlot {
+  const anchor =
     title.closest('header') ??
     title.closest(HEADINGS) ??
     title.closest('[itemprop~="name"]') ??
-    title
-  );
+    title;
+  return { anchor, placement: 'after' };
 }

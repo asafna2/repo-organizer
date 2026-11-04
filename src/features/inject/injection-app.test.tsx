@@ -289,7 +289,7 @@ describe('createInjectionApp on a page without its anchors', () => {
 });
 
 describe('createInjectionApp on the other surfaces', () => {
-  it('mounts the panel of a repository page after the header that holds its title', async () => {
+  it('mounts the panel of a repository page before the React root of its title', async () => {
     const started = await start('repo-page', {
       ...ANSWERS,
       'annotations/byFullNames': { items: [summaryOf({ fullName: 'example-user/Hello-World' })] },
@@ -302,7 +302,7 @@ describe('createInjectionApp on the other surfaces', () => {
     });
 
     const [panel] = hosts(started.doc, 'panel');
-    expect(panel?.previousElementSibling?.tagName).toBe('HEADER');
+    expect(panel?.nextElementSibling?.tagName).toBe('REACT-APP');
     expect(started.send).toHaveBeenCalledWith('annotations/byFullNames', {
       fullNames: ['example-user/Hello-World'],
     });

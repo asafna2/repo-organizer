@@ -110,10 +110,7 @@ async function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): Pr
       }}
     />
   );
-  scope.mounter.mount(
-    { key, kind: 'panel', anchor: findPanelSlot(title), placement: 'after' },
-    framed(scope, panel),
-  );
+  scope.mounter.mount({ key, kind: 'panel', ...findPanelSlot(title) }, framed(scope, panel));
   scope.mounter.prune(new Set([key]));
 }
 
@@ -138,7 +135,7 @@ function hiddenSlot(scope: RenderScope, page: GitHubPage): Slot | null {
   }
   if (page.kind === 'repo-page') {
     const title = findRepoTitle(scope.document, page.fullName);
-    return title === null ? null : { anchor: findPanelSlot(title), placement: 'after' };
+    return title === null ? null : findPanelSlot(title);
   }
   const main = page.kind === 'owner-page' ? findMainContent(scope.document) : null;
   return main === null ? null : { anchor: main, placement: 'prepend' };
