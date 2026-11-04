@@ -100,10 +100,16 @@ export interface PanelSlot {
 }
 
 /**
- * Where the panel of a repository page goes: after the header that holds the title anchor, else
- * the title's heading or microdata name, else the anchor itself.
+ * Where the panel of a repository page goes. Code review M3: never inside GitHub's React root (a
+ * host there breaks its hydration, and the subtree may be rendered again), so before the
+ * `react-app` or the `turbo-frame` that holds the title anchor; only without them after the header
+ * that holds it, else the title's heading or microdata name, else the anchor itself.
  */
 export function findPanelSlot(title: HTMLAnchorElement): PanelSlot {
+  const outside = title.closest('react-app') ?? title.closest('turbo-frame');
+  if (outside !== null) {
+    return { anchor: outside, placement: 'before' };
+  }
   const anchor =
     title.closest('header') ??
     title.closest(HEADINGS) ??
