@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// @vitest-environment-options { "url": "https://github.com/" }
 // Code review H1, M1, M2 through the real observer and router (startInjection) on the live test
 // page. H1: GitHub's DOM lands after the URL changed, or changes without a URL change; the page
 // renders again and reports a missing anchor only when it is still missing on the recheck. M1: an
