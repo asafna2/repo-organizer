@@ -1,7 +1,7 @@
 // T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page shows the summary
 // it already has, and asks for the whole note and the links only after a trusted "Show details".
-// The note saves on Save or on leaving the field, once, never while typing, and never empty (the
-// dashboard clears notes). Tags are added from the vocabulary or created; links open from the
+// The note saves on the Save click only, once, never while typing or on leaving the field
+// (security review M-1), and never empty (the dashboard clears notes); its draft survives a close. Tags are added from the vocabulary or created; links open from the
 // background by id, are added and renamed here, and removed in the dashboard. A repository outside
 // the library offers "Save in extension". A synthetic click does nothing.
 import { fireEvent, screen, within } from '@testing-library/react';
@@ -123,19 +123,45 @@ describe('RepoPagePanel, open', () => {
     expect(typesSent(send).filter((type) => type === 'annotations/update')).toHaveLength(1);
   });
 
-  it('saves a changed note when the person leaves the field', async () => {
+  // Security review M-1: a page that calls focus() elsewhere makes the browser fire a trusted blur
+  // on our field, so leaving the field is not a person: only the Save click writes.
+  it('sends nothing when the field loses focus, even by a trusted blur', async () => {
     const { send } = await opened();
     const field = screen.getByRole('textbox', { name: 'Note on this repo' });
 
     fireEvent.change(field, { target: { value: 'Changed on leaving' } });
     fireEvent.blur(field);
+    fireEvent.focusOut(field);
+    await Promise.resolve();
 
-    await vi.waitFor(() => {
-      expect(send).toHaveBeenCalledWith('annotations/update', {
-        fullName: FULL_NAME,
-        note: 'Changed on leaving',
-      });
+    expect(typesSent(send)).not.toContain('annotations/update');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
+  });
+
+  it('keeps the draft of the repository when the panel closes and opens again', async () => {
+    const { send } = await opened();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note on this repo' }), {
+      target: { value: 'Not saved yet' },
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+
+    const field = await screen.findByRole('textbox', { name: 'Note on this repo' });
+    expect(field).toHaveProperty('value', 'Not saved yet');
+    expect(typesSent(send)).not.toContain('annotations/update');
+  });
+
+  it('takes "Saved" away as soon as the person types again', async () => {
+    await opened();
+    const field = screen.getByRole('textbox', { name: 'Note on this repo' });
+    fireEvent.change(field, { target: { value: 'First' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved');
+
+    fireEvent.change(field, { target: { value: 'First, then more' } });
+
+    expect(screen.queryByText('Saved')).toBeNull();
   });
 
   it('never sends an empty note: it offers the dashboard instead', async () => {
