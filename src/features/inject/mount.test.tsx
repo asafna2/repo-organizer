@@ -3,7 +3,7 @@
 // <link>). Mounting is idempotent by key: a second render of the same page, or an SPA navigation
 // that renders it again, never duplicates a badge, and a card GitHub replaced gets a fresh host.
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HOST_ATTRIBUTE, createMounter, type Mounter } from './mount';
 
 function card(text: string): { readonly card: HTMLElement; readonly heading: HTMLElement } {
@@ -143,6 +143,38 @@ describe('createMounter', () => {
 
     expect(hosts()).toEqual([]);
     expect(mount.keys()).toEqual([]);
+  });
+
+  // Code review H2: key events are composed, and GitHub's document listeners see the host as the
+  // target, so its hotkeys (`s`, `t`, `.`) would take the keys typed into our fields.
+  it('keeps the keys typed in a piece from the page, and still gives them to the piece', async () => {
+    const { first } = page();
+    const mount = mounterOf();
+    const onPage = vi.fn();
+    const onField = vi.fn();
+    const types = ['keydown', 'keypress', 'keyup'] as const;
+    types.forEach((type) => {
+      document.addEventListener(type, onPage);
+    });
+    const piece = await act(() =>
+      Promise.resolve(
+        mount.mount(
+          { key: 'panel:a/b', kind: 'panel', anchor: first, placement: 'after' },
+          <input aria-label="field" onKeyDown={onField} />,
+        ),
+      ),
+    );
+
+    const field = piece.shadow.querySelector('input');
+    types.forEach((type) => {
+      field?.dispatchEvent(new KeyboardEvent(type, { key: 's', bubbles: true, composed: true }));
+    });
+    types.forEach((type) => {
+      document.removeEventListener(type, onPage);
+    });
+
+    expect(onPage).not.toHaveBeenCalled();
+    expect(onField).toHaveBeenCalledTimes(1);
   });
 
   it('sweeps hosts it does not own, such as an empty copy from a page snapshot', () => {
