@@ -40,4 +40,7 @@ export const savedEn = {
   'errors.saved.github': 'GitHub answered with an error. Nothing was changed. Try again later.',
   'saved.add.notListed':
     'Its details are not in the library yet. It shows after the next sync of your repositories.',
+  // T7.23: the shared write bucket has no slot for a while (a pause, or the hourly cap).
+  'errors.saved.writesBusy':
+    'The extension’s writes to GitHub are paused or at their limit right now. Try again after {time}.',
 } as const satisfies MessageCatalog;
