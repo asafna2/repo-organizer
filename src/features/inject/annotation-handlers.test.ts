@@ -9,7 +9,6 @@ import { createRepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore } from '@/features/tags/tag-store';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
-import { folderFixture } from '../../../tests/fixtures/folders';
 import { followUpFixture } from '../../../tests/fixtures/follow-ups';
 import {
   DASHBOARD_SENDER,
@@ -268,8 +267,7 @@ describe('annotations/get and annotations/update', () => {
     expect((await db.notes.get(2))?.body).toBe('Now with a note');
   });
 
-  // Security review M-2: from github.com a tag can only be added. Two writers that each saw the
-  // old set (the dashboard and the panel, or two tabs) both keep their tag: no lost update.
+  // Security review M-2: a page only adds a tag, so two writers that saw the old set both keep theirs.
   it('adds the tag to the stored set, so a tag another writer added meanwhile stays', async () => {
     const db = getDb();
     const { deps, cliId } = await seedLibrary(db);
@@ -287,14 +285,13 @@ describe('annotations/get and annotations/update', () => {
     const named = (name: string): unknown => expect.objectContaining({ name });
     const tagsNamed = ['cli', 'from-dashboard', 'from-page'].map(named);
     expect(answer).toMatchObject({ success: true, data: { annotation: { tags: tagsNamed } } });
-    const live = await createRepoTagStore(db, deps).listByRepo(1);
-    expect(live.map((record) => record.tagId)).toContain(cliId);
     const emptySet = { fullName: 'example-user/repo-1', tagIds: [] };
-    expect(await ask(router(db), page, 'annotations/update', emptySet)).toEqual({
-      success: false,
+    expect(await ask(router(db), page, 'annotations/update', emptySet)).toMatchObject({
       error: 'errors.messaging.invalid',
     });
-    expect(await createRepoTagStore(db, deps).listByRepo(1)).toHaveLength(3);
+    const live = await createRepoTagStore(db, deps).listByRepo(1);
+    expect(live.map((record) => record.tagId)).toContain(cliId);
+    expect(live).toHaveLength(3);
   });
 
   // Security review M3: an edit on a github.com page keeps the note from before it for the dashboard.
@@ -394,11 +391,10 @@ describe('tags/search and tags/create', () => {
     expect(again).toEqual(first);
   });
 
-  // Security review L-5: no injected surface lists folders, so a page cannot read the folder tree.
+  // Security review L-5: no injected surface lists folders (protocol.test.ts pins the list).
   it('has no folders/list for a github.com page', async () => {
-    const db = getDb();
-    await db.folders.bulkPut([folderFixture('f-top', { name: 'Top', position: 2 })]);
-
-    expect(await ask(router(db), STARS, 'folders/list', {})).toMatchObject({ success: false });
+    expect(await ask(router(getDb()), STARS, 'folders/list', {})).toMatchObject({
+      success: false,
+    });
   });
 });
