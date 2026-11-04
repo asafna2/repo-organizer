@@ -17,6 +17,15 @@ function renderSettings() {
 }
 
 describe('InjectionSettings', () => {
+  // Security review L-3: the quiet UI is easy to imitate on the page to ask for a token.
+  it('says the injected UI never shows the token and never asks for it', async () => {
+    renderSettings();
+
+    expect(
+      await screen.findByText(/never shows your token there, and never asks for it/u),
+    ).toBeTruthy();
+  });
+
   it('turns a surface off and saves it', async () => {
     const store = renderSettings();
 
