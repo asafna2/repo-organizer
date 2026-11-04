@@ -9,6 +9,7 @@
 // an answer that lands after the person left the page renders nothing (M1).
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger } from '@/shared/logger';
+import type { MessageResponse } from '@/shared/messaging/protocol';
 import type { InjectDiagnosticReport } from '@/shared/messaging/protocol-inject';
 import { createAnnotationsClient, type AnnotationsClient } from './annotations-client';
 import { watchGitHubColorMode, type ColorMode, type ColorModeWatchDeps } from './github-color-mode';
@@ -151,11 +152,34 @@ async function hideOrShow(
   return error;
 }
 
-/** The context of a render: kept for new content on the same page, else asked again. */
-function contextFor(parts: Parts, kind: RenderKind, known: InjectContext) {
-  return kind === 'content'
-    ? Promise.resolve({ success: true, data: known } as const)
-    : parts.services.send('inject/context', {});
+type ContextAnswer = MessageResponse<InjectContext>;
+
+/**
+ * The context of each render: asked again for a navigation or a refresh; kept for new content on
+ * the same page, unless an answer is still on its way: then that answer, so a re-render that
+ * comes first never paints a new page with the old page's switches (`hiddenHere`).
+ */
+function createContextSource(parts: Parts, first: InjectContext) {
+  let known = first;
+  let asking: Promise<ContextAnswer> | null = null;
+  return {
+    known: () => known,
+    keep: (context: InjectContext) => {
+      known = context;
+    },
+    for: (kind: RenderKind): Promise<ContextAnswer> => {
+      if (kind === 'content') {
+        return asking ?? Promise.resolve({ success: true, data: known });
+      }
+      const answer = parts.services.send('inject/context', {});
+      const done = () => {
+        asking = asking === answer ? null : asking;
+      };
+      asking = answer;
+      answer.then(done, done);
+      return answer;
+    },
+  };
 }
 
 interface RenderLoop {
@@ -173,11 +197,11 @@ interface RenderLoop {
 
 /** The latest context and the order of renders: a slow answer never paints over a newer page. */
 function createRenderLoop(parts: Parts, first: InjectContext): RenderLoop {
-  let context = first;
+  const contexts = createContextSource(parts, first);
   let sequence = 0;
   let current: Promise<void> = Promise.resolve();
   return {
-    context: () => context,
+    context: contexts.known,
     isLatest: (mine) => mine === sequence,
     next: () => {
       sequence += 1;
@@ -185,12 +209,12 @@ function createRenderLoop(parts: Parts, first: InjectContext): RenderLoop {
     },
     run: (mine, kind, paint) => {
       current = (async () => {
-        const answer = await contextFor(parts, kind, context);
+        const answer = await contexts.for(kind);
         if (mine === sequence && !answer.success) {
           parts.mounter.clear();
         } else if (mine === sequence && answer.success) {
-          context = answer.data;
-          await paint(context);
+          contexts.keep(answer.data);
+          await paint(answer.data);
         }
       })().catch(() => {
         logger.warn('An injection render failed.');
