@@ -41,7 +41,7 @@ export interface BulkRunProviderProps {
   readonly db?: RepoOrganizerDb;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars: boolean;
-  /** The REST client of the stored token, and the write bucket with its wait for a slot. */
+  /** The write client of the stored token, and the write bucket with its wait for a slot. */
   readonly github?: GitHubAccess;
   readonly children: ReactNode;
 }
@@ -65,11 +65,11 @@ interface Services extends Pick<UnstarDeps, 'client' | 'canWriteStars' | 'wait' 
 
 function useServices(props: BulkRunProviderProps): Services {
   const db = props.db ?? getDb();
-  const { rest, wait, throttle } = props.github ?? STORED_GITHUB;
+  const { write, wait, throttle } = props.github ?? STORED_GITHUB;
   const { canWriteStars } = props;
   return useMemo(
-    () => ({ db, meta: uiSyncMeta(db), client: rest, canWriteStars, wait, throttle }),
-    [db, rest, canWriteStars, wait, throttle],
+    () => ({ db, meta: uiSyncMeta(db), client: write, canWriteStars, wait, throttle }),
+    [db, write, canWriteStars, wait, throttle],
   );
 }
 

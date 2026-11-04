@@ -47,6 +47,7 @@ export function createStarRunHarness(): StarRunHarness {
   return {
     github: {
       rest: () => Promise.resolve(testClient()),
+      write: () => Promise.resolve(testClient()),
       graphql: () => Promise.resolve(null),
       wait,
       throttle: createWriteThrottle({ clock, wait }),

@@ -47,7 +47,7 @@ async function renderAction(
   canWriteStars: boolean,
   rest: GitHubAccess['rest'] = () => Promise.resolve(testClient()),
 ) {
-  const github = { rest, graphql: () => Promise.resolve(testGraphQLClient()) };
+  const github = { rest, write: rest, graphql: () => Promise.resolve(testGraphQLClient()) };
   renderIn(
     'en',
     <LibraryServicesProvider value={{ stores, vocabulary: [], canWriteStars, github }}>

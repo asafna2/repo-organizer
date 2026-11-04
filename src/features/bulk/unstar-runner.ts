@@ -50,7 +50,7 @@ export type { RepoFailure } from './star-write';
 export const UNSTAR_INTERVAL_MS = WRITE_BUDGET.minIntervalMs;
 
 export interface UnstarDeps extends UndoLogDeps {
-  /** The REST client of the stored token; null when there is none. */
+  /** The write client of the stored token (no secondary retry in place); null without one. */
   readonly client: () => Promise<GitHubClient | null>;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars: boolean;
