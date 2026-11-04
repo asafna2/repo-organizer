@@ -66,12 +66,28 @@ function adopt(shadow: ShadowRoot, sheet: CSSStyleSheet): void {
   shadow.adoptedStyleSheets = [sheet];
 }
 
+const KEY_EVENTS = ['keydown', 'keypress', 'keyup'] as const;
+
+/**
+ * Code review H2: key events are composed, and a document listener sees the host as their target,
+ * so GitHub's hotkeys would take the keys typed into our fields. They stop at the shadow root,
+ * after React's listener on the container inside it has run.
+ */
+function isolateKeys(shadow: ShadowRoot): void {
+  KEY_EVENTS.forEach((type) => {
+    shadow.addEventListener(type, (event) => {
+      event.stopPropagation();
+    });
+  });
+}
+
 function createEntry(spec: MountSpec, options: MounterOptions): Entry {
   const doc = options.document ?? document;
   const host = doc.createElement('div');
   host.setAttribute(HOST_ATTRIBUTE, spec.kind);
   const shadow = host.attachShadow({ mode: 'closed' });
   adopt(shadow, options.sheet);
+  isolateKeys(shadow);
   const container = doc.createElement('div');
   shadow.append(container);
   place(host, spec.anchor, spec.placement);
