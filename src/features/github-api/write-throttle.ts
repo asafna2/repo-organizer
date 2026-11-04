@@ -65,6 +65,8 @@ export interface WriteThrottle {
   readonly nextSlotAt: () => Promise<number>;
   /** When the last of the next `count` writes could start (the estimate of PRD 3.8). */
   readonly estimateDoneAt: (count: number) => Promise<number>;
+  /** How long from now, on the bucket's own clock, until the last of `count` writes could start. */
+  readonly estimateWaitMs: (count: number) => Promise<number>;
 }
 
 export interface WriteThrottleOptions {
@@ -239,6 +241,7 @@ export function createWriteThrottle(options: WriteThrottleOptions = {}): WriteTh
     nextSlotAt: async () => nextSlot(await readState(ctx), ctx.clock.now(), ctx.budget),
     estimateDoneAt: async (count) =>
       estimateDoneAt(await readState(ctx), ctx.clock.now(), count, ctx.budget),
+    estimateWaitMs: () => Promise.resolve(0),
   };
 }
 

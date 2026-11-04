@@ -14,9 +14,11 @@ import {
 } from '../../../tests/support/bulk-ui';
 import { testClient } from '../../../tests/support/github-client';
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
-import { createWriteThrottle } from '@/features/github-api/write-throttle';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { WRITE_THROTTLE_KEY, createWriteThrottle } from '@/features/github-api/write-throttle';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
+import { createTranslator } from '@/shared/i18n/translate';
 import { ok } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import { manualClock } from '@/shared/time/clock';
@@ -24,16 +26,17 @@ import { StarRunReport } from './StarRunDialog';
 
 // T6.13 (UI), T6.08, D49, G2, A9: unstar asks first, with the number of repositories; it offers
 // "keep them saved in the extension" (the default) or "remove", always says that the repositories
-// may leave GitHub Lists and that an undo gives a new star date, and how long it takes at one
-// request a second. Without the Starring write permission the action is disabled, with one line
-// saying why. The run shows its progress, can be cancelled, and reports what it did; its undo stars
-// the repositories again through the same progress. The report says plainly what changed on GitHub
-// but could not be recorded in this browser. The wait between two writes is the page's (a test
+// may leave GitHub Lists and that an undo gives a new star date, and how long it takes in the write
+// bucket every GitHub write shares. Without the Starring write permission the action is disabled,
+// with one line saying why. The run shows its progress, can be cancelled, and reports what it did;
+// its undo stars the repositories again through the same progress. The report says plainly what
+// changed on GitHub but could not be recorded in this browser. The wait between two writes is the page's (a test
 // wait here, so no run takes real seconds), and a test can hold it to see a run halfway. From
 // T7.23 the writes take their slots from the write bucket every GitHub write shares; the page's
 // bucket here runs on a clock that only the page's wait moves.
 
 const db = getDb();
+const t = createTranslator('en');
 
 let writes: readonly string[] = [];
 let waits: readonly number[] = [];
@@ -135,8 +138,9 @@ describe('unstar with the Starring write permission', () => {
     ).toBeDefined();
     expect(within(confirm).getByText(en['bulk.warning.unstarMayLeaveLists'])).toBeDefined();
     expect(within(confirm).getByText(en['bulk.warning.unstarResetsStarDate'])).toBeDefined();
+    // The shared write bucket (T7.23): a second for each, the last one's included.
     expect(
-      within(confirm).getByText('GitHub is asked once a second: about 2 seconds.'),
+      await within(confirm).findByText(t('bulk.unstar.estimate', { duration: '2 seconds' })),
     ).toBeDefined();
 
     fireEvent.click(within(confirm).getByRole('radio', { name: en['bulk.unstar.remove'] }));
@@ -146,6 +150,31 @@ describe('unstar with the Starring write permission', () => {
       ),
     ).toBeDefined();
     expect(within(confirm).getByRole('button', { name: 'Unstar 2 repositories' })).toBeDefined();
+    expect(writes).toEqual([]);
+  });
+
+  it('estimates the time from the write bucket that every GitHub write shares', async () => {
+    // Another writer (an owner import) met a secondary limit: every writer waits five minutes.
+    await fakeBrowser.storage.local.set({
+      [WRITE_THROTTLE_KEY]: {
+        v: 1,
+        grants: [bucketClock.now() - 1000],
+        pausedUntil: bucketClock.now() + 5 * 60_000,
+        strikes: 1,
+      },
+    });
+    const views = await seedViews(db, 3);
+    renderIn('en', <BulkPane db={db} views={views} github={GITHUB} canWriteStars />);
+    selectRepo(1);
+    selectRepo(2);
+
+    fireEvent.click(barButton(en['bulk.action.unstar']));
+
+    const confirm = dialogNamed('Unstar 2 repositories on GitHub?');
+    expect(
+      await within(confirm).findByText(t('bulk.unstar.estimate', { duration: '5 minutes' })),
+    ).toBeDefined();
+    expect(within(confirm).queryByText(en['bulk.unstar.hourly'])).toBeNull();
     expect(writes).toEqual([]);
   });
 

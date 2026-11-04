@@ -214,6 +214,20 @@ describe('the shared write bucket', () => {
     expect(await throttle.estimateDoneAt(3)).toBe(NOW + 3000);
   });
 
+  it('estimates on its own clock how long until the next writes will all have started', async () => {
+    const clock = manualClock(NOW);
+    const { throttle } = context(clock);
+
+    expect(await throttle.estimateWaitMs(0)).toBe(0);
+    expect(await throttle.estimateWaitMs(3)).toBe(2000);
+    // 450 writes an hour: the 451st waits for the first of the hour to leave the window.
+    expect(await throttle.estimateWaitMs(451)).toBe(3_600_000);
+    await throttle.take();
+    clock.advance(400);
+    expect(await throttle.estimateWaitMs(1)).toBe(600);
+    expect(await throttle.estimateWaitMs(3)).toBe(2600);
+  });
+
   it('waits on the real timer by default (vi fake timers)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
