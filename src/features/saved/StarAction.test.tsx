@@ -1,6 +1,7 @@
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { repoGraph, repoNodeJson } from '../../../tests/fixtures/repo-nodes';
 import { testClient, testGraphQLClient } from '../../../tests/support/github-client';
@@ -13,10 +14,16 @@ import {
   type GitHubAccess,
 } from '@/features/dashboard-ui/library-services';
 import { createUserStores, type UserStores } from '@/features/dashboard-ui/user-stores';
+import {
+  WRITE_THROTTLE_KEY,
+  createWriteThrottle,
+  type WriteThrottle,
+} from '@/features/github-api/write-throttle';
 import { indexUserData, toRepoView, type RepoView } from '@/features/search/repo-view';
 import { getDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
 import { en } from '@/shared/i18n/en';
+import { manualClock } from '@/shared/time/clock';
 import { formatClockTime } from '@/shared/time/clock-time';
 import { StarAction } from './StarAction';
 
@@ -45,9 +52,16 @@ async function viewOf(id: number): Promise<RepoView> {
 async function renderAction(
   repo: RepoView,
   canWriteStars: boolean,
-  rest: GitHubAccess['rest'] = () => Promise.resolve(testClient()),
+  write: GitHubAccess['write'] = () => Promise.resolve(testClient()),
+  throttle?: WriteThrottle,
 ) {
-  const github = { rest, write: rest, graphql: () => Promise.resolve(testGraphQLClient()) };
+  // T7.23: a star goes through the write client; the read client has no token here.
+  const github = {
+    rest: () => Promise.resolve(null),
+    write,
+    graphql: () => Promise.resolve(testGraphQLClient()),
+    ...(throttle === undefined ? {} : { throttle }),
+  };
   renderIn(
     'en',
     <LibraryServicesProvider value={{ stores, vocabulary: [], canWriteStars, github }}>
@@ -214,5 +228,32 @@ describe('StarAction outcomes', () => {
     expect(plain((await screen.findByRole('alert')).textContent)).toBe(
       `GitHub’s request limit was reached. Try again after ${formatClockTime(resetAt, 'en')}.`,
     );
+  });
+
+  it('says when to try again while the writes of the extension are paused (T7.23)', async () => {
+    let puts = 0;
+    server.use(
+      http.put(put, () => {
+        puts += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const now = Date.parse('2026-11-04T09:00:00.000Z');
+    const pausedUntil = now + 10 * 60_000;
+    await fakeBrowser.storage.local.set({
+      [WRITE_THROTTLE_KEY]: { v: 1, grants: [], pausedUntil, strikes: 1 },
+    });
+    const throttle = createWriteThrottle({
+      clock: manualClock(now),
+      wait: () => Promise.resolve(),
+    });
+    await renderAction(await viewOf(7), true, undefined, throttle);
+    fireEvent.click(star());
+
+    expect(plain((await screen.findByRole('alert')).textContent)).toBe(
+      `The extension’s writes to GitHub are paused or at their limit right now. Try again after ${formatClockTime(pausedUntil, 'en')}.`,
+    );
+    expect(puts).toBe(0);
+    expect(await stores.saved.get(7)).not.toBeNull();
   });
 });
