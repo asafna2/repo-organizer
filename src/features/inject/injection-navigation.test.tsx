@@ -144,6 +144,39 @@ describe('the injection on a page whose content arrives late (code review H1)', 
   });
 });
 
+describe('a re-render while the context of a new page is on its way', () => {
+  // A stale piece of the old page asks for a `content` render before the context of the new page
+  // arrives; that render must wait for it, never paint the new page with the old page's switches.
+  it('paints the new page with its own context, here hidden', async () => {
+    window.history.replaceState({}, '', '/example-user?tab=stars');
+    swapBody('stars-tab');
+    const base = fakeSend(ANSWERS);
+    let contexts = 0;
+    let release: (answer: unknown) => void = () => undefined;
+    const send: SendMock = vi.fn((type: string, payload: unknown) => {
+      contexts += type === 'inject/context' ? 1 : 0;
+      return type === 'inject/context' && contexts === 3
+        ? new Promise((resolve) => {
+            release = resolve;
+          })
+        : base(type, payload);
+    });
+    const running = await begin(send);
+    expect(hostsOf('badge')).toHaveLength(2);
+
+    const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    window.history.pushState({}, '', '/example-user?tab=repositories');
+    swapBody('repos-tab');
+    await tick(NAV_SETTLE_MS);
+    document.body.append(document.createElement('div'));
+    await tick(NAV_SETTLE_MS);
+    release({ success: true, data: { ...CONTEXT, hiddenHere: true } });
+    await pass(running, 0);
+
+    expect(hostsOf().map((host) => host.getAttribute('data-repo-organizer'))).toEqual(['show']);
+  });
+});
+
 describe('the injection across navigations (code review M1, M2)', () => {
   it('asks for the summaries again after a navigation', async () => {
     window.history.replaceState({}, '', '/example-user?tab=stars');
