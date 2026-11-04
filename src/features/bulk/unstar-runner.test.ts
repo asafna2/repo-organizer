@@ -1,5 +1,7 @@
 import { HttpResponse, http } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { WRITE_THROTTLE_KEY } from '@/features/github-api/write-throttle';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
@@ -14,7 +16,9 @@ import { UNSTAR_INTERVAL_MS, runUnstar, undoUnstar } from './unstar-runner';
 // (`DELETE`, serial), writes the local state of each success in its own transaction (keep as
 // saved, D49, or remove), reports partial failures and stops at a refusal. Undo stars again
 // with `PUT` (no body, so Content-Length 0), one a second, and gives back the same DB state; the
-// star date GitHub shows is new (A9), which the preview says.
+// star date GitHub shows is new (A9), which the preview says. From T7.23 the pace comes from the
+// write bucket every GitHub write shares (github-api/write-throttle.ts), and every write reports
+// its answer to it.
 
 const testDb = setupTestDb();
 const harness = setupUnstarHarness(testDb);
@@ -162,6 +166,42 @@ describe('runUnstar', () => {
     expect(result.success ? null : result.error.code).toBe('not-unstar');
   });
 
+  it('takes its slots from the bucket every GitHub write shares (T7.23)', async () => {
+    starredEndpoint();
+    const now = harness.deps().clock.now();
+    await fakeBrowser.storage.local.set({
+      [WRITE_THROTTLE_KEY]: { v: 1, grants: [now], pausedUntil: null, strikes: 0 },
+    });
+
+    await run(true);
+
+    expect(harness.waits()).toEqual([1000, 1000, 1000]);
+    expect((await fakeBrowser.storage.local.get(WRITE_THROTTLE_KEY))[WRITE_THROTTLE_KEY]).toEqual({
+      v: 1,
+      grants: [now, now + 1000, now + 2000, now + 3000],
+      pausedUntil: null,
+      strikes: 0,
+    });
+  });
+
+  it('lets a secondary limit pause every writer, and stops as before (T7.23)', async () => {
+    starredEndpoint(
+      { 'DELETE example-org/repo-2': 403 },
+      'You have exceeded a secondary rate limit.',
+    );
+    const now = harness.deps().clock.now();
+
+    const report = await run(true);
+
+    expect(report.done).toEqual([1]);
+    expect(report.failed.map((item) => item.repoId)).toEqual([2]);
+    expect(report.notAttempted).toEqual([4]);
+    expect(report.stoppedBy).toEqual({ messageKey: 'errors.github.secondaryRateLimit' });
+    expect(
+      (await fakeBrowser.storage.local.get(WRITE_THROTTLE_KEY))[WRITE_THROTTLE_KEY],
+    ).toMatchObject({ strikes: 1, pausedUntil: now + 1000 + 60_000 });
+  });
+
   it('waits on the real timer between requests (vi fake timers)', async () => {
     starredEndpoint();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -228,7 +268,9 @@ describe('undoUnstar', () => {
       'PUT example-org/repo-2',
       'PUT example-org/repo-4',
     ]);
-    expect(harness.waits()).toEqual([1000, 1000]);
+    // T7.23: one bucket for every GitHub write, so the first PUT also comes a second after the
+    // last DELETE.
+    expect(harness.waits()).toEqual([1000, 1000, 1000]);
     expect(await liveState(testDb())).toEqual(before);
     expect(await testDb().savedRepos.get(1)).toMatchObject({
       deletedAt: expect.any(String) as string,

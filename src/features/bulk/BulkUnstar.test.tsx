@@ -14,10 +14,12 @@ import {
 } from '../../../tests/support/bulk-ui';
 import { testClient } from '../../../tests/support/github-client';
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
+import { createWriteThrottle } from '@/features/github-api/write-throttle';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { ok } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { manualClock } from '@/shared/time/clock';
 import { StarRunReport } from './StarRunDialog';
 
 // T6.13 (UI), T6.08, D49, G2, A9: unstar asks first, with the number of repositories; it offers
@@ -27,7 +29,9 @@ import { StarRunReport } from './StarRunDialog';
 // saying why. The run shows its progress, can be cancelled, and reports what it did; its undo stars
 // the repositories again through the same progress. The report says plainly what changed on GitHub
 // but could not be recorded in this browser. The wait between two writes is the page's (a test
-// wait here, so no run takes real seconds), and a test can hold it to see a run halfway.
+// wait here, so no run takes real seconds), and a test can hold it to see a run halfway. From
+// T7.23 the writes take their slots from the write bucket every GitHub write shares; the page's
+// bucket here runs on a clock that only the page's wait moves.
 
 const db = getDb();
 
@@ -36,9 +40,15 @@ let waits: readonly number[] = [];
 let holding = false;
 let held: readonly (() => void)[] = [];
 
-/** The page's wait between two star writes: recorded, and held while `holding` until release(). */
+const bucketClock = manualClock(Date.parse('2026-11-03T12:00:00Z'));
+
+/**
+ * The page's wait for a slot of the write bucket: recorded, moving the bucket's clock, and held
+ * while `holding` until release().
+ */
 function testWait(ms: number): Promise<void> {
   waits = [...waits, ms];
+  bucketClock.advance(ms);
   return holding
     ? new Promise((resolve) => {
         held = [...held, resolve];
@@ -58,6 +68,7 @@ const GITHUB = {
   rest: () => Promise.resolve(testClient()),
   graphql: () => Promise.resolve(null),
   wait: testWait,
+  throttle: createWriteThrottle({ clock: bucketClock, wait: testWait }),
 };
 
 function starredEndpoint(): void {
@@ -156,23 +167,27 @@ describe('unstar with the Starring write permission', () => {
     expect((await db.savedRepos.toArray()).filter(isLive).map((saved) => saved.repoId)).toEqual([
       1, 2,
     ]);
-    // One wait between the two writes, through the page's wait: about a second.
-    expect(waits).toHaveLength(1);
-    expect(waits[0]).toBeGreaterThan(0);
-    expect(waits[0]).toBeLessThanOrEqual(1000);
+    // One wait between the two writes, a second, through the page's bucket (T7.23).
+    expect(waits).toEqual([1000]);
     fireEvent.click(within(run).getByRole('button', { name: en['bulk.run.close'] }));
     expect(bulkStatusText()).toContain('Unstarred 2 repositories on GitHub');
 
     holding = true;
     fireEvent.click(within(bulkStatus()).getByRole('button', { name: en['bulk.undo'] }));
     const restar = dialogNamed(en['bulk.run.title.restar']);
-    // The undo counts too, from its start; it is held before the second write.
-    expect(await within(restar).findByText('1 of 2 done')).toBeDefined();
+    // The undo counts too, from its start. One bucket for every GitHub write (T7.23): it is held
+    // before its first write, a second after the run's last one, and sends nothing meanwhile.
+    expect(await within(restar).findByText('0 of 2 done')).toBeDefined();
+    await waitFor(() => {
+      expect(held).toHaveLength(1);
+    });
+    expect(writes).toHaveLength(2);
     release();
     expect(
       await within(restar).findByText('Starred 2 repositories again.', {}, { timeout: 5000 }),
     ).toBeDefined();
     expect(writes.slice(2)).toEqual(['PUT example-user/repo-1', 'PUT example-user/repo-2']);
+    expect(waits).toEqual([1000, 1000, 1000]);
     expect(await starredIds()).toEqual([1, 2, 3]);
     expect((await db.savedRepos.toArray()).filter(isLive)).toEqual([]);
   }, 15_000);
