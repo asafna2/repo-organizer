@@ -56,13 +56,12 @@ export interface UnstarDeps extends UndoLogDeps {
   readonly canWriteStars: boolean;
   /** Waits for a slot of the write bucket; a real timer by default. */
   readonly wait?: ((ms: number) => Promise<void>) | undefined;
-  /** The shared write bucket (T7.23); one on storage.local with this clock and wait by default. */
-  readonly throttle?: WriteThrottle | undefined;
   /**
-   * Waits for a write slot before each request: the bucket's by default. It returns early, with
-   * no slot, once `signal` aborts; the runner checks the signal again before it sends.
+   * The shared write bucket (T7.23); one on storage.local with this clock and wait by default.
+   * Each request waits for one of its slots; the wait ends early, with no slot, once `signal`
+   * aborts, and the runner checks the signal again before it sends.
    */
-  readonly acquire?: () => Promise<void>;
+  readonly throttle?: WriteThrottle | undefined;
   /** Stops the run before the next request; the rest is reported as not tried. */
   readonly signal?: AbortSignal;
   readonly onProgress?: (completed: number, total: number) => void;
@@ -134,11 +133,9 @@ function runnerOf(db: RepoOrganizerDb, deps: UnstarDeps, client: GitHubClient): 
   const ctx = userStoreContext(db, deps);
   const throttle =
     deps.throttle ?? createWriteThrottle({ clock, wait: deps.wait, logger: deps.logger });
-  const pace =
-    deps.acquire ??
-    (async () => {
-      await throttle.take({ signal: deps.signal });
-    });
+  const pace = async (): Promise<void> => {
+    await throttle.take({ signal: deps.signal });
+  };
   // Each PUT and DELETE reports its answer to the bucket (T7.23).
   return { ctx, clock, client: reportingWrites(client, throttle), pace, deps };
 }
