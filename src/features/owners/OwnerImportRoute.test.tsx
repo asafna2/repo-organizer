@@ -176,6 +176,66 @@ describe('OwnerImportRoute', () => {
     expect(screen.queryByRole('button', { name: en['ownerImport.undo'] })).toBeNull();
   });
 
+  it('goes back from the preview with the choice kept, and says why a start was refused', async () => {
+    const answer = answers(true);
+    const seen = playBackground((message) => {
+      const { mode } = (message.payload ?? {}) as { readonly mode?: string };
+      return message.type === 'owner/import' && mode === 'start'
+        ? 'errors.ownerImport.notFound'
+        : answer(message);
+    });
+    renderRoute();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'flight-software' }));
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.preview'] }));
+    fireEvent.click(await screen.findByRole('button', { name: en['ownerImport.back'] }));
+
+    const picked = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: 'flight-software',
+    });
+    expect(picked.checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.preview'] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import one repo' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(en['errors.ownerImport.notFound']);
+    expect(screen.getByRole('button', { name: 'Import one repo' })).toBeTruthy();
+    expect(seen).toHaveBeenCalledWith({
+      type: 'owner/import',
+      payload: {
+        login: LOGIN,
+        mode: 'start',
+        items: [{ id: 1, action: 'save', target: { kind: 'owner-folder' } }],
+      },
+    });
+  });
+
+  it('lists the owner again from a fresh picker after an import, on "Import more"', async () => {
+    const seen = playBackground(answers(true));
+    renderRoute();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'flight-software' }));
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.preview'] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import one repo' }));
+    const more = await screen.findByRole('button', {
+      name: (name) => plain(name) === `Import more from ${LOGIN}`,
+    });
+
+    fireEvent.click(more);
+
+    const row = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'flight-software' });
+    expect(row.checked).toBe(false);
+    const listed = seen.mock.calls.filter(([message]) => message.type === 'owner/listRepos');
+    expect(listed).toHaveLength(2);
+  });
+
+  it('goes to the token step to change a token that cannot star', async () => {
+    playBackground(answers(false));
+    const onNavigate = vi.fn();
+    renderIn('en', <OwnerImportRoute login={LOGIN} onNavigate={onNavigate} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: en['ownerImport.permissions'] }));
+
+    expect(onNavigate).toHaveBeenCalledWith('/onboarding/token');
+  });
+
   it('refuses a login GitHub would not give', () => {
     playBackground(answers(true));
     renderRoute('-not-a-login');
