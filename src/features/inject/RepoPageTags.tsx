@@ -41,7 +41,7 @@ interface TagAdderProps extends RepoPageTagsProps {
   readonly onDone: () => void;
 }
 
-function useAddTag({ fullName, tags, onDetail, onDone }: TagAdderProps) {
+function useAddTag({ fullName, onDetail, onDone }: TagAdderProps) {
   const { send } = useInjectServices();
   const trusted = useTrusted();
   const [error, setError] = useState<MessageKey | null>(null);
@@ -63,8 +63,8 @@ function useAddTag({ fullName, tags, onDetail, onDone }: TagAdderProps) {
         setError(id.error);
         return;
       }
-      const tagIds = [...tags.map((tag) => tag.id), id.data];
-      const answer = await send('annotations/update', { fullName, tagIds });
+      // Security review M-2: only the new tag; the answer carries the stored set.
+      const answer = await send('annotations/update', { fullName, addTagId: id.data });
       if (!answer.success) {
         setError(answer.error);
         return;

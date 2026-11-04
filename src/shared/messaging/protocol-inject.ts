@@ -130,15 +130,19 @@ export const injectMessages = {
     response: z.strictObject({ annotation: annotationDetailSchema.nullable() }),
     senders: CONTENT,
   },
-  /** Edits the note or the tags of the repository of the sender's page. */
+  /**
+   * Edits the note of the repository of the sender's page, or adds one tag to it. Security review
+   * M-2: a page never names the whole tag set, so it cannot take a tag away, and a tag another
+   * writer added meanwhile stays (the background adds inside the store's transaction).
+   */
   'annotations/update': {
     request: z
       .strictObject({
         fullName: fullNameSchema,
         note: z.string().max(USER_DATA_LIMITS.noteBody).optional(),
-        tagIds: z.array(recordIdSchema).max(TAGS_PER_REPO_MAX).readonly().optional(),
+        addTagId: recordIdSchema.optional(),
       })
-      .refine((change) => change.note !== undefined || change.tagIds !== undefined),
+      .refine((change) => change.note !== undefined || change.addTagId !== undefined),
     response: z.strictObject({ annotation: annotationDetailSchema }),
     senders: CONTENT,
     cost: ['write'],

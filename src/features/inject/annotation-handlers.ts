@@ -88,8 +88,9 @@ async function updateAnnotation(
   if (entry === undefined) {
     return err('errors.inject.notInLibrary');
   }
-  if (change.tagIds !== undefined) {
-    const tagged = await createRepoTagStore(db, storeDeps).setTags(entry.repoId, change.tagIds);
+  if (change.addTagId !== undefined) {
+    // Security review M-2: only an addition, so the stored set is the union of every writer's.
+    const tagged = await createRepoTagStore(db, storeDeps).add(entry.repoId, change.addTagId);
     if (!tagged.success) {
       return err(tagged.error.messageKey);
     }
