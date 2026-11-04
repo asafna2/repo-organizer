@@ -163,10 +163,11 @@ describe('RepoPagePanel tags', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a tag' }));
     fireEvent.click(await screen.findByRole('button', { name: 'to-try' }));
 
+    // Security review M-2: only the new tag goes; the background adds it to the stored set.
     await vi.waitFor(() => {
       expect(send).toHaveBeenCalledWith('annotations/update', {
         fullName: FULL_NAME,
-        tagIds: ['t1', 't2'],
+        addTagId: 't2',
       });
     });
   });
@@ -183,7 +184,7 @@ describe('RepoPagePanel tags', () => {
     await vi.waitFor(() => {
       expect(send).toHaveBeenCalledWith('annotations/update', {
         fullName: FULL_NAME,
-        tagIds: ['t1', 't3'],
+        addTagId: 't3',
       });
     });
     expect(send).toHaveBeenCalledWith('tags/create', { name: 'brand-new' });

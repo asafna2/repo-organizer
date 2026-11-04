@@ -250,7 +250,7 @@ describe('annotations/get and annotations/update', () => {
     });
   });
 
-  it('saves the note and the tags of the repository of the page', async () => {
+  it('saves the note of the repository of the page and adds a tag to it', async () => {
     const db = getDb();
     const { cliId } = await seedLibrary(db);
     const page = githubSender('/example-user/repo-2');
@@ -258,7 +258,7 @@ describe('annotations/get and annotations/update', () => {
     const answer = await ask(router(db), page, 'annotations/update', {
       fullName: 'Example-User/Repo-2',
       note: 'Now with a note',
-      tagIds: [cliId],
+      addTagId: cliId,
     });
 
     expect(answer).toMatchObject({
@@ -266,6 +266,35 @@ describe('annotations/get and annotations/update', () => {
       data: { annotation: { repoId: 2, note: 'Now with a note', tags: [{ id: cliId }] } },
     });
     expect((await db.notes.get(2))?.body).toBe('Now with a note');
+  });
+
+  // Security review M-2: from github.com a tag can only be added. Two writers that each saw the
+  // old set (the dashboard and the panel, or two tabs) both keep their tag: no lost update.
+  it('adds the tag to the stored set, so a tag another writer added meanwhile stays', async () => {
+    const db = getDb();
+    const { deps, cliId } = await seedLibrary(db);
+    const tags = createTagStore(db, deps);
+    const dashboardTag = await tags.create('from-dashboard');
+    const pageTag = await tags.create('from-page');
+    await createRepoTagStore(db, deps).add(1, dashboardTag.success ? dashboardTag.data.id : '');
+    const page = githubSender('/example-user/repo-1');
+
+    const answer = await ask(router(db), page, 'annotations/update', {
+      fullName: 'example-user/repo-1',
+      addTagId: pageTag.success ? pageTag.data.id : '',
+    });
+
+    const named = (name: string): unknown => expect.objectContaining({ name });
+    const tagsNamed = ['cli', 'from-dashboard', 'from-page'].map(named);
+    expect(answer).toMatchObject({ success: true, data: { annotation: { tags: tagsNamed } } });
+    const live = await createRepoTagStore(db, deps).listByRepo(1);
+    expect(live.map((record) => record.tagId)).toContain(cliId);
+    const emptySet = { fullName: 'example-user/repo-1', tagIds: [] };
+    expect(await ask(router(db), page, 'annotations/update', emptySet)).toEqual({
+      success: false,
+      error: 'errors.messaging.invalid',
+    });
+    expect(await createRepoTagStore(db, deps).listByRepo(1)).toHaveLength(3);
   });
 
   // Security review M3: an edit on a github.com page keeps the note from before it for the dashboard.
@@ -289,7 +318,7 @@ describe('annotations/get and annotations/update', () => {
     expect(
       await ask(router(db), githubSender('/example-user/repo-2'), 'annotations/update', {
         fullName: 'example-user/repo-2',
-        tagIds: ['no-such-tag'],
+        addTagId: 'no-such-tag',
       }),
     ).toEqual({ success: false, error: 'errors.tags.notFound' });
     expect(

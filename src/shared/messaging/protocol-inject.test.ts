@@ -86,6 +86,18 @@ describe('the inject messages (Phase 7)', () => {
     ).toBe(false);
   });
 
+  // Security review M-2: a github.com page adds one tag at a time and never names a whole set.
+  it('let annotations/update add one tag, and never replace the tag set', () => {
+    const { request } = injectMessages['annotations/update'];
+    const fullName = 'example-org/toolkit';
+
+    expect(request.safeParse({ fullName, addTagId: 'tag-1' }).success).toBe(true);
+    expect(request.safeParse({ fullName, note: 'A note' }).success).toBe(true);
+    expect(request.safeParse({ fullName, tagIds: [] }).success).toBe(false);
+    expect(request.safeParse({ fullName, tagIds: ['tag-1'] }).success).toBe(false);
+    expect(request.safeParse({ fullName }).success).toBe(false);
+  });
+
   it('take a diagnostic report without any URL', () => {
     const { request } = injectMessages['inject/diagnostic'];
 
