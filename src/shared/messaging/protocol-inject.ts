@@ -1,6 +1,6 @@
 // The Phase 7 messages of the github.com content script (PRD 3.2): annotations of repositories,
-// the tag vocabulary, the folder tree, opening the dashboard, and the injection's own context,
-// per-page hide and diagnostics. Every payload is a strict object with size limits; answers carry
+// the tag vocabulary, opening the dashboard, and the injection's own context, per-page hide and
+// diagnostics (UI security review L-5: no folder tree, since no injected surface lists folders). Every payload is a strict object with size limits; answers carry
 // only what the injected UI shows: link counts but never link URLs or titles (T7.15), a note
 // preview on list pages, the full note only for the repository of the page.
 import { z } from 'zod';
@@ -20,7 +20,6 @@ export const ANNOTATION_NAMES_MAX = 200;
 /** The beginning of a note that list badges show. */
 export const NOTE_PREVIEW_MAX = 140;
 export const TAG_SEARCH_MAX = 20;
-export const FOLDER_LIST_MAX = 2000;
 export const TAGS_PER_REPO_MAX = 50;
 
 export const INJECT_SURFACES = ['stars-tab', 'repos-tab', 'repo-page', 'owner-page'] as const;
@@ -88,14 +87,6 @@ export const annotationDetailSchema = annotationSummarySchema.extend({
 });
 export type AnnotationDetail = z.output<typeof annotationDetailSchema>;
 
-export const folderNodeSchema = z.strictObject({
-  id: recordIdSchema,
-  parentId: recordIdSchema.nullable(),
-  name: z.string().min(1).max(200),
-  position: z.number(),
-});
-export type FolderNode = z.output<typeof folderNodeSchema>;
-
 /** A route an extension page may open; github.com pages get a fixed list (inject/content-routes.ts). */
 export const DASHBOARD_ROUTE = /^#\/[a-z\d/_-]{0,64}$/iu;
 /** `#/repo/` and a 39-character login, a slash and a 100-character repository name. */
@@ -160,14 +151,6 @@ export const injectMessages = {
     response: z.strictObject({ tag: tagChipSchema }),
     senders: CONTENT,
     cost: ['write'],
-  },
-  /** The live folders, for a folder picker in the page (FR-18, FR-19). */
-  'folders/list': {
-    request: z.strictObject({}),
-    response: z.strictObject({
-      folders: z.array(folderNodeSchema).max(FOLDER_LIST_MAX).readonly(),
-    }),
-    senders: CONTENT,
   },
   /**
    * Opens or focuses the dashboard, at a route such as `#/due`. The handler checks the route by

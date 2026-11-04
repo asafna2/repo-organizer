@@ -1,5 +1,5 @@
-// The background's answers to the content script's annotation, tag, folder and dashboard
-// messages (T7.06, T7.15, PRD 3.2). The router has checked the sender (the top frame of
+// The background's answers to the content script's annotation, tag and dashboard messages (T7.06,
+// T7.15, PRD 3.2). The router has checked the sender (the top frame of
 // github.com) and the payload; per-repo messages also name the repository of the sender's page
 // (sender-page.ts). Writes go through the user data stores, so they are validated and stamped
 // like every other write; the content script never touches IndexedDB itself (PRD 3.1). Security
@@ -7,7 +7,6 @@
 // page asking about itself; M3: a github.com page cannot clear a note (the panel opens the
 // dashboard for that); L4: a github.com page opens only the dashboard routes of content-routes.ts.
 import { storedProfileLogin } from '@/features/corpus/sync-account';
-import { createFolderStore } from '@/features/folders/folder-store';
 import { createNoteVersionStore } from '@/features/notes/note-versions';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore, type TagStore } from '@/features/tags/tag-store';
@@ -151,14 +150,6 @@ export function createAnnotationHandlers(
     'tags/create': async ({ name }) => {
       const tag = await createTagStore(db, storeDeps).ensure(name);
       return tag.success ? ok({ tag: chip(tag.data) }) : err(tag.error.messageKey);
-    },
-    'folders/list': async () => {
-      const folders = await createFolderStore(db, storeDeps).list();
-      return ok({
-        folders: folders.map(({ id, parentId, name, position }) => ({
-          ...{ id, parentId, name, position },
-        })),
-      });
     },
     'dashboard/open': async ({ route }, { senderKind }) => {
       const target = dashboardTarget(route, senderKind);

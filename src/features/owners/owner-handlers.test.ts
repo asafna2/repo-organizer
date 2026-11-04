@@ -53,7 +53,6 @@ function router(db: RepoOrganizerDb, client: GitHubClient | null = testClient())
     createOwnerHandlers({
       db,
       rest: () => Promise.resolve(client),
-      viewerLogin: () => Promise.resolve('example-user'),
     }),
   );
 }

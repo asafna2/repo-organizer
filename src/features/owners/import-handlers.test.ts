@@ -319,7 +319,7 @@ describe('the picker rows (D46)', () => {
     serveOwner('example-org', 'Organization', 6, { forks: [2, 5], archived: [3, 5] });
     const { router } = setup();
 
-    const listed = await ask(router, ORG_PAGE, 'owner/listRepos', {
+    const listed = await ask(router, DASHBOARD_SENDER, 'owner/listRepos', {
       login: 'example-org',
       page: 1,
     });
