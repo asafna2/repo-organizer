@@ -19,6 +19,8 @@ export interface ImportProgressProps {
   readonly now: number;
   /** Starts another import of the owner; without it the card offers none. */
   readonly onAgain?: (() => void) | undefined;
+  /** An import made before this visit: named as earlier, with when it was made. */
+  readonly earlier?: boolean;
 }
 
 const MOVING: ReadonlySet<ImportStatusView['state']> = new Set(['running', 'waiting', 'undoing']);

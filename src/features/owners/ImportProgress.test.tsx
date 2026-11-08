@@ -64,6 +64,7 @@ describe('ImportProgress', () => {
       message.type === 'owner/undoImport' ? { status: undone } : 'errors.messaging.unsupported',
     );
     renderIn('en', <ImportProgress login={LOGIN} initial={status()} now={NOW} />);
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undoAsk'] }));
     const undo = screen.getByRole('button', { name: en['ownerImport.undo'] });
 
     fireEvent.click(undo);
@@ -73,6 +74,37 @@ describe('ImportProgress', () => {
     expect(seen.mock.calls.filter(([message]) => message.type === 'owner/undoImport')).toHaveLength(
       1,
     );
+  });
+
+  // Data loss found in the user's testing (2026-11-08): "ביטול הייבוא" read as "cancel" and
+  // undid the import at once. The button now says what it does, and a confirmation says what
+  // goes; its other choice does nothing.
+  it('asks before it undoes, says what goes, and keeping the import sends nothing', () => {
+    const seen = playBackground(() => 'errors.messaging.unsupported');
+    const counts = { starPending: 0, starDone: 2, starFailed: 0, saveDone: 36, skipped: 0 };
+    renderIn('en', <ImportProgress login={LOGIN} initial={status({ counts })} now={NOW} />);
+
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undoAsk'] }));
+
+    const dialog = screen.getByRole('alertdialog', { name: `Undo the import from ${LOGIN}?` });
+    const text = dialog.textContent.replace(/[⁨⁩]/gu, '');
+    expect(text).toContain(`36 repos you saved from ${LOGIN} will be removed.`);
+    expect(text).toContain('The stars it added to 2 repos will be removed on GitHub.');
+    expect(text).toContain(`The folder ${LOGIN} will be removed too, unless it has a note`);
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undoKeep'] }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(seen.mock.calls.filter(([message]) => message.type === 'owner/undoImport')).toEqual([]);
+  });
+
+  it('names an earlier import as earlier, with when it was made', () => {
+    playBackground(() => 'errors.messaging.unsupported');
+    renderIn('en', <ImportProgress login={LOGIN} initial={status()} now={NOW} earlier />);
+
+    expect(
+      screen.getByRole('heading', { name: named(`The earlier import from ${LOGIN}`) }),
+    ).toBeTruthy();
+    expect(screen.getByText(named('Made 10 minutes ago'))).toBeTruthy();
   });
 
   it('skips a status read while the one before is still out', async () => {

@@ -150,6 +150,7 @@ describe('OwnerImportRoute', () => {
       payload: { login: LOGIN, mode: 'start', items },
     });
 
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undoAsk'] }));
     fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undo'] }));
     expect(await screen.findByText(en['ownerImport.state.undone'])).toBeTruthy();
     expect(seen).toHaveBeenCalledWith({
@@ -216,7 +217,10 @@ describe('OwnerImportRoute', () => {
 
     expect(await screen.findByText(/Waiting for the write budget/u)).toBeTruthy();
     expect(screen.getByText(en['errors.ownerImport.pending'])).toBeTruthy();
-    expect(screen.queryByRole('button', { name: en['ownerImport.undo'] })).toBeNull();
+    expect(screen.queryByRole('button', { name: en['ownerImport.undoAsk'] })).toBeNull();
+    // Found in the user's testing: the earlier import is named as one, apart from the new flow.
+    const earlier = (name: string) => plain(name) === `The earlier import from ${LOGIN}`;
+    expect(screen.getByRole('heading', { name: earlier })).toBeTruthy();
   });
 
   it('goes back from the preview with the choice kept, and says why a start was refused', async () => {

@@ -61,6 +61,7 @@ export const foldersHe: CatalogShape<typeof foldersEn> = {
   'folders.delete.title': 'למחוק את {name}?',
   'folders.delete.body':
     'תת-התיקיות שלה עולות רמה אחת, והקישורים שלה נמחקים. הריפוזיטוריז שבה נשארים בספרייה; הם רק יוצאים מהתיקייה הזו.',
+  'folders.delete.bodyNote': 'גם ההערה שלה נמחקת.',
   'folders.delete.confirm': 'מחיקת התיקייה',
   'details.folders': 'תיקיות',
   'folders.picker.label': 'התיקיות של {name}',

@@ -133,7 +133,23 @@ export const captureUiEn = {
   'ownerImport.counts':
     'Starred: {starDone}. Saved: {saveDone}. Waiting: {starPending}. Failed: {starFailed}.',
   'ownerImport.estimate': 'The last write should start {time}.',
-  'ownerImport.undo': 'Undo the import',
+  // Data loss found in the user's testing (2026-11-08): the undo asks first and says what goes.
+  'ownerImport.undoAsk': 'Undo this import…',
+  'ownerImport.undoConfirm.title': 'Undo the import from {login}?',
+  'ownerImport.undoConfirm.saves': {
+    one: 'One repo you saved from {login} will be removed.',
+    other: '{count} repos you saved from {login} will be removed.',
+  },
+  'ownerImport.undoConfirm.stars': {
+    one: 'The star it added to one repo will be removed on GitHub.',
+    other: 'The stars it added to {count} repos will be removed on GitHub.',
+  },
+  'ownerImport.undoConfirm.folder':
+    'The folder {login} will be removed too, unless it has a note or you changed it after the import.',
+  'ownerImport.undo': 'Yes, undo the import',
+  'ownerImport.undoKeep': 'Keep the import',
+  'ownerImport.earlierTitle': 'The earlier import from {login}',
+  'ownerImport.earlierWhen': 'Made {time}',
   'ownerImport.again': 'Import more from {login}',
   // The repository route (security review M3: the injected UI sends deletions here).
   'repoRoute.loading': 'Looking for {name} in your library…',

@@ -175,8 +175,10 @@ test('imports from an organization page through the preview, and the undo cleans
     saved: SHOWN.length - 1,
   });
 
-  // The route opened again shows the import that is not undone, with its undo.
+  // The route opened again shows the import that is not undone, with its undo, which asks first
+  // (data loss found in the user's testing, 2026-11-08).
   await dashboard.goto(extensionPage(extensionId, `/dashboard.html${ROUTE}`));
+  await dashboard.getByRole('button', { name: en['ownerImport.undoAsk'], exact: true }).click();
   await dashboard.getByRole('button', { name: en['ownerImport.undo'], exact: true }).click();
   await expect(dashboard.getByRole('status').filter({ hasText: /Starred: /u })).toContainText(
     en['ownerImport.state.undone'],

@@ -62,6 +62,7 @@ export const foldersEn = {
   'folders.delete.title': 'Delete {name}?',
   'folders.delete.body':
     'Its subfolders move up one level, and its links are removed. Its repositories stay in your library; they only leave this folder.',
+  'folders.delete.bodyNote': 'Its note is deleted too.',
   'folders.delete.confirm': 'Delete the folder',
   'details.folders': 'Folders',
   'folders.picker.label': 'Folders of {name}',

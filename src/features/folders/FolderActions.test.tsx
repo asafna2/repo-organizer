@@ -244,6 +244,23 @@ describe('rename, move and delete (T4.17)', () => {
       expect.objectContaining({ folderId: papers, repoId: 2 }),
     ]);
   });
+
+  // Data loss found in the user's testing (2026-11-08): a folder's note goes with the folder, so
+  // the dialog says so before the person confirms.
+  it('says that the note goes too when the folder has one', async () => {
+    const research = await create('Research');
+    await createUserStores(getDb()).folders.setDescription(research, 'Why these repositories.');
+    renderAt(`#/folders/${research}`);
+    await title('Research');
+
+    fireEvent.click(within(actions()).getByRole('button', { name: en['folders.delete'] }));
+
+    expect(
+      screen.getByRole('alertdialog', {
+        description: `${en['folders.delete.body']} ${en['folders.delete.bodyNote']}`,
+      }),
+    ).toBeTruthy();
+  });
 });
 
 // Phase 4 review L2: deleting a subfolder shows its parent, whose heading takes the focus (the

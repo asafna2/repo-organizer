@@ -5,6 +5,7 @@
 // batch undoable again.
 import { describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { createFolderStore } from '@/features/folders/folder-store';
 import { WRITE_THROTTLE_KEY } from '@/features/github-api/write-throttle';
 import type { ImportBatch } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
@@ -114,6 +115,41 @@ describe('undo of an owner import', () => {
     expect(
       (await testDb().folderItems.toArray()).filter(isLive).map((item) => item.repoId),
     ).toEqual([99]);
+  });
+
+  // Data loss found in the user's testing (2026-11-08): the undo deleted the folder it created
+  // together with the note the user had written in it. A folder with a note, or one the user
+  // changed after the import, stays; only what the import added leaves it.
+  it('keeps the folder it created when it has a note, and takes out only what it added', async () => {
+    const batch = await importDone();
+    const folderId = batch.createdFolderIds[0] ?? '';
+    const noted = await createFolderStore(testDb(), harness.deps()).setDescription(
+      folderId,
+      'A summary of this owner.',
+    );
+    expect(noted.success).toBe(true);
+
+    await continueUndo(undoDeps(), await undone(batch.id));
+
+    expect(await testDb().folders.get(folderId)).toMatchObject({
+      deletedAt: null,
+      description: 'A summary of this owner.',
+    });
+    expect([await liveIn('savedRepos'), await liveIn('folderItems')]).toEqual([0, 0]);
+    expect((await store().get(batch.id))?.undoneAt).not.toBeNull();
+  });
+
+  it('keeps the folder it created when the user renamed it after the import', async () => {
+    const batch = await importDone();
+    const folderId = batch.createdFolderIds[0] ?? '';
+    expect(
+      (await createFolderStore(testDb(), harness.deps()).rename(folderId, 'Kept')).success,
+    ).toBe(true);
+
+    await continueUndo(undoDeps(), await undone(batch.id));
+
+    expect(await testDb().folders.get(folderId)).toMatchObject({ deletedAt: null, name: 'Kept' });
+    expect(await liveIn('folderItems')).toBe(0);
   });
 
   it('refuses while a star is pending, once undone, on another device and for no batch', async () => {

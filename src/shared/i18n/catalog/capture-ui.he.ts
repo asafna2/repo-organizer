@@ -136,7 +136,24 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
   'ownerImport.counts':
     'בכוכב: {starDone}. שמורים: {saveDone}. ממתינים: {starPending}. נכשלו: {starFailed}.',
   'ownerImport.estimate': 'הכתיבה האחרונה צפויה להתחיל {time}.',
-  'ownerImport.undo': 'ביטול הייבוא',
+  'ownerImport.undoAsk': 'החזרת המצב לפני הייבוא…',
+  'ownerImport.undoConfirm.title': 'להחזיר את המצב שלפני הייבוא מ-{login}?',
+  'ownerImport.undoConfirm.saves': {
+    one: 'יוסר ריפו אחד ששמרת מ-{login}.',
+    two: 'יוסרו שני ריפוזיטוריז ששמרת מ-{login}.',
+    other: 'יוסרו {count} ריפוזיטוריז ששמרת מ-{login}.',
+  },
+  'ownerImport.undoConfirm.stars': {
+    one: 'הכוכב שהייבוא הוסיף לריפו אחד יוסר ב-GitHub.',
+    two: 'הכוכבים שהייבוא הוסיף לשני ריפוזיטוריז יוסרו ב-GitHub.',
+    other: 'הכוכבים שהייבוא הוסיף ל-{count} ריפוזיטוריז יוסרו ב-GitHub.',
+  },
+  'ownerImport.undoConfirm.folder':
+    'גם התיקייה {login} תוסר, אלא אם יש בה הערה או ששינית אותה אחרי הייבוא.',
+  'ownerImport.undo': 'כן, להחזיר את המצב לפני הייבוא',
+  'ownerImport.undoKeep': 'להשאיר את הייבוא',
+  'ownerImport.earlierTitle': 'הייבוא הקודם מ-{login}',
+  'ownerImport.earlierWhen': 'בוצע {time}',
   'ownerImport.again': 'ייבוא נוסף מ-{login}',
   'repoRoute.loading': 'מחפשים את {name} בספרייה…',
   'repoRoute.missing': '{name} לא נמצא בספרייה.',
