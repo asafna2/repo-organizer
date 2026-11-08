@@ -8,10 +8,11 @@
 // size is a whole number, a host's width often is not). Every element up to the root must leave
 // it at least 90% opaque together. Every one but html and body (where dark mode, contrast and
 // zoom extensions put a filter or a zoom for the whole page) must add no filter, mask image,
-// mask box image or blend mode, and their zoom together must stay at 0.9 or more. Transforms are
-// judged by what they do: the host must be drawn at 0.9 to 1.1 times its layout size once the
-// zoom is taken out (an identity transform, a sticky position or will-change change nothing), and
-// not flipped away from the person under a hidden back face. A pure move passes: it is the
+// mask box image or blend mode, and their zoom together must stay at 0.9 or more; html and body
+// may filter the page but not fade it out (round 3, LOW-4). Transforms are judged by what they
+// do: the host must be drawn at 0.9 to 1.1 times its layout size once the zoom is taken out (an
+// identity transform, a sticky position or will-change change nothing), and not flipped away from
+// the person under a hidden back face (also by a scale or a move in depth). A pure move passes: the
 // accepted residual of movement. The check runs while the click is dispatched, when the event's
 // target is still the element inside our root. It names the check that refused, so the piece can
 // say why (code review M1). Not checked: a page element painted over ours (occlusion), clipping
@@ -26,6 +27,8 @@ export const MIN_OPACITY = 0.9;
 export const MIN_ZOOM = 0.9;
 /** How far the drawn size may stray from the layout size: rounding, never a shrink or a blow-up. */
 export const SIZE_TOLERANCE = 0.1;
+/** A brightness or contrast filter of html or body under this leaves the page dark or flat. */
+export const MIN_PAGE_LIGHT = 0.1;
 
 /**
  * The computed value of each effect that draws an element as it is, and the check it belongs to.
@@ -84,11 +87,49 @@ function effectOf(style: CSSStyleDeclaration): HostRefusal | null {
   return found === undefined ? null : found[2];
 }
 
-/** Whether the element's own transform or rotation leaves the plane. */
+/** The space-separated values of an individual transform property; none for `none`. */
+function partsOf(style: CSSStyleDeclaration, property: string): readonly string[] {
+  const value = style.getPropertyValue(property).trim();
+  return value === '' || value === 'none' ? [] : value.split(/\s+/u);
+}
+
+/**
+ * Whether the element's own transform, rotation, scale or move leaves the plane. Security review
+ * LOW-4 (round 3): a scale whose third value is not 1 (`1 1 -1` flips the host) and a move along
+ * Z count, like a 3D transform.
+ */
 function isSpatial(style: CSSStyleDeclaration): boolean {
   const rotate = style.getPropertyValue('rotate').trim();
   const rotatesOffPlane = rotate !== '' && rotate !== 'none' && /^[xy]\s|\s.*\s/u.test(rotate);
-  return SPATIAL.test(style.getPropertyValue('transform')) || rotatesOffPlane;
+  const [, , scaleZ] = partsOf(style, 'scale');
+  const [, , moveZ] = partsOf(style, 'translate');
+  const deep =
+    (scaleZ !== undefined && Number.parseFloat(scaleZ) !== 1) ||
+    (moveZ !== undefined && Number.parseFloat(moveZ) !== 0);
+  return SPATIAL.test(style.getPropertyValue('transform')) || rotatesOffPlane || deep;
+}
+
+/** The amount of a filter function, `0.5` or `50%`; NaN for none. */
+function amountOf(raw: string): number {
+  const value = Number.parseFloat(raw);
+  return raw.trim().endsWith('%') ? value / 100 : value;
+}
+
+const FADING = /(opacity|brightness|contrast|blur)\(([^)]*)\)/gu;
+
+/**
+ * Security review LOW-4 (optional) and code review L1 (round 3): html and body may filter the
+ * whole page (dark mode, contrast, grayscale), but not fade it out: an opacity under 0.9, a
+ * brightness or a contrast near zero, or any blur. An SVG filter (`url(`) stays allowed, as the
+ * way of color-blindness extensions; what it draws cannot be read, a residual risk (PRD 3.10).
+ */
+function fadesPage(style: CSSStyleDeclaration): boolean {
+  return [...style.getPropertyValue('filter').matchAll(FADING)].some(([, name, raw = '']) => {
+    if (name === 'blur') {
+      return Number.parseFloat(raw) > 0;
+    }
+    return amountOf(raw) < (name === 'opacity' ? MIN_OPACITY : MIN_PAGE_LIGHT);
+  });
 }
 
 interface Drawn {
@@ -100,7 +141,8 @@ interface Drawn {
 /** The first check the chain fails, nearest element first, or null. */
 function chainRefusal({ styles }: Drawn): HostRefusal | null {
   const effects = styles.flatMap(([element, style]) => {
-    const effect = isPageRoot(element) ? null : effectOf(style);
+    const pageRoot = isPageRoot(element);
+    const effect = pageRoot ? (fadesPage(style) ? 'filter' : null) : effectOf(style);
     return effect === null ? [] : [effect];
   });
   if (effects[0] !== undefined) {
