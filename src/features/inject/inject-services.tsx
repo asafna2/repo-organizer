@@ -18,6 +18,7 @@ import { sendContentMessage, type SendContent } from './content-send';
 import type { ColorMode } from './github-color-mode';
 import { MODE_ATTRIBUTE } from './inject-styles';
 import { createNoteDrafts, type NoteDrafts } from './note-drafts';
+import { isHostShown } from './visibility';
 
 export type Send = SendContent;
 
@@ -32,6 +33,8 @@ export interface InjectServices {
   readonly send: Send;
   /** Whether the browser made the event (a person), not a page script. */
   readonly trust: (event: Event) => boolean;
+  /** Whether the person can see the piece the event came from (UI security review L-2). */
+  readonly visible: (event: Event) => boolean;
   readonly now: () => number;
   readonly timeZone: string;
   readonly mode: ModeStore;
@@ -65,6 +68,7 @@ export function defaultServices(mode: ModeStore = createModeStore()): InjectServ
   return {
     send: sendContentMessage,
     trust: (event) => event.isTrusted,
+    visible: isHostShown,
     now: () => Date.now(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     mode,
@@ -80,6 +84,16 @@ export function useInjectServices(): InjectServices {
     throw new Error('useInjectServices() must be called inside an <InjectFrame>.');
   }
   return services;
+}
+
+/**
+ * UI security review L-2: a trusted event on a piece the person can see. The gate of the actions
+ * that disclose the repository's data or spend the token: "Show details", "Save in extension"
+ * and "Import from <login>". Scaffold: the trusted gate only.
+ */
+export function useSeen(): (event: SyntheticEvent) => boolean {
+  const { trust } = useInjectServices();
+  return (event) => trust(event.nativeEvent);
 }
 
 /** Whether a React event came from the person: the gate of every write, spend and tab open. */

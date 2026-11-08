@@ -28,6 +28,22 @@ describe('the injected stylesheet', () => {
     expect(INJECT_CSS).toContain("[data-tone='sky'] { background: #AFCBFF; }");
   });
 
+  // UI security review L-2: an important :host rule of the shadow tree wins over the page's rules
+  // for the host, even its important and inline ones, so the page cannot hide or move the host.
+  it('pins what the page could use to hide or move a host', () => {
+    const host = /:host \{([^}]*)\}/u.exec(INJECT_CSS)?.[1] ?? '';
+    for (const pinned of [
+      'opacity: 1 !important',
+      'visibility: visible !important',
+      'filter: none !important',
+      'transform: none !important',
+      'position: static !important',
+      'clip-path: none !important',
+    ]) {
+      expect(host).toContain(pinned);
+    }
+  });
+
   it('builds a constructed sheet from the text', () => {
     const sheet = createInjectStyleSheet('.ro-mark { inline-size: 9px; }');
 

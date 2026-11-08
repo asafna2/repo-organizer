@@ -46,6 +46,8 @@ export type SendMock = Mock<(type: string, payload: unknown) => Promise<unknown>
 export interface FrameOptions {
   readonly send?: SendMock;
   readonly trusted?: boolean;
+  /** UI security review L-2: false plays a host the page made invisible. */
+  readonly visible?: boolean;
   readonly locale?: Locale;
 }
 
@@ -65,10 +67,11 @@ export function fakeSend(answers: Readonly<Record<string, unknown>> = {}): SendM
   );
 }
 
-export function servicesOf(send: SendMock, trusted = true): InjectServices {
+export function servicesOf(send: SendMock, trusted = true, visible = true): InjectServices {
   return {
     send: send as unknown as Send,
     trust: trusted ? () => true : (event) => event.isTrusted,
+    visible: () => visible,
     now: () => NOW,
     timeZone: 'UTC',
     mode: createModeStore('light'),
@@ -78,7 +81,7 @@ export function servicesOf(send: SendMock, trusted = true): InjectServices {
 
 export function renderInFrame(node: ReactElement, options: FrameOptions = {}): FrameRender {
   const send = options.send ?? fakeSend();
-  const services = servicesOf(send, options.trusted ?? true);
+  const services = servicesOf(send, options.trusted ?? true, options.visible ?? true);
   const result = render(
     <InjectFrame services={services} locale={options.locale ?? 'en'}>
       {node}
