@@ -4,9 +4,11 @@
 // light theme's inversion: white marks on an ink square, never the highlight. The toolbar sizes
 // fill the square; 48 and 128 keep Chrome's transparent margin of an eighth on each side.
 // Run `node scripts/render-icons.ts` (Node 24 strips the types). It uses the Chromium that
-// Playwright already cached (never `playwright install`) and adds no dependency.
+// Playwright already cached (never `playwright install`) and adds no dependency. Code review L8: the
+// drawing comes from the shape BrandMark.tsx draws too (src/shared/ui/brand-mark-shape.ts).
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { BRAND_MARK } from '../src/shared/ui/brand-mark-shape.ts';
 
 export const ICON_SIZES = [16, 32, 48, 128] as const;
 
@@ -18,26 +20,37 @@ function marginOf(size: number): number {
   return size >= 48 ? size / 8 : 0;
 }
 
+const px = (value: number) => String(value);
+
+/** The mark in its own box: the ink square, the path and the four squares (brand-mark-shape.ts). */
+function markSvg(): string {
+  const { box, path, pathOpacity, pathWidth, squares } = BRAND_MARK;
+  const rects = squares.map(
+    ({ x, y, size }) =>
+      `<rect x="${px(x)}" y="${px(y)}" width="${px(size)}" height="${px(size)}"/>`,
+  );
+  return [
+    `<rect width="${px(box)}" height="${px(box)}" fill="${INK}"/>`,
+    `<path d="${path}" fill="none" stroke="${WHITE}" stroke-opacity="${px(pathOpacity)}" `,
+    `stroke-width="${px(pathWidth)}" stroke-linecap="square" stroke-linejoin="miter"/>`,
+    `<g fill="${WHITE}">`,
+    ...rects,
+    '</g>',
+  ].join('');
+}
+
 /** The icon at `size` pixels as an SVG document. */
 export function iconSvg(size: number): string {
   const margin = marginOf(size);
   const inner = size - 2 * margin;
-  const px = (value: number) => String(value);
+  const box = px(BRAND_MARK.box);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${px(size)}" height="${px(size)}" `,
     `viewBox="0 0 ${px(size)} ${px(size)}">`,
     `<svg x="${px(margin)}" y="${px(margin)}" width="${px(inner)}" height="${px(inner)}" `,
-    'viewBox="0 0 32 32">',
-    `<rect width="32" height="32" fill="${INK}"/>`,
-    '<path d="M8.5 21.5 13.5 10.5 21.5 13.5 23.5 22" fill="none" ',
-    `stroke="${WHITE}" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="square" `,
-    'stroke-linejoin="miter"/>',
-    `<g fill="${WHITE}">`,
-    '<rect x="6.5" y="19.5" width="4" height="4"/>',
-    '<rect x="11" y="8" width="5" height="5"/>',
-    '<rect x="20" y="12" width="3" height="3"/>',
-    '<rect x="21.5" y="20" width="4" height="4"/>',
-    '</g></svg></svg>',
+    `viewBox="0 0 ${box} ${box}">`,
+    markSvg(),
+    '</svg></svg>',
   ].join('');
 }
 
