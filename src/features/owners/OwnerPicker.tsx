@@ -9,11 +9,14 @@
 // row that can still be added, and reads mixed while only some are picked. Not in the design.
 // Round 2 (#15): the counts say how many of the listed rows are in the library already (their rows
 // are marked and cannot be picked), since the bar on github.com never says it (UI review L-3).
+// Code review L-D (PickerMoreRows.tsx): when "Load more" leaves after the last page or the cap, the
+// focus it had goes to the first new row that can be picked, or to the cap message.
 import { useId, useLayoutEffect, useRef, type ReactElement } from 'react';
 import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import { useT } from '@/shared/i18n/use-t';
 import { BookmarkIcon, StarIcon } from '@/shared/ui/icons';
-import { canLoadMore, isCapped, type ReadyListing } from './use-owner-listing';
+import { PickerMoreRows, useLoadMoreFocus } from './PickerMoreRows';
+import type { ReadyListing } from './use-owner-listing';
 import {
   actionOf,
   choiceCounts,
@@ -280,34 +283,6 @@ function PickerRow(props: OwnerPickerProps & { readonly row: OwnerRepoRow }): Re
   );
 }
 
-/** "Load more" while GitHub has another page within the five; past them, where the list stops. */
-function MoreRows({ listing, onLoadMore }: OwnerPickerProps): ReactElement | null {
-  const { t } = useT();
-  if (isCapped(listing)) {
-    return <p className="py-2 text-sm text-ink2">{t('ownerImport.capped')}</p>;
-  }
-  if (!canLoadMore(listing)) {
-    return null;
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
-      <button
-        type="button"
-        aria-disabled={listing.loadingMore}
-        onClick={listing.loadingMore ? undefined : onLoadMore}
-        className="min-h-11 cursor-pointer border-2 border-frame bg-bg px-4 font-bold text-ink aria-disabled:cursor-wait aria-disabled:text-ink3"
-      >
-        {t(listing.loadingMore ? 'ownerImport.loadingMore' : 'ownerImport.loadMore')}
-      </button>
-      {listing.moreError === null ? null : (
-        <p role="alert" className="text-sm font-bold text-danger">
-          {t(listing.moreError)}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function Footer(props: OwnerPickerProps & { readonly shown: readonly OwnerRepoRow[] }) {
   const { t } = useT();
   const counts = choiceCounts(props.choices, props.shown, props.listing.canWriteStars);
@@ -345,6 +320,11 @@ export function OwnerPicker(props: OwnerPickerProps): ReactElement {
   const { t } = useT();
   const listId = useId();
   const { rows: shown } = visibleRows(props.listing.rows, props.showHidden);
+  const { listRef, capRef, loadMore } = useLoadMoreFocus(
+    props.listing,
+    shown.length,
+    props.onLoadMore,
+  );
   return (
     <section
       aria-labelledby={listId}
@@ -356,12 +336,16 @@ export function OwnerPicker(props: OwnerPickerProps): ReactElement {
       <Counts {...props} />
       <ModeRow {...props} />
       <SelectShown {...props} shown={shown} />
-      <ul aria-label={t('ownerImport.list', { login: props.login })} className="flex flex-col">
+      <ul
+        ref={listRef}
+        aria-label={t('ownerImport.list', { login: props.login })}
+        className="flex flex-col"
+      >
         {shown.map((row) => (
           <PickerRow key={row.id} {...props} row={row} />
         ))}
       </ul>
-      <MoreRows {...props} />
+      <PickerMoreRows listing={props.listing} onLoadMore={loadMore} capRef={capRef} />
       <Footer {...props} shown={shown} />
     </section>
   );
