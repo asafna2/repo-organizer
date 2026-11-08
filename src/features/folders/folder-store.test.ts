@@ -145,7 +145,8 @@ describe('folder-store: rename and describe', () => {
     const { folders } = stores();
     const folder = made(await folders.create({ name: 'Research' }));
 
-    expect(made(await folders.setDescription(folder.id, ' מאמרים ')).description).toBe('מאמרים');
+    // Code review L3: as typed, spaces too.
+    expect(made(await folders.setDescription(folder.id, ' מאמרים ')).description).toBe(' מאמרים ');
     expect(made(await folders.setDescription(folder.id, null)).description).toBeNull();
     expect(
       await folders.setDescription(folder.id, 'd'.repeat(FOLDER_DESCRIPTION_MAX + 1)),
