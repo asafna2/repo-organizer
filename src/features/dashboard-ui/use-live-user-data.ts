@@ -107,12 +107,21 @@ export function toLiveUserData(records: Records): LiveUserData {
   };
 }
 
+/** The fork statuses; a database that cannot give them fails the read, it never throws. */
+function readForkStatus(db: RepoOrganizerDb): Promise<readonly ForkStatus[]> {
+  try {
+    return db.forkStatus.toArray();
+  } catch {
+    return Promise.reject(new Error('The fork statuses could not be read.'));
+  }
+}
+
 /** L5: the fork statuses, live and throttled, apart from the user data. */
 function useLiveForkStatus(db: RepoOrganizerDb, refreshKey: string): readonly ForkStatus[] {
   const [forks, setForks] = useState<readonly ForkStatus[]>([]);
   useEffect(() => {
     const gate = throttleLatest<readonly ForkStatus[]>(FORK_STATUS_THROTTLE_MS, setForks);
-    const subscription = liveQuery(() => db.forkStatus.toArray()).subscribe({
+    const subscription = liveQuery(() => readForkStatus(db)).subscribe({
       next: (rows) => {
         gate.push(rows);
       },
