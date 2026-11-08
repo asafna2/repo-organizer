@@ -30,6 +30,7 @@ const FULL_QUERY: RepoQuery = {
     owner: null,
     notInList: false,
     due: 'any',
+    forkBehind: false,
   },
   sort: { key: 'stars', direction: 'asc' },
 };

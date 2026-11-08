@@ -10,6 +10,7 @@ import type {
   Folder,
   FolderItem,
   FollowUp,
+  ForkStatus,
   IsoDateTime,
   Link,
   ListSnapshot,
@@ -59,6 +60,8 @@ export interface RepoView extends Repo {
   readonly followUp: FollowUp | null;
   /** `followUp.nextFireAt` in epoch ms (the due sort and filter), or null. */
   readonly followUpAt: number | null;
+  /** Round 3 (the user's item 17): how an own fork stands, with the time of the check, or null. */
+  readonly forkStatus: ForkStatus | null;
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -83,6 +86,10 @@ export interface RepoUserData {
   readonly folderTree: FolderTree;
   /** The open follow-up of each repository (done and deleted ones are left out). */
   readonly followUpsByRepo: ReadonlyMap<number, FollowUp>;
+  /** Round 3: the fork status of each own fork; GitHub-derived, not user data. */
+  readonly forkByRepo: ReadonlyMap<number, ForkStatus>;
+  /** Whether any fork status is known: the filter "forks behind their upstream" is offered then. */
+  readonly forksKnown: boolean;
 }
 
 /** The folders of one repository: where it is, and where it counts (with the ancestors). */
@@ -104,6 +111,8 @@ export interface UserDataRecords {
   readonly listsSnapshot?: readonly ListSnapshot[];
   /** Phase 5: follow-up dates. */
   readonly followUps?: readonly FollowUp[];
+  /** Round 3 (the user's item 17): GitHub-derived, not user data. */
+  readonly forkStatus?: readonly ForkStatus[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -117,6 +126,8 @@ export const EMPTY_USER_DATA: RepoUserData = {
   listsKnown: false,
   folderTree: buildFolderTree([]),
   followUpsByRepo: new Map(),
+  forkByRepo: new Map(),
+  forksKnown: false,
 };
 
 function compareText(a: string, b: string): number {
@@ -194,6 +205,8 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     followUpsByRepo: new Map(
       (records.followUps ?? []).filter(firesLater).map((followUp) => [followUp.repoId, followUp]),
     ),
+    forkByRepo: new Map(),
+    forksKnown: false,
   };
 }
 
@@ -282,6 +295,7 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     listIds: listIdsFor(repo, data),
     followUp,
     followUpAt: fireAt === null ? null : Date.parse(fireAt),
+    forkStatus: null,
   };
 }
 

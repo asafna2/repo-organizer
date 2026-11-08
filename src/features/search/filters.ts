@@ -50,6 +50,8 @@ export interface RepoFilters {
   readonly notInList: boolean;
   /** Phase 5: the follow-up dates (FR-08, FR-09 overdue); `any` keeps every repository. */
   readonly due: DueFilter;
+  /** Round 3 (the user's item 17): only own forks that lack upstream commits (behind, diverged). */
+  readonly forkBehind: boolean;
 }
 
 export const DEFAULT_FILTERS: RepoFilters = {
@@ -67,6 +69,7 @@ export const DEFAULT_FILTERS: RepoFilters = {
   owner: null,
   notInList: false,
   due: 'any',
+  forkBehind: false,
 };
 
 export type RepoPredicate = (view: RepoView) => boolean;

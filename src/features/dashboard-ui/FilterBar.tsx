@@ -22,6 +22,8 @@ export interface FilterBarProps {
   readonly onClear: () => void;
   /** Whether a Lists snapshot exists, so 'not in any GitHub list' means something. */
   readonly listsKnown?: boolean;
+  /** Round 3 (the user's item 17): whether any fork status is known. */
+  readonly forksKnown?: boolean;
 }
 
 type TriFilter = 'fork' | 'archived' | 'private' | 'gone';
