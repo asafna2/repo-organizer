@@ -253,4 +253,89 @@ describe('OwnerImportRoute', () => {
       );
     });
   });
+
+  // Code review M7: the progress of a running import is read again until it is done.
+  it('follows a running import, reading its status again until it is done', async () => {
+    let reads = 0;
+    const answer = answers(true);
+    playBackground((message) => {
+      if (message.type !== 'owner/importStatus') {
+        return answer(message);
+      }
+      reads += 1;
+      const running = { state: 'running', canUndo: false } as const;
+      return { status: reads === 1 ? status(running) : status() };
+    });
+    renderRoute();
+
+    expect(await screen.findByText(en['ownerImport.state.running'])).toBeTruthy();
+    expect(
+      await screen.findByText(en['ownerImport.state.done'], {}, { timeout: 5000 }),
+    ).toBeTruthy();
+    expect(reads).toBe(2);
+  });
+});
+
+/** `owner/listRepos` with `perPage` new rows on each page, and a next page up to `pages`. */
+function pagedAnswers(perPage: number, pages: number) {
+  const answer = answers(true);
+  return (message: SeenMessage): unknown => {
+    if (message.type !== 'owner/listRepos') {
+      return answer(message);
+    }
+    const { page } = message.payload as { readonly page: number };
+    const rows = Array.from({ length: perPage }, (_, index) => {
+      const id = page * 1000 + index;
+      return row(id, `repo-${String(id)}`);
+    });
+    return {
+      ownerType: 'Organization',
+      rows,
+      hasNext: page < pages,
+      skipped: 0,
+      canWriteStars: true,
+    };
+  };
+}
+
+function listedPages(seen: ReturnType<typeof playBackground>): readonly unknown[] {
+  return seen.mock.calls
+    .filter(([message]) => message.type === 'owner/listRepos')
+    .map(([message]) => (message.payload as { readonly page: number }).page);
+}
+
+// UI security review L-4: opening the route spends one list request; each further page waits for
+// a click. Code review L5: past five pages (500 rows, the most one import takes) the route says
+// the list stops there, instead of hiding that the owner has more.
+describe('OwnerImportRoute, page by page', () => {
+  it('lists only the first page when it opens, and the next one on "Load more"', async () => {
+    const seen = playBackground(pagedAnswers(3, 2));
+    renderRoute();
+
+    expect(await screen.findByText('repo-1000')).toBeTruthy();
+    expect(listedPages(seen)).toEqual([1]);
+    expect(plain(screen.getByText(/^Listed so far/u).textContent)).toBe('Listed so far: 3');
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.loadMore'] }));
+
+    expect(await screen.findByText('repo-2000')).toBeTruthy();
+    expect(listedPages(seen)).toEqual([1, 2]);
+    expect(within(list()).getAllByRole('listitem')).toHaveLength(6);
+    expect(screen.queryByRole('button', { name: en['ownerImport.loadMore'] })).toBeNull();
+    expect(screen.getByText('6 repositories in this organization')).toBeTruthy();
+  });
+
+  it('says the list stops at 500 once five pages are listed', async () => {
+    const seen = playBackground(pagedAnswers(100, 9));
+    renderRoute();
+    await screen.findByText('repo-1000');
+
+    for (const page of [2, 3, 4, 5]) {
+      fireEvent.click(screen.getByRole('button', { name: en['ownerImport.loadMore'] }));
+      await screen.findByText(`repo-${String(page * 1000)}`);
+    }
+
+    expect(listedPages(seen)).toEqual([1, 2, 3, 4, 5]);
+    expect(screen.getByText(en['ownerImport.capped'])).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en['ownerImport.loadMore'] })).toBeNull();
+  }, 20_000);
 });

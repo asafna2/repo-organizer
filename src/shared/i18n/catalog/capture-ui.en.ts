@@ -60,6 +60,11 @@ export const captureUiEn = {
     one: 'Hidden: one fork or archived repository',
     other: 'Hidden: {count} forks and archived repositories',
   },
+  // UI security review L-4 and code review L5: one page when the route opens, more on a click.
+  'ownerImport.countSoFar': 'Listed so far: {count}',
+  'ownerImport.loadMore': 'Load more repositories',
+  'ownerImport.loadingMore': 'Loading more repositories…',
+  'ownerImport.capped': 'The list stops at 500 repositories, the most one import takes.',
   'ownerImport.hiddenShown': 'Forks and archived repositories are shown',
   'ownerImport.showHidden': 'Show forks and archived',
   'ownerImport.skipped': {
