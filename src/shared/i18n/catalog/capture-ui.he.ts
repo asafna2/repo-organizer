@@ -88,6 +88,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
   'ownerImport.state.saved': 'כבר שמור',
   'ownerImport.row.star': 'כוכב',
   'ownerImport.row.save': 'בתוסף',
+  'ownerImport.row.for': 'עבור {name}',
   'ownerImport.row.toggle': '{name}: מעבר בין כוכב ב-GitHub לבין שמירה בתוסף בלבד',
   'ownerImport.chosen': {
     one: 'נבחר ריפו אחד: {stars} לכוכב, {saves} לשמירה',

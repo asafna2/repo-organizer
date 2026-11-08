@@ -78,7 +78,9 @@ async function pickRows(dashboard: Page): Promise<string> {
     throw new Error('The dataset has no repository to star.');
   }
   await list
-    .getByRole('button', { name: t('ownerImport.row.toggle', { name: starred.name }) })
+    .getByRole('button', {
+      name: `${en['ownerImport.row.save']} ${t('ownerImport.row.for', { name: starred.name })}`,
+    })
     .click();
   const chosen = t('ownerImport.chosen', {
     count: SHOWN.length,

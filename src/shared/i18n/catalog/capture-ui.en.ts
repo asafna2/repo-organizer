@@ -90,6 +90,7 @@ export const captureUiEn = {
   'ownerImport.state.saved': 'Already saved',
   'ownerImport.row.star': 'Star',
   'ownerImport.row.save': 'In extension',
+  'ownerImport.row.for': 'for {name}',
   'ownerImport.row.toggle':
     '{name}: switch between a star on GitHub and saving only in the extension',
   'ownerImport.chosen': {

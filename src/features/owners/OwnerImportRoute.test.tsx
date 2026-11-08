@@ -83,7 +83,11 @@ function renderRoute(login = LOGIN) {
 const list = () =>
   screen.getByRole('list', { name: (name) => plain(name) === `Repositories of ${LOGIN}` });
 // t() isolates string parameters (U+2068, U+2069), so names built from a repo name use plain().
-const toggleOf = (repo: string) => (name: string) => plain(name).startsWith(`${repo}: switch`);
+// UI review L4: a row's toggle is named by what it shows now and by its repository.
+const toggleOf =
+  (repo: string, shown = en['ownerImport.row.save']) =>
+  (name: string) =>
+    plain(name) === `${shown} for ${repo}`;
 
 beforeEach(() => {
   fakeBrowser.reset();
@@ -121,6 +125,9 @@ describe('OwnerImportRoute', () => {
     expect(plain(screen.getByText(/repos chosen/u).textContent)).toBe(
       '2 repos chosen: 1 to star, 1 to save',
     );
+    expect(
+      screen.getByRole('button', { name: toggleOf('flight-software', en['ownerImport.row.star']) }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: en['ownerImport.preview'] }));
     expect(await screen.findByText('One repo will be starred on GitHub.')).toBeTruthy();
