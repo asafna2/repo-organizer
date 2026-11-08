@@ -144,6 +144,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
   'repoRoute.save': 'שמירה בתוסף',
   'repoRoute.saving': 'שומרים…',
   'noteRestore.title': 'לפני העריכות ב-github.com',
+  'noteRestore.titleRestored': 'לפני השחזור',
   'noteRestore.kept': 'נשמר {time}',
   'noteRestore.restore': 'שחזור הגרסה הזאת',
   'noteRestore.restored': 'שוחזר. הטקסט שהוחלף נשמר כאן, כך שאפשר לבטל.',

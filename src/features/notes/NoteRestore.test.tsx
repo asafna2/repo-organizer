@@ -50,4 +50,23 @@ describe('NoteRestore', () => {
     // The replaced body is the version now: restoring again undoes the restore.
     expect(await screen.findByText('Changed on github.com')).toBeTruthy();
   });
+
+  // UI review L2: after a restore the version is the github.com text, so the title says what it is
+  // now; a double click restores once instead of restoring and swapping back.
+  it('names the version by what it is after a restore, and restores once on a double click', async () => {
+    await editedOnGitHub();
+    renderIn('en', <NoteRestore repoId={7} db={db} />);
+    const button = await screen.findByRole('button', { name: en['noteRestore.restore'] });
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(await screen.findByText('Changed on github.com')).toBeTruthy();
+    expect(screen.getByText(en['noteRestore.titleRestored'])).toBeTruthy();
+    expect(screen.queryByText(en['noteRestore.title'])).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(en['noteRestore.restored']);
+    });
+    expect((await db.notes.get(7))?.body).toBe('Written in the dashboard');
+  });
 });

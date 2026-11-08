@@ -143,6 +143,7 @@ export const captureUiEn = {
   'repoRoute.saving': 'Saving…',
   // Security review M3: the note from before edits on github.com.
   'noteRestore.title': 'Before the edits on github.com',
+  'noteRestore.titleRestored': 'Before the restore',
   'noteRestore.kept': 'Kept {time}',
   'noteRestore.restore': 'Restore this version',
   'noteRestore.restored': 'Restored. The text it replaced is kept here, so this can be undone.',
