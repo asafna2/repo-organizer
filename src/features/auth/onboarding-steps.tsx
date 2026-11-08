@@ -1,7 +1,11 @@
 // The steps of the onboarding wizard (T2.16): the stepper, welcome, the token and the first sync.
-import { useState, type ReactElement } from 'react';
+// Try-out 2026-11-08: once the first sync is done, its step says what came in.
+import { useMemo, useState, type ReactElement } from 'react';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
-import type { SyncStatusState } from '@/features/corpus/use-sync-status';
+import { useSyncStatus, type SyncStatusState } from '@/features/corpus/use-sync-status';
+import { scopeCounts } from '@/features/dashboard-ui/library-scopes';
+import { useLiveRepos } from '@/features/dashboard-ui/use-live-repos';
+import { buildRepoViews } from '@/features/search/repo-view';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
@@ -135,9 +139,40 @@ export interface SyncStepProps {
   readonly sync?: SyncStatusState;
 }
 
-export function SyncStep({ onDone }: SyncStepProps): ReactElement {
+/**
+ * Try-out 2026-11-08: what the first sync brought in, from the sidebar's counts (repositories
+ * still on GitHub). Mounted only once a sync is done, so it never reads the table while a sync
+ * writes page after page.
+ */
+function SyncResult(): ReactElement | null {
+  const { t } = useT();
+  const { repos } = useLiveRepos();
+  const counts = useMemo(
+    () => (repos === null ? null : scopeCounts(buildRepoViews(repos))),
+    [repos],
+  );
+  if (counts === null) {
+    return null;
+  }
+  const stars = t('onboarding.sync.stars', { count: counts.starred });
+  return (
+    <p className="text-base font-bold">
+      {t('onboarding.sync.result', { stars, count: counts.mine })}
+    </p>
+  );
+}
+
+function syncDone({ progress, status }: SyncStatusState): boolean {
+  const running = progress?.phase === 'running' || status?.running === true;
+  const succeeded = [status?.starred, status?.owned].some((source) => source?.lastSuccessAt);
+  return !running && succeeded;
+}
+
+export function SyncStep({ onDone, sync }: SyncStepProps): ReactElement {
   const { t } = useT();
   const now = useNow();
+  const own = useSyncStatus(sync === undefined);
+  const state = sync ?? own;
   return (
     <>
       <div className="flex flex-col gap-2.5">
@@ -146,7 +181,10 @@ export function SyncStep({ onDone }: SyncStepProps): ReactElement {
         </h1>
         <p className={INTRO}>{t('onboarding.sync.body')}</p>
       </div>
-      <SyncStatus now={now} getClient={noClient} />
+      <div className="flex flex-col gap-2">
+        <SyncStatus now={now} getClient={noClient} sync={state} />
+        {syncDone(state) ? <SyncResult /> : null}
+      </div>
       <div className="flex justify-end border-t border-line pt-6">
         <button type="button" onClick={onDone} className={PRIMARY}>
           {t('onboarding.sync.open')}
