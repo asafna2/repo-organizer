@@ -39,7 +39,7 @@ export const dashboardEn = {
   'filters.tri.exclude': 'Hide',
   'filters.clear': 'Clear filters and search',
   'search.label': 'Search',
-  'search.placeholder': 'Search names, descriptions and topics',
+  'search.placeholder': 'Search names, descriptions, topics, tags, notes and links',
   'sort.label': 'Sort',
   'sort.starred': 'Recently starred',
   'sort.pushed': 'Recently updated',
