@@ -62,7 +62,8 @@ export function useRepoPanel(fullName: string): RepoPanel {
       send('annotations/get', { fullName }),
       send('links/listByOwner', { fullName }),
     ]);
-    setState(stateOf(annotation, links));
+    // Code review L8: a panel closed while it loaded stays closed.
+    setState((current) => (current.phase === 'loading' ? stateOf(annotation, links) : current));
   };
   return {
     state,
