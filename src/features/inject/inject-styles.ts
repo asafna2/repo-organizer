@@ -112,6 +112,7 @@ const PIECES = `
   overflow: hidden;
 }
 .ro-toolbar .ro-btn, .ro-panel-head .ro-btn, .ro-toolbar .ro-mark { flex: none; }
+.ro-actions { display: flex; flex: none; align-items: center; gap: inherit; }
 .ro-state {
   flex: 1 1 0; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -160,6 +161,7 @@ const CONTROLS = `
 .ro-btn:focus-visible, .ro-field:focus-visible {
   outline: 2px solid var(--ro-focus); outline-offset: 1px;
 }
+.ro-toolbar .ro-btn:focus-visible, .ro-panel-head .ro-btn:focus-visible { outline-offset: -3px; }
 .ro-field {
   font: inherit; inline-size: 100%; padding-block: 4px; padding-inline: 6px;
   border: 1px solid var(--ro-line); border-radius: 2px; background: var(--ro-bg); color: var(--ro-ink);
@@ -181,6 +183,25 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
   border-radius: 2px; color: ${STICKER_INK};
 }
 `;
+
+// Code review M2 (round 3): the fixed rows (D56) reflow by the width of their own piece, never by
+// what they say. A panel or a bar narrower than 640px (a phone, a narrow window, 200% zoom) takes
+// two lines of a fixed 76px: the mark, the brand and the state first, then the actions, whose
+// labels shrink with an ellipsis before the Hide button could be cut. Below 480px the brand text
+// gives the state its room (the mark stays, and each region keeps its label). Only the panel and
+// the bars are containers: a badge or the Show button may sit where its width follows its content.
+const NARROW = `
+:host([data-repo-organizer='panel']) .ro-frame,
+:host([data-repo-organizer='toolbar']) .ro-frame { container-type: inline-size; }
+@container (max-width: 640px) {
+  .ro-toolbar, .ro-panel-head { flex-wrap: wrap; align-content: center; block-size: 76px; }
+  .ro-actions { flex: 1 1 100%; justify-content: flex-end; min-inline-size: 0; }
+  .ro-actions .ro-btn:not([data-variant='icon']) { flex: 0 1 auto; min-inline-size: 0; }
+  .ro-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@container (max-width: 480px) {
+  .ro-brand { display: none; }
+}`;
 
 function toneRules(): string {
   return Object.entries(STICKER_COLORS)
@@ -205,7 +226,7 @@ export function withPropertySuffix(css: string, suffix: string): string {
 }
 
 /** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
-export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, toneRules()].join('\n');
+export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NARROW, toneRules()].join('\n');
 
 /**
  * One constructed sheet, shared by every shadow root of the page; by default the whole stylesheet

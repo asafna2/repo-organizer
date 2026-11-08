@@ -64,10 +64,13 @@ export function InjectToolbar(props: InjectToolbarProps): ReactElement {
     <div role="region" aria-label={t('inject.toolbar.label')}>
       <div className="ro-toolbar">
         <span className="ro-mark" aria-hidden="true" />
-        <span className="ro-strong ro-nowrap">{t('inject.brand')}</span>
+        <span className="ro-strong ro-nowrap ro-brand">{t('inject.brand')}</span>
         {props.count === undefined ? null : <CountText count={props.count} />}
         {props.owner === undefined ? null : <OwnerCount owner={props.owner} />}
-        <ToolbarActions {...props} onError={setError} />
+        {/* Code review M2 (round 3): one group, the second line of a narrow bar. */}
+        <span className="ro-actions">
+          <ToolbarActions {...props} onError={setError} />
+        </span>
       </div>
       {status}
     </div>
@@ -111,7 +114,7 @@ function ToolbarActions(props: ToolbarActionsProps): ReactElement {
           className="ro-btn"
           onClick={(event) => void open(ownerImportRoute(owner), event, seen)}
         >
-          {t('inject.owner.import', { login: owner })}
+          <span className="ro-label">{t('inject.owner.import', { login: owner })}</span>
         </button>
       )}
       <button
@@ -120,7 +123,7 @@ function ToolbarActions(props: ToolbarActionsProps): ReactElement {
         data-variant="link"
         onClick={(event) => void open('#/', event)}
       >
-        {t('inject.toolbar.open')}
+        <span className="ro-label">{t('inject.toolbar.open')}</span>
         <ArrowIcon className="ro-forward" />
       </button>
       <button

@@ -45,13 +45,15 @@ interface HeadProps {
   readonly state: LibraryState | null;
 }
 
-function PanelHead(props: HeadProps): ReactElement {
-  const { panel, onHide, onError, focusHide, toggleRef } = props;
-  const { t } = useT();
+/** What the head's two buttons do: open or close the details, and hide the page. */
+function useHeadActions({
+  panel,
+  onHide,
+  onError,
+}: Pick<HeadProps, 'panel' | 'onHide' | 'onError'>) {
   const trusted = useTrusted();
   // Code review M1: a refused click says why, in the panel's status line.
   const seen = useSeen('repo-page', onError);
-  const hideButton = useFocusOnMount<HTMLButtonElement>(focusHide);
   const expanded = isExpanded(panel.state);
   const toggle = (event: SyntheticEvent) => {
     if (expanded && trusted(event)) {
@@ -66,32 +68,45 @@ function PanelHead(props: HeadProps): ReactElement {
       onError(await onHide());
     }
   };
+  return { expanded, toggle, hide };
+}
+
+function PanelHead(props: HeadProps): ReactElement {
+  const { panel, onHide, onError, focusHide, toggleRef, state } = props;
+  const { t } = useT();
+  const { expanded, toggle, hide } = useHeadActions({ panel, onHide, onError });
+  const hideButton = useFocusOnMount<HTMLButtonElement>(focusHide);
+  // Code review M2 (round 3): the actions are one group, the second line of a narrow head.
   return (
     <div className="ro-panel-head">
       <span className="ro-mark" aria-hidden="true" />
-      <span className="ro-strong ro-nowrap">{t('inject.brand')}</span>
-      <LibraryStateLine state={props.state} />
-      <button
-        ref={toggleRef}
-        type="button"
-        className="ro-btn"
-        data-variant="plain"
-        aria-expanded={expanded}
-        onClick={toggle}
-      >
-        {t(expanded ? 'inject.panel.close' : 'inject.panel.open')}
-        <ChevronIcon className="ro-icon" />
-      </button>
-      <button
-        ref={hideButton}
-        type="button"
-        className="ro-btn"
-        data-variant="icon"
-        aria-label={t('inject.hide')}
-        onClick={(event) => void hide(event)}
-      >
-        <EyeOffIcon />
-      </button>
+      <span className="ro-strong ro-nowrap ro-brand">{t('inject.brand')}</span>
+      <LibraryStateLine state={state} />
+      <span className="ro-actions">
+        <button
+          ref={toggleRef}
+          type="button"
+          className="ro-btn"
+          data-variant="plain"
+          aria-expanded={expanded}
+          onClick={toggle}
+        >
+          <span className="ro-label">
+            {t(expanded ? 'inject.panel.close' : 'inject.panel.open')}
+          </span>
+          <ChevronIcon className="ro-icon" />
+        </button>
+        <button
+          ref={hideButton}
+          type="button"
+          className="ro-btn"
+          data-variant="icon"
+          aria-label={t('inject.hide')}
+          onClick={(event) => void hide(event)}
+        >
+          <EyeOffIcon />
+        </button>
+      </span>
     </div>
   );
 }
