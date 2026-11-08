@@ -96,21 +96,20 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
   scope.mounter.prune(new Set([...keys, 'toolbar']));
 }
 
-async function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): Promise<void> {
+/**
+ * UI security review L-3: the panel is the same for every repository until the person opens it,
+ * so the page asks for no summary of the repository here.
+ */
+function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
   const title = findRepoTitle(scope.document, page.fullName);
   if (title === null) {
     missing(scope, 'repo-page', 'repo-title');
-    return;
-  }
-  const summary = await scope.client.get(page.fullName);
-  if (!scope.isCurrent()) {
     return;
   }
   const key = `panel:${page.fullName.toLowerCase()}`;
   const panel = (
     <RepoPagePanel
       fullName={page.fullName}
-      summary={summary}
       onHide={scope.onHide}
       onChanged={() => {
         scope.onChanged(page.fullName);
@@ -180,7 +179,7 @@ export async function renderSurface(
   } else if (page.kind === 'stars-tab' || page.kind === 'repos-tab') {
     await renderListPage(scope, page.kind);
   } else if (page.kind === 'repo-page') {
-    await renderRepoPage(scope, page);
+    renderRepoPage(scope, page);
   } else if (page.kind === 'owner-page') {
     renderOwnerPage(scope, page);
   }
