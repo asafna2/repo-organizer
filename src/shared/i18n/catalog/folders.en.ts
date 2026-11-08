@@ -28,6 +28,7 @@ export const foldersEn = {
   'folders.created': 'Folder {name} created.',
   'folders.kicker': 'Folder',
   'folders.sub.local': 'A local folder, with no 32-list limit.',
+  'folders.note.placeholder': 'What is this folder for? What did you find in it so far?',
   'folders.sub.kids': {
     one: 'Includes 1 subfolder, and the list also shows what is inside it.',
     other: 'Includes {count} subfolders, and the list also shows what is inside them.',

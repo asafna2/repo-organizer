@@ -28,6 +28,7 @@ export const foldersHe: CatalogShape<typeof foldersEn> = {
   'folders.created': 'התיקייה {name} נוצרה.',
   'folders.kicker': 'תיקייה',
   'folders.sub.local': 'תיקייה מקומית, בלי תקרה של 32 רשימות.',
+  'folders.note.placeholder': 'בשביל מה התיקייה הזו? מה מצאת בה עד עכשיו?',
   'folders.sub.kids': {
     one: 'כוללת תת-תיקייה אחת, והרשימה מציגה גם את מה שבתוכה.',
     two: 'כוללת שתי תת-תיקיות, והרשימה מציגה גם את מה שבתוכן.',
