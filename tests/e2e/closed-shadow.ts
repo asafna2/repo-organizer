@@ -175,6 +175,63 @@ async function computedOf(
   }
 }
 
+/** The box of an element on screen, and whether its text is cut (its content is wider). */
+export interface InnerBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+  readonly cut: boolean;
+}
+
+async function boxOf(page: Page, node: DomNode): Promise<InnerBox> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { object } = (await cdp.send('DOM.resolveNode', {
+      backendNodeId: node.backendNodeId,
+    })) as { readonly object: { readonly objectId: string } };
+    const { result } = (await cdp.send('Runtime.callFunctionOn', {
+      objectId: object.objectId,
+      functionDeclaration:
+        'function () { const box = this.getBoundingClientRect(); return { left: box.left, ' +
+        'top: box.top, right: box.right, bottom: box.bottom, width: box.width, ' +
+        'height: box.height, cut: this.scrollWidth > this.clientWidth + 1 }; }',
+      returnByValue: true,
+    })) as { readonly result: { readonly value: InnerBox } };
+    return result.value;
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/** Code review M2 (round 3): the box of the first element with `className` in a `kind` piece. */
+export async function pieceBox(page: Page, kind: string, className: string): Promise<InnerBox> {
+  const root = await documentTree(page);
+  const [element] = hostsOf(root, kind)
+    .flatMap((host) => inside(host).flatMap(allNodes))
+    .filter((node) => hasClass(node, className));
+  if (element === undefined) {
+    throw new Error(`No .${className} in an injected ${kind}.`);
+  }
+  return boxOf(page, element);
+}
+
+/** Code review M2 (round 3): the box of the injected button named by `label` or by its text. */
+export async function buttonBox(page: Page, label: string): Promise<InnerBox> {
+  const root = await documentTree(page);
+  const button = allNodes(root).find(
+    (node) =>
+      node.nodeName === 'BUTTON' &&
+      (attribute(node, 'aria-label') === label || textOf(node).trim() === label),
+  );
+  if (button === undefined) {
+    throw new Error(`No injected button "${label}".`);
+  }
+  return boxOf(page, button);
+}
+
 /**
  * Which way each arrow (an svg with `className`) inside the pieces of `kind` points, in page
  * order, by the same rule as direction-checks.ts `pointing`, which runs on each element (T7.28).
