@@ -90,6 +90,22 @@ describe('the shared write bucket', () => {
     expect(waits()).toEqual([]);
   });
 
+  // Code review M6: a page can say what a run waits for, and until when.
+  it('tells before each wait in place when its slot is due and how long the wait is', async () => {
+    const { throttle } = context();
+    await fakeBrowser.storage.local.set({
+      [WRITE_THROTTLE_KEY]: { v: 1, grants: [], pausedUntil: NOW + 60_000, strikes: 1 },
+    });
+    const onWait = vi.fn();
+
+    expect(await throttle.take({ onWait })).toEqual({ kind: 'granted', at: NOW + 60_000 });
+    expect(await throttle.take({ onWait })).toEqual({ kind: 'granted', at: NOW + 61_000 });
+    expect(onWait.mock.calls).toEqual([
+      [NOW + 60_000, 60_000],
+      [NOW + 61_000, 1000],
+    ]);
+  });
+
   it('stops waiting once the signal aborts', async () => {
     const controller = new AbortController();
     const { throttle } = context(manualClock(NOW), {

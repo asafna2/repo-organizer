@@ -53,6 +53,8 @@ export interface TakeOptions {
   /** The longest wait done in place; unlimited by default. */
   readonly maxWaitMs?: number;
   readonly signal?: AbortSignal | undefined;
+  /** Before each wait done in place: when its slot is due, and the wait (code review M6). */
+  readonly onWait?: ((retryAt: number, waitMs: number) => void) | undefined;
 }
 
 export interface WriteThrottle {
