@@ -26,6 +26,11 @@ export function isLaterVisit(mark: string, than: string | null): boolean {
   return than === null || BigInt(mark) > BigInt(than);
 }
 
+/** Whether `value` is a visit mark: a plain number of at most sixteen digits. */
+export function isVisitMark(value: string): boolean {
+  return VISIT.test(value);
+}
+
 /** The visit mark of a dashboard hash, or null without a valid one. */
 export function visitOf(hash: string): string | null {
   const mark = hash.indexOf('?');
@@ -33,5 +38,5 @@ export function visitOf(hash: string): string | null {
     return null;
   }
   const value = new URLSearchParams(hash.slice(mark + 1)).get(VISIT_PARAM);
-  return value !== null && VISIT.test(value) ? value : null;
+  return value !== null && isVisitMark(value) ? value : null;
 }

@@ -8,7 +8,7 @@ import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
 import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
-import { CapturePage } from '@/features/links/CapturePage';
+import { CaptureRoute } from '@/features/links/CapturePage';
 import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
@@ -88,16 +88,17 @@ function useOnboardingRedirect(
 
 /**
  * Phase 7: the context menu's tab capture (T7.18) and the import from an owner page (T7.22). Code
- * review M5: each visit mark of `#/capture` mounts the page anew, so it reads the new capture.
+ * review M5: each visit mark of `#/capture` mounts the page anew, so it reads the new capture;
+ * M-B: a mark this tab read already reads nothing and goes to the library instead.
  */
 function PhaseSevenPages(props: {
   readonly page: Page;
   readonly route: string;
-  readonly navigate: (route: string) => void;
+  readonly navigate: ReturnType<typeof useHashState>['navigate'];
 }): ReactElement | null {
   const { visit } = useHashState();
   if (props.page === 'capture') {
-    return <CapturePage key={visit ?? ''} onNavigate={props.navigate} />;
+    return <CaptureRoute key={visit ?? ''} visit={visit} navigate={props.navigate} />;
   }
   if (props.page !== 'owner-import') {
     return null;
