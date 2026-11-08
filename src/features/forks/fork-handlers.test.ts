@@ -96,7 +96,7 @@ describe('forks/refresh', () => {
       'forks/refresh',
       {},
     );
-    expect(page.success).toBe(false);
+    expect(page).toMatchObject({ success: false });
     expect(asked()).toEqual([]);
   });
 

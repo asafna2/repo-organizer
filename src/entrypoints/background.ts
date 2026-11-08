@@ -10,6 +10,7 @@ import { createListsHandlers } from '@/features/github-lists/lists-handlers';
 import { createAnnotationHandlers } from '@/features/inject/annotation-handlers';
 import { createInjectHandlers } from '@/features/inject/inject-handlers';
 import { createCaptureHandlers, listenForCaptureCleanup } from '@/features/links/capture';
+import { createForkHandlers } from '@/features/forks/fork-handlers';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
 import { createNoteVersionStore } from '@/features/notes/note-versions';
@@ -60,6 +61,8 @@ export default defineBackground(() => {
       handlers: {
         ...createSyncHandlers({ scheduler, repos: createRepoStore(getDb()) }),
         ...createListsHandlers(),
+        // Round 3 (the user's item 17): "Check now" for the status of own forks.
+        ...createForkHandlers(),
         // Phase 7: the github.com content script (annotations, tags, folders, the injection's
         // context, links and saved state of the page's repository) and the tab capture.
         ...createAnnotationHandlers(),
