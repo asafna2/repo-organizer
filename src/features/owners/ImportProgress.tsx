@@ -10,6 +10,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
 import type { ImportStatusView } from '@/shared/messaging/protocol-owners';
 import { formatRelativeTime } from '@/shared/time/relative-time';
+import { UndoImportDialog } from './UndoImportDialog';
 
 export const IMPORT_POLL_MS = 1500;
 
@@ -90,15 +91,75 @@ function StateLine({ status, now }: { readonly status: ImportStatusView; readonl
   );
 }
 
+/**
+ * The card's heading. Data loss found in the user's testing (2026-11-08): an earlier import shows
+ * above the picker of a new one, so it is named as earlier and says when it was made.
+ */
+function CardHead(props: ImportProgressProps & { readonly status: ImportStatusView }) {
+  const { t, locale } = useT();
+  const { login, earlier = false } = props;
+  const made = formatRelativeTime(props.status.createdAt, props.now, locale) ?? '';
+  return (
+    <>
+      <h2 className="font-display text-[19px] font-normal">
+        {t(earlier ? 'ownerImport.earlierTitle' : 'ownerImport.statusTitle', { login })}
+      </h2>
+      {earlier ? (
+        <p className="text-sm text-ink2">{t('ownerImport.earlierWhen', { time: made })}</p>
+      ) : null}
+    </>
+  );
+}
+
+const EARLIER_CARD = 'flex flex-col gap-3 border-[1.5px] border-dashed border-frame bg-soft p-4';
+const CARD = 'flex flex-col gap-3 border-[1.5px] border-frame bg-card p-4';
+
+interface UndoControlProps {
+  readonly login: string;
+  readonly status: ImportStatusView;
+  readonly undo: () => void;
+}
+
+/** "Undo this import…", which asks first (data loss found in the user's testing, 2026-11-08). */
+function UndoControl({ login, status, undo }: UndoControlProps): ReactElement {
+  const { t } = useT();
+  const [asking, setAsking] = useState(false);
+  const close = (): void => {
+    setAsking(false);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setAsking(true);
+        }}
+        className="inline-flex min-h-11 cursor-pointer items-center border-2 border-frame bg-bg px-4 font-bold text-ink"
+      >
+        {t('ownerImport.undoAsk')}
+      </button>
+      {asking ? (
+        <UndoImportDialog
+          login={login}
+          status={status}
+          onConfirm={() => {
+            close();
+            undo();
+          }}
+          onClose={close}
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function ImportProgress(props: ImportProgressProps): ReactElement {
   const { t } = useT();
   const { status, error, undo } = useImportStatus(props.login, props.initial);
   const blocked = status.state === 'undone' ? null : status.undoBlockedBy;
   return (
-    <section className="flex flex-col gap-3 border-[1.5px] border-frame bg-card p-4">
-      <h2 className="font-display text-[19px] font-normal">
-        {t('ownerImport.statusTitle', { login: props.login })}
-      </h2>
+    <section className={props.earlier === true ? EARLIER_CARD : CARD}>
+      <CardHead {...props} status={status} />
       <StateLine status={status} now={props.now} />
       {blocked === null ? null : <p className="text-sm text-ink2">{t(blocked)}</p>}
       {error === null ? null : (
@@ -107,15 +168,7 @@ export function ImportProgress(props: ImportProgressProps): ReactElement {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {status.canUndo ? (
-          <button
-            type="button"
-            onClick={undo}
-            className="inline-flex min-h-11 cursor-pointer items-center border-2 border-frame bg-bg px-4 font-bold text-ink"
-          >
-            {t('ownerImport.undo')}
-          </button>
-        ) : null}
+        {status.canUndo ? <UndoControl login={props.login} status={status} undo={undo} /> : null}
         {MOVING.has(status.state) || props.onAgain === undefined ? null : (
           <button
             type="button"

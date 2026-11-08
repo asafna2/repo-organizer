@@ -6,7 +6,8 @@
 // `continueUndo` then removes the stars the batch added, one `DELETE` per slot of the shared
 // write bucket, each followed by its row and membership in one transaction; a star the user
 // removed meanwhile only loses its membership. At the end it deletes the folders the batch
-// created while they are empty (no repository, subfolder or link), and stamps `undoneAt`. A far
+// created while they are empty (no repository, subfolder or link) and as the import made them (no
+// note, no change since: a data loss found in the user's testing), and stamps `undoneAt`. A far
 // slot or a rate limit waits for the `import:resume` alarm; a revoked token, a missing permission
 // or a star GitHub refuses ends the undo with the batch not undone, so it can be tried again.
 import { z } from 'zod';
@@ -25,7 +26,7 @@ import { unstarRepo } from '@/features/github-api/starred-api';
 import type { WriteThrottle } from '@/features/github-api/write-throttle';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { repoRecordSchema } from '@/shared/db/schema';
-import type { ImportBatch, ImportBatchItem } from '@/shared/db/types';
+import type { Folder, ImportBatch, ImportBatchItem } from '@/shared/db/types';
 import { savedRepoRecordSchema } from '@/shared/db/user-schema';
 import {
   guardedWrite,
@@ -260,11 +261,25 @@ async function isEmptyFolder(db: RepoOrganizerDb, id: string): Promise<boolean> 
   return items + links + children === 0;
 }
 
-/** Deletes each folder the batch created while it holds no repository, subfolder or link. */
+/**
+ * Data loss found in the user's testing (2026-11-08): whether the folder is still as the import
+ * made it. A note (`description`) is the user's own writing, and a stamp after the batch's means
+ * the user renamed, moved or wrote in it since (stamps only grow on a device, PRD 3.3).
+ */
+export function isAsImported(folder: Folder, batch: ImportBatch): boolean {
+  const noted = folder.description !== null && folder.description.trim() !== '';
+  return !noted && Date.parse(folder.updatedAt) <= Date.parse(batch.createdAt);
+}
+
+/**
+ * Deletes each folder the batch created while the user left it as the import made it and it
+ * holds no repository, subfolder or link; any other folder stays, without the batch's items.
+ */
 async function removeEmptyFolders(deps: UndoDeps, batch: ImportBatch): Promise<void> {
   const folders = createFolderStore(deps.db, deps.storeDeps);
   for (const id of batch.createdFolderIds) {
-    if ((await folders.findById(id)) !== null && (await isEmptyFolder(deps.db, id))) {
+    const folder = await folders.findById(id);
+    if (folder !== null && isAsImported(folder, batch) && (await isEmptyFolder(deps.db, id))) {
       await folders.remove(id);
     }
   }

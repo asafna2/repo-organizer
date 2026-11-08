@@ -86,7 +86,9 @@ describe('ImportProgress', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undoAsk'] }));
 
-    const dialog = screen.getByRole('alertdialog', { name: `Undo the import from ${LOGIN}?` });
+    const dialog = screen.getByRole('alertdialog', {
+      name: named(`Undo the import from ${LOGIN}?`),
+    });
     const text = dialog.textContent.replace(/[⁨⁩]/gu, '');
     expect(text).toContain(`36 repos you saved from ${LOGIN} will be removed.`);
     expect(text).toContain('The stars it added to 2 repos will be removed on GitHub.');
