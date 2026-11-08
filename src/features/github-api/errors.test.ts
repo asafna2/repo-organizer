@@ -66,6 +66,12 @@ describe('GitHub API errors', () => {
       code: 'http',
       messageKey: 'errors.github.http',
       status: 422,
+      rateRemaining: null,
     });
+  });
+
+  // Security review LOW-3 (round 3): a failed answer still says how much of the window is left.
+  it('keep the remaining requests of a failed answer', () => {
+    expect(new GitHubHttpError(404, 4321).rateRemaining).toBe(4321);
   });
 });

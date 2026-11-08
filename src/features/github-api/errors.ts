@@ -87,13 +87,20 @@ export class GitHubValidationError extends GitHubApiError {
   }
 }
 
-/** Any other unexpected status: 403 without a rate limit (a missing permission), 404, 422, 5xx. */
+/**
+ * Any other unexpected status: 403 without a rate limit (a missing permission), 404, 422, 5xx.
+ * Security review LOW-3 (round 3): `rateRemaining` is the answer's `x-ratelimit-remaining`, so a
+ * caller that watches the window sees it after a failure too; null when not sent.
+ */
 export class GitHubHttpError extends GitHubApiError {
   override readonly name = 'GitHubHttpError';
   readonly code = 'http';
   readonly messageKey = 'errors.github.http';
 
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly rateRemaining: number | null = null,
+  ) {
     super(`GitHub answered with HTTP ${String(status)}.`);
   }
 }
