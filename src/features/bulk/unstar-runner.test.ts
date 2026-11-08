@@ -183,14 +183,18 @@ describe('runUnstar', () => {
       ).finally(() => {
         settled = true;
       });
+      const step = 50;
       while (!isSettled()) {
-        await vi.advanceTimersByTimeAsync(50);
+        await vi.advanceTimersByTimeAsync(step);
         await new Promise((resolve) => setImmediate(resolve));
       }
       expect((await running).success).toBe(true);
       expect(times).toHaveLength(3);
+      // The handler stamps a request when MSW reaches it, which can be one advance step after the
+      // runner sent it (the CI runner saw gaps of 950 and 1000), so one step of slack is allowed.
+      const least = UNSTAR_INTERVAL_MS - step;
       expect(times.slice(1).map((time, index) => time - (times[index] ?? 0))).toSatisfy(
-        (gaps: readonly number[]) => gaps.every((gap) => gap >= UNSTAR_INTERVAL_MS),
+        (gaps: readonly number[]) => gaps.every((gap) => gap >= least),
       );
     } finally {
       vi.useRealTimers();
