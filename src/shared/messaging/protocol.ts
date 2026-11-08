@@ -23,9 +23,11 @@ export type SenderKind = 'extension-page' | 'github-content';
 /**
  * What a content script message spends of its tab's budget (security review M3,
  * content-budget.ts): a change of user data or settings, a request with the token, a new tab or
- * a moved dashboard, or a diagnostic report. Reads cost nothing.
+ * a moved dashboard, or a diagnostic report. Reads cost nothing. Round 3: an owner looked up as
+ * the owner bar mounts (`lookup`, security review LOW-1: a bucket apart from the token's) and the
+ * library state of a repository (`state`, LOW-2): both count distinct names, and a repeat is free.
  */
-export type ContentCost = 'write' | 'token' | 'open' | 'report';
+export type ContentCost = 'write' | 'token' | 'open' | 'report' | 'lookup' | 'state';
 
 export interface MessageDefinition {
   /** The payload; use strict objects and size limits (PRD 3.2). */

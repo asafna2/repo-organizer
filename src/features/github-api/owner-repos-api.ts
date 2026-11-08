@@ -14,7 +14,7 @@ import type { GitHubRepoFields } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
-import { GitHubValidationError, type GitHubApiError } from './errors';
+import { GitHubHttpError, GitHubValidationError, type GitHubApiError } from './errors';
 import type { GitHubClient } from './http-client';
 import { toRepoPage } from './repo-page';
 import { repoFieldsSchema, restListSchema, restRepoIdSchema } from './schemas';
@@ -39,10 +39,16 @@ export interface OwnerReposPage {
 /** At most 5,000 repositories: well past any owner page the picker serves (500 rows). */
 export const OWNER_PAGES_MAX = 50;
 
-/** The type of each owner asked lately, by login without case (security review M3). */
+/**
+ * The type of each owner asked lately, by login without case (security review M3). Security review
+ * LOW-1 (round 3): and the failure of a login GitHub does not know (404) or answered for another
+ * owner (validation), kept as long, so a page cannot make each look at it cost a request.
+ */
 export interface OwnerTypeCache {
   readonly get: (login: string) => Owner | undefined;
   readonly put: (owner: Owner) => void;
+  readonly failure: (login: string) => GitHubApiError | undefined;
+  readonly fail: (login: string, error: GitHubApiError) => void;
 }
 
 export interface OwnerTypeCacheOptions {
@@ -56,7 +62,8 @@ export const OWNER_TYPE_TTL_MS = 60 * 60_000;
 const OWNER_TYPE_MAX = 100;
 
 interface CachedOwner {
-  readonly owner: Owner;
+  readonly owner: Owner | null;
+  readonly error: GitHubApiError | null;
   readonly at: number;
 }
 
@@ -66,17 +73,33 @@ export function createOwnerTypeCache(options: OwnerTypeCacheOptions = {}): Owner
   const ttlMs = options.ttlMs ?? OWNER_TYPE_TTL_MS;
   const max = options.max ?? OWNER_TYPE_MAX;
   let entries: ReadonlyMap<string, CachedOwner> = new Map();
+  const fresh = (login: string): CachedOwner | undefined => {
+    const entry = entries.get(login.toLowerCase());
+    return entry !== undefined && clock.now() - entry.at <= ttlMs ? entry : undefined;
+  };
+  const keep = (login: string, entry: Omit<CachedOwner, 'at'>): void => {
+    const key = login.toLowerCase();
+    const others = [...entries].filter(([known]) => known !== key);
+    entries = new Map([...others, [key, { ...entry, at: clock.now() }] as const].slice(-max));
+  };
   return {
-    get: (login) => {
-      const entry = entries.get(login.toLowerCase());
-      return entry !== undefined && clock.now() - entry.at <= ttlMs ? entry.owner : undefined;
-    },
+    get: (login) => fresh(login)?.owner ?? undefined,
     put: (owner) => {
-      const key = owner.login.toLowerCase();
-      const others = [...entries].filter(([known]) => known !== key);
-      entries = new Map([...others, [key, { owner, at: clock.now() }] as const].slice(-max));
+      keep(owner.login, { owner, error: null });
+    },
+    failure: (login) => fresh(login)?.error ?? undefined,
+    fail: (login, error) => {
+      keep(login, { owner: null, error });
     },
   };
+}
+
+/** LOW-1: a login GitHub does not know, or answered for another owner, is kept as a failure. */
+function isLastingFailure(error: GitHubApiError): boolean {
+  return (
+    (error instanceof GitHubHttpError && error.status === 404) ||
+    error instanceof GitHubValidationError
+  );
 }
 
 const ownerSchema = z.object({
@@ -113,16 +136,25 @@ export async function fetchOwner(
   if (cached !== undefined) {
     return ok(cached);
   }
+  const failed = cache?.failure(login);
+  if (failed !== undefined) {
+    return err(failed);
+  }
   if (!isGitHubLogin(login)) {
     return err(new GitHubValidationError(['login']));
   }
   const answer = await client.getJson(`/users/${encodeURIComponent(login)}`, ownerSchema);
   if (!answer.success) {
+    if (isLastingFailure(answer.error)) {
+      cache?.fail(login, answer.error);
+    }
     return answer;
   }
   const { login: named, type, public_repos: publicRepos } = answer.data.data;
   if (!isGitHubLogin(named) || named.toLowerCase() !== login.toLowerCase()) {
-    return err(new GitHubValidationError(['login']));
+    const refused = new GitHubValidationError(['login']);
+    cache?.fail(login, refused);
+    return err(refused);
   }
   const owner: Owner = {
     login: named,

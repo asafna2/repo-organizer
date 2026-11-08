@@ -181,16 +181,21 @@ export const injectMessages = {
     }),
     senders: CONTENT,
   },
-  /** Round 3, D56: the closed panel's library state; only for the repository of the page. */
+  /**
+   * Round 3, D56: the closed panel's library state; only for the repository of the page. Security
+   * review LOW-2 (round 3): free, but a tab names at most 20 repositories a minute with it.
+   */
   'annotations/state': {
     request: z.strictObject({ fullName: fullNameSchema }),
     response: libraryStateSchema,
     senders: CONTENT,
+    cost: ['state'],
   },
   /**
    * Round 3, D56: "In your library: N of M" on another user's or organization's page, only for
-   * the owner of the sender's page. M comes from a cached GET /users/{login}, so it spends the
-   * token budget: a page cannot list owners for free.
+   * the owner of the sender's page. M comes from a cached GET /users/{login} (a missing owner is
+   * cached too). Security review LOW-1 (round 3): it is sent as the bar mounts, with no click, so
+   * it spends a bucket of its own (a few distinct owners a minute), never the token's budget.
    */
   'owner/libraryCount': {
     request: z.strictObject({ login: loginSchema }),
@@ -199,7 +204,7 @@ export const injectMessages = {
       publicRepos: z.number().int().min(0).max(FORK_COUNT_MAX).nullable(),
     }),
     senders: CONTENT,
-    cost: ['token'],
+    cost: ['lookup'],
   },
   /** The panel of a repository page; only for the repository of the sender's page. */
   'annotations/get': {
