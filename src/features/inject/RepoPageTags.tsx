@@ -3,7 +3,8 @@
 // (`annotations/update`). Both writes run from a trusted event only. Removing a tag is not offered
 // here: changes that take something away happen in the dashboard ("Edit in dashboard"). Code
 // review M4: the field takes the focus when the adder opens, Escape or Cancel closes it, and the
-// focus goes back to "+ Tag" when it closes, also after a tag was added.
+// focus goes back to "+ Tag" when it closes, also after a tag was added. Security review LOW-2:
+// "+ Tag" opens the adder from a trusted click only, since its field takes the focus.
 import {
   useEffect,
   useState,
@@ -169,6 +170,7 @@ function TagAdder(props: TagAdderProps): ReactElement {
 
 export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
   const { t } = useT();
+  const trusted = useTrusted();
   const [adding, setAdding] = useState(false);
   const [plus, focusPlusLater] = useFocusReturn<HTMLButtonElement>();
   const close = () => {
@@ -187,8 +189,8 @@ export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
             className="ro-btn"
             data-variant="dashed"
             aria-label={t('inject.tags.addLabel')}
-            onClick={() => {
-              setAdding(true);
+            onClick={(event) => {
+              setAdding(trusted(event));
             }}
           >
             <PlusIcon />

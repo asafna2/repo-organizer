@@ -5,7 +5,8 @@
 // with the one link schema (http and https only) and answers with the host and title, never the
 // URL, which leaves the page once typed (security review M1). Code review M4: the address takes
 // the focus when the form opens, Escape closes it like Cancel, and the focus goes back to "+ Link"
-// when it closes, also after the link was added.
+// when it closes, also after the link was added. Security review LOW-2: "+ Link" opens the form
+// from a trusted click only, since its address field takes the focus.
 import { useState, type KeyboardEvent, type ReactElement, type SyntheticEvent } from 'react';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import { useT } from '@/shared/i18n/use-t';
@@ -103,6 +104,7 @@ function LinkForm(props: LinkAdderProps & { readonly onClose: () => void }): Rea
 
 export function LinkAdder(props: LinkAdderProps): ReactElement {
   const { t } = useT();
+  const trusted = useTrusted();
   const [open, setOpen] = useState(false);
   const [plus, focusPlusLater] = useFocusReturn<HTMLButtonElement>();
   if (open) {
@@ -123,8 +125,8 @@ export function LinkAdder(props: LinkAdderProps): ReactElement {
       className="ro-btn"
       data-variant="dashed"
       aria-label={t('inject.links.addLabel')}
-      onClick={() => {
-        setOpen(true);
+      onClick={(event) => {
+        setOpen(trusted(event));
       }}
     >
       <PlusIcon />

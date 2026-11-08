@@ -4,7 +4,8 @@
 // title (`links/update`) run from trusted events only; the background validates every URL with
 // the one link schema. Review M3: removing a link happens in the dashboard, which a button opens.
 // Code review M4: the rename focuses its field, Escape closes it like Cancel, and the focus goes
-// back to the link's rename button when it closes.
+// back to the link's rename button when it closes. Security review LOW-2: the rename opens from a
+// trusted click only, since its field takes the focus.
 import { useState, type ReactElement, type SyntheticEvent } from 'react';
 import { linkKind } from '@/features/links/link-kind';
 import { linkKindLabel } from '@/features/links/LinkKindIcon';
@@ -101,6 +102,7 @@ function useOpenLink({ fullName, link }: LinkRowProps) {
 
 function LinkRow(props: LinkRowProps): ReactElement {
   const { t } = useT();
+  const trusted = useTrusted();
   const { status, open } = useOpenLink(props);
   const [editing, setEditing] = useState(false);
   const [rename, focusRenameLater] = useFocusReturn<HTMLButtonElement>();
@@ -130,8 +132,8 @@ function LinkRow(props: LinkRowProps): ReactElement {
             className="ro-btn"
             data-variant="icon"
             aria-label={t('inject.links.rename', { title })}
-            onClick={() => {
-              setEditing(true);
+            onClick={(event) => {
+              setEditing(trusted(event));
             }}
           >
             <EditIcon className="ro-icon" />
