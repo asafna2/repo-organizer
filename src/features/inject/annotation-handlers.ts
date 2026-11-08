@@ -3,9 +3,9 @@
 // github.com) and the payload; per-repo messages also name the repository of the sender's page
 // (sender-page.ts). Writes go through the user data stores, so they are validated and stamped
 // like every other write; the content script never touches IndexedDB itself (PRD 3.1). Security
-// review M1: badge summaries serve the viewer's own stars and repositories tabs, and a repository
-// page asking about itself; M3: a github.com page cannot clear a note (the panel opens the
-// dashboard for that); L4: a github.com page opens only the dashboard routes of content-routes.ts.
+// review M1: badge summaries serve the viewer's own stars and repositories tabs only (LOW-3);
+// M3: a github.com page cannot clear a note (the panel opens the dashboard for that); L4: a
+// github.com page opens only the dashboard routes of content-routes.ts.
 import { storedProfileLogin } from '@/features/corpus/sync-account';
 import { createNoteVersionStore } from '@/features/notes/note-versions';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
@@ -30,7 +30,7 @@ import { err, ok, type Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { findLibraryEntries, loadDetail, loadSummaries } from './annotations';
 import { contentDashboardRoute } from './content-routes';
-import { detectPage, sameFullName } from './page-detect';
+import { detectPage } from './page-detect';
 import { isSenderRepoPage } from './sender-page';
 
 export interface AnnotationHandlerDeps {
@@ -63,17 +63,13 @@ async function searchTags(tags: TagStore, query: string, limit: number): Promise
   return [...first, ...rest].slice(0, Math.min(limit, TAG_SEARCH_MAX));
 }
 
-/** The viewer's own stars or repositories tab, or a repository page asking about itself only. */
-function mayReadSummaries(
-  sender: SenderInfo,
-  fullNames: readonly string[],
-  viewerLogin: string | null,
-): boolean {
+/**
+ * The viewer's own stars or repositories tab. Security review LOW-3: a repository page asks for no
+ * summary since UI review L-3 (its closed panel is the same for every repository), so it gets none.
+ */
+function mayReadSummaries(sender: SenderInfo, viewerLogin: string | null): boolean {
   const page = detectPage(sender.url ?? '', viewerLogin);
-  if (page.kind === 'stars-tab' || page.kind === 'repos-tab') {
-    return true;
-  }
-  return page.kind === 'repo-page' && fullNames.every((name) => sameFullName(name, page.fullName));
+  return page.kind === 'stars-tab' || page.kind === 'repos-tab';
 }
 
 async function updateAnnotation(
@@ -148,7 +144,7 @@ export function createAnnotationHandlers(
   const clock = deps.clock ?? systemClock;
   return {
     'annotations/byFullNames': async ({ fullNames }, { sender }) =>
-      mayReadSummaries(sender, fullNames, await viewerLogin())
+      mayReadSummaries(sender, await viewerLogin())
         ? ok({ items: await loadSummaries(db, fullNames) })
         : err('errors.inject.otherPage'),
     'annotations/get': async ({ fullName }, context) =>
