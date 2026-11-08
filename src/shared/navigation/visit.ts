@@ -17,9 +17,13 @@ export function freshRoute(route: DashboardRoute, now: number): DashboardRoute {
   return `${route}?${VISIT_PARAM}=${String(Math.trunc(now))}`;
 }
 
-/** Whether the mark `mark` came after `than` (both from visitOf); any mark comes after none. */
+/**
+ * Whether the mark `mark` came after `than` (both from visitOf, so digits only); any mark comes
+ * after none. Code review M-A, M-B: Back and Forward bring an older mark again, which is no new
+ * visit. Compared as integers, since sixteen digits pass what a double holds exactly.
+ */
 export function isLaterVisit(mark: string, than: string | null): boolean {
-  return than === null && mark.length < 0;
+  return than === null || BigInt(mark) > BigInt(than);
 }
 
 /** The visit mark of a dashboard hash, or null without a valid one. */
