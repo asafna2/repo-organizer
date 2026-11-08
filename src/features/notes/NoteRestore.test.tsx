@@ -69,4 +69,21 @@ describe('NoteRestore', () => {
     });
     expect((await db.notes.get(7))?.body).toBe('Written in the dashboard');
   });
+
+  // Code review L7: a new version that arrives while the pane is open is a version from before
+  // github.com edits again, so its title and the status line start over.
+  it('names a version that arrives after a restore by what it is again', async () => {
+    await editedOnGitHub();
+    renderIn('en', <NoteRestore repoId={7} db={db} />);
+    fireEvent.click(await screen.findByRole('button', { name: en['noteRestore.restore'] }));
+    expect(await screen.findByText(en['noteRestore.titleRestored'])).toBeTruthy();
+
+    await createNoteStore(db, deps).save(7, 'Written in the dashboard again');
+    await createNoteVersionStore(db, deps).saveFromPage(7, 'Changed on github.com again');
+
+    expect(await screen.findByText('Written in the dashboard again')).toBeTruthy();
+    expect(screen.getByText(en['noteRestore.title'])).toBeTruthy();
+    expect(screen.queryByText(en['noteRestore.titleRestored'])).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
 });

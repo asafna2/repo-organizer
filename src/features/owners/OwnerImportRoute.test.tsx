@@ -380,6 +380,28 @@ describe('OwnerImportRoute, page by page', () => {
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'repo-2000' }));
   });
 
+  // Code review L6: when no row of the last page can be picked, "Load more" leaves its focus to
+  // the list, never to the body.
+  it('moves the focus to the list when no new row can be picked', async () => {
+    const paged = pagedAnswers(3, 2);
+    playBackground((message) => {
+      const answer = paged(message);
+      const page = (message.payload as { readonly page?: number }).page;
+      if (message.type !== 'owner/listRepos' || page !== 2) {
+        return answer;
+      }
+      const listed = answer as { readonly rows: readonly OwnerRepoRow[] };
+      return { ...listed, rows: listed.rows.map((each) => ({ ...each, state: 'starred' })) };
+    });
+    renderRoute();
+    await screen.findByText('repo-1000');
+
+    clickLoadMore();
+
+    expect(await screen.findByText('repo-2000')).toBeTruthy();
+    expect(document.activeElement).toBe(list());
+  });
+
   it('says the list stops at 500 once five pages are listed', async () => {
     const seen = playBackground(pagedAnswers(100, 9));
     renderRoute();

@@ -120,6 +120,9 @@ describe('RepoCard', () => {
     renderIn('en', <RepoCard repo={{ ...starred, note }} now={NOW} />);
 
     expect(screen.getByText(note).closest('p')?.getAttribute('dir')).toBe('rtl');
+    // Code review L4: the label keeps its own direction inside the note's, so its colon stays
+    // after "Note" ("Note:"), never before it.
+    expect(screen.getByText(en['card.note']).tagName).toBe('BDI');
   });
 
   // The merge of the Phase 3 UI review fixes into Phase 4: the strip has the folder chip and the

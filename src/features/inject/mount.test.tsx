@@ -228,6 +228,27 @@ describe('createMounter', () => {
     },
   );
 
+  // Code review L2: GitHub may put an element of its own between the anchor and the host. The
+  // host still has the anchor's parent, so it stays, with an open panel and its forms in it.
+  it.each([
+    ['after', (anchor: HTMLElement, element: HTMLElement) => anchor.after(element)],
+    ['before', (anchor: HTMLElement, element: HTMLElement) => anchor.before(element)],
+  ] as const)(
+    'keeps a host beside its anchor when GitHub adds an element between them (%s)',
+    async (placement, insert) => {
+      const { first } = page();
+      const mount = mounterOf();
+      const spec = { key: 'piece', kind: 'panel', anchor: first, placement } as const;
+      const placed = await act(() => Promise.resolve(mount.mount(spec, 'shown')));
+
+      insert(first, document.createElement('span'));
+
+      expect(mount.stale()).toBe(false);
+      const again = await act(() => Promise.resolve(mount.mount(spec, 'shown')));
+      expect(again.host).toBe(placed.host);
+    },
+  );
+
   it('sweeps hosts it does not own, such as an empty copy from a page snapshot', () => {
     const { first } = page();
     const stale = document.createElement('div');
