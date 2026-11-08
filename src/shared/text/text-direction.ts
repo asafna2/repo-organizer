@@ -6,11 +6,15 @@
 // not count (a Hebrew line about `src/index.ts`, `package.json` or a long URL stays Hebrew): a
 // token is code when `/`, `.`, `@` or `_` stands inside it, between two other characters, so a
 // word before a full stop still counts. A text with no letter left (empty, digits, addresses)
-// takes the direction of the interface.
+// takes the direction of the interface. Code review M1 (round 3): it runs on every keystroke, so
+// the text is split on white space and each token is tested on its own, in linear time (one
+// regex with a leading `\S*` took 229 ms for a token of 20,000 letters).
 import type { Direction } from '@/shared/i18n/direction';
 
 const ADDRESS = /\b(?:https?:\/\/|www\.)\S+/giu;
-const CODE_TOKEN = /\S*[^\s/.@_][/.@_]+[^\s/.@_]\S*/gu;
+const WHITE_SPACE = /\s+/u;
+/** A `/`, `.`, `@` or `_` between two other characters makes a token code. Never global. */
+const INNER_MARK = /[^/.@_][/.@_]+[^/.@_]/u;
 const RTL_LETTER = /[\p{Script=Hebrew}\p{Script=Arabic}]/gu;
 const LETTER = /\p{L}/gu;
 
@@ -18,9 +22,18 @@ function count(text: string, letters: RegExp): number {
   return text.match(letters)?.length ?? 0;
 }
 
+/** The words of `text`, without its addresses and code tokens. */
+function wordsOf(text: string): string {
+  return text
+    .replace(ADDRESS, ' ')
+    .split(WHITE_SPACE)
+    .filter((token) => !INNER_MARK.test(token))
+    .join(' ');
+}
+
 /** The direction to lay `text` out in; `fallback` (the interface's) when it has no letter. */
 export function textDirection(text: string, fallback: Direction): Direction {
-  const words = text.replace(ADDRESS, ' ').replace(CODE_TOKEN, ' ');
+  const words = wordsOf(text);
   const letters = count(words, LETTER);
   if (letters === 0) {
     return fallback;
