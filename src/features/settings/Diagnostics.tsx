@@ -2,12 +2,14 @@
 // injection could not find its anchor (the list of repositories, a repository's title, the page
 // content, or GitHub's color mode), the page stayed as it was and the content script reported it;
 // this lists each problem with its surface, how often it was seen and when last, never a URL.
+// Code review M4: Clear leaves with the list, so the focus moves to the message that replaces it.
 import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
 import {
   createInjectDiagnosticsStore,
   type InjectDiagnostic,
   type InjectDiagnosticsStore,
 } from '@/features/inject/inject-settings';
+import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import { useT } from '@/shared/i18n/use-t';
 
 export interface DiagnosticsProps {
@@ -55,6 +57,11 @@ export function Diagnostics({ store }: DiagnosticsProps): ReactElement {
   const titleId = useId();
   const diagnostics = useMemo(() => store ?? createInjectDiagnosticsStore(), [store]);
   const { list, clear } = useDiagnostics(diagnostics);
+  const [none, focusNoneLater] = useFocusReturn<HTMLParagraphElement>();
+  const clearAll = async (): Promise<void> => {
+    focusNoneLater();
+    await clear();
+  };
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-2">
       <h2 id={titleId} className="font-display text-[26px]">
@@ -62,7 +69,9 @@ export function Diagnostics({ store }: DiagnosticsProps): ReactElement {
       </h2>
       <p className="text-ink2">{t('settings.diagnostics.intro')}</p>
       {list === null ? null : list.length === 0 ? (
-        <p>{t('settings.diagnostics.none')}</p>
+        <p ref={none} tabIndex={-1} className="focus-visible:outline-none">
+          {t('settings.diagnostics.none')}
+        </p>
       ) : (
         <>
           <ul aria-labelledby={titleId} className="flex flex-col">
@@ -73,7 +82,7 @@ export function Diagnostics({ store }: DiagnosticsProps): ReactElement {
           <button
             type="button"
             className="self-start border-2 border-frame px-3 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frame"
-            onClick={() => void clear()}
+            onClick={() => void clearAll()}
           >
             {t('settings.diagnostics.clear')}
           </button>

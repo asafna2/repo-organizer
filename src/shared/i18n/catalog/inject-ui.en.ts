@@ -36,6 +36,7 @@ export const injectUiEn = {
   'inject.tags.field': 'Find or create a tag',
   'inject.tags.options': 'Matching tags',
   'inject.tags.create': 'Create "{name}"',
+  'inject.tags.cancel': 'Cancel',
   'inject.note.title': 'Note',
   'inject.note.field': 'Note on this repo',
   'inject.note.save': 'Save',

@@ -1,9 +1,18 @@
 // The tags of the repository in its panel (T7.08): its stickers, and "+ Tag", which finds a tag
 // of the vocabulary (`tags/search`) or creates one (`tags/create`) and adds it
 // (`annotations/update`). Both writes run from a trusted event only. Removing a tag is not offered
-// here: changes that take something away happen in the dashboard ("Edit in dashboard").
-import { useEffect, useState, type ReactElement, type SyntheticEvent } from 'react';
+// here: changes that take something away happen in the dashboard ("Edit in dashboard"). Code
+// review M4: the field takes the focus when the adder opens, Escape or Cancel closes it, and the
+// focus goes back to "+ Tag" when it closes, also after a tag was added.
+import {
+  useEffect,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+  type SyntheticEvent,
+} from 'react';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
+import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { AnnotationDetail, TagChip } from '@/shared/messaging/protocol-inject';
@@ -75,48 +84,85 @@ function useAddTag({ fullName, onDetail, onDone }: TagAdderProps) {
   };
 }
 
+interface TagOptionsProps {
+  readonly query: string;
+  readonly own: readonly TagChip[];
+  readonly onAdd: (event: SyntheticEvent, choice: TagChip | string) => void;
+}
+
+/** The matching tags the repository does not have yet, and "Create" for a new name. */
+function TagOptions({ query, own, onAdd }: TagOptionsProps): ReactElement {
+  const { t } = useT();
+  const found = useTagSearch(query);
+  const wanted = normalizeTagName(query);
+  const options = found.filter((tag) => !own.some((mine) => mine.id === tag.id));
+  const exists = found.some((tag) => normalizeTagName(tag.name) === wanted);
+  return (
+    <ul className="ro-options" aria-label={t('inject.tags.options')}>
+      {options.map((tag) => (
+        <li key={tag.id}>
+          <button
+            type="button"
+            className="ro-btn"
+            onClick={(event) => {
+              onAdd(event, tag);
+            }}
+          >
+            <bdi>{tag.name}</bdi>
+          </button>
+        </li>
+      ))}
+      {wanted === '' || exists ? null : (
+        <li>
+          <button
+            type="button"
+            className="ro-btn"
+            data-variant="dashed"
+            onClick={(event) => {
+              onAdd(event, query.trim());
+            }}
+          >
+            {t('inject.tags.create', { name: query.trim() })}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 function TagAdder(props: TagAdderProps): ReactElement {
   const { t } = useT();
   const [query, setQuery] = useState('');
-  const found = useTagSearch(query);
   const { error, add } = useAddTag(props);
-  const wanted = normalizeTagName(query);
-  const options = found.filter((tag) => !props.tags.some((own) => own.id === tag.id));
-  const exists = found.some((tag) => normalizeTagName(tag.name) === wanted);
+  const escape = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      props.onDone();
+    }
+  };
   return (
-    <div className="ro-form">
+    <div className="ro-form" onKeyDown={escape}>
       <input
         className="ro-field"
         aria-label={t('inject.tags.field')}
+        autoFocus
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
         }}
       />
-      <ul className="ro-options" aria-label={t('inject.tags.options')}>
-        {options.map((tag) => (
-          <li key={tag.id}>
-            <button type="button" className="ro-btn" onClick={(event) => void add(event, tag)}>
-              <bdi>{tag.name}</bdi>
-            </button>
-          </li>
-        ))}
-        {wanted === '' || exists ? null : (
-          <li>
-            <button
-              type="button"
-              className="ro-btn"
-              data-variant="dashed"
-              onClick={(event) => void add(event, query.trim())}
-            >
-              {t('inject.tags.create', { name: query.trim() })}
-            </button>
-          </li>
-        )}
-      </ul>
-      <span role="status" className="ro-error">
-        {error === null ? null : t(error)}
-      </span>
+      <TagOptions
+        query={query}
+        own={props.tags}
+        onAdd={(event, choice) => void add(event, choice)}
+      />
+      <div className="ro-line">
+        <button type="button" className="ro-btn" data-variant="plain" onClick={props.onDone}>
+          {t('inject.tags.cancel')}
+        </button>
+        <span role="status" className="ro-error">
+          {error === null ? null : t(error)}
+        </span>
+      </div>
     </div>
   );
 }
@@ -124,6 +170,11 @@ function TagAdder(props: TagAdderProps): ReactElement {
 export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
   const { t } = useT();
   const [adding, setAdding] = useState(false);
+  const [plus, focusPlusLater] = useFocusReturn<HTMLButtonElement>();
+  const close = () => {
+    focusPlusLater();
+    setAdding(false);
+  };
   return (
     <div className="ro-section">
       <h3 className="ro-section-title">{t('inject.tags.title')}</h3>
@@ -131,6 +182,7 @@ export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
         <TagChips tags={props.tags} />
         {adding ? null : (
           <button
+            ref={plus}
             type="button"
             className="ro-btn"
             data-variant="dashed"
@@ -144,14 +196,7 @@ export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
           </button>
         )}
       </div>
-      {adding ? (
-        <TagAdder
-          {...props}
-          onDone={() => {
-            setAdding(false);
-          }}
-        />
-      ) : null}
+      {adding ? <TagAdder {...props} onDone={close} /> : null}
     </div>
   );
 }

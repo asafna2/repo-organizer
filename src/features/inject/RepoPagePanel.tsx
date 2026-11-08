@@ -19,6 +19,7 @@ import { RepoPageTags } from './RepoPageTags';
 import { DueMark, StarredDate, SummaryParts } from './SummaryParts';
 import { useRepoPanel, type RepoPanel } from './use-repo-panel';
 import { useState } from 'react';
+import { useFocusOnMount } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 
 export interface RepoPagePanelProps {
@@ -28,17 +29,21 @@ export interface RepoPagePanelProps {
   readonly onHide: PageAction;
   /** After a change: the page drops its cached summary of the repository and asks again. */
   readonly onChanged: () => void;
+  /** The Hide button takes the lost focus as it mounts (after "Show", code review M4). */
+  readonly focusHide?: boolean;
 }
 
 interface HeadProps {
   readonly panel: RepoPanel | null;
   readonly onHide: PageAction;
   readonly onError: (error: MessageKey | null) => void;
+  readonly focusHide: boolean;
 }
 
-function PanelHead({ panel, onHide, onError }: HeadProps): ReactElement {
+function PanelHead({ panel, onHide, onError, focusHide }: HeadProps): ReactElement {
   const { t } = useT();
   const trusted = useTrusted();
+  const hideButton = useFocusOnMount<HTMLButtonElement>(focusHide);
   const expanded =
     panel !== null && panel.state.phase !== 'closed' && panel.state.phase !== 'failed';
   const toggle = (event: SyntheticEvent) => {
@@ -72,6 +77,7 @@ function PanelHead({ panel, onHide, onError }: HeadProps): ReactElement {
         </button>
       )}
       <button
+        ref={hideButton}
         type="button"
         className="ro-btn"
         data-variant="icon"
@@ -170,13 +176,19 @@ export function RepoPagePanel({
   summary,
   onHide,
   onChanged,
+  focusHide = false,
 }: RepoPagePanelProps): ReactElement {
   const { t } = useT();
   const panel = useRepoPanel(fullName);
   const [error, setError] = useState<MessageKey | null>(null);
   return (
     <section className="ro-panel" aria-label={t('inject.panel.label')}>
-      <PanelHead panel={summary === null ? null : panel} onHide={onHide} onError={setError} />
+      <PanelHead
+        panel={summary === null ? null : panel}
+        onHide={onHide}
+        onError={setError}
+        focusHide={focusHide}
+      />
       <span role="status" className="ro-error">
         {error === null ? null : t(error)}
       </span>

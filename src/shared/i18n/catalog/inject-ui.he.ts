@@ -35,6 +35,7 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'inject.tags.field': 'חיפוש או יצירה של תג',
   'inject.tags.options': 'תגים מתאימים',
   'inject.tags.create': 'יצירת "{name}"',
+  'inject.tags.cancel': 'ביטול',
   'inject.note.title': 'הערה',
   'inject.note.field': 'הערה על הריפו',
   'inject.note.save': 'שמירה',

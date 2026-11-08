@@ -92,15 +92,23 @@ interface Actions {
   readonly isShown: (page: GitHubPage) => boolean;
   /** A missing anchor of render `mine`; reported only once the recheck is due (H1). */
   readonly missed: (mine: number, surface: Surface, anchor: Anchor) => void;
-  readonly render: (page: GitHubPage, kind?: RenderKind) => void;
+  readonly render: (page: GitHubPage, kind?: RenderKind, focus?: Focus) => void;
   readonly setHidden: (page: GitHubPage, hidden: boolean) => Promise<MessageKey | null>;
 }
 
 type Surface = InjectDiagnosticReport['surface'];
 type Anchor = InjectDiagnosticReport['anchor'];
+type Focus = RenderScope['focus'];
 
-function scopeOf(parts: Parts, actions: Actions, page: GitHubPage, mine: number): RenderScope {
+function scopeOf(
+  parts: Parts,
+  actions: Actions,
+  page: GitHubPage,
+  mine: number,
+  focus: Focus = null,
+): RenderScope {
   return {
+    focus,
     locale: actions.locale(),
     services: parts.services,
     mounter: parts.mounter,
@@ -135,7 +143,10 @@ async function sendHidden(
   return answer.success ? null : answer.error;
 }
 
-/** "Hide" or "Show"; the page changes on screen only while it is still the page shown (M1). */
+/**
+ * "Hide" or "Show"; the page changes on screen only while it is still the page shown (M1). The
+ * button that comes in its place takes the lost focus (code review M4).
+ */
 async function hideOrShow(
   parts: Parts,
   actions: Actions,
@@ -145,9 +156,9 @@ async function hideOrShow(
 ): Promise<MessageKey | null> {
   const error = await sendHidden(parts, page, hidden);
   if (error === null && actions.isShown(page) && hidden) {
-    renderHidden(scopeOf(parts, actions, page, next()), page);
+    renderHidden(scopeOf(parts, actions, page, next(), 'show'), page);
   } else if (error === null && actions.isShown(page)) {
-    actions.render(page, 'refresh');
+    actions.render(page, 'refresh', 'hide');
   }
   return error;
 }
@@ -236,7 +247,7 @@ function createController(parts: Parts, first: InjectContext) {
         parts.report(surface, anchor);
       }
     },
-    render: (page, kind = 'navigation') => {
+    render: (page, kind = 'navigation', focus = null) => {
       if (kind === 'navigation') {
         parts.client.invalidate();
         watch.start(page, () => {
@@ -245,7 +256,7 @@ function createController(parts: Parts, first: InjectContext) {
       }
       const mine = loop.next();
       loop.run(mine, kind, async (context) => {
-        await renderSurface(scopeOf(parts, actions, page, mine), page, context);
+        await renderSurface(scopeOf(parts, actions, page, mine, focus), page, context);
         watch.rendered(mine);
       });
     },

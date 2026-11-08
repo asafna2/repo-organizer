@@ -3,8 +3,11 @@
 // this page leaves at once), and on another user's or organization's page "Import from <login>",
 // which only opens the dashboard's import route (T7.23: the picker and the confirmation live
 // there, security review M3). Every action runs from a trusted event only; a busy answer is shown
-// quietly, with no retry. After "Hide" only the small "Show" button stays (design note 5).
+// quietly, with no retry. After "Hide" only the small "Show" button stays (design note 5). Code
+// review M4: after Hide the Show button takes the focus, and after Show the Hide button; only
+// those clicks set `focus`, so a navigation render never takes the focus from GitHub.
 import { useState, type ReactElement, type SyntheticEvent } from 'react';
+import { useFocusOnMount } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { ArrowIcon } from '@/shared/ui/icons';
@@ -21,6 +24,8 @@ export interface InjectToolbarProps {
   /** The owner of an owner page (FR-19): the page's own login, never the viewer's. */
   readonly owner?: string | undefined;
   readonly onHide: PageAction;
+  /** The Hide button takes the lost focus as it mounts (after "Show", code review M4). */
+  readonly focusHide?: boolean;
 }
 
 function useStatus() {
@@ -40,31 +45,31 @@ function CountText({ count }: { readonly count: number }): ReactElement {
   return <span className="ro-muted">{text}</span>;
 }
 
-export function InjectToolbar({ count, owner, onHide }: InjectToolbarProps): ReactElement {
+export function InjectToolbar(props: InjectToolbarProps): ReactElement {
   const { t } = useT();
   const { status, setError } = useStatus();
   return (
     <div className="ro-toolbar" role="region" aria-label={t('inject.toolbar.label')}>
       <span className="ro-mark" aria-hidden="true" />
       <span className="ro-strong">{t('inject.brand')}</span>
-      {count === undefined ? null : <CountText count={count} />}
+      {props.count === undefined ? null : <CountText count={props.count} />}
       {status}
       <span className="ro-grow" />
-      <ToolbarActions owner={owner} onHide={onHide} onError={setError} />
+      <ToolbarActions {...props} onError={setError} />
     </div>
   );
 }
 
-interface ToolbarActionsProps {
-  readonly owner: string | undefined;
-  readonly onHide: PageAction;
+interface ToolbarActionsProps extends InjectToolbarProps {
   readonly onError: (error: MessageKey | null) => void;
 }
 
-function ToolbarActions({ owner, onHide, onError }: ToolbarActionsProps): ReactElement {
+function ToolbarActions(props: ToolbarActionsProps): ReactElement {
+  const { owner, onHide, onError } = props;
   const { t } = useT();
   const { send } = useInjectServices();
   const trusted = useTrusted();
+  const hideButton = useFocusOnMount<HTMLButtonElement>(props.focusHide === true);
   const open = async (route: string, event: SyntheticEvent) => {
     if (trusted(event)) {
       const answer = await send('dashboard/open', { route });
@@ -97,6 +102,7 @@ function ToolbarActions({ owner, onHide, onError }: ToolbarActionsProps): ReactE
         <ArrowIcon className="ro-forward" />
       </button>
       <button
+        ref={hideButton}
         type="button"
         className="ro-btn"
         data-variant="icon"
@@ -111,13 +117,16 @@ function ToolbarActions({ owner, onHide, onError }: ToolbarActionsProps): ReactE
 
 export interface InjectShowButtonProps {
   readonly onShow: PageAction;
+  /** Takes the lost focus as it mounts (after "Hide", code review M4). */
+  readonly focus?: boolean;
 }
 
 /** What stays of a hidden page: one small button that shows everything again. */
-export function InjectShowButton({ onShow }: InjectShowButtonProps): ReactElement {
+export function InjectShowButton({ onShow, focus = false }: InjectShowButtonProps): ReactElement {
   const { t } = useT();
   const trusted = useTrusted();
   const { status, setError } = useStatus();
+  const button = useFocusOnMount<HTMLButtonElement>(focus);
   const show = async (event: SyntheticEvent) => {
     if (trusted(event)) {
       setError(await onShow());
@@ -125,7 +134,12 @@ export function InjectShowButton({ onShow }: InjectShowButtonProps): ReactElemen
   };
   return (
     <div className="ro-line">
-      <button type="button" className="ro-btn ro-show" onClick={(event) => void show(event)}>
+      <button
+        ref={button}
+        type="button"
+        className="ro-btn ro-show"
+        onClick={(event) => void show(event)}
+      >
         <span className="ro-mark" aria-hidden="true" />
         {t('inject.show')}
       </button>

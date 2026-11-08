@@ -3,15 +3,18 @@
 // the background, in a new tab with no opener and no referrer. Adding (`links/add`) and editing a
 // title (`links/update`) run from trusted events only; the background validates every URL with
 // the one link schema. Review M3: removing a link happens in the dashboard, which a button opens.
+// Code review M4: the rename focuses its field, Escape closes it like Cancel, and the focus goes
+// back to the link's rename button when it closes.
 import { useState, type ReactElement, type SyntheticEvent } from 'react';
 import { linkKind } from '@/features/links/link-kind';
 import { linkKindLabel } from '@/features/links/LinkKindIcon';
+import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import { useT } from '@/shared/i18n/use-t';
 import type { LinkView } from '@/shared/messaging/protocol-library';
 import { EditIcon, LinkIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
 import { useInjectServices, useTrusted } from './inject-services';
-import { LinkAdder, stayOnPage } from './RepoPageLinkAdder';
+import { LinkAdder, closeOnEscape, stayOnPage } from './RepoPageLinkAdder';
 import { useRequestStatus } from './RepoPageSaved';
 
 export interface RepoPageLinksProps {
@@ -44,10 +47,11 @@ function TitleForm(props: LinkRowProps & { readonly onDone: () => void }): React
     }
   };
   return (
-    <form className="ro-form ro-grow" onSubmit={stayOnPage}>
+    <form className="ro-form ro-grow" onSubmit={stayOnPage} onKeyDown={closeOnEscape(props.onDone)}>
       <input
         className="ro-field"
         dir="auto"
+        autoFocus
         aria-label={t('inject.links.renameField')}
         value={title}
         onChange={(event) => {
@@ -81,20 +85,28 @@ function LinkLabel({ link }: { readonly link: LinkView }): ReactElement {
   );
 }
 
-function LinkRow(props: LinkRowProps): ReactElement {
-  const { t } = useT();
+/** Opens the link from the background, from a trusted click only (security review M1). */
+function useOpenLink({ fullName, link }: LinkRowProps) {
   const { send } = useInjectServices();
   const trusted = useTrusted();
   const { status, setError } = useRequestStatus();
-  const [editing, setEditing] = useState(false);
-  const title = props.link.title === '' ? props.link.host : props.link.title;
   const open = async (event: SyntheticEvent) => {
     if (trusted(event)) {
-      const answer = await send('links/open', { fullName: props.fullName, id: props.link.id });
+      const answer = await send('links/open', { fullName, id: link.id });
       setError(answer.success ? null : answer.error);
     }
   };
+  return { status, open };
+}
+
+function LinkRow(props: LinkRowProps): ReactElement {
+  const { t } = useT();
+  const { status, open } = useOpenLink(props);
+  const [editing, setEditing] = useState(false);
+  const [rename, focusRenameLater] = useFocusReturn<HTMLButtonElement>();
+  const title = props.link.title === '' ? props.link.host : props.link.title;
   const done = () => {
+    focusRenameLater();
     setEditing(false);
   };
   return (
@@ -113,6 +125,7 @@ function LinkRow(props: LinkRowProps): ReactElement {
             <LinkLabel link={props.link} />
           </button>
           <button
+            ref={rename}
             type="button"
             className="ro-btn"
             data-variant="icon"

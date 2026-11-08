@@ -41,6 +41,11 @@ export interface RenderScope {
   readonly onHide: PageAction;
   readonly onShow: PageAction;
   readonly onChanged: (fullName: string) => void;
+  /**
+   * Code review M4: the button that takes the lost focus as it mounts, after the person's Hide
+   * ('show') or Show ('hide'); null for every render a navigation or a change starts.
+   */
+  readonly focus: 'show' | 'hide' | null;
 }
 
 type Slot = Pick<MountSpec, 'anchor' | 'placement'>;
@@ -81,7 +86,9 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
     scope.mounter.mount(spec, framed(scope, <Badge summary={summary} />));
     return [key];
   });
-  const toolbar = <InjectToolbar count={keys.length} onHide={scope.onHide} />;
+  const toolbar = (
+    <InjectToolbar count={keys.length} onHide={scope.onHide} focusHide={scope.focus === 'hide'} />
+  );
   scope.mounter.mount(
     { key: 'toolbar', kind: 'toolbar', anchor: slot, placement: 'before' },
     framed(scope, toolbar),
@@ -108,6 +115,7 @@ async function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): Pr
       onChanged={() => {
         scope.onChanged(page.fullName);
       }}
+      focusHide={scope.focus === 'hide'}
     />
   );
   scope.mounter.mount({ key, kind: 'panel', ...findPanelSlot(title) }, framed(scope, panel));
@@ -122,7 +130,10 @@ function renderOwnerPage(scope: RenderScope, page: PageOf<'owner-page'>): void {
   }
   scope.mounter.mount(
     { key: 'toolbar', kind: 'toolbar', anchor: main, placement: 'prepend' },
-    framed(scope, <InjectToolbar owner={page.owner} onHide={scope.onHide} />),
+    framed(
+      scope,
+      <InjectToolbar owner={page.owner} onHide={scope.onHide} focusHide={scope.focus === 'hide'} />,
+    ),
   );
   scope.mounter.prune(new Set(['toolbar']));
 }
@@ -148,7 +159,7 @@ export function renderHidden(scope: RenderScope, page: GitHubPage): void {
   if (slot !== null) {
     scope.mounter.mount(
       { key: 'show', kind: 'show', ...slot },
-      framed(scope, <InjectShowButton onShow={scope.onShow} />),
+      framed(scope, <InjectShowButton onShow={scope.onShow} focus={scope.focus === 'show'} />),
     );
   }
 }

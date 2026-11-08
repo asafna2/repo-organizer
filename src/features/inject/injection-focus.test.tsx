@@ -17,7 +17,7 @@ const CONTEXT = {
   surfaces: { 'stars-tab': true, 'repos-tab': true, 'repo-page': true, 'owner-page': true },
   hiddenHere: false,
 };
-const STARS: GitHubPage = { kind: 'stars-tab', owner: 'example-user' };
+const STARS = { kind: 'stars-tab', owner: 'example-user' } as const satisfies GitHubPage;
 const ANSWERS = {
   'inject/context': CONTEXT,
   'inject/hidePage': { hiddenHere: true },
@@ -47,7 +47,7 @@ async function start(
     throw new Error('The injection did not start.');
   }
   await act(async () => {
-    app.handlers['stars-tab'](STARS, 'navigation');
+    app.handlers['stars-tab']?.(STARS, 'navigation');
     await app.settled();
   });
   return { app, send, piece };

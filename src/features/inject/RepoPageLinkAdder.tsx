@@ -3,8 +3,11 @@
 // script can submit a form without a person, and the browser then fires a trusted submit event, so
 // the submit itself only stays on the page. The background normalizes and validates the address
 // with the one link schema (http and https only) and answers with the host and title, never the
-// URL, which leaves the page once typed (security review M1).
-import { useState, type ReactElement, type SyntheticEvent } from 'react';
+// URL, which leaves the page once typed (security review M1). Code review M4: the address takes
+// the focus when the form opens, Escape closes it like Cancel, and the focus goes back to "+ Link"
+// when it closes, also after the link was added.
+import { useState, type KeyboardEvent, type ReactElement, type SyntheticEvent } from 'react';
+import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import { useT } from '@/shared/i18n/use-t';
 import type { LinkView } from '@/shared/messaging/protocol-library';
 import { PlusIcon } from './inject-icons';
@@ -45,17 +48,31 @@ export function stayOnPage(event: SyntheticEvent): void {
   event.preventDefault();
 }
 
+/** Escape closes a form of the panel, like its Cancel button (code review M4). */
+export function closeOnEscape(close: () => void): (event: KeyboardEvent) => void {
+  return (event) => {
+    if (event.key === 'Escape') {
+      close();
+    }
+  };
+}
+
 function LinkForm(props: LinkAdderProps & { readonly onClose: () => void }): ReactElement {
   const { t } = useT();
   const [draft, setDraft] = useState<Draft>({ url: '', title: '' });
   const { status, submit } = useAddLink(props, props.onClose);
   return (
-    <form className="ro-form ro-grow" onSubmit={stayOnPage}>
+    <form
+      className="ro-form ro-grow"
+      onSubmit={stayOnPage}
+      onKeyDown={closeOnEscape(props.onClose)}
+    >
       <input
         className="ro-field"
         dir="ltr"
         inputMode="url"
         required
+        autoFocus
         aria-label={t('inject.links.url')}
         value={draft.url}
         onChange={(event) => {
@@ -87,11 +104,13 @@ function LinkForm(props: LinkAdderProps & { readonly onClose: () => void }): Rea
 export function LinkAdder(props: LinkAdderProps): ReactElement {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  const [plus, focusPlusLater] = useFocusReturn<HTMLButtonElement>();
   if (open) {
     return (
       <LinkForm
         {...props}
         onClose={() => {
+          focusPlusLater();
           setOpen(false);
         }}
       />
@@ -99,6 +118,7 @@ export function LinkAdder(props: LinkAdderProps): ReactElement {
   }
   return (
     <button
+      ref={plus}
       type="button"
       className="ro-btn"
       data-variant="dashed"
