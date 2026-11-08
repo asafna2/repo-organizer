@@ -52,7 +52,13 @@ test('connects a token, syncs, then searches and filters the library', async ({
   const rustNoForks = repos.filter((repo) => repo.language === 'Rust' && !repo.fork);
   expect(rustNoForks.length).toBeGreaterThan(0);
   await waitForRepos(page, rustNoForks.length, 5_000);
-  await expect(grid.getByRole('listitem')).toHaveCount(rustNoForks.length);
+  // The virtual grid renders what the window shows and a buffer (D52), so the number of results
+  // is the list's size, not the number of cards in the DOM (the bulk area of Phase 6 moved the
+  // grid down, and fewer rows fit the window).
+  await expect(grid.getByRole('listitem').first()).toHaveAttribute(
+    'aria-setsize',
+    String(rustNoForks.length),
+  );
 
   await page.getByRole('button', { name: new RegExp(`^${en['nav.mine']}`) }).click();
   await expect(page.getByRole('heading', { level: 1, name: en['head.mine.title'] })).toBeVisible();

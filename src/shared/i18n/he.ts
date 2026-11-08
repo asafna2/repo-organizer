@@ -14,6 +14,8 @@ import { foldersHe } from './catalog/folders.he';
 import { ownersHe } from './catalog/owners.he';
 import { githubListsHe } from './catalog/github-lists.he';
 import { followUpsHe } from './catalog/follow-ups.he';
+import { bulkHe } from './catalog/bulk.he';
+import { bulkUiHe } from './catalog/bulk-ui.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -32,4 +34,6 @@ export const he: Messages = {
   ...ownersHe,
   ...githubListsHe,
   ...followUpsHe,
+  ...bulkHe,
+  ...bulkUiHe,
 };

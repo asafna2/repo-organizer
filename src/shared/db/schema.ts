@@ -50,6 +50,14 @@ export const DB_VERSIONS: readonly DbVersion[] = [
   // Phase 5: follow-up dates (FR-08, PRD 3.6). Only an open follow-up has a `nextFireAt`, so a
   // done one or a tombstone is not in the index (A29) and the reminder scan never reads it.
   { version: 4, stores: { followUps: 'repoId, nextFireAt' } },
+  // Phase 6: the undo log of bulk actions (D21: 20 entries or 7 days). Device state, not user
+  // data: no SyncMeta, never exported or synced (PRD 3.3, 3.7); `createdAt` orders the pruning.
+  // An entry is a small header in `undoLog` and its patches are rows of `undoItems` (review M4),
+  // in order by `seq`, so an unstar run appends one row a repository and its undo removes one.
+  {
+    version: 5,
+    stores: { undoLog: 'id, createdAt', undoItems: '[entryId+seq], entryId, [entryId+repoId]' },
+  },
 ];
 
 const isoDateTime = z.iso.datetime();

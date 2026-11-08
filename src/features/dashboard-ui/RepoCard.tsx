@@ -3,7 +3,7 @@
 // was starred or last updated. Phase 3 adds the tags and the note to the body and the number of
 // links to the bottom row (T3.09, T3.19); Phase 4 the folder to the strip, and Phase 5 the
 // follow-up date to the start of the bottom row (T5.07).
-import { memo, type ReactElement } from 'react';
+import { memo, type ReactElement, type ReactNode } from 'react';
 import { FolderChip } from '@/features/folders/FolderChip';
 import { DueChip } from '@/features/follow-ups/DueChip';
 import { LinkCountChip } from '@/features/links/LinkCountChip';
@@ -61,12 +61,18 @@ export interface RepoCardProps {
   readonly current?: boolean;
   /** The time the relative dates are measured from. */
   readonly now: number;
+  /** Phase 6: part of the bulk selection; the strip takes the highlight (D50). */
+  readonly selected?: boolean;
+  /** Phase 6: what opens the strip, the select box of the bulk selection. */
+  readonly lead?: ReactNode;
 }
 
 export const RepoCard = memo(function RepoCard({
   repo,
   current = false,
   now,
+  selected = false,
+  lead,
 }: RepoCardProps): ReactElement {
   const { t, locale } = useT();
   const when = dateLine(repo, now, t, locale);
@@ -77,8 +83,10 @@ export const RepoCard = memo(function RepoCard({
       identifierPrefix={ownerPrefix(repo)}
       identifier={repo.name}
       current={current}
+      selected={selected}
       strip={
         <>
+          {lead}
           <FolderChip repo={repo} />
           <SourceIcons repo={repo} />
           <RepoFlags repo={repo} />

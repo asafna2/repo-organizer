@@ -3,7 +3,9 @@
 // second, explicit step. Errors are alerts with the store's message. Review M3 and L5: see
 // useRowActions.
 import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import type { TagActionOutcome, TagActions } from '@/features/bulk/tag-actions';
 import type { Tag } from '@/shared/db/types';
+import type { UndoLabel } from '@/shared/db/undo-types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { Result } from '@/shared/result';
@@ -26,8 +28,13 @@ type Problem =
 interface RowProps {
   readonly row: TagRowData;
   readonly store: TagStore;
-  /** The tag was deleted or merged away: its row goes, so the list takes the focus. */
-  readonly onGone: () => void;
+  /** T6.06: delete and merge, through the undo log. */
+  readonly actions: Pick<TagActions, 'remove' | 'merge'>;
+  /**
+   * The tag was deleted or merged away: its row goes, so the list takes the focus; the undo entry
+   * (null when nothing changed) and what it did go to the status.
+   */
+  readonly onGone: (entryId: string | null, label: UndoLabel) => void;
 }
 
 const TONE_NAMES: Readonly<Record<StickerTone, MessageKey>> = {
@@ -184,6 +191,19 @@ function ProblemLine({
 
 type Mode = 'view' | 'rename' | 'delete';
 
+/** The undo entry of a delete or a merge; null when it failed or changed nothing. */
+function entryOf(result: Result<TagActionOutcome, TagError>): string | null {
+  return result.success ? result.data.entryId : null;
+}
+
+function deleteLabel({ tag, count }: TagRowData): UndoLabel {
+  return { action: 'deleteTag', count, name: tag.name, target: null };
+}
+
+function mergeLabel(source: Tag, target: Tag): UndoLabel {
+  return { action: 'mergeTag', count: 0, name: source.name, target: target.name };
+}
+
 /**
  * The row's writes. Review M3: the rename form and the delete step go away, so the focus goes to
  * the rename button after a rename or its cancel, to the delete button after a cancelled delete,
@@ -195,7 +215,9 @@ interface RowButtons {
   readonly remove: RefObject<HTMLButtonElement | null>;
 }
 
-function useRowActions(store: TagStore, tag: Tag, onGone: () => void, buttons: RowButtons) {
+function useRowActions(props: RowProps, buttons: RowButtons) {
+  const { store, actions, onGone, row } = props;
+  const { tag } = row;
   const [mode, setMode] = useState<Mode>('view');
   const [problem, setProblem] = useState<Problem>(null);
   const renameButton = buttons.rename;
@@ -216,13 +238,13 @@ function useRowActions(store: TagStore, tag: Tag, onGone: () => void, buttons: R
     });
   };
   const remove = (): void => {
-    void store.remove(tag.id).then((result) => {
-      settle(result, onGone);
+    void actions.remove(tag.id).then((result) => {
+      settle(result, () => onGone(entryOf(result), deleteLabel(row)));
     });
   };
   const merge = (source: Tag, target: Tag): void => {
-    void store.merge(source.id, target.id).then((result) => {
-      settle(result, onGone);
+    void actions.merge(source.id, target.id).then((result) => {
+      settle(result, () => onGone(entryOf(result), mergeLabel(source, target)));
     });
   };
   const cancelRename = back(renameButton);
@@ -240,19 +262,19 @@ function useRowActions(store: TagStore, tag: Tag, onGone: () => void, buttons: R
   };
 }
 
-export function TagManagerRow({ row, store, onGone }: RowProps): ReactElement {
+export function TagManagerRow(props: RowProps): ReactElement {
   const { t } = useT();
-  const { tag, count } = row;
+  const { tag, count } = props.row;
   const renameButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
-  const actions = useRowActions(store, tag, onGone, { rename: renameButton, remove: deleteButton });
+  const actions = useRowActions(props, { rename: renameButton, remove: deleteButton });
   return (
     <li className="flex flex-col gap-2 border-b border-line py-2.5">
       <div className="flex flex-wrap items-center gap-3">
         <TagBadge tag={tag} />
         <span className="text-sm text-ink2">{t('tags.manager.count', { count })}</span>
         <span className="ms-auto flex flex-wrap items-center gap-2">
-          <ColorSelect tag={tag} store={store} onProblem={actions.setProblem} />
+          <ColorSelect tag={tag} store={props.store} onProblem={actions.setProblem} />
           <IconButton
             label={t('tags.manager.rename', { name: tag.name })}
             buttonRef={renameButton}

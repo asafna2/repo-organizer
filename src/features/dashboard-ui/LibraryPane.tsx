@@ -1,7 +1,10 @@
 // The main column of the library (Main.dc.html): the head, the filter bar, the search, sort and
-// view controls, then the grid, the compact list or an empty state. Later phases put the bulk
-// bar (P6) between the controls and the grid.
+// view controls, then the grid, the compact list or an empty state. Phase 6 puts the bulk area
+// (select all, the bulk bar) between the controls and the grid, over the selection it keeps.
 import { useState, type ReactElement, type ReactNode } from 'react';
+import { BulkArea } from '@/features/bulk/BulkArea';
+import type { GridSelection } from '@/features/bulk/grid-selection';
+import { useBulkSelection } from '@/features/bulk/use-bulk-selection';
 import type { LanguageFacet } from '@/features/search/filters';
 import { DEFAULT_QUERY, isDefaultQuery, type RepoQuery } from '@/features/search/query-state';
 import type { RepoView } from '@/features/search/repo-view';
@@ -62,7 +65,12 @@ function viewKeyOf(props: LibraryPaneProps): string {
   return JSON.stringify([props.viewKey ?? '', props.query]);
 }
 
-function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: () => void }) {
+interface ResultsProps extends LibraryPaneProps {
+  readonly onClear: () => void;
+  readonly selection: GridSelection;
+}
+
+function Results({ onClear, selection, ...props }: ResultsProps) {
   const { views, shown } = props;
   if (props.readFailed === true) {
     return <EmptyState kind="error" onClear={onClear} />;
@@ -81,6 +89,7 @@ function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: (
       onOpen={props.onOpen}
       now={props.now}
       resetKey={viewKeyOf(props)}
+      selection={selection}
     />
   );
 }
@@ -97,6 +106,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
     viewKeyOf(props),
     props.views === null ? null : props.shown.length,
   );
+  const bulk = useBulkSelection(props.shown, props.viewKey);
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}
@@ -130,7 +140,8 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         />
         <ViewModeToggle mode={props.listMode} onChange={props.onListModeChange} />
       </div>
-      <Results {...props} onClear={clear} />
+      <BulkArea bulk={bulk} shown={props.shown} now={props.now} />
+      <Results {...props} onClear={clear} selection={bulk.grid} />
     </section>
   );
 }

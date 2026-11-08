@@ -18,6 +18,20 @@
 }
 
 /*
+ * Phase 6: secondary text inside a selected card strip or compact row (owner prefix, "no folder",
+ * the description and the date) reads in the highlight's ink, since the highlight is light in both
+ * themes (NFR-09). Chips with a fill of their own keep their colors. Spelled out without :is(), so
+ * the browser rejects most elements at once while nothing is selected (NFR-04: the virtual list
+ * styles a window of new cards every frame it scrolls).
+ */
+[data-selected='true'][data-hl='selected'] .text-ink2,
+[data-selected='true'][data-hl='selected'] .text-ink3,
+[data-selected='true'] [data-hl='selected'] .text-ink2,
+[data-selected='true'] [data-hl='selected'] .text-ink3 {
+  color: var(--ro-hl-ink);
+}
+
+/*
  * A selected index card (IndexCard marks its frame with data-hl="selected-frame") also gets an
  * offset shadow toward the inline end: ink in the light theme, the highlight in the dark theme.
  */

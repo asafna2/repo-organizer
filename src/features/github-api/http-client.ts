@@ -61,8 +61,11 @@ export interface GitHubClientOptions {
 }
 
 export interface RequestOptions {
-  /** GET by default; PUT only for a write that answers with a status (starring, T3.25). */
-  readonly method?: 'GET' | 'PUT';
+  /**
+   * GET by default; PUT and DELETE only for a write that answers with a status: starring (T3.25)
+   * and unstarring (T6.07).
+   */
+  readonly method?: 'GET' | 'PUT' | 'DELETE';
   /** The Accept header; GitHub's JSON media type by default. */
   readonly accept?: string;
   /** Sends `If-None-Match`; a 304 answer becomes `GitHubNotModifiedError`. */

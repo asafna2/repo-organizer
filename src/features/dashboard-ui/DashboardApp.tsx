@@ -5,6 +5,8 @@
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
+import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
+import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
@@ -27,13 +29,15 @@ export const ROUTES = {
   /** The token step of the onboarding, to replace a token (review L7). */
   onboardingToken: '/onboarding/token',
   settings: '/settings',
+  /** Phase 6: the undo history (D21, T6.08). */
+  history: '/history',
 } as const;
 
-type Page = 'loading' | 'library' | 'onboarding' | 'settings';
+type Page = 'loading' | 'library' | 'onboarding' | 'settings' | 'history';
 
 function pageFor(route: string, auth: AuthStatus): Page {
-  if (route === ROUTES.settings) {
-    return 'settings';
+  if (route === ROUTES.settings || route === ROUTES.history) {
+    return route === ROUTES.settings ? 'settings' : 'history';
   }
   if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
@@ -70,8 +74,28 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
   const sync = useSyncStatus(auth.status === 'connected');
   const now = useNow();
   const page = pageFor(route, auth.status);
+  const canWrite = auth.profile?.canWriteStars === true;
   useOnboardingRedirect(auth.status, route, navigate);
 
+  return (
+    // Phase 6 UI review H1: the runs on GitHub and the bulk status outlive a route change.
+    <BulkRunProvider canWriteStars={canWrite}>
+      <ShellPage {...{ settings, update, error, route, navigate, page, canWrite, sync, now }} />
+    </BulkRunProvider>
+  );
+}
+
+interface ShellPageProps extends ShellProps {
+  readonly route: string;
+  readonly navigate: ReturnType<typeof useHashState>['navigate'];
+  readonly page: Page;
+  readonly canWrite: boolean;
+  readonly sync: ReturnType<typeof useSyncStatus>;
+  readonly now: number;
+}
+
+function ShellPage(props: ShellPageProps): ReactElement {
+  const { settings, update, error, route, navigate, page, canWrite, sync, now } = props;
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
       <DashboardHeader
@@ -92,7 +116,7 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
           onListModeChange={(listMode) => {
             update({ listMode });
           }}
-          canWriteStars={auth.profile?.canWriteStars === true}
+          canWriteStars={canWrite}
           {...{ sync, now, onNavigate: navigate }}
         />
       ) : null}
@@ -108,6 +132,7 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
       {page === 'settings' ? (
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
       ) : null}
+      {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
       <DashboardFooter />
     </div>
   );

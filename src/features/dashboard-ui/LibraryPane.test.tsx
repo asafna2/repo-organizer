@@ -36,6 +36,15 @@ function Pane({
   );
 }
 
+/** The result count status; the bulk area has a status of its own (Phase 6). */
+function resultStatus(): HTMLElement {
+  const [first] = screen.getAllByRole('status');
+  if (first === undefined) {
+    throw new Error('no status region');
+  }
+  return first;
+}
+
 function searchBox(): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('searchbox', { name: en['search.label'] });
 }
@@ -87,16 +96,16 @@ describe('LibraryPane search while other controls change', () => {
 describe('LibraryPane result count', () => {
   it('announces the number of results after the query changes, not when a sync adds more', () => {
     const { rerender } = renderIn('en', <Pane shown={views.slice(0, 2)} />);
-    expect(plain(screen.getByRole('status').textContent)).toBe('');
+    expect(plain(resultStatus().textContent)).toBe('');
 
     fireEvent.change(screen.getByRole('combobox', { name: en['sort.label'] }), {
       target: { value: 'name' },
     });
-    expect(plain(screen.getByRole('status').textContent)).toBe('2 repositories shown');
+    expect(plain(resultStatus().textContent)).toBe('2 repositories shown');
 
     rerender(<Pane shown={views} />);
 
-    expect(plain(screen.getByRole('status').textContent)).toBe('2 repositories shown');
+    expect(plain(resultStatus().textContent)).toBe('2 repositories shown');
   });
 });
 
@@ -105,10 +114,10 @@ describe('LibraryPane result count', () => {
 describe('LibraryPane: another folder under the same query', () => {
   it('announces the number of results when the view changes', () => {
     const { rerender } = renderIn('en', <Pane shown={views.slice(0, 2)} viewKey="folder-a" />);
-    expect(plain(screen.getByRole('status').textContent)).toBe('');
+    expect(plain(resultStatus().textContent)).toBe('');
 
     rerender(<Pane shown={views.slice(0, 1)} viewKey="folder-b" />);
 
-    expect(plain(screen.getByRole('status').textContent)).toBe('1 repository shown');
+    expect(plain(resultStatus().textContent)).toBe('1 repository shown');
   });
 });

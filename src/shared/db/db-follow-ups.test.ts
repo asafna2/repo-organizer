@@ -2,7 +2,7 @@ import type { Table } from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
-import { RepoOrganizerDb, createDb } from './db';
+import { RepoOrganizerDb } from './db';
 import { DB_VERSIONS } from './schema';
 
 // Version 4 (Phase 5): the follow-up table and the migration from version 3.
@@ -100,7 +100,7 @@ describe('version 4 (Phase 5 follow-up dates)', () => {
     }
     v3.close();
 
-    const v4 = createDb(name);
+    const v4 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 4));
     try {
       await v4.open();
       expect(v4.verno).toBe(4);

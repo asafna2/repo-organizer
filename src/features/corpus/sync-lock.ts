@@ -2,7 +2,8 @@
 // dashboard. The lock is `navigator.locks.request('corpus-sync', { ifAvailable: true })` (A19),
 // which the browser frees by itself when the holder's context dies. Where Web Locks are missing,
 // a lease `{ owner, runId, expiresAt }` in storage.local (`sync.lock`) stands in: a holder renews
-// it after every page, and a lease left by a stopped worker expires after its TTL.
+// it after every page, and a lease left by a stopped worker expires after its TTL. Another job
+// that must run alone (the bulk unstar, Phase 6) passes its own lock name and lease key.
 import { browser } from 'wxt/browser';
 import { z } from 'zod';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -54,6 +55,8 @@ export interface SyncLockOptions {
   readonly locks?: WebLocks | null;
   /** `browser.storage.local` by default. */
   readonly storage?: LockStorage;
+  /** The storage.local key of the fallback lease; `sync.lock` by default. */
+  readonly key?: string;
   readonly clock?: Clock;
   readonly ttlMs?: number;
   /** This context's id in the lease; random by default. */
@@ -105,6 +108,8 @@ async function withWebLocks<T>(
 }
 
 interface Fallback {
+  /** The storage.local key of the lease. */
+  readonly key: string;
   readonly storage: LockStorage;
   readonly clock: Clock;
   readonly ttlMs: number;
@@ -115,13 +120,13 @@ interface Fallback {
 }
 
 async function readLease(fallback: Fallback): Promise<Lease | null> {
-  const stored = (await fallback.storage.get(SYNC_LOCK_KEY))[SYNC_LOCK_KEY];
+  const stored = (await fallback.storage.get(fallback.key))[fallback.key];
   if (stored === undefined) {
     return null;
   }
   const parsed = leaseSchema.safeParse(stored);
   if (!parsed.success) {
-    fallback.log.warn('The stored sync lock was damaged and was ignored.', { key: SYNC_LOCK_KEY });
+    fallback.log.warn('The stored sync lock was damaged and was ignored.', { key: fallback.key });
     return null;
   }
   return parsed.data;
@@ -134,7 +139,7 @@ async function readLease(fallback: Fallback): Promise<Lease | null> {
 function isLive(fallback: Fallback, lease: Lease, now: number): boolean {
   if (lease.expiresAt > now + fallback.ttlMs) {
     fallback.log.warn('A sync lock lease expired too far ahead and was ignored.', {
-      key: SYNC_LOCK_KEY,
+      key: fallback.key,
     });
     return false;
   }
@@ -153,7 +158,7 @@ async function acquireLease(fallback: Fallback): Promise<Lease | null> {
     runId: crypto.randomUUID(),
     expiresAt: now + fallback.ttlMs,
   };
-  await fallback.storage.set({ [SYNC_LOCK_KEY]: lease });
+  await fallback.storage.set({ [fallback.key]: lease });
   await fallback.settle();
   const after = await readLease(fallback);
   return after?.runId === lease.runId ? lease : null;
@@ -165,7 +170,7 @@ function leaseHandle(fallback: Fallback, lease: Lease): LockLease {
       const current = await readLease(fallback);
       if (current?.runId === lease.runId) {
         const expiresAt = fallback.clock.now() + fallback.ttlMs;
-        await fallback.storage.set({ [SYNC_LOCK_KEY]: { ...lease, expiresAt } });
+        await fallback.storage.set({ [fallback.key]: { ...lease, expiresAt } });
       }
     },
   };
@@ -174,7 +179,7 @@ function leaseHandle(fallback: Fallback, lease: Lease): LockLease {
 async function releaseLease(fallback: Fallback, lease: Lease): Promise<void> {
   const current = await readLease(fallback);
   if (current?.runId === lease.runId) {
-    await fallback.storage.remove(SYNC_LOCK_KEY);
+    await fallback.storage.remove(fallback.key);
   }
 }
 
@@ -196,7 +201,7 @@ function fallbackLock(fallback: Fallback): SyncLock {
         // Steps without pages (reconcile, the purge, in-place waits) keep the lease alive (L7).
         const timer = setInterval(() => {
           handle.renew().catch(() => {
-            fallback.log.warn('The sync lock lease could not be renewed.', { key: SYNC_LOCK_KEY });
+            fallback.log.warn('The sync lock lease could not be renewed.', { key: fallback.key });
           });
         }, fallback.renewEveryMs);
         try {
@@ -220,6 +225,7 @@ export function createSyncLock(options: SyncLockOptions = {}): SyncLock {
   }
   const ttlMs = options.ttlMs ?? SYNC_LOCK_TTL_MS;
   return fallbackLock({
+    key: options.key ?? SYNC_LOCK_KEY,
     storage: options.storage ?? browser.storage.local,
     clock: options.clock ?? systemClock,
     ttlMs,

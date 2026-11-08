@@ -1,0 +1,289 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_API } from '../../../tests/msw/handlers/github-rest';
+import { server } from '../../../tests/msw/server';
+import {
+  BulkPane,
+  barButton,
+  bulkStatus,
+  bulkStatusText,
+  dialogNamed,
+  seedViews,
+  selectRepo,
+} from '../../../tests/support/bulk-ui';
+import { testClient } from '../../../tests/support/github-client';
+import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
+import { getDb } from '@/shared/db/db';
+import { en } from '@/shared/i18n/en';
+import { ok } from '@/shared/result';
+import { isLive } from '@/shared/sync-meta/sync-meta';
+import { StarRunReport } from './StarRunDialog';
+
+// T6.13 (UI), T6.08, D49, G2, A9: unstar asks first, with the number of repositories; it offers
+// "keep them saved in the extension" (the default) or "remove", always says that the repositories
+// may leave GitHub Lists and that an undo gives a new star date, and how long it takes at one
+// request a second. Without the Starring write permission the action is disabled, with one line
+// saying why. The run shows its progress, can be cancelled, and reports what it did; its undo stars
+// the repositories again through the same progress. The report says plainly what changed on GitHub
+// but could not be recorded in this browser. The wait between two writes is the page's (a test
+// wait here, so no run takes real seconds), and a test can hold it to see a run halfway.
+
+const db = getDb();
+
+let writes: readonly string[] = [];
+let waits: readonly number[] = [];
+let holding = false;
+let held: readonly (() => void)[] = [];
+
+/** The page's wait between two star writes: recorded, and held while `holding` until release(). */
+function testWait(ms: number): Promise<void> {
+  waits = [...waits, ms];
+  return holding
+    ? new Promise((resolve) => {
+        held = [...held, resolve];
+      })
+    : Promise.resolve();
+}
+
+function release(): void {
+  holding = false;
+  held.forEach((resolve) => {
+    resolve();
+  });
+  held = [];
+}
+
+const GITHUB = {
+  rest: () => Promise.resolve(testClient()),
+  graphql: () => Promise.resolve(null),
+  wait: testWait,
+};
+
+function starredEndpoint(): void {
+  const answer = (method: string) => (info: { readonly params: Record<string, unknown> }) => {
+    writes = [...writes, `${method} ${String(info.params.owner)}/${String(info.params.repo)}`];
+    return new HttpResponse(null, { status: 204 });
+  };
+  server.use(
+    http.delete(`${TEST_API}/user/starred/:owner/:repo`, answer('DELETE')),
+    http.put(`${TEST_API}/user/starred/:owner/:repo`, answer('PUT')),
+  );
+}
+
+async function starredIds(): Promise<readonly number[]> {
+  return (await db.repos.toArray()).filter((repo) => repo.sources.starred).map((repo) => repo.id);
+}
+
+beforeEach(async () => {
+  stubElementWidth(1000);
+  vi.stubGlobal('scrollTo', vi.fn());
+  await Promise.all(db.tables.map((table) => table.clear()));
+  window.history.replaceState(null, '', '#');
+  writes = [];
+  waits = [];
+  holding = false;
+  held = [];
+  starredEndpoint();
+});
+
+describe('unstar without the Starring write permission', () => {
+  it('is disabled, and one line says why', async () => {
+    const views = await seedViews(db, 2);
+    renderIn('en', <BulkPane db={db} views={views} github={GITHUB} />);
+    selectRepo(1);
+
+    const unstar = barButton(en['bulk.action.unstar']);
+    expect(unstar.getAttribute('aria-disabled')).toBe('true');
+    const why = document.getElementById(unstar.getAttribute('aria-describedby') ?? '');
+    expect(why?.textContent).toBe(en['bulk.unstar.needsPermission']);
+    fireEvent.click(unstar);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('unstar with the Starring write permission', () => {
+  it('asks first with the number, keeps them saved by default, and warns', async () => {
+    const views = await seedViews(db, 3);
+    renderIn('en', <BulkPane db={db} views={views} github={GITHUB} canWriteStars />);
+    selectRepo(1);
+    selectRepo(2);
+
+    fireEvent.click(barButton(en['bulk.action.unstar']));
+
+    const confirm = dialogNamed('Unstar 2 repositories on GitHub?');
+    const keep = within(confirm).getByRole<HTMLInputElement>('radio', {
+      name: en['bulk.unstar.keep'],
+    });
+    expect(keep.checked).toBe(true);
+    expect(
+      within(confirm).getByText('2 repositories will stay saved in the extension.'),
+    ).toBeDefined();
+    expect(within(confirm).getByText(en['bulk.warning.unstarMayLeaveLists'])).toBeDefined();
+    expect(within(confirm).getByText(en['bulk.warning.unstarResetsStarDate'])).toBeDefined();
+    expect(
+      within(confirm).getByText('GitHub is asked once a second: about 2 seconds.'),
+    ).toBeDefined();
+
+    fireEvent.click(within(confirm).getByRole('radio', { name: en['bulk.unstar.remove'] }));
+    expect(
+      within(confirm).getByText(
+        '2 repositories will leave your library. Their tags, notes and links stay.',
+      ),
+    ).toBeDefined();
+    expect(within(confirm).getByRole('button', { name: 'Unstar 2 repositories' })).toBeDefined();
+    expect(writes).toEqual([]);
+  });
+
+  it('unstars keeping them saved, reports it, and the undo stars them again', async () => {
+    const views = await seedViews(db, 3);
+    renderIn('en', <BulkPane db={db} views={views} github={GITHUB} canWriteStars />);
+    selectRepo(1);
+    selectRepo(2);
+    fireEvent.click(barButton(en['bulk.action.unstar']));
+    fireEvent.click(
+      within(dialogNamed('Unstar 2 repositories on GitHub?')).getByRole('button', {
+        name: 'Unstar 2 repositories',
+      }),
+    );
+
+    const run = dialogNamed(en['bulk.run.title.unstar']);
+    expect(
+      await within(run).findByText('Unstarred 2 repositories.', {}, { timeout: 5000 }),
+    ).toBeDefined();
+    expect(writes).toEqual(['DELETE example-user/repo-1', 'DELETE example-user/repo-2']);
+    expect(await starredIds()).toEqual([3]);
+    expect((await db.savedRepos.toArray()).filter(isLive).map((saved) => saved.repoId)).toEqual([
+      1, 2,
+    ]);
+    // One wait between the two writes, through the page's wait: about a second.
+    expect(waits).toHaveLength(1);
+    expect(waits[0]).toBeGreaterThan(0);
+    expect(waits[0]).toBeLessThanOrEqual(1000);
+    fireEvent.click(within(run).getByRole('button', { name: en['bulk.run.close'] }));
+    expect(bulkStatusText()).toContain('Unstarred 2 repositories on GitHub');
+
+    holding = true;
+    fireEvent.click(within(bulkStatus()).getByRole('button', { name: en['bulk.undo'] }));
+    const restar = dialogNamed(en['bulk.run.title.restar']);
+    // The undo counts too, from its start; it is held before the second write.
+    expect(await within(restar).findByText('1 of 2 done')).toBeDefined();
+    release();
+    expect(
+      await within(restar).findByText('Starred 2 repositories again.', {}, { timeout: 5000 }),
+    ).toBeDefined();
+    expect(writes.slice(2)).toEqual(['PUT example-user/repo-1', 'PUT example-user/repo-2']);
+    expect(await starredIds()).toEqual([1, 2, 3]);
+    expect((await db.savedRepos.toArray()).filter(isLive)).toEqual([]);
+  }, 15_000);
+
+  it('stops before the next repository on Cancel, and says what was not tried', async () => {
+    const views = await seedViews(db, 2);
+    renderIn('en', <BulkPane db={db} views={views} github={GITHUB} canWriteStars />);
+    selectRepo(1);
+    selectRepo(2);
+    fireEvent.click(barButton(en['bulk.action.unstar']));
+    holding = true;
+    fireEvent.click(
+      within(dialogNamed('Unstar 2 repositories on GitHub?')).getByRole('button', {
+        name: 'Unstar 2 repositories',
+      }),
+    );
+
+    const run = dialogNamed(en['bulk.run.title.unstar']);
+    await within(run).findByText('1 of 2 done');
+    // Held in the wait before the second write: Cancel stops it there.
+    await waitFor(() => {
+      expect(held).toHaveLength(1);
+    });
+    fireEvent.click(within(run).getByRole('button', { name: en['bulk.cancel'] }));
+
+    expect(
+      await within(run).findByText(en['bulk.report.cancelled'], {}, { timeout: 5000 }),
+    ).toBeDefined();
+    expect(within(run).getByText('Unstarred 1 repository.')).toBeDefined();
+    expect(within(run).getByText('1 was not tried.')).toBeDefined();
+    expect(writes).toEqual(['DELETE example-user/repo-1']);
+  }, 15_000);
+});
+
+describe('the report of a run', () => {
+  const names = new Map([
+    [1, 'example-org/one'],
+    [2, 'example-org/two'],
+  ]);
+
+  it('offers to record what an undo starred again but could not record here (review M2)', () => {
+    const onRecord = vi.fn();
+    renderIn(
+      'en',
+      <StarRunReport
+        mode="restar"
+        onRecord={onRecord}
+        nameOf={(id) => names.get(id) ?? ''}
+        result={ok({
+          restarred: [],
+          unrecorded: [1],
+          failed: [],
+          stale: [],
+          notAttempted: [],
+          stoppedBy: null,
+          cancelled: false,
+        })}
+      />,
+    );
+
+    expect(plain(screen.getByText(/^Starred again on GitHub but not recorded/u).textContent)).toBe(
+      'Starred again on GitHub but not recorded in this browser: 1 repository. It stays in the undo entry until it is recorded here.',
+    );
+    expect(screen.getByText('example-org/one')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: en['bulk.report.record'] }));
+    expect(onRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('names what changed on GitHub but not here, what failed and why it stopped', () => {
+    const onRecord = vi.fn();
+    renderIn(
+      'en',
+      <StarRunReport
+        mode="unstar"
+        keepSaved
+        onRecord={onRecord}
+        nameOf={(id) => names.get(id) ?? ''}
+        result={ok({
+          entryId: 'entry-1',
+          done: [],
+          unrecorded: [1],
+          notStarred: [],
+          failed: [
+            {
+              repoId: 2,
+              fullName: 'example-org/two',
+              failure: { messageKey: 'errors.bulk.unstarFailed', params: { status: 422 } },
+            },
+          ],
+          notAttempted: [3, 4],
+          stoppedBy: { messageKey: 'errors.userData.storage' },
+          cancelled: false,
+        })}
+      />,
+    );
+
+    // Review M2: outside Undo, and a keep-as-saved run offers to save them in the extension.
+    expect(plain(screen.getByText(/^Unstarred on GitHub but not recorded/u).textContent)).toBe(
+      'Unstarred on GitHub but not recorded in this browser: 1 repository. It is outside Undo, and the next sync takes it out of the library unless it is saved here.',
+    );
+    expect(screen.getByText('example-org/one')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: en['bulk.report.record.keep'] }));
+    expect(onRecord).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('1 could not be changed:')).toBeDefined();
+    // The name is a string parameter, so t() wraps it in bidi isolates (plain() drops them).
+    expect(plain(screen.getByText(/example-org\/two.?:/u).textContent)).toBe(
+      'example-org/two: GitHub could not unstar this repository (HTTP 422).',
+    );
+    expect(screen.getByText('2 were not tried.')).toBeDefined();
+    expect(plain(screen.getByText(/^Stopped:/u).textContent)).toBe(
+      `Stopped: ${en['errors.userData.storage']}`,
+    );
+  });
+});
