@@ -33,7 +33,12 @@ const PALETTES = `
 // transparent, hidden, filtered, scaled, moved or clipped to clickjack it. Security review LOW-1:
 // nor blend it into the page, or move, turn or scale it with the individual transforms, zoom or
 // an offset path.
+// Security review LOW-6 (the reviewer's option): `all: initial` first, so every other property
+// the page could set on the host (its size, overflow, margins, content visibility, and the text
+// styles the frame would inherit) starts over; `display` and the pins come after it.
 const HOST_PINS = [
+  'all: initial',
+  'display: block',
   'opacity: 1',
   'visibility: visible',
   'filter: none',
@@ -47,18 +52,25 @@ const HOST_PINS = [
   'position: static',
   'clip-path: none',
   'mask: none',
+  // Security review LOW-6: an outline with a negative offset paints over the host, a mask box
+  // image masks it whatever `mask` says, and a hidden back face hides it once turned.
+  'outline: none',
+  '-webkit-mask-box-image: none',
+  'backface-visibility: visible',
 ]
   .map((pin) => `${pin} !important;`)
   .join(' ');
 
 const BASE = `
-:host { display: block; ${HOST_PINS} }
+:host { ${HOST_PINS} }
+:host::before, :host::after { content: none !important; }
 .ro-frame { --ro-hl: ${HIGHLIGHT.fill}; --ro-hl-ink: ${HIGHLIGHT.ink}; }
 .ro-frame {
   box-sizing: border-box; color: var(--ro-ink); font-size: 12.5px; line-height: 1.45;
   text-align: start; letter-spacing: normal; font-family: system-ui, sans-serif;
   -webkit-text-fill-color: currentColor; -webkit-text-security: none; text-shadow: none;
-  text-indent: 0; writing-mode: horizontal-tb;
+  text-indent: 0; writing-mode: horizontal-tb; hyphens: manual; hyphenate-character: auto;
+  font-size-adjust: none; -webkit-text-stroke: 0; word-spacing: normal;
 }
 .ro-frame *, .ro-frame *::before, .ro-frame *::after { box-sizing: border-box; }
 .ro-frame svg {
@@ -176,21 +188,32 @@ function toneRules(): string {
     .join('\n');
 }
 
-/** Security review LOW-4: a suffix per load for the custom properties. Not written yet. */
+/**
+ * Security review LOW-4: a page's `@property --ro-ink { inherits: false; initial-value:
+ * transparent }` is document-wide, so it reaches the closed roots and erases our colors while the
+ * visibility gate still passes. Each load names the custom properties with 48 random bits the
+ * page cannot know (it cannot read a closed root's adopted sheet).
+ */
 export function propertySuffix(): string {
-  return 'x';
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** `css` with its custom properties renamed by `suffix`. Not written yet. */
+/** `css` with every `--ro-` custom property renamed `--ro-<suffix>-`. */
 export function withPropertySuffix(css: string, suffix: string): string {
-  return `${css}/* ${suffix} */`;
+  return css.replaceAll('--ro-', `--ro-${suffix}-`);
 }
 
 /** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
 export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, toneRules()].join('\n');
 
-/** One constructed sheet, shared by every shadow root of the page. */
-export function createInjectStyleSheet(css: string = INJECT_CSS): CSSStyleSheet {
+/**
+ * One constructed sheet, shared by every shadow root of the page; by default the whole stylesheet
+ * with the custom property names of this load (LOW-4).
+ */
+export function createInjectStyleSheet(
+  css: string = withPropertySuffix(INJECT_CSS, propertySuffix()),
+): CSSStyleSheet {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   return sheet;
