@@ -131,8 +131,9 @@ describe('annotations/byFullNames', () => {
   });
 
   // Security review M1, defense in depth: badges belong to the viewer's own stars and
-  // repositories tabs; a repository page may ask about its own name only.
-  it('answers the viewer repositories tab and a repository page about itself', async () => {
+  // repositories tabs. LOW-3: since UI review L-3 a repository page asks for no summary at all
+  // (its closed panel is the same for every repository), so it may not ask about itself either.
+  it('answers the viewer repositories tab', async () => {
     const db = getDb();
     await seedLibrary(db);
 
@@ -146,16 +147,12 @@ describe('annotations/byFullNames', () => {
         },
       ),
     ).toMatchObject({ success: true, data: { items: [{ repoId: 2 }] } });
-    expect(
-      await ask(router(db), TOOLKIT_PAGE, 'annotations/byFullNames', {
-        fullNames: ['Example-Org/Toolkit'],
-      }),
-    ).toMatchObject({ success: true, data: { items: [{ repoId: 10 }] } });
   });
 
   it.each([
     ['an owner page', githubSender('/example-org'), ['example-org/toolkit']],
     ['the stars tab of another user', githubSender('/someone-else?tab=stars'), ['x/y']],
+    ['a repository page asking about itself', TOOLKIT_PAGE, ['Example-Org/Toolkit']],
     ['a repository page asking about another', TOOLKIT_PAGE, ['example-user/repo-1']],
     [
       'a repository page asking about itself and another',
