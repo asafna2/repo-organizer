@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RepoView } from '@/features/search/repo-view';
 import {
   CAPTURE_REPO_LIMIT,
   captureRepoOptions,
   libraryReposOf,
   pageRepoIdOf,
+  rankLibrary,
+  repoOptionsFrom,
 } from './capture-targets';
 
 // T7.17 (FR-17): what the capture form offers as destinations. Only repositories of the library
@@ -80,5 +82,29 @@ describe('pageRepoIdOf', () => {
     expect(pageRepoIdOf('https://github.com/example-org/unknown', library)).toBeNull();
     expect(pageRepoIdOf('https://github.com/example-org', library)).toBeNull();
     expect(pageRepoIdOf('not a url', library)).toBeNull();
+  });
+});
+
+// UI review L11: with ten thousand repositories the popup sorted the whole library, parsing dates
+// inside the comparator, on every keystroke. The library is ranked once (each date parsed once,
+// the form keeps the ranking while the library stays), and a keystroke only filters that ranking.
+describe('rankLibrary and repoOptionsFrom', () => {
+  it('parses each date once when ranking, and none when a query filters the ranking', () => {
+    const library = Array.from({ length: 40 }, (_, index) =>
+      view(100 + index, `example-org/repo-${String(index)}`, {
+        starredAt: `2026-01-${String((index % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+      }),
+    );
+    const expected = captureRepoOptions(library, 'repo-1');
+    const parse = vi.spyOn(Date, 'parse');
+
+    const ranked = rankLibrary(library);
+    expect(parse).toHaveBeenCalledTimes(library.length);
+    parse.mockClear();
+
+    expect(repoOptionsFrom(ranked, 'repo-1')).toEqual(expected);
+    expect(repoOptionsFrom(ranked, '')).toHaveLength(CAPTURE_REPO_LIMIT);
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
   });
 });

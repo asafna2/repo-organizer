@@ -61,3 +61,19 @@ export function pageRepoIdOf(url: string, library: readonly RepoView[]): number 
   }
   return library.find((view) => view.fullName.toLowerCase() === fullName)?.id ?? null;
 }
+
+/** A library repository with what its ranking needs, worked out once (UI review L11, red stub). */
+export interface RankedRepo {
+  readonly view: RepoView;
+}
+
+export function rankLibrary(library: readonly RepoView[]): readonly RankedRepo[] {
+  return library.map((view) => ({ view }));
+}
+
+export function repoOptionsFrom(ranked: readonly RankedRepo[], query: string): readonly RepoView[] {
+  return captureRepoOptions(
+    ranked.map((entry) => entry.view),
+    query,
+  );
+}
