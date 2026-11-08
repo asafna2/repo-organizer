@@ -1,7 +1,7 @@
 // Try-out 2026-11-08 (Main.dc.html, the head of a tag's view): the head of the library filtered by
 // one tag: the kicker, "Tag: <name>" with the number of repositories shown, and what the view
 // holds. The name comes from the live vocabulary, or from a repository that has the tag; a tag
-// that no longer exists (an old link) is said so instead of showing its id.
+// that no longer exists (an old link) gets a heading of its own that says so, as a folder does.
 import { useMemo, type ReactElement } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import type { RepoView } from '@/features/search/repo-view';
@@ -41,14 +41,16 @@ export function TagHead({ tagId, views, count }: TagHeadProps): ReactElement {
       </span>
       <div className="flex flex-wrap items-end gap-x-[18px] gap-y-1.5">
         <h1 className="font-display text-[clamp(40px,5vw,56px)] leading-[1.05] tracking-[-0.01em] [overflow-wrap:anywhere]">
-          {t('tags.head.title', { name: tag?.name ?? t('tags.head.unknown') })}
+          {tag === null ? t('tags.head.missing') : t('tags.head.title', { name: tag.name })}
         </h1>
         <span className="bg-inv px-2.5 font-mono text-[clamp(32px,4vw,46px)] leading-[1.1] font-bold text-inv">
           <span aria-hidden="true">{count}</span>
           <span className="sr-only">{t('repos.count', { count })}</span>
         </span>
       </div>
-      <p className="max-w-[64ch] text-base text-ink2">{t('tags.head.sub')}</p>
+      <p className="max-w-[64ch] text-base text-ink2">
+        {t(tag === null ? 'tags.head.missingSub' : 'tags.head.sub')}
+      </p>
     </div>
   );
 }
