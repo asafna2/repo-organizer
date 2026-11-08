@@ -377,7 +377,10 @@ describe('OwnerImportRoute, page by page', () => {
     expect(within(list()).getAllByRole('listitem')).toHaveLength(6);
     expect(screen.queryByRole('button', { name: en['ownerImport.loadMore'] })).toBeNull();
     expect(screen.getByText('6 repositories in this organization')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'repo-2000' }));
+    // Code review L11 (round 3): the focus moves after the render that shows the rows.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'repo-2000' }));
+    });
   });
 
   // Code review L6: when no row of the last page can be picked, "Load more" leaves its focus to
@@ -399,7 +402,12 @@ describe('OwnerImportRoute, page by page', () => {
     clickLoadMore();
 
     expect(await screen.findByText('repo-2000')).toBeTruthy();
-    expect(document.activeElement).toBe(list());
+    await waitFor(() => {
+      expect(document.activeElement).toBe(list());
+    });
+    // Code review L10 (round 3): the list that takes the focus shows the ring of the dashboard.
+    expect(list().className).toContain('focus-visible:outline-2');
+    expect(list().className).not.toContain('outline-none');
   });
 
   it('says the list stops at 500 once five pages are listed', async () => {
@@ -413,7 +421,12 @@ describe('OwnerImportRoute, page by page', () => {
     }
 
     expect(listedPages(seen)).toEqual([1, 2, 3, 4, 5]);
-    expect(document.activeElement).toBe(screen.getByText(en['ownerImport.capped']));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByText(en['ownerImport.capped']));
+    });
+    expect(screen.getByText(en['ownerImport.capped']).className).toContain(
+      'focus-visible:outline-2',
+    );
     expect(screen.queryByRole('button', { name: en['ownerImport.loadMore'] })).toBeNull();
   }, 20_000);
 });

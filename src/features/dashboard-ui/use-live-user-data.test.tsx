@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedUserData } from '../../../tests/support/user-data';
 import { createFollowUpStore } from '@/features/follow-ups/follow-up-store';
 import { EMPTY_USER_DATA } from '@/features/search/repo-view';
@@ -147,5 +147,34 @@ describe('useLiveUserData', () => {
       expect(result.current.data.noteByRepo.size).toBe(2);
     });
     expect(result.current.data).not.toBe(start);
+  });
+
+  // Code review L5 (round 3): "Check now" writes a fork status about once a second, outside a
+  // sync; a fork status write must not read every user table again and index them anew.
+  it('reads only the fork statuses again after a fork status write', async () => {
+    const db = getDb();
+    await db.forkStatus.clear();
+    const { result } = renderHook(() => useLiveUserData());
+    await firstRead(result);
+    const tagReads = vi.spyOn(db.tags, 'toArray');
+    const tagsBefore = result.current.data.tagsByRepo;
+
+    await db.forkStatus.put({
+      repoId: 7,
+      fullName: 'example-user/tool',
+      parentFullName: 'example-org/tool',
+      parentKey: 'example-org/tool',
+      state: 'behind',
+      aheadBy: 0,
+      behindBy: 2,
+      checkedAt: '2026-11-08T09:00:00.000Z',
+    });
+
+    await waitFor(() => {
+      expect(result.current.data.forkByRepo.get(7)?.behindBy).toBe(2);
+    });
+    expect(tagReads).not.toHaveBeenCalled();
+    expect(result.current.data.tagsByRepo).toBe(tagsBefore);
+    expect(result.current.data.forksKnown).toBe(true);
   });
 });

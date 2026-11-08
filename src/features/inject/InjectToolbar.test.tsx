@@ -1,9 +1,17 @@
 // T7.08 (GitHubInject #1, #5): the toolbar opens the dashboard, hides the page, and on an owner page
 // opens the dashboard's import route for that owner (T7.23). Every action needs a trusted event; a
 // synthetic click from the page does nothing. A busy answer shows quietly, with no retry.
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeSend, named, plain, renderInFrame } from '../../../tests/support/inject-ui';
+import {
+  fakeSend,
+  named,
+  plain,
+  renderInFrame,
+  servicesOf,
+  type SendMock,
+} from '../../../tests/support/inject-ui';
+import { InjectFrame } from './inject-services';
 import { InjectShowButton, InjectToolbar } from './InjectToolbar';
 
 // Round 3, D56 (the user's item 16; it reverses L-3 on the user's request): the bar of an owner
@@ -39,6 +47,40 @@ describe('the bar of an owner page', () => {
       expect(countLine()).toBe('In your library: 52');
     });
     expect(screen.getByRole('button', IMPORT)).toBeTruthy();
+  });
+
+  // Code review L3 (round 3): saves without a repository row (a restore, a repository made
+  // private) can count more than GitHub's public repositories; "5 of 3" would read wrong.
+  it('gives the count alone when the library holds more than GitHub counts', async () => {
+    ownerBar({ inLibrary: 5, publicRepos: 3 });
+
+    await vi.waitFor(() => {
+      expect(countLine()).toBe('In your library: 5');
+    });
+  });
+
+  // Code review L2 (round 3): GitHub moves between owner pages without a reload, and the bar of
+  // the next owner must not say the last owner's count while its own is asked.
+  it('drops the count of the last owner as soon as the page names another', async () => {
+    const send: SendMock = vi.fn((_type: string, payload: unknown) =>
+      (payload as { readonly login: string }).login === 'example-org'
+        ? Promise.resolve({ success: true, data: { inLibrary: 36, publicRepos: 52 } })
+        : new Promise<never>(() => undefined),
+    );
+    const services = servicesOf(send);
+    const bar = (owner: string) => (
+      <InjectFrame services={services} locale="en">
+        <InjectToolbar owner={owner} onHide={vi.fn()} />
+      </InjectFrame>
+    );
+    const view = render(bar('example-org'));
+    await vi.waitFor(() => {
+      expect(countLine()).toBe('In your library: 36 of 52');
+    });
+
+    view.rerender(bar('example-team'));
+
+    expect(countLine()).toBe('');
   });
 
   it('keeps the count line in its place, empty, when the count cannot be had', async () => {

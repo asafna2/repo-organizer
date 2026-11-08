@@ -36,6 +36,9 @@ function renderShown(node: ReactElement, send: SendMock) {
     hide: () => {
       shown = false;
     },
+    show: () => {
+      shown = true;
+    },
   };
 }
 
@@ -67,6 +70,26 @@ describe('the actions that disclose data or spend the token', () => {
     expect(send).toHaveBeenCalledWith('inject/diagnostic', diagnosticOf('repo-page'));
     expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy();
     expect(onHide).toHaveBeenCalledTimes(1);
+  });
+
+  // Code review L8 (round 3): the reason of a refused click must not stay after one that worked.
+  it('clears the reason of a refused click once a later click opens the details', async () => {
+    const send = fakeSend(ANSWERS);
+    const host = renderShown(
+      <RepoPagePanel fullName={FULL_NAME} onHide={vi.fn()} onChanged={vi.fn()} />,
+      send,
+    );
+    host.hide();
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(await screen.findByText(HIDDEN)).toBeTruthy();
+    host.show();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+
+    await vi.waitFor(() => {
+      expect(typesSent(send)).toContain('annotations/get');
+    });
+    expect(screen.queryByText(HIDDEN)).toBeNull();
   });
 
   it('does not save in the extension from a click on an invisible panel, and says why', async () => {

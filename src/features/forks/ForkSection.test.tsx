@@ -85,4 +85,24 @@ describe('ForkSection', () => {
     renderIn('en', <ForkSection repo={toRepoView(sampleRepo({ id: 8 }))} now={NOW} />);
     expect(screen.queryByRole('region', { name: 'Upstream' })).toBeNull();
   });
+
+  // Code review L4 (round 3): "Check now" said nothing when GitHub could not be asked about a fork,
+  // or when the run stopped early; it says so now, in English and in Hebrew.
+  it.each([
+    ['en', { checked: 0, failed: 1, stopped: false }, 'One fork could not be checked'],
+    ['he', { checked: 0, failed: 2, stopped: false }, 'שני forks לא נבדקו'],
+    ['en', { checked: 3, failed: 0, stopped: true }, 'The check stopped early'],
+    ['he', { checked: 3, failed: 0, stopped: true }, 'הבדיקה נעצרה מוקדם'],
+  ] as const)('says in %s what a check could not do (%j)', async (locale, answer, said) => {
+    playBackground((message) =>
+      message.type === 'forks/refresh' ? answer : 'errors.messaging.unsupported',
+    );
+    renderIn(locale, <ForkSection repo={forkView()} now={NOW} />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: locale === 'en' ? 'Check now' : 'בדיקה עכשיו' }),
+    );
+
+    expect(plain((await screen.findByRole('status')).textContent)).toContain(said);
+  });
 });

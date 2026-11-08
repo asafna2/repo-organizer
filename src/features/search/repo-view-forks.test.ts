@@ -60,6 +60,25 @@ describe('fork status on the repo view', () => {
     expect(applyFilters(views(), DEFAULT_FILTERS)).toHaveLength(7);
   });
 
+  // Code review L6 (round 3): a status row can outlive the fork (a repository the user no longer
+  // owns, one that went, or one starred only); its chip and the filter show only an own fork's.
+  it('joins a status only to an active fork the viewer owns', () => {
+    const repos = [
+      fork(1),
+      sampleRepo({ ...fork(2), sources: { starred: true, owned: false } }),
+      sampleRepo({ ...fork(3), status: 'gone', goneAt: '2026-11-07T00:00:00.000Z' }),
+      sampleRepo({ ...fork(4), isFork: false }),
+    ];
+    const statuses = [1, 2, 3, 4].map((id) => statusOf(id, { state: 'behind', behindBy: 1 }));
+
+    const shown = buildRepoViews(repos, indexUserData({ forkStatus: statuses }));
+
+    expect(shown.map((view) => view.forkStatus?.repoId ?? null)).toEqual([1, null, null, null]);
+    expect(
+      applyFilters(shown, { ...DEFAULT_FILTERS, forkBehind: true }).map((view) => view.id),
+    ).toEqual([1]);
+  });
+
   it('keeps the filter in the hash as behind=1, after the earlier parameters', () => {
     const query = { ...DEFAULT_QUERY, filters: { ...DEFAULT_FILTERS, forkBehind: true } };
 

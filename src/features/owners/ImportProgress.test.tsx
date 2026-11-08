@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { playBackground } from '../../../tests/support/background';
@@ -15,6 +15,7 @@ import { IMPORT_POLL_MS, ImportProgress } from './ImportProgress';
 
 const LOGIN = 'example-team';
 const NOW = Date.parse('2026-11-03T10:10:00.000Z');
+const NOW_ISO = new Date(NOW).toISOString();
 
 function status(fields: Partial<ImportStatusView> = {}): ImportStatusView {
   return {
@@ -125,5 +126,48 @@ describe('ImportProgress', () => {
     });
 
     expect(reads).toBe(1);
+  });
+});
+
+// Code review L9 (round 3): the confirmation starts on "Keep the import" and closes on Escape with
+// nothing sent; once an undo is confirmed and the undo button leaves, the focus goes to the state
+// line (which says "Undone"), never to the body.
+describe('ImportProgress, the focus around the undo', () => {
+  const keep = { name: en['ownerImport.undoKeep'] };
+
+  it('starts on Keep, and Escape closes the confirmation without an undo', async () => {
+    const seen = playBackground(() => 'errors.messaging.unsupported');
+    renderIn('en', <ImportProgress login={LOGIN} initial={status()} now={NOW} />);
+    const ask = screen.getByRole('button', { name: en['ownerImport.undoAsk'] });
+
+    // A click focuses the button in a browser; jsdom needs it said.
+    ask.focus();
+    fireEvent.click(ask);
+    expect(document.activeElement).toBe(screen.getByRole('button', keep));
+    fireEvent.keyDown(screen.getByRole('button', keep), { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(document.activeElement).toBe(ask);
+    expect(seen.mock.calls.filter(([message]) => message.type === 'owner/undoImport')).toEqual([]);
+  });
+
+  it('moves the focus to the state line once a confirmed undo took the button away', async () => {
+    const undone = status({ state: 'undone', canUndo: false, undoneAt: NOW_ISO });
+    playBackground((message) =>
+      message.type === 'owner/undoImport' ? { status: undone } : 'errors.messaging.unsupported',
+    );
+    renderIn('en', <ImportProgress login={LOGIN} initial={status()} now={NOW} />);
+    const ask = screen.getByRole('button', { name: en['ownerImport.undoAsk'] });
+    ask.focus();
+    fireEvent.click(ask);
+
+    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.undo'] }));
+
+    expect(await screen.findByText(en['ownerImport.state.undone'])).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('status'));
+    });
   });
 });
