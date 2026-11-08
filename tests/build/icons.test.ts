@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ICON_SIZES, iconSvg } from '../../scripts/render-icons.ts';
+import { BRAND_MARK } from '../../src/shared/ui/brand-mark-shape.ts';
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -27,11 +28,17 @@ describe('extension icons', () => {
     expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]);
   });
 
+  // Code review L8: from the shape that BrandMark.tsx draws too, not from a copy of it.
   it.each(ICON_SIZES)('draws the %ipx icon from the mark of BrandMark.tsx', (size) => {
     const svg = iconSvg(size);
 
     expect(svg).toContain('viewBox="0 0 32 32"');
-    expect(svg).toContain('M8.5 21.5 13.5 10.5 21.5 13.5 23.5 22');
+    expect(svg).toContain(`d="${BRAND_MARK.path}"`);
+    for (const { x, y, size: side } of BRAND_MARK.squares) {
+      expect(svg).toContain(
+        `<rect x="${String(x)}" y="${String(y)}" width="${String(side)}" height="${String(side)}"/>`,
+      );
+    }
     expect(svg).toContain('fill="#0E0E0E"');
     expect(svg).toContain('#FFFFFF');
     expect(svg).toContain(`width="${String(size)}"`);
