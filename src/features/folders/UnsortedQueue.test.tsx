@@ -59,11 +59,12 @@ async function currentIs(name: string): Promise<void> {
   }, STEP_WAIT);
 }
 
-// Code review L11 (round 3): the focus moves in an effect after the render, which a loaded
-// machine may run later than the next line; both helpers wait for it.
+// Code review L11 (round 3): `t` and `f` focus a field and a tree item of the current card when
+// they are pressed, and a loaded machine may render the card's parts later than the last check:
+// both helpers wait until the part is there, press, then wait for the focus.
 async function tagCurrent(tag: string): Promise<void> {
+  const field = await screen.findByRole('combobox', { name: en['tags.picker.label'] });
   press('t');
-  const field = screen.getByRole('combobox', { name: en['tags.picker.label'] });
   await waitFor(() => {
     expect(document.activeElement).toBe(field);
   });
@@ -72,6 +73,9 @@ async function tagCurrent(tag: string): Promise<void> {
 }
 
 async function fileCurrent(): Promise<void> {
+  await waitFor(() => {
+    expect(document.querySelector('[role="treeitem"][tabindex="0"]')).not.toBeNull();
+  });
   press('f');
   const item = await waitFor(() => {
     const active = document.activeElement;
