@@ -40,6 +40,8 @@ export interface LibraryPaneProps {
   readonly head?: ReactNode;
   /** Whether a Lists snapshot exists, for the 'not in any list' filter (Phase 4 review M6). */
   readonly listsKnown?: boolean;
+  /** Round 3: whether any fork status is known, for the 'forks behind' filter. */
+  readonly forksKnown?: boolean;
   /**
    * What the route adds to the query (Phase 4 review L7: the folder id), so a switch to another
    * folder resets the grid and announces its results like a change of the query.
@@ -115,7 +117,7 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
         {announcement}
       </p>
       <FilterBar
-        listsKnown={props.listsKnown === true}
+        {...{ listsKnown: props.listsKnown === true, forksKnown: props.forksKnown === true }}
         filters={query.filters}
         languages={props.facets}
         canClear={!isDefaultQuery(query)}

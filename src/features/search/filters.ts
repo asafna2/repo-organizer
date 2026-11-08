@@ -114,6 +114,12 @@ function organizationPredicate(filters: RepoFilters): RepoPredicate {
     (!notInList || view.listIds.length === 0);
 }
 
+/** Round 3 (the user's item 17): an own fork that lacks commits of its upstream. */
+function isForkBehind(view: RepoView): boolean {
+  const state = view.forkStatus?.state ?? null;
+  return state === 'behind' || state === 'diverged';
+}
+
 /** Compiles the filters once, so a query over 10,000 views does no setup per view. */
 export function createFilterPredicate(
   filters: RepoFilters,
@@ -133,7 +139,8 @@ export function createFilterPredicate(
     (sources.length === 0 || sources.some((source) => view.sources[source])) &&
     tagsMatch(view) &&
     organized(view) &&
-    dueMatches(view);
+    dueMatches(view) &&
+    (!filters.forkBehind || isForkBehind(view));
 }
 
 /** Whether one view passes every filter. */

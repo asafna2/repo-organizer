@@ -50,6 +50,7 @@ type Records = Required<
     | 'folderItems'
     | 'listsSnapshot'
     | 'followUps'
+    | 'forkStatus'
   >
 >;
 
@@ -68,6 +69,7 @@ function readRecords(db: RepoOrganizerDb): Promise<Records> {
       db.folderItems,
       db.listsSnapshot,
       db.followUps,
+      db.forkStatus,
     ],
     async () => ({
       tags: await db.tags.toArray(),
@@ -79,6 +81,8 @@ function readRecords(db: RepoOrganizerDb): Promise<Records> {
       folderItems: await db.folderItems.toArray(),
       listsSnapshot: await db.listsSnapshot.toArray(),
       followUps: await db.followUps.toArray(),
+      // Round 3 (the user's item 17): GitHub-derived, not user data.
+      forkStatus: await db.forkStatus.toArray(),
     }),
   );
 }

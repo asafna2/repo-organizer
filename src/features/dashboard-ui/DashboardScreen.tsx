@@ -311,6 +311,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
     ...{ openId: open?.id ?? null, onOpen: setOpenId, readFailed: failed },
     listsKnown: userData.listsKnown,
+    forksKnown: userData.forksKnown,
     banner: <Banners {...props} />,
   };
   return (

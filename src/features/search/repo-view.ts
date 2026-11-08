@@ -205,9 +205,16 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     followUpsByRepo: new Map(
       (records.followUps ?? []).filter(firesLater).map((followUp) => [followUp.repoId, followUp]),
     ),
-    forkByRepo: new Map(),
-    forksKnown: false,
+    ...indexForks(records.forkStatus ?? []),
   };
+}
+
+/** Round 3: the status of each own fork, and whether any is known. */
+function indexForks(
+  statuses: readonly ForkStatus[],
+): Pick<RepoUserData, 'forkByRepo' | 'forksKnown'> {
+  const forkByRepo = new Map(statuses.map((status) => [status.repoId, status]));
+  return { forkByRepo, forksKnown: forkByRepo.size > 0 };
 }
 
 /** An open, live follow-up: the only kind with a fire time. */
@@ -295,7 +302,7 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     listIds: listIdsFor(repo, data),
     followUp,
     followUpAt: fireAt === null ? null : Date.parse(fireAt),
-    forkStatus: null,
+    forkStatus: data.forkByRepo.get(repo.id) ?? null,
   };
 }
 

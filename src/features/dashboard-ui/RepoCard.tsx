@@ -6,6 +6,7 @@
 import { memo, type ReactElement, type ReactNode } from 'react';
 import { FolderChip } from '@/features/folders/FolderChip';
 import { DueChip } from '@/features/follow-ups/DueChip';
+import { ForkStatusChip } from '@/features/forks/ForkStatusChip';
 import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagBadge } from '@/features/tags/TagBadge';
@@ -92,6 +93,7 @@ export const RepoCard = memo(function RepoCard({
           <FolderChip repo={repo} />
           <SourceIcons repo={repo} />
           <RepoFlags repo={repo} />
+          <ForkStatusChip repo={repo} />
           <span className="ms-auto flex-none">
             <StarCount count={repo.stargazersCount} />
           </span>
