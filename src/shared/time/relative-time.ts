@@ -28,6 +28,11 @@ const FORMATTERS: Readonly<Record<Locale, Intl.RelativeTimeFormat>> = {
   en: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }),
 };
 
+/** Scaffold for the try-out fix: the text as ICU wrote it. */
+export function dropCountEcho(text: string, locale: Locale): string {
+  return locale === 'he' ? text.trimEnd() : text;
+}
+
 /** `iso` relative to `now` in `locale`: "now", "4 minutes ago", "in 5 minutes"; null if invalid. */
 export function formatRelativeTime(iso: string, now: number, locale: Locale): string | null {
   const time = Date.parse(iso);
