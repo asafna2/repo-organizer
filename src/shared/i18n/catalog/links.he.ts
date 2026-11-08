@@ -33,6 +33,7 @@ export const linksHe: CatalogShape<typeof linksEn> = {
   'links.moveUp': 'הזזת {title} למעלה',
   'links.moveDown': 'הזזת {title} למטה',
   'links.remove': 'הסרת הקישור {title}',
+  'links.actions': 'פעולות על {title}',
   'links.kind.drive': 'Google Drive',
   'links.kind.claude': 'Claude',
   'links.kind.chatgpt': 'ChatGPT',

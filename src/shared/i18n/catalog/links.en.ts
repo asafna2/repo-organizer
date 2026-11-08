@@ -32,6 +32,7 @@ export const linksEn = {
   'links.moveUp': 'Move {title} up',
   'links.moveDown': 'Move {title} down',
   'links.remove': 'Remove the link {title}',
+  'links.actions': 'Actions for {title}',
   'links.kind.drive': 'Google Drive',
   'links.kind.claude': 'Claude',
   'links.kind.chatgpt': 'ChatGPT',
