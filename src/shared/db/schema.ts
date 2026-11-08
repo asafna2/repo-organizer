@@ -187,6 +187,8 @@ export const forkStatusRecordSchema: z.ZodType<ForkStatus> = z
     aheadBy: z.number().int().min(0).max(FORK_COUNT_MAX),
     behindBy: z.number().int().min(0).max(FORK_COUNT_MAX),
     checkedAt: isoDateTime,
+    // Security review LOW-3 (round 3): the last try, a failed one too; no index, so still v7.
+    attemptedAt: isoDateTime.optional(),
   })
   .readonly();
 

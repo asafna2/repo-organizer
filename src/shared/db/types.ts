@@ -345,6 +345,11 @@ export interface ForkStatus {
   /** Commits the upstream has that the fork lacks. */
   readonly behindBy: number;
   readonly checkedAt: IsoDateTime;
+  /**
+   * Security review LOW-3 (round 3): when the last check failed (the row kept), so the fork goes to
+   * the back of the next run; a good check writes a row without it. Not indexed: still version 7.
+   */
+  readonly attemptedAt?: IsoDateTime | undefined;
 }
 
 /** A repository that the user data of an export file refers to (PRD 3.3). */

@@ -3,11 +3,15 @@
 // do not carry it) and both default branches; then
 // `GET /repos/{parent}/compare/{parentBranch}...{forkOwner}:{forkBranch}?per_page=1` counts the
 // commits the fork has that the upstream lacks (`ahead_by`) and the ones it lacks
-// (`behind_by`). One commit per page keeps the answer small (its file list is capped by the 5 MB
-// body limit of the client). A fork without a parent, or a compare GitHub refuses with 404 or 422
-// (a missing branch, no common history), is an answer with no state; any other failure is an
-// error for the caller to judge. Names pass GitHub's rules before any request and are encoded
-// into the path, one part at a time.
+// (`behind_by`). One commit per page keeps the commit list short, but the first page still
+// carries up to 300 changed files with their patches, so the answer can be large: the client
+// reads it as a stream and refuses it past its 5 MB cap (security review LOW-3, round 3), and
+// that fork then fails alone. (Asking for page 2 would drop the file list, but that is not
+// verified against GitHub's documentation here, so the payload stays as it was.) A fork without a
+// parent, or a compare GitHub refuses with 404 or 422 (a missing branch, no common history), is an
+// answer with no state, by design, with the requests left from the refusal or else from the fork
+// answer (code review L4); any other failure is an error for the caller to judge. Names pass
+// GitHub's rules before any request and are encoded into the path, one part at a time.
 import { z } from 'zod';
 import type { ForkState } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
@@ -76,7 +80,7 @@ export function comparePath(parent: string, base: string, owner: string, head: s
   return `${repoPath(parent)}/compare/${basehead}?per_page=1`;
 }
 
-function isUncomparable(error: GitHubApiError): boolean {
+function isUncomparable(error: GitHubApiError): error is GitHubHttpError {
   return error instanceof GitHubHttpError && (error.status === 404 || error.status === 422);
 }
 
@@ -104,9 +108,11 @@ export async function compareForkWithParent(
   const path = comparePath(parent.full_name, parent.default_branch, owner.login, head);
   const compared = await client.getJson(path, compareSchema, options);
   if (!compared.success) {
-    return isUncomparable(compared.error)
-      ? ok({ parentFullName: parent.full_name, ...UNCOMPARED, rateRemaining: null })
-      : compared;
+    if (!isUncomparable(compared.error)) {
+      return compared;
+    }
+    const rateRemaining = compared.error.rateRemaining ?? fork.data.rateLimit.remaining;
+    return ok({ parentFullName: parent.full_name, ...UNCOMPARED, rateRemaining });
   }
   const { status, ahead_by: aheadBy, behind_by: behindBy } = compared.data.data;
   const rateRemaining = compared.data.rateLimit.remaining;

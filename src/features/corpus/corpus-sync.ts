@@ -11,7 +11,7 @@
 // Gate G6 interim default (spike not run yet): no conditional requests (no ETag on page 1), and
 // the owned list is reconciled in full on every run, without `since`.
 import { GitHubValidationError, type GitHubApiError } from '@/features/github-api/errors';
-import { refreshForkStatus } from '@/features/forks/fork-refresh';
+import { runForkRefresh } from '@/features/forks/fork-refresh';
 import { refreshSavedRepos } from '@/features/saved/saved-refresh';
 import type { SyncState } from '@/shared/db/types';
 import { runIncremental } from './corpus-incremental';
@@ -254,7 +254,8 @@ async function refreshForks(run: Run): Promise<void> {
     return;
   }
   const signal = run.signal === null ? {} : { signal: run.signal };
-  await refreshForkStatus({
+  // Code review L7 (round 3): a run of "Check now" in flight is joined, not doubled.
+  await runForkRefresh({
     ...{ db: run.db, client: run.client, clock: run.clock, logger: run.log },
     ...signal,
   });

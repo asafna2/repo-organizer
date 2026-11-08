@@ -89,9 +89,11 @@ describe('refreshForkStatus', () => {
 
     const result = await refreshForkStatus(deps());
 
-    expect(await testDb().forkStatus.get(1)).toEqual(
-      statusOf(1, { checkedAt: old, state: 'ahead', aheadBy: 4 }),
-    );
+    // Security review LOW-3 (round 3): with the time of the failed try, which puts it at the back.
+    expect(await testDb().forkStatus.get(1)).toEqual({
+      ...statusOf(1, { checkedAt: old, state: 'ahead', aheadBy: 4 }),
+      attemptedAt: new Date(NOW).toISOString(),
+    });
     expect(await testDb().forkStatus.get(2)).toMatchObject({ state: 'behind', behindBy: 2 });
     expect(result).toMatchObject({ checked: 1, failed: 1, stopped: false });
   });
