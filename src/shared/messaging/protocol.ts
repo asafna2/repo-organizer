@@ -111,6 +111,15 @@ const coreMessages = {
     response: listsImportResultSchema,
     senders: ['extension-page'],
   },
+  /**
+   * Round 3, the user's item 17 (T11.06 brought forward): check how the viewer's own forks stand
+   * against their upstreams now, the one named or every one, fresh checks too.
+   */
+  'forks/refresh': {
+    request: z.strictObject({ repoId: z.number().int().positive().optional() }),
+    response: z.strictObject({ checked: countSchema, failed: countSchema, stopped: z.boolean() }),
+    senders: ['extension-page'],
+  },
 } as const satisfies Protocol;
 
 /**
