@@ -154,6 +154,20 @@ describe('folder-store: rename and describe', () => {
     });
   });
 
+  // Code review L3: the folder note is kept as typed, like a repository's note, so a rename
+  // later never writes back a trimmed copy over what the person sees in the editor.
+  it('keeps the note as typed, through a rename, and checks the length of the raw text', async () => {
+    const { folders } = stores();
+    const folder = made(await folders.create({ name: 'Research' }));
+
+    expect(made(await folders.setDescription(folder.id, 'Para\n')).description).toBe('Para\n');
+    expect(made(await folders.rename(folder.id, 'Papers')).description).toBe('Para\n');
+    expect(made(await folders.setDescription(folder.id, '  \n ')).description).toBeNull();
+    expect(
+      await folders.setDescription(folder.id, `${'d'.repeat(FOLDER_DESCRIPTION_MAX)} `),
+    ).toMatchObject({ error: { code: 'description-too-long' } });
+  });
+
   it('answers not-found for an unknown or deleted folder', async () => {
     const { folders } = stores();
     const folder = made(await folders.create({ name: 'Old' }));

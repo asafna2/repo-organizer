@@ -40,4 +40,22 @@ describe('textDirection', () => {
     expect(textDirection('ملاحظة قصيرة', 'ltr')).toBe('rtl');
     expect(textDirection('ab אב', 'ltr')).toBe('rtl');
   });
+
+  // Code review L1: Cyrillic, Greek and CJK letters are left to right, never "no letter".
+  it.each([
+    ['Cyrillic', 'Заметка о проекте'],
+    ['Greek', 'Σημείωση για το έργο'],
+    ['CJK', '项目笔记和链接'],
+  ])('reads %s as left to right, also in a Hebrew interface', (_script, text) => {
+    expect(textDirection(text, 'rtl')).toBe('ltr');
+  });
+
+  // Code review L1: paths, file names, package names and addresses are code, not words, so a
+  // Hebrew note about them stays right to left.
+  it('leaves code tokens out of the count, but not a word before a full stop', () => {
+    const note = 'צריך לעדכן את src/features/inject/mount.ts ואת package.json ואת npm_install לפני';
+
+    expect(textDirection(note, 'ltr')).toBe('rtl');
+    expect(textDirection('Ship it today. Then rest.', 'rtl')).toBe('ltr');
+  });
 });
