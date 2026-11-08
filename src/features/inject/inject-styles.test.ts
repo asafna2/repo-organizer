@@ -141,4 +141,22 @@ describe('the injected stylesheet', () => {
       expect(rule('.ro-state')).toContain(declaration);
     }
   });
+
+  // Code review M2 (round 3): the fixed rows cut the focus ring of their buttons, and lost their
+  // reflow at narrow widths and at 200% zoom. The ring is drawn inside the button; a narrow piece
+  // (a container query, so its own width alone decides) gets two lines of a fixed 76px: the state
+  // on the first, the actions on the second, whose labels shrink before the Hide button would.
+  it('draws the focus ring inside the rows, and gives narrow rows two lines of a fixed height', () => {
+    expect(INJECT_CSS).toMatch(
+      /\.ro-toolbar \.ro-btn:focus-visible,\s*\.ro-panel-head \.ro-btn:focus-visible \{[^}]*outline-offset: -3px/u,
+    );
+    expect(INJECT_CSS).toMatch(
+      /:host\(\[data-repo-organizer='panel'\]\) \.ro-frame,\s*:host\(\[data-repo-organizer='toolbar'\]\) \.ro-frame \{[^}]*container-type: inline-size/u,
+    );
+    const narrow = /@container \(max-width: 640px\) \{([\s\S]*?)\n\}/u.exec(INJECT_CSS)?.[1] ?? '';
+    expect(narrow).toContain('flex-wrap: wrap');
+    expect(narrow).toContain('block-size: 76px');
+    expect(narrow).toMatch(/\.ro-actions \{[^}]*flex: 1 1 100%/u);
+    expect(narrow).toMatch(/\.ro-label \{[^}]*text-overflow: ellipsis/u);
+  });
 });
