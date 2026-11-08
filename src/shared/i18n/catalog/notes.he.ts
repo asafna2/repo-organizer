@@ -7,7 +7,6 @@ export const notesHe: CatalogShape<typeof notesEn> = {
   'card.note': 'הערה:',
   'details.note': 'הערה',
   'note.placeholder': 'למה שמרת את הריפו הזה? מה לבדוק בו?',
-  'note.saved': 'נשמר אוטומטית',
   'note.hint': 'נשמר לבד תוך כדי הקלדה',
   'note.savedAt': 'נשמר ב-{time}',
   'note.saving': 'שומר…',

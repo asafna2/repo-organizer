@@ -2,14 +2,15 @@
 // liveQuery per open repository, not the shared index, which lags behind writes), and the field
 // shows only after the first read. What the user types is saved 800 ms after the last change,
 // and at once when the field loses the focus, the editor closes or the page is hidden (review
-// L1). How a stored change meets the draft is note-draft.ts.
+// L1). How a stored change meets the draft is note-draft.ts. Try-out 2026-11-08: the state says
+// when the last save finished, on an injectable clock, so the editor can show the time.
 import { liveQuery } from 'dexie';
 import { useEffect, useMemo, useState } from 'react';
 import type { Note } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger } from '@/shared/logger';
 import type { Result } from '@/shared/result';
-import type { Clock } from '@/shared/time/clock';
+import { systemClock, type Clock } from '@/shared/time/clock';
 import {
   firstDraft,
   forgetUnsaved,
@@ -38,7 +39,11 @@ export interface SaveState {
   readonly error: MessageKey | null;
   /** A save finished since the last change (announced once). */
   readonly saved: boolean;
+  /** When that save finished, in epoch ms on the editor's clock; null while `saved` is false. */
+  readonly savedAt: number | null;
 }
+
+const UNSAVED: SaveState = { pending: false, error: null, saved: false, savedAt: null };
 
 export type ReadState = 'loading' | 'ready' | 'failed';
 
@@ -105,7 +110,8 @@ function settle(editor: Editor, body: string, previous: string, result: SaveResu
   const shown = editor.cell.current.draft ?? after;
   const pending = shown.typed !== shown.stored;
   const error = result.success ? null : result.error.messageKey;
-  editor.showState({ pending, error, saved: result.success && !pending });
+  const saved = result.success && !pending;
+  editor.showState({ pending, error, saved, savedAt: saved ? editor.options.clock.now() : null });
 }
 
 function stopTimer(editor: Editor): void {
@@ -143,7 +149,7 @@ function change(editor: Editor, body: string): void {
     flush(editor);
   }, editor.options.delayMs);
   cell.current = { ...cell.current, draft: { ...draft, typed: body }, timer };
-  editor.showState({ pending: true, error: null, saved: false });
+  editor.showState({ ...UNSAVED, pending: true });
 }
 
 /** Follows the note live into the draft; the read state gates the field. */
@@ -189,17 +195,22 @@ function useFlushOnLeave(editor: Editor): void {
   }, [editor]);
 }
 
-export function useNoteDraft({ repoId, store, delayMs = NOTE_AUTOSAVE_MS }: NoteDraftOptions) {
+export function useNoteDraft({
+  repoId,
+  store,
+  delayMs = NOTE_AUTOSAVE_MS,
+  clock = systemClock,
+}: NoteDraftOptions) {
   const [text, setText] = useState('');
-  const [state, setState] = useState<SaveState>({ pending: false, error: null, saved: false });
+  const [state, setState] = useState<SaveState>(UNSAVED);
   const editor = useMemo<Editor>(
     () => ({
-      options: { repoId, store, delayMs },
+      options: { repoId, store, delayMs, clock },
       showText: setText,
       showState: setState,
       cell: { current: { draft: null, readDuringSave: null, timer: null } },
     }),
-    [repoId, store, delayMs],
+    [repoId, store, delayMs, clock],
   );
   const read = useLiveNote(editor);
   useFlushOnLeave(editor);

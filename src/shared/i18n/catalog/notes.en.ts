@@ -6,7 +6,6 @@ export const notesEn = {
   'card.note': 'Note:',
   'details.note': 'Note',
   'note.placeholder': 'Why did you save this repo? What should you check?',
-  'note.saved': 'Saved automatically',
   // Try-out 2026-11-08: a hint before any typing, then a confirmation after each save.
   'note.hint': 'Saves by itself as you type',
   'note.savedAt': 'Saved at {time}',
