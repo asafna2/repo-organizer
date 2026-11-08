@@ -24,6 +24,7 @@ import { bulkUiEn } from './catalog/bulk-ui.en';
 import { injectEn } from './catalog/inject.en';
 import { injectUiEn } from './catalog/inject-ui.en';
 import { captureUiEn } from './catalog/capture-ui.en';
+import { forksEn } from './catalog/forks.en';
 import type { CatalogShape, MessageCatalog } from './types';
 
 export const en = {
@@ -47,6 +48,7 @@ export const en = {
   ...injectEn,
   ...injectUiEn,
   ...captureUiEn,
+  ...forksEn,
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

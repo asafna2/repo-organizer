@@ -6,9 +6,52 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeSend, named, plain, renderInFrame } from '../../../tests/support/inject-ui';
 import { InjectShowButton, InjectToolbar } from './InjectToolbar';
 
-// Try-out round 2 (#15): 'Add from', which fits a library that holds none of the owner's
-// repositories and one that holds some; the bar never says which (UI security review L-3).
-const IMPORT = { name: named('Add from example-org') };
+// Round 3, D56 (the user's item 16; it reverses L-3 on the user's request): the bar of an owner
+// page says "In your library: N of M", and its button to add the missing ones is the same
+// whatever N and M are, so the bar's box does not change with the library.
+const IMPORT = { name: named('Add the missing from example-org') };
+
+function ownerBar(count: unknown) {
+  const send = fakeSend({ 'owner/libraryCount': count, 'dashboard/open': { opened: true } });
+  renderInFrame(<InjectToolbar owner="example-org" onHide={vi.fn()} />, { send });
+  return send;
+}
+
+function countLine(): string {
+  return plain(document.querySelector('.ro-state')?.textContent);
+}
+
+describe('the bar of an owner page', () => {
+  it('says how many of the owner’s public repos are in the library', async () => {
+    const send = ownerBar({ inLibrary: 36, publicRepos: 52 });
+
+    await vi.waitFor(() => {
+      expect(countLine()).toBe('In your library: 36 of 52');
+    });
+    expect(send).toHaveBeenCalledWith('owner/libraryCount', { login: 'example-org' });
+    expect(screen.getByRole('button', IMPORT)).toBeTruthy();
+  });
+
+  it('gives the count alone when GitHub’s count is not known, and keeps the same button', async () => {
+    ownerBar({ inLibrary: 52, publicRepos: null });
+
+    await vi.waitFor(() => {
+      expect(countLine()).toBe('In your library: 52');
+    });
+    expect(screen.getByRole('button', IMPORT)).toBeTruthy();
+  });
+
+  it('keeps the count line in its place, empty, when the count cannot be had', async () => {
+    const send = fakeSend({ 'dashboard/open': { opened: true } });
+    renderInFrame(<InjectToolbar owner="example-org" onHide={vi.fn()} />, { send });
+
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledWith('owner/libraryCount', { login: 'example-org' });
+    });
+    expect(document.querySelector('.ro-state')).not.toBeNull();
+    expect(countLine()).toBe('');
+  });
+});
 
 describe('InjectToolbar', () => {
   it('says how many repositories of the page are in the library', () => {

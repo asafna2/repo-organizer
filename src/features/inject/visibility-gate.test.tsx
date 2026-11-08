@@ -91,7 +91,9 @@ describe('the actions that disclose data or spend the token', () => {
     const host = renderShown(<InjectToolbar owner="example-org" onHide={vi.fn()} />, send);
     host.hide();
 
-    fireEvent.click(screen.getByRole('button', { name: named('Add from example-org') }));
+    fireEvent.click(
+      screen.getByRole('button', { name: named('Add the missing from example-org') }),
+    );
 
     expect(await screen.findByText(HIDDEN)).toBeTruthy();
     expect(send).toHaveBeenCalledWith('inject/diagnostic', diagnosticOf('owner-page'));

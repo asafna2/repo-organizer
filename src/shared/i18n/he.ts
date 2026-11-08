@@ -19,6 +19,7 @@ import { bulkUiHe } from './catalog/bulk-ui.he';
 import { injectHe } from './catalog/inject.he';
 import { injectUiHe } from './catalog/inject-ui.he';
 import { captureUiHe } from './catalog/capture-ui.he';
+import { forksHe } from './catalog/forks.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -42,4 +43,5 @@ export const he: Messages = {
   ...injectHe,
   ...injectUiHe,
   ...captureUiHe,
+  ...forksHe,
 };

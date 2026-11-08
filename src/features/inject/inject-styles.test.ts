@@ -76,4 +76,26 @@ describe('the injected stylesheet', () => {
     expect(sheet).toBeInstanceOf(CSSStyleSheet);
     expect(sheet.cssRules).toHaveLength(1);
   });
+
+  // Round 3, D56: the closed panel and the bars now say whether the library holds the page's
+  // repository or how much of its owner, so their box must not depend on it: one line of a
+  // fixed height, and a state text that is cut, not wrapped.
+  it('keeps the closed panel head and the bars on one line of a fixed height', () => {
+    const rule = (selector: string) =>
+      [...INJECT_CSS.matchAll(new RegExp(`${selector.replace('.', '\\.')} \\{([^}]*)\\}`, 'gu'))]
+        .map((match) => match[1] ?? '')
+        .join(' ');
+    for (const selector of ['.ro-panel-head', '.ro-toolbar']) {
+      expect(rule(selector)).toContain('flex-wrap: nowrap');
+      expect(rule(selector)).toMatch(/block-size: \d+px/u);
+      expect(rule(selector)).toContain('overflow: hidden');
+    }
+    for (const declaration of [
+      'white-space: nowrap',
+      'overflow: hidden',
+      'text-overflow: ellipsis',
+    ]) {
+      expect(rule('.ro-state')).toContain(declaration);
+    }
+  });
 });
