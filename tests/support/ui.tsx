@@ -1,0 +1,48 @@
+import { render, type RenderResult } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
+import { vi } from 'vitest';
+import { direction } from '../../src/shared/i18n/direction';
+import type { Locale } from '../../src/shared/i18n/locale';
+import { I18nProvider } from '../../src/shared/i18n/use-t';
+
+// Shared helpers for component tests (jsdom).
+
+/**
+ * Renders `ui` inside the i18n provider, with the document in that language's direction.
+ * `rerender` keeps the provider.
+ */
+export function renderIn(locale: Locale, ui: ReactElement): RenderResult {
+  document.documentElement.setAttribute('lang', locale);
+  document.documentElement.setAttribute('dir', direction(locale));
+  const Wrapper = ({ children }: { readonly children: ReactNode }) => (
+    <I18nProvider locale={locale}>{children}</I18nProvider>
+  );
+  return render(ui, { wrapper: Wrapper });
+}
+
+/** Text without the bidi isolates (U+2068, U+2069) that t() puts around string parameters. */
+export function plain(text: string | null | undefined): string {
+  return (text ?? '').replace(/[⁨⁩]/g, '');
+}
+
+/** Makes every element report `width` pixels, as a laid-out page would (jsdom has no layout). */
+export function stubElementWidth(width: number): void {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width,
+    height: 0,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: 0,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+}
+
+/** Scrolls the jsdom window to `y` and tells the listeners. */
+export function scrollWindowTo(y: number): void {
+  // eslint-disable-next-line functional/immutable-data -- jsdom has no layout, so no real scrolling.
+  Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+  window.dispatchEvent(new Event('scroll'));
+}

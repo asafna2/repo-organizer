@@ -1,0 +1,149 @@
+// T2.15, FR-09: the Phase 2 filters that need no user data: language, forks, archived, private
+// and removed from GitHub (hidden by default, PRD 3.5). Native selects keep them keyboard and
+// screen reader friendly; the source (starred or mine) lives in the sidebar's library views.
+import { useId, type ReactElement, type ReactNode } from 'react';
+import {
+  TRI_STATES,
+  type LanguageFacet,
+  type RepoFilters,
+  type TriState,
+} from '@/features/search/filters';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useT } from '@/shared/i18n/use-t';
+
+export interface FilterBarProps {
+  readonly filters: RepoFilters;
+  readonly languages: readonly LanguageFacet[];
+  /** Whether anything (a filter or the search) differs from the defaults. */
+  readonly canClear: boolean;
+  readonly onChange: (filters: RepoFilters) => void;
+  readonly onClear: () => void;
+}
+
+type TriFilter = 'fork' | 'archived' | 'private' | 'gone';
+
+const TRI_FILTERS: readonly (readonly [TriFilter, MessageKey])[] = [
+  ['fork', 'filters.fork'],
+  ['archived', 'filters.archived'],
+  ['private', 'filters.private'],
+  ['gone', 'filters.gone'],
+];
+
+const TRI_LABELS: Readonly<Record<TriState, MessageKey>> = {
+  any: 'filters.tri.any',
+  only: 'filters.tri.only',
+  exclude: 'filters.tri.exclude',
+};
+
+const SELECT =
+  'min-h-11 border-2 border-frame bg-bg px-2.5 text-sm font-medium text-ink cursor-pointer';
+
+function triState(value: string): TriState | null {
+  return TRI_STATES.find((state) => state === value) ?? null;
+}
+
+interface FieldProps {
+  readonly label: string;
+  readonly name: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly children: ReactNode;
+}
+
+function SelectField({ label, name, value, onChange, children }: FieldProps): ReactElement {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[12.5px] font-bold text-ink2">
+        {label}
+      </label>
+      <select
+        id={id}
+        name={name}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        className={SELECT}
+      >
+        {children}
+      </select>
+    </div>
+  );
+}
+
+function withTriState(filters: RepoFilters, name: TriFilter, state: TriState): RepoFilters {
+  return { ...filters, [name]: state };
+}
+
+/**
+ * One language at a time (FR-09); a hash with several shows the first one here. A language from
+ * the hash that no repository has is offered with a zero count, so the select shows the filter
+ * that applies instead of "All languages" (review L10).
+ */
+function withSelected(languages: readonly LanguageFacet[], selected: string | undefined) {
+  return selected === undefined || languages.some(({ language }) => language === selected)
+    ? languages
+    : [...languages, { language: selected, count: 0 }];
+}
+
+function LanguageField({ filters, languages, onChange }: FilterBarProps): ReactElement {
+  const { t } = useT();
+  const offered = withSelected(languages, filters.languages[0]);
+  return (
+    <SelectField
+      label={t('filters.language')}
+      name="language"
+      value={filters.languages[0] ?? ''}
+      onChange={(language) => {
+        onChange({ ...filters, languages: language === '' ? [] : [language] });
+      }}
+    >
+      <option value="">{t('filters.language.any')}</option>
+      {offered.map(({ language, count }) => (
+        <option key={language} value={language}>
+          {t('filters.language.option', { language, count })}
+        </option>
+      ))}
+    </SelectField>
+  );
+}
+
+export function FilterBar(props: FilterBarProps): ReactElement {
+  const { filters, onChange } = props;
+  const { t } = useT();
+  return (
+    <div role="group" aria-label={t('filters.label')} className="flex flex-wrap items-end gap-3">
+      <LanguageField {...props} />
+      {TRI_FILTERS.map(([name, label]) => (
+        <SelectField
+          key={name}
+          label={t(label)}
+          name={name}
+          value={filters[name]}
+          onChange={(value) => {
+            const state = triState(value);
+            if (state !== null) {
+              onChange(withTriState(filters, name, state));
+            }
+          }}
+        >
+          {TRI_STATES.map((state) => (
+            <option key={state} value={state}>
+              {t(TRI_LABELS[state])}
+            </option>
+          ))}
+        </SelectField>
+      ))}
+      {props.canClear ? (
+        <button
+          type="button"
+          onClick={props.onClear}
+          className="min-h-11 cursor-pointer px-2 text-sm font-bold text-ink underline underline-offset-3"
+        >
+          {t('filters.clear')}
+        </button>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,109 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
+import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
+import { createSettingsStore } from './settings-store';
+import { useSettings } from './use-settings';
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe('useSettings', () => {
+  it('starts from the mirrored theme, then reads the stored settings', async () => {
+    localStorage.setItem(THEME_MIRROR_KEY, 'dark');
+    await fakeBrowser.storage.local.set({
+      [SETTINGS_KEY]: { locale: 'en', theme: 'dark', listMode: 'compact' },
+    });
+
+    const { result } = renderHook(() => useSettings());
+
+    expect(result.current.ready).toBe(false);
+    expect(result.current.settings.theme).toBe('dark');
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings).toEqual({ locale: 'en', theme: 'dark', listMode: 'compact' });
+  });
+
+  it('applies a change at once and keeps it in storage', async () => {
+    const { result } = renderHook(() => useSettings());
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+
+    act(() => {
+      result.current.update({ listMode: 'compact' });
+    });
+
+    expect(result.current.settings.listMode).toBe('compact');
+    await waitFor(async () => {
+      expect(await createSettingsStore().load()).toEqual({
+        ...DEFAULT_SETTINGS,
+        listMode: 'compact',
+      });
+    });
+  });
+
+  it('follows a change saved by another page', async () => {
+    const { result } = renderHook(() => useSettings());
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+
+    await act(async () => {
+      await createSettingsStore().save({ theme: 'light' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.settings.theme).toBe('light');
+    });
+  });
+
+  // Review L4: the first read must not overwrite a newer change that arrived before it.
+  it('keeps a change saved by another page before the first read finished', async () => {
+    let finishRead: (value: Record<string, unknown>) => void = () => undefined;
+    const firstRead = new Promise<Record<string, unknown>>((resolve) => {
+      finishRead = resolve;
+    });
+    const store = createSettingsStore({
+      storage: { get: () => firstRead, set: () => Promise.resolve() },
+    });
+    const { result } = renderHook(() => useSettings(store));
+
+    await act(async () => {
+      await fakeBrowser.storage.local.set({
+        [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, theme: 'dark' },
+      });
+    });
+    await act(async () => {
+      finishRead({ [SETTINGS_KEY]: { ...DEFAULT_SETTINGS, theme: 'light' } });
+      await firstRead;
+    });
+
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings.theme).toBe('dark');
+  });
+
+  it('shows an error and returns to the stored settings when a save fails', async () => {
+    const store = createSettingsStore({
+      storage: { get: () => Promise.resolve({}), set: () => Promise.reject(new Error('full')) },
+    });
+    const { result } = renderHook(() => useSettings(store));
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+
+    act(() => {
+      result.current.update({ listMode: 'compact' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.error).toBe('errors.settings.storage');
+    });
+    expect(result.current.settings.listMode).toBe('cards');
+  });
+});

@@ -1,0 +1,129 @@
+// T2.15, D52: the compact list mode, one row per repository, virtualized like the card grid. The
+// whole row is a button that opens the details pane; the open row carries aria-current.
+import { memo, useRef, type ReactElement } from 'react';
+import type { RepoView } from '@/features/search/repo-view';
+import { useT } from '@/shared/i18n/use-t';
+import { ROW_HEIGHT } from './grid-layout';
+import type { RepoGridProps } from './grid-props';
+import { ROW_COLUMNS, RepoRow } from './RepoRow';
+import { useGridNavigation } from './use-grid-navigation';
+import { useListGeometry } from './use-list-geometry';
+import { useVirtualRows } from './use-virtual-rows';
+
+const ROW_OVERSCAN = 10;
+
+interface RowItemProps {
+  readonly repo: RepoView;
+  readonly index: number;
+  readonly total: number;
+  readonly top: number;
+  readonly current: boolean;
+  readonly tabbable: boolean;
+  readonly now: number;
+  readonly onOpen: (id: number) => void;
+  readonly onFocusItem: (id: number) => void;
+}
+
+const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
+  const { repo, index, onOpen, onFocusItem } = props;
+  return (
+    <li
+      aria-setsize={props.total}
+      aria-posinset={index + 1}
+      className="absolute inset-x-0"
+      style={{ insetBlockStart: props.top, blockSize: ROW_HEIGHT }}
+    >
+      <button
+        type="button"
+        data-nav-index={index}
+        tabIndex={props.tabbable ? 0 : -1}
+        aria-current={props.current ? 'true' : undefined}
+        onClick={() => {
+          onFocusItem(repo.id);
+          onOpen(repo.id);
+        }}
+        onFocus={() => {
+          onFocusItem(repo.id);
+        }}
+        className="flex size-full cursor-pointer items-center border-b border-line px-3 text-ink aria-[current=true]:bg-soft"
+      >
+        <RepoRow repo={repo} now={props.now} />
+      </button>
+    </li>
+  );
+});
+
+function ListHeader(): ReactElement {
+  const { t } = useT();
+  return (
+    <div
+      aria-hidden="true"
+      className={`${ROW_COLUMNS} min-h-10 border-b border-line bg-soft px-3 text-[12.5px] font-extrabold text-ink2`}
+    >
+      <span>{t('row.repo')}</span>
+      <span className="hidden md:block">{t('row.language')}</span>
+      <span className="hidden md:block">{t('row.stars')}</span>
+      <span>{t('row.date')}</span>
+    </div>
+  );
+}
+
+/** The virtual rows and the keyboard movement between them; the row in the tab order stays. */
+function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
+  const listRef = useRef<HTMLUListElement>(null);
+  const { offset } = useListGeometry(listRef);
+  const nav = useGridNavigation({
+    items: repos,
+    columns: 1,
+    rowSize: ROW_HEIGHT,
+    listRef,
+    resetKey,
+  });
+  const virtualizer = useVirtualRows({
+    ...{ count: repos.length, rowSize: ROW_HEIGHT, overscan: ROW_OVERSCAN },
+    ...{ offset, keepRow: nav.focusIndex },
+  });
+  return { listRef, offset, nav, virtualizer };
+}
+
+export function CompactList(props: RepoGridProps): ReactElement {
+  const { repos, currentId, onOpen, now, resetKey = '' } = props;
+  const { t } = useT();
+  const { listRef, offset, nav, virtualizer } = useCompactRows(repos, resetKey);
+
+  return (
+    <div className="border-[1.5px] border-card-border">
+      <ListHeader />
+      <ul
+        ref={listRef}
+        aria-label={t('grid.label')}
+        className="relative"
+        style={{ blockSize: virtualizer.getTotalSize() }}
+        onKeyDown={(event) => {
+          const next = nav.move(event);
+          if (next !== null) {
+            virtualizer.scrollToIndex(next);
+          }
+        }}
+      >
+        {virtualizer.getVirtualItems().flatMap((row) => {
+          const repo = repos[row.index];
+          return repo === undefined
+            ? []
+            : [
+                <RowItem
+                  key={repo.id}
+                  {...{ repo, now, onOpen }}
+                  index={row.index}
+                  total={repos.length}
+                  top={row.start - offset}
+                  current={repo.id === currentId}
+                  tabbable={row.index === nav.focusIndex}
+                  onFocusItem={nav.focusItem}
+                />,
+              ];
+        })}
+      </ul>
+    </div>
+  );
+}

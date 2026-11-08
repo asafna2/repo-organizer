@@ -1,0 +1,69 @@
+// The dashboard route and query in the URL hash (Phase 2, step 5): `#<route>?<params>`, parsed by
+// search/query-state.ts. A filter, sort or route change adds a history entry, so the back button
+// restores the previous view; search typing replaces the entry instead of adding one per pause.
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import {
+  DEFAULT_QUERY,
+  formatHash,
+  parseHash,
+  type RepoQuery,
+} from '@/features/search/query-state';
+
+export interface SetQueryOptions {
+  /** Replace the current history entry instead of adding one. */
+  readonly replace?: boolean;
+}
+
+export interface HashStateApi {
+  readonly route: string;
+  readonly query: RepoQuery;
+  readonly setQuery: (query: RepoQuery, options?: SetQueryOptions) => void;
+  /** Goes to another route with the default query. */
+  readonly navigate: (route: string, options?: SetQueryOptions) => void;
+}
+
+function subscribe(onChange: () => void): () => void {
+  window.addEventListener('hashchange', onChange);
+  return () => {
+    window.removeEventListener('hashchange', onChange);
+  };
+}
+
+function readHash(): string {
+  return window.location.hash;
+}
+
+function readServerHash(): string {
+  return '';
+}
+
+/** Writes the hash and tells every subscriber at once (pushState and replaceState are silent). */
+function writeHash(hash: string, replace: boolean): void {
+  if (hash === window.location.hash) {
+    return;
+  }
+  if (replace) {
+    window.history.replaceState(null, '', hash);
+  } else {
+    window.history.pushState(null, '', hash);
+  }
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+export function useHashState(): HashStateApi {
+  const hash = useSyncExternalStore(subscribe, readHash, readServerHash);
+  const { route, query } = useMemo(() => parseHash(hash), [hash]);
+
+  const setQuery = useCallback(
+    (next: RepoQuery, options: SetQueryOptions = {}) => {
+      writeHash(formatHash(route, next), options.replace === true);
+    },
+    [route],
+  );
+
+  const navigate = useCallback((next: string, options: SetQueryOptions = {}) => {
+    writeHash(formatHash(next, DEFAULT_QUERY), options.replace === true);
+  }, []);
+
+  return { route, query, setQuery, navigate };
+}

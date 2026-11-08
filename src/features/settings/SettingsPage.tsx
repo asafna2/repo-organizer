@@ -1,0 +1,103 @@
+// T2.16, T2.19, FR-15: the settings, on the dashboard's settings route and on the options page:
+// the theme (D51), the dashboard view (D52), the interface language (D8), the GitHub account and
+// the privacy statement. Each change applies at once and is saved in settings.v1.
+import { useId, type ReactElement, type ReactNode } from 'react';
+import { ViewModeToggle } from '@/features/dashboard-ui/ViewModeToggle';
+import { LOCALES, type Locale } from '@/shared/i18n/locale';
+import { useT } from '@/shared/i18n/use-t';
+import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
+import { AccountSection } from './AccountSection';
+import { PrivacyStatement } from './PrivacyStatement';
+import type { Settings, SettingsPatch } from './settings-schema';
+
+export interface SettingsPageProps {
+  readonly settings: Settings;
+  readonly onChange: (patch: SettingsPatch) => void;
+  readonly onNavigate: (route: string) => void;
+}
+
+function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line py-3">
+      <span className="min-w-40 font-bold">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** Hebrew or English, each named in its own language. */
+function LanguageSwitch({
+  value,
+  onChange,
+}: {
+  readonly value: Locale;
+  readonly onChange: (locale: Locale) => void;
+}): ReactElement {
+  const { t } = useT();
+  const name = useId();
+  return (
+    <fieldset className="flex border-2 border-frame">
+      <legend className="sr-only">{t('settings.language')}</legend>
+      {LOCALES.map((locale) => (
+        <label
+          key={locale}
+          lang={locale}
+          className="flex min-h-10 cursor-pointer items-center px-3 text-sm font-bold not-last:border-e-2 not-last:border-frame has-checked:bg-inv has-checked:text-inv has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-frame"
+        >
+          <input
+            type="radio"
+            name={name}
+            value={locale}
+            checked={value === locale}
+            onChange={() => {
+              onChange(locale);
+            }}
+            className="sr-only"
+          />
+          {t(locale === 'he' ? 'settings.language.he' : 'settings.language.en')}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export function SettingsPage({ settings, onChange, onNavigate }: SettingsPageProps): ReactElement {
+  const { t } = useT();
+  const appearanceId = useId();
+  return (
+    <main className="mx-auto flex w-full max-w-[960px] flex-col gap-10 px-7 py-10">
+      <h1 className="font-display text-[44px] leading-[1.05]">{t('settings.title')}</h1>
+      <section aria-labelledby={appearanceId} className="flex flex-col">
+        <h2 id={appearanceId} className="mb-2 font-display text-[26px]">
+          {t('settings.appearance')}
+        </h2>
+        <Row label={t('theme.legend')}>
+          <ThemeSwitch
+            value={settings.theme}
+            onChange={(theme) => {
+              onChange({ theme });
+            }}
+          />
+        </Row>
+        <Row label={t('settings.listMode')}>
+          <ViewModeToggle
+            mode={settings.listMode}
+            onChange={(listMode) => {
+              onChange({ listMode });
+            }}
+          />
+        </Row>
+        <Row label={t('settings.language')}>
+          <LanguageSwitch
+            value={settings.locale}
+            onChange={(locale) => {
+              onChange({ locale });
+            }}
+          />
+        </Row>
+      </section>
+      <AccountSection onNavigate={onNavigate} />
+      <PrivacyStatement />
+    </main>
+  );
+}

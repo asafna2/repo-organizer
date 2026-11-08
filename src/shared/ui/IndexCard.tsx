@@ -63,10 +63,10 @@ export function IndexCard({
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-4 py-3">
         <Heading id={headingId} className="text-start font-normal">
-          {/* The identifier reads left to right but lines up with the page direction. */}
+          {/* Reads left to right; in a right-to-left page its end (right) is the page's start. */}
           <bdi
             dir="ltr"
-            className="block font-mono leading-tight [overflow-wrap:anywhere] [text-align:match-parent]"
+            className="block font-mono leading-tight [overflow-wrap:anywhere] rtl:text-end"
           >
             {identifierPrefix === undefined ? null : (
               <span className="block text-[12.5px] text-ink2">{identifierPrefix}</span>

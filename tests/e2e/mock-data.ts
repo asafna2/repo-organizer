@@ -1,0 +1,104 @@
+// Synthetic GitHub data for the E2E mock server: deterministic, so a spec can compute what the
+// dashboard should show. Owners are example-org (starred) and example-user (owned) only.
+
+export interface MockDataset {
+  readonly starred: number;
+  readonly owned: number;
+  /** The first `privateOwned` owned repos are private. */
+  readonly privateOwned?: number;
+}
+
+export const WORDS = [
+  'atlas',
+  'beacon',
+  'compass',
+  'harbor',
+  'lantern',
+  'meadow',
+  'orbit',
+  'quarry',
+  'summit',
+  'tundra',
+] as const;
+
+export const LANGUAGES = ['TypeScript', 'Go', 'Python', 'Rust', null] as const;
+
+const NEWEST = Date.parse('2026-11-01T00:00:00Z');
+const MINUTE = 60_000;
+
+function iso(time: number): string {
+  return new Date(time).toISOString();
+}
+
+function repoJson(fields: {
+  readonly id: number;
+  readonly owner: string;
+  readonly name: string;
+  readonly description: string;
+  readonly language: string | null;
+  readonly fork: boolean;
+  readonly archived: boolean;
+  readonly isPrivate: boolean;
+  readonly stars: number;
+  readonly pushed: number;
+}) {
+  return {
+    id: fields.id,
+    node_id: `R_e2e_${String(fields.id)}`,
+    name: fields.name,
+    full_name: `${fields.owner}/${fields.name}`,
+    private: fields.isPrivate,
+    visibility: fields.isPrivate ? 'private' : 'public',
+    owner: { login: fields.owner, id: fields.owner === 'example-user' ? 501 : 502 },
+    html_url: `https://github.com/${fields.owner}/${fields.name}`,
+    description: fields.description,
+    fork: fields.fork,
+    archived: fields.archived,
+    created_at: '2025-01-15T08:00:00Z',
+    pushed_at: iso(fields.pushed),
+    stargazers_count: fields.stars,
+    language: fields.language,
+    topics: ['synthetic'],
+  };
+}
+
+/** Starred item `index` (newest first, one minute apart), in the star+json shape. */
+export function starredItemJson(index: number) {
+  const word = WORDS[index % WORDS.length] ?? 'atlas';
+  return {
+    starred_at: iso(NEWEST - index * MINUTE),
+    repo: repoJson({
+      id: 100_000 + index,
+      owner: 'example-org',
+      name: `${word}-${String(index).padStart(5, '0')}`,
+      description: `Synthetic ${word} tool number ${String(index)}`,
+      language: LANGUAGES[index % LANGUAGES.length] ?? null,
+      fork: index % 7 === 3,
+      archived: index % 11 === 5,
+      isPrivate: false,
+      stars: (index * 37) % 5000,
+      pushed: NEWEST - index * 3 * MINUTE,
+    }),
+  };
+}
+
+/** Owned repo `index` of `dataset`: the first `privateOwned` are private, every fourth a fork. */
+export function ownedRepoJson(index: number, dataset: MockDataset) {
+  return repoJson({
+    id: 200_000 + index,
+    owner: 'example-user',
+    name: `toolkit-${String(index).padStart(3, '0')}`,
+    description: `Your synthetic toolkit ${String(index)}`,
+    language: index % 2 === 0 ? 'Go' : 'TypeScript',
+    fork: index % 4 === 1,
+    archived: false,
+    isPrivate: index < (dataset.privateOwned ?? 0),
+    stars: index,
+    pushed: NEWEST - index * 60 * MINUTE,
+  });
+}
+
+export function rateLimitJson() {
+  const core = { limit: 5000, remaining: 4990, reset: 1_900_000_000, used: 10, resource: 'core' };
+  return { resources: { core }, rate: core };
+}

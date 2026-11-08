@@ -1,0 +1,110 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { sampleRepo } from '../../../tests/fixtures/repos';
+import { plain, renderIn } from '../../../tests/support/ui';
+import { toRepoView } from '@/features/search/repo-view';
+import { en } from '@/shared/i18n/en';
+import { he } from '@/shared/i18n/he';
+import { RepoCard } from './RepoCard';
+import { RepoRow } from './RepoRow';
+
+const NOW = Date.parse('2026-11-03T12:00:00Z');
+
+const starred = toRepoView(
+  sampleRepo({
+    id: 7,
+    fullName: 'example-org/catalog-tool',
+    ownerLogin: 'example-org',
+    description: 'כלי קטלוג for stars',
+    language: 'TypeScript',
+    stargazersCount: 3593,
+    starredAt: '2026-10-30T12:00:00Z',
+    isFork: true,
+    isArchived: true,
+  }),
+);
+
+const owned = toRepoView(
+  sampleRepo({
+    id: 8,
+    fullName: 'example-user/dotfiles',
+    description: null,
+    language: null,
+    stargazersCount: 1,
+    starredAt: null,
+    pushedAt: '2026-11-03T09:00:00Z',
+    isPrivate: true,
+    sources: { starred: false, owned: true },
+  }),
+);
+
+describe('RepoCard', () => {
+  it('shows the name left to right in a bdi, and the description in its own direction', () => {
+    renderIn('he', <RepoCard repo={starred} current={false} now={NOW} />);
+
+    const heading = screen.getByRole('heading');
+    expect(heading.textContent).toBe('example-org/catalog-tool');
+    expect(heading.querySelector('bdi')?.getAttribute('dir')).toBe('ltr');
+    expect(screen.getByText('כלי קטלוג for stars').getAttribute('dir')).toBe('auto');
+  });
+
+  it('marks the source, the flags and the stars in English', () => {
+    renderIn('en', <RepoCard repo={starred} current={false} now={NOW} />);
+
+    const card = screen.getByRole('article');
+    expect(within(card).getByRole('img', { name: en['card.starred'] })).toBeDefined();
+    expect(within(card).getByText(en['card.fork'])).toBeDefined();
+    expect(within(card).getByText(en['card.archived'])).toBeDefined();
+    expect(within(card).queryByText(en['card.private'])).toBeNull();
+    expect(within(card).getByText('3,593 stars')).toBeDefined();
+    expect(plain(within(card).getByText(/^Starred /).textContent)).toBe('Starred 4 days ago');
+    expect(within(card).getByText('TypeScript')).toBeDefined();
+  });
+
+  it('uses Hebrew for the same card', () => {
+    renderIn('he', <RepoCard repo={starred} current={false} now={NOW} />);
+
+    const card = screen.getByRole('article');
+    expect(within(card).getByRole('img', { name: he['card.starred'] })).toBeDefined();
+    expect(within(card).getByText(he['card.archived'])).toBeDefined();
+    expect(plain(within(card).getByText(/^סומן /).textContent)).toBe('סומן לפני 4 ימים');
+  });
+
+  it('shows an owned repo without stars date: owner icon, private flag, last update', () => {
+    renderIn('en', <RepoCard repo={owned} current={false} now={NOW} />);
+
+    const card = screen.getByRole('article');
+    expect(within(card).getByRole('img', { name: en['card.owned'] })).toBeDefined();
+    expect(within(card).queryByRole('img', { name: en['card.starred'] })).toBeNull();
+    expect(within(card).getByText(en['card.private'])).toBeDefined();
+    expect(within(card).getByText(en['card.noDescription'])).toBeDefined();
+    expect(plain(within(card).getByText(/^Updated /).textContent)).toBe('Updated 3 hours ago');
+  });
+
+  it('marks the card open in the details pane as current, without selecting it', () => {
+    renderIn('en', <RepoCard repo={starred} current now={NOW} />);
+
+    const card = screen.getByRole('article');
+    expect(card.getAttribute('aria-current')).toBe('true');
+    expect(card.hasAttribute('data-selected')).toBe(false);
+  });
+});
+
+describe('RepoRow', () => {
+  it('shows one line per repo with the name in a bdi and the description in its own direction', () => {
+    renderIn('he', <RepoRow repo={starred} now={NOW} />);
+
+    const name = screen.getByText('catalog-tool');
+    expect(name.closest('bdi')?.getAttribute('dir')).toBe('ltr');
+    expect(screen.getByText('כלי קטלוג for stars').getAttribute('dir')).toBe('auto');
+    expect(screen.getByText(he['card.fork'])).toBeDefined();
+  });
+
+  it('shows the language, the stars and the date columns in English', () => {
+    renderIn('en', <RepoRow repo={starred} now={NOW} />);
+
+    expect(screen.getByText('TypeScript')).toBeDefined();
+    expect(screen.getByText('3,593 stars')).toBeDefined();
+    expect(plain(screen.getByText(/^Starred /).textContent)).toBe('Starred 4 days ago');
+  });
+});
