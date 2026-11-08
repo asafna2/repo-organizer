@@ -61,6 +61,26 @@ describe('readGitHubColorMode on the fixtures', () => {
     expect(readGitHubColorMode(bare, scheme(true).query)).toEqual({ mode: 'dark', setting: null });
     expect(readGitHubColorMode(odd, scheme(false).query)).toEqual({ mode: 'light', setting: null });
   });
+
+  // UI review L13: GitHub lets the day theme be dark and the night theme light, so the mode is the
+  // active theme's: data-light-theme or data-dark-theme, chosen by the setting or, in auto, by the
+  // system scheme. A theme name that is neither leaves the side the setting picked.
+  it.each([
+    ['auto', 'dark_dimmed', 'dark', false, 'dark'],
+    ['auto', 'light', 'light_high_contrast', true, 'light'],
+    ['light', 'dark_high_contrast', 'dark', false, 'dark'],
+    ['dark', 'light', 'sepia', false, 'dark'],
+  ] as const)(
+    'reads %s with day theme %s and night theme %s (dark system %s) as %s',
+    (setting, day, night, dark, mode) => {
+      const root = document.createElement('html');
+      root.setAttribute('data-color-mode', setting);
+      root.setAttribute('data-light-theme', day);
+      root.setAttribute('data-dark-theme', night);
+
+      expect(readGitHubColorMode(root, scheme(dark).query)).toEqual({ mode, setting });
+    },
+  );
 });
 
 describe('watchGitHubColorMode', () => {
