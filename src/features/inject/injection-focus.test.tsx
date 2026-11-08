@@ -89,18 +89,25 @@ describe('the focus around Hide and Show', () => {
     expect(toolbar?.shadow.activeElement).toBe(hideButton(toolbar));
   });
 
+  // Code review L-B: the buttons take only a lost focus, so the test starts with the focus lost
+  // (on the body), where a render that took it would show.
   it('takes no focus when a navigation renders a page, hidden or shown', async () => {
-    const outside = document.createElement('button');
-    const focusOutside = () => {
-      document.body.append(outside);
-      outside.focus();
+    const loseFocus = () => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
     };
-    await start({ ...ANSWERS, 'inject/context': { ...CONTEXT, hiddenHere: true } }, focusOutside);
+    const hidden = await start(
+      { ...ANSWERS, 'inject/context': { ...CONTEXT, hiddenHere: true } },
+      loseFocus,
+    );
     expect(hostsOf('show')).toHaveLength(1);
-    expect(document.activeElement).toBe(outside);
+    expect(document.activeElement).toBe(document.body);
+    expect(hidden.piece('show')?.shadow.activeElement ?? null).toBeNull();
 
-    await start(ANSWERS, focusOutside);
+    const shown = await start(ANSWERS, loseFocus);
     expect(hostsOf('toolbar')).toHaveLength(1);
-    expect(document.activeElement).toBe(outside);
+    expect(document.activeElement).toBe(document.body);
+    expect(shown.piece('toolbar')?.shadow.activeElement ?? null).toBeNull();
   });
 });
