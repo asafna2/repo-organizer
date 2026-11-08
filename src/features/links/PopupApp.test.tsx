@@ -68,7 +68,8 @@ describe('PopupApp', () => {
   });
 
   // Try-out 2026-11-08: on a page whose URL the browser hides (chrome://extensions) the popup
-  // says without alarm that the page cannot be saved, and opening the dashboard is its action.
+  // says without alarm that the page cannot be saved, and opening the dashboard is its action:
+  // the one "Open dashboard" of the popup's head (round 1 report: no second one below it).
   it('opens the dashboard from a page that cannot be saved, without an error', async () => {
     const openDashboard = vi.fn(() => Promise.resolve());
     const close = vi.fn();
@@ -83,7 +84,8 @@ describe('PopupApp', () => {
     expect(await screen.findByText('את הדף הזה אי אפשר לשמור')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     const buttons = screen.getAllByRole('button', { name: he['capture.openDashboard'] });
-    fireEvent.click(buttons[buttons.length - 1] ?? document.body);
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0] ?? document.body);
     await waitFor(() => {
       expect(close).toHaveBeenCalledOnce();
     });
