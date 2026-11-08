@@ -6,7 +6,8 @@
 // active tab is the dashboard itself, "nothing is pending" is the useful answer instead.
 // Try-out 2026-11-08: in the popup, a tab whose URL the browser hides (chrome:// pages, where
 // activeTab grants nothing) is not an error: a quiet line says the page cannot be saved, and
-// opening the dashboard is the action.
+// opening the dashboard is the action: the popup head's own "Open dashboard" (round 1 report: no
+// second one below it).
 import { useMemo, type ReactElement } from 'react';
 import { useLiveRepos } from '@/features/dashboard-ui/use-live-repos';
 import { useLiveUserData } from '@/features/dashboard-ui/use-live-user-data';
@@ -50,23 +51,6 @@ function Notice(props: { readonly messageKey: MessageKey; readonly alert?: boole
   );
 }
 
-/** The popup on a page it cannot read: a quiet line and the dashboard as the main action. */
-function Unsavable(props: { readonly onOpenDashboard: () => void }): ReactElement {
-  const { t } = useT();
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-sm text-ink2">{t('capture.unsavable')}</p>
-      <button
-        type="button"
-        onClick={props.onOpenDashboard}
-        className="min-h-11 cursor-pointer border-2 border-inv bg-inv px-4 font-bold text-inv"
-      >
-        {t('capture.openDashboard')}
-      </button>
-    </div>
-  );
-}
-
 function useCaptureLibrary(db: RepoOrganizerDb) {
   const { repos, failed } = useLiveRepos({ db });
   const live = useLiveUserData({ db });
@@ -89,11 +73,7 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
       return <Notice messageKey="capture.nothing" />;
     }
     return tab.messageKey === 'errors.capture.noTab' ? (
-      <Unsavable
-        onOpenDashboard={() => {
-          props.onOpenDashboard();
-        }}
-      />
+      <Notice messageKey="capture.unsavable" />
     ) : (
       <Notice messageKey={tab.messageKey} alert />
     );

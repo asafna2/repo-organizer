@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
@@ -66,17 +66,16 @@ describe('CaptureScreen', () => {
 
   // Try-out 2026-11-08: on chrome://extensions the browser hides the tab's URL (activeTab grants
   // nothing there), and the popup said in red that no tab was open. It says calmly that this page
-  // cannot be saved, and the dashboard is the main action; a real error stays an alert.
-  it('says calmly that a page without a readable URL cannot be saved, and offers the dashboard', async () => {
-    const onOpenDashboard = vi.fn();
-    renderScreen({ readTab: failing('errors.capture.noTab'), onOpenDashboard });
+  // cannot be saved; a real error stays an alert. The dashboard is the popup head's action, so the
+  // screen adds no second "Open dashboard" (round 1 report).
+  it('says calmly that a page without a readable URL cannot be saved, with no second action', async () => {
+    renderScreen({ readTab: failing('errors.capture.noTab') });
 
     const notice = await screen.findByText(en['capture.unsavable']);
     expect(notice.className).toContain('text-ink2');
     expect(notice.className).not.toContain('text-danger');
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: en['capture.openDashboard'] }));
-    expect(onOpenDashboard).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: en['capture.openDashboard'] })).toBeNull();
   });
 
   it('keeps "nothing pending" on #/capture when no tab can be read', async () => {
