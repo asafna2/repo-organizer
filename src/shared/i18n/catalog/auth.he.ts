@@ -28,10 +28,12 @@ export const authHe: CatalogShape<typeof authEn> = {
   'onboarding.sync.open': 'פתיחת הספרייה',
   'onboarding.sync.result': {
     one: 'בספרייה עכשיו: {stars} וריפו אחד שלך',
+    two: 'בספרייה עכשיו: {stars} ו-{count} ריפוזיטוריז שלך',
     other: 'בספרייה עכשיו: {stars} ו-{count} ריפוזיטוריז שלך',
   },
   'onboarding.sync.stars': {
     one: 'כוכב אחד',
+    two: '{count} כוכבים',
     other: '{count} כוכבים',
   },
   'token.steps.create': 'יוצרים טוקן מסוג fine-grained ב-GitHub',
