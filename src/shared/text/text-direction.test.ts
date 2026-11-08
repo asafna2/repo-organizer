@@ -58,4 +58,21 @@ describe('textDirection', () => {
     expect(textDirection(note, 'ltr')).toBe('rtl');
     expect(textDirection('Ship it today. Then rest.', 'rtl')).toBe('ltr');
   });
+
+  // Code review M1 (round 3): the check runs on every keystroke of a note of up to 20,000
+  // characters, so one long token without a mark must not take quadratic time.
+  it('reads a 20,000-character token in under 50 ms', () => {
+    const started = performance.now();
+
+    const direction = textDirection('x'.repeat(20_000), 'rtl');
+
+    expect(performance.now() - started).toBeLessThan(50);
+    expect(direction).toBe('ltr');
+  });
+
+  it('still leaves a code token out among long words', () => {
+    const note = `${'א'.repeat(3000)} ${'a.b'.repeat(2000)} ${'b'.repeat(2000)}`;
+
+    expect(textDirection(note, 'ltr')).toBe('rtl');
+  });
 });
