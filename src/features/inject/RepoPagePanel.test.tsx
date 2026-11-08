@@ -1,12 +1,21 @@
-// T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page shows the summary
-// it already has, and asks for the whole note and the links only after a trusted "Show details".
-// The note saves on the Save click only, once, never while typing or on leaving the field
-// (security review M-1), and never empty (the dashboard clears notes); its draft survives a close. Tags are added from the vocabulary or created; links open from the
-// background by id, are added and renamed here, and removed in the dashboard. A repository outside
-// the library offers "Save in extension". A synthetic click does nothing.
+// T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page. UI security
+// review L-3: closed, it is the same for every repository (the brand, "Show details" and Hide), in
+// the library or not, and it asks for nothing; a trusted "Show details" asks for the whole note and
+// the links. The note saves on the Save click only, once, never while typing or on leaving the
+// field (security review M-1), and never empty (the dashboard clears notes); its draft survives a
+// close. Tags are added from the vocabulary or created; links open from the background by id, are
+// added and renamed here, and removed in the dashboard. A repository outside the library offers
+// "Save in extension" once opened. A synthetic click does nothing.
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeSend, named, plain, renderInFrame, summaryOf } from '../../../tests/support/inject-ui';
+import {
+  fakeSend,
+  named,
+  plain,
+  renderInFrame,
+  summaryOf,
+  type SendMock,
+} from '../../../tests/support/inject-ui';
 import { LinkAdder } from './RepoPageLinkAdder';
 import { RepoPagePanel } from './RepoPagePanel';
 
@@ -31,22 +40,15 @@ const ANSWERS = {
   'saved/add': { status: 'saved', repoId: 10 },
 };
 
-function panel(
-  options: { readonly trusted?: boolean; readonly summary?: typeof SUMMARY | null } = {},
-) {
-  const send = fakeSend(ANSWERS);
+function panel(options: { readonly trusted?: boolean; readonly send?: SendMock } = {}) {
+  const send = options.send ?? fakeSend(ANSWERS);
   const onHide = vi.fn(() => Promise.resolve(null));
   const onChanged = vi.fn();
-  renderInFrame(
-    <RepoPagePanel
-      fullName={FULL_NAME}
-      summary={options.summary === undefined ? SUMMARY : options.summary}
-      onHide={onHide}
-      onChanged={onChanged}
-    />,
+  const view = renderInFrame(
+    <RepoPagePanel fullName={FULL_NAME} onHide={onHide} onChanged={onChanged} />,
     { send, trusted: options.trusted ?? true },
   );
-  return { send, onHide, onChanged };
+  return { send, onHide, onChanged, view };
 }
 
 function typesSent(send: ReturnType<typeof fakeSend>): readonly string[] {
@@ -61,13 +63,17 @@ async function opened() {
 }
 
 describe('RepoPagePanel, closed', () => {
-  it('shows the summary and asks for nothing more until the person opens it', () => {
+  it('is the brand, Show details and Hide only, and asks for nothing until the person opens it', () => {
     const { send } = panel();
     const region = screen.getByRole('region', { name: 'Repo Organizer: this repo' });
 
-    expect(plain(region.textContent)).toContain('self-hosted');
-    expect(plain(region.textContent)).toContain('The beginning of the note');
-    expect(plain(region.textContent)).toContain('One link');
+    expect(
+      within(region)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Show details', '']);
+    expect(plain(region.textContent)).toBe('Repo OrganizerShow details');
+    expect(screen.queryByRole('button', { name: 'Save in extension' })).toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -284,10 +290,7 @@ describe('RepoPagePanel after a refused write', () => {
         ? Promise.resolve({ success: false, error: 'errors.inject.busy' })
         : send(type, payload),
     );
-    renderInFrame(
-      <RepoPagePanel fullName={FULL_NAME} summary={SUMMARY} onHide={vi.fn()} onChanged={vi.fn()} />,
-      { send: busyOnce },
-    );
+    panel({ send: busyOnce });
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note on this repo' }), {
       target: { value: 'Try again later' },
@@ -321,17 +324,43 @@ describe('LinkAdder', () => {
   });
 });
 
+/** A background where the repository is outside the library until `saved/add`. */
+function outsideTheLibrary(): SendMock {
+  const base = fakeSend(ANSWERS);
+  let saved = false;
+  return vi.fn((type: string, payload: unknown) => {
+    if (type === 'annotations/get') {
+      return Promise.resolve({ success: true, data: { annotation: saved ? DETAIL : null } });
+    }
+    saved = saved || type === 'saved/add';
+    return base(type, payload);
+  });
+}
+
 describe('RepoPageSaved in the panel', () => {
-  it('saves a repository outside the library in the extension', async () => {
-    const { send, onChanged } = panel({ summary: null });
+  // UI security review L-3: whether the repository is in the library shows only once opened.
+  it('offers Save in extension once opened for a repository outside the library', async () => {
+    const { send } = panel({ send: outsideTheLibrary() });
 
-    expect(screen.queryByRole('button', { name: 'Show details' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Save in extension' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
 
-    await vi.waitFor(() => {
-      expect(onChanged).toHaveBeenCalled();
-    });
+    expect(await screen.findByText("This repo isn't in your library.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hide details' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save in extension' })).toBeTruthy();
+    expect(typesSent(send)).not.toContain('saved/add');
+  });
+
+  // Code review M4: Save in extension goes away, so the focus moves to the panel's toggle.
+  it('saves it in the extension, then shows its details with the focus on the toggle', async () => {
+    const { send, onChanged } = panel({ send: outsideTheLibrary() });
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save in extension' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Note on this repo' })).toBeTruthy();
     expect(send).toHaveBeenCalledWith('saved/add', { fullName: FULL_NAME });
+    expect(onChanged).toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide details' }));
   });
 
   it('marks a saved repository and opens the dashboard to remove it', async () => {
@@ -340,10 +369,7 @@ describe('RepoPageSaved in the panel', () => {
       ...ANSWERS,
       'annotations/get': { annotation: { ...DETAIL, ...saved } },
     });
-    renderInFrame(
-      <RepoPagePanel fullName={FULL_NAME} summary={saved} onHide={vi.fn()} onChanged={vi.fn()} />,
-      { send },
-    );
+    panel({ send });
 
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     fireEvent.click(

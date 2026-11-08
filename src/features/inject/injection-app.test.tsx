@@ -289,6 +289,8 @@ describe('createInjectionApp on a page without its anchors', () => {
 });
 
 describe('createInjectionApp on the other surfaces', () => {
+  // UI security review L-3: the closed panel is the same for every repository, so the page asks
+  // for nothing about it until the person opens the panel.
   it('mounts the panel of a repository page before the React root of its title', async () => {
     const started = await start('repo-page', {
       ...ANSWERS,
@@ -303,9 +305,7 @@ describe('createInjectionApp on the other surfaces', () => {
 
     const [panel] = hosts(started.doc, 'panel');
     expect(panel?.nextElementSibling?.tagName).toBe('REACT-APP');
-    expect(started.send).toHaveBeenCalledWith('annotations/byFullNames', {
-      fullNames: ['example-user/Hello-World'],
-    });
+    expect(typesSent(started.send)).not.toContain('annotations/byFullNames');
     expect(typesSent(started.send)).not.toContain('annotations/get');
   });
 
@@ -358,7 +358,7 @@ describe('createInjectionApp after a change in the panel', () => {
     return button;
   }
 
-  it('asks for the summary again and keeps the panel open with the saved note', async () => {
+  it('renders the page again and keeps the panel open with the saved note', async () => {
     const started = await start(livePage('repo-page'), {
       ...ANSWERS,
       'annotations/byFullNames': { items: [HELLO] },
@@ -378,13 +378,14 @@ describe('createInjectionApp after a change in the panel', () => {
     });
     fireEvent.click(buttonNamed(shadow(), 'Save'));
     await waitFor(() => {
-      const asked = typesSent(started.send).filter((type) => type === 'annotations/byFullNames');
-      expect(asked).toHaveLength(2);
+      const asked = typesSent(started.send).filter((type) => type === 'inject/context');
+      expect(asked).toHaveLength(3);
     });
     await act(() => started.app.settled());
 
     expect(hosts(started.doc, 'panel')).toHaveLength(1);
     expect(shadow()?.querySelector('textarea')?.value).toBe('New note');
     expect(shadow()?.textContent).toContain('Hide details');
+    expect(typesSent(started.send)).not.toContain('annotations/byFullNames');
   });
 });

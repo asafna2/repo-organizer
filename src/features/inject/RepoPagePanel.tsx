@@ -25,7 +25,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 export interface RepoPagePanelProps {
   readonly fullName: string;
   /** The repository's summary; null when it is not in the library. */
-  readonly summary: AnnotationSummary | null;
+  readonly summary?: AnnotationSummary | null;
   readonly onHide: PageAction;
   /** After a change: the page drops its cached summary of the repository and asks again. */
   readonly onChanged: () => void;
@@ -150,7 +150,7 @@ function PanelContent({
 }: Omit<RepoPagePanelProps, 'onHide'> & { readonly panel: RepoPanel }) {
   const { t } = useT();
   const { state } = panel;
-  if (summary === null) {
+  if (summary === null || summary === undefined) {
     return (
       <RepoPageSaved fullName={fullName} inLibrary={false} saved={false} onChanged={onChanged} />
     );
@@ -173,7 +173,7 @@ function PanelContent({
 
 export function RepoPagePanel({
   fullName,
-  summary,
+  summary = null,
   onHide,
   onChanged,
   focusHide = false,

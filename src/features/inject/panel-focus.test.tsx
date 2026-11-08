@@ -26,7 +26,6 @@ async function openPanel(): Promise<void> {
   renderInFrame(
     <RepoPagePanel
       fullName={FULL_NAME}
-      summary={SUMMARY}
       onHide={vi.fn(() => Promise.resolve(null))}
       onChanged={vi.fn()}
     />,
