@@ -193,6 +193,41 @@ describe('what real pages and extensions do', () => {
     expect(hostUnder(wrapped('backface-visibility: hidden')).reason()).toBeNull();
   });
 
+  // Security review LOW-4 (round 3): the individual properties turn a host in depth too: a scale
+  // with a third value of -1 flips it, and a move along Z leaves the plane.
+  it('names a host flipped by a scale in depth or moved along Z under a hidden back face', () => {
+    const hidden = 'backface-visibility: hidden';
+
+    expect(hostUnder(wrapped(`scale: 1 1 -1; ${hidden}`)).reason()).toBe('backface-visibility');
+    expect(hostUnder(wrapped(`translate: 0 0 10px; ${hidden}`)).reason()).toBe(
+      'backface-visibility',
+    );
+    expect(hostUnder(wrapped(`scale: 1 1; translate: 4px 2px; ${hidden}`)).reason()).toBeNull();
+  });
+
+  // Security review LOW-4 (optional) and code review L1 (round 3): html and body may filter the
+  // whole page (dark mode, contrast, an SVG filter for color blindness), but not fade it out.
+  it.each([
+    ['an opacity under 0.9', 'opacity(0.5)'],
+    ['a brightness near zero', 'brightness(0.05)'],
+    ['a contrast near zero', 'contrast(5%)'],
+    ['a blur', 'blur(4px)'],
+  ])('refuses a page faded out on html or body with %s', (_label, filter) => {
+    document.body.setAttribute('style', `filter: ${filter}`);
+
+    expect(hostUnder().reason()).toBe('filter');
+  });
+
+  it('still lets dark mode and SVG filters on html and body through', () => {
+    document.documentElement.setAttribute(
+      'style',
+      'filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(95%) opacity(0.95)',
+    );
+    document.body.setAttribute('style', 'filter: url(#protanopia) grayscale(1)');
+
+    expect(hostUnder().reason()).toBeNull();
+  });
+
   it('lets a host as wide as the window through when its width has a fraction', () => {
     const wide = hostUnder();
     vi.spyOn(wide.host, 'getBoundingClientRect').mockReturnValue(
