@@ -26,6 +26,7 @@ import { DASHBOARD_ROUTE, TAG_SEARCH_MAX } from '@/shared/messaging/protocol-inj
 import type { HandlerContext, MessageHandlers } from '@/shared/messaging/router';
 import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
 import { err, ok, type Result } from '@/shared/result';
+import type { Clock } from '@/shared/time/clock';
 import { findLibraryEntries, loadDetail, loadSummaries } from './annotations';
 import { contentDashboardRoute } from './content-routes';
 import { detectPage, sameFullName } from './page-detect';
@@ -38,6 +39,8 @@ export interface AnnotationHandlerDeps {
   readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
   /** The login of the stored auth.profile, or null. */
   readonly viewerLogin?: () => Promise<string | null>;
+  /** The visit mark of a repository route (code review M5); the system clock by default. */
+  readonly clock?: Clock;
 }
 
 type Defs = MessageDefinitions;

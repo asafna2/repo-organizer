@@ -1,9 +1,11 @@
 // T7.18 (FR-17, D40): "Save as a link to a repository..." on pages and on links. It is registered
 // idempotently (removeAll, then create) in the extension's language; a click saves the link URL
-// or the page URL and tab title as capture.pending and opens the dashboard at #/capture. A
+// or the page URL and tab title as capture.pending and opens the dashboard at #/capture, with a
+// fresh visit mark (code review M5: a dashboard tab already there reads the new capture). A
 // forbidden URL is never saved, and nothing opens.
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { fixedClock } from '@/shared/time/clock';
 import { CAPTURE_PENDING_KEY } from './capture';
 import {
   SAVE_LINK_MENU_ID,
@@ -97,15 +99,16 @@ describe('listenForSaveLinkMenu', () => {
     click()?.({ menuItemId: SAVE_LINK_MENU_ID, pageUrl: 'https://example.test/a' }, { title: 'A' });
 
     await vi.waitFor(() => {
-      expect(openDashboard).toHaveBeenCalledWith('#/capture');
+      expect(openDashboard).toHaveBeenCalledWith(expect.stringMatching(/^#\/capture\?at=\d+$/u));
     });
   });
 });
 
 describe('handleMenuClick', () => {
   const open = () => vi.fn(() => Promise.resolve());
+  const NOW = Date.parse('2026-11-08T10:00:00Z');
 
-  it('saves the clicked link, not the page, and opens #/capture', async () => {
+  it('saves the clicked link, not the page, and opens #/capture with a fresh visit', async () => {
     const openDashboard = open();
 
     const done = await handleMenuClick(
@@ -115,7 +118,7 @@ describe('handleMenuClick', () => {
         pageUrl: 'https://chat.example.test/c/1',
       },
       { title: 'The chat' },
-      { openDashboard },
+      { openDashboard, clock: fixedClock(NOW) },
     );
 
     expect(done).toEqual({ success: true, data: undefined });
@@ -123,7 +126,21 @@ describe('handleMenuClick', () => {
       url: 'https://drive.example.test/doc',
       title: 'drive.example.test',
     });
-    expect(openDashboard).toHaveBeenCalledWith('#/capture');
+    expect(openDashboard).toHaveBeenCalledWith(`#/capture?at=${String(NOW)}`);
+  });
+
+  // Code review M5: a second capture opens a new hash, even on a tab still at the first one.
+  it('opens a new hash for every capture', async () => {
+    const openDashboard = open();
+    const info = { menuItemId: SAVE_LINK_MENU_ID, pageUrl: 'https://example.test/b' };
+
+    await handleMenuClick(info, undefined, { openDashboard, clock: fixedClock(NOW) });
+    await handleMenuClick(info, undefined, { openDashboard, clock: fixedClock(NOW + 5000) });
+
+    expect(openDashboard.mock.calls).toEqual([
+      [`#/capture?at=${String(NOW)}`],
+      [`#/capture?at=${String(NOW + 5000)}`],
+    ]);
   });
 
   it('saves the page URL and the tab title for a click on a page', async () => {
