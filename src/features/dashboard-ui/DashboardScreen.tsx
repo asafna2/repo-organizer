@@ -43,6 +43,8 @@ import {
 import type { RepoQuery } from '@/features/search/query-state';
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
+import { TagHead } from '@/features/tags/TagHead';
+import { TagsSection } from '@/features/tags/TagsSection';
 import type { FollowUp } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
 import { LibraryNav } from './LibraryNav';
@@ -149,19 +151,29 @@ function useShown(views: readonly RepoView[] | null, query: RepoQuery, now: numb
   }, [views, query, clock, timeZone]);
 }
 
-/** The head of the library's main column for the view in the hash; undefined: the library's. */
-function headOf(route: LibraryRouteState, count: number): ReactNode {
-  const { owner, unsorted } = route.query.filters;
+/**
+ * The head of the library's main column for the view in the hash; undefined: the library's. The
+ * try-out of 2026-11-08 adds the head of one tag (the sidebar's tags).
+ */
+function headOf(
+  route: LibraryRouteState,
+  count: number,
+  views: readonly RepoView[] | null,
+): ReactNode {
+  const { owner, unsorted, tags } = route.query.filters;
   if (owner !== null) {
     return <OwnerHead login={owner} count={count} />;
   }
-  if (!unsorted) {
-    return undefined;
+  if (unsorted) {
+    const start = (): void => {
+      route.navigate(UNSORTED_ROUTE);
+    };
+    return <UnsortedHead count={count} onStartTriage={start} />;
   }
-  const start = (): void => {
-    route.navigate(UNSORTED_ROUTE);
-  };
-  return <UnsortedHead count={count} onStartTriage={start} />;
+  const [tag] = tags;
+  return tags.length === 1 && tag !== undefined ? (
+    <TagHead tagId={tag} views={views} count={count} />
+  ) : undefined;
 }
 
 /**
@@ -188,7 +200,7 @@ function MainColumn(props: {
       />
     );
   }
-  return <LibraryPane {...pane} head={headOf(route, pane.shown.length)} />;
+  return <LibraryPane {...pane} head={headOf(route, pane.shown.length, pane.views)} />;
 }
 
 function Sidebar(props: {
@@ -217,6 +229,12 @@ function Sidebar(props: {
         onShowUnsorted={route.showUnsorted}
         onSelectOwner={route.selectOwner}
         dueEntry={dueEntry}
+      />
+      <TagsSection
+        views={views}
+        current={route.page.kind === 'library' ? route.query.filters.tags : []}
+        onSelect={route.selectTag}
+        onClear={route.clearTags}
       />
       <AddRepoByName onShow={props.onShowRepo} />
     </LibraryNav>

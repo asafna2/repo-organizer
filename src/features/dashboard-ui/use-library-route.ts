@@ -5,6 +5,8 @@
 // of the sidebar leaves the others, as in Main.dc.html (the 'not in any list' filter too, Phase 4
 // review M6), and keeps the search text and the sort. The unsorted view starts from no other
 // filter and no text (review L6), so its count is the sidebar's and the queue's; the sort stays.
+// Try-out 2026-11-08: one tag of the sidebar (`tags=<id>`) is a view the same way, and clearing
+// it keeps the place and the rest of the query.
 import { useMemo } from 'react';
 import { folderRoute, libraryPageOf, type LibraryPage } from '@/features/folders/folder-routes';
 import { DUE_PAGE_ROUTE } from '@/features/follow-ups/due-route';
@@ -34,13 +36,23 @@ export interface LibraryRouteState extends Pick<
   readonly clearTags: () => void;
 }
 
+/** The tag part of the filters, off (try-out 2026-11-08: a tag is a view of its own). */
+function withoutTags(filters: RepoFilters): RepoFilters {
+  const { tags, tagMode, untagged } = DEFAULT_QUERY.filters;
+  return { ...filters, tags, tagMode, untagged };
+}
+
 function withoutViews(filters: RepoFilters): RepoFilters {
-  return { ...filters, folder: null, unsorted: false, owner: null, notInList: false };
+  return { ...withoutTags(filters), folder: null, unsorted: false, owner: null, notInList: false };
 }
 
 function organized(page: LibraryPage, filters: RepoFilters): boolean {
   return (
-    page.kind !== 'library' || filters.folder !== null || filters.unsorted || filters.owner !== null
+    page.kind !== 'library' ||
+    filters.folder !== null ||
+    filters.unsorted ||
+    filters.owner !== null ||
+    filters.tags.length > 0
   );
 }
 
@@ -76,8 +88,11 @@ export function useLibraryRoute(): LibraryRouteState {
     showDue: () => {
       navigate(DUE_PAGE_ROUTE);
     },
-    // Scaffold: the next commit fills these in.
-    selectTag: () => undefined,
-    clearTags: () => undefined,
+    selectTag: (id) => {
+      library({ ...fresh, tags: [id] });
+    },
+    clearTags: () => {
+      setQuery({ ...query, filters: withoutTags(query.filters) });
+    },
   };
 }
