@@ -2,14 +2,14 @@
 // by name (capture-targets.ts), and folders at any level through the folder tree picker. Several
 // of each may be picked. A picked repository that the search no longer shows stays listed apart,
 // so it can still be taken out.
-import { useId, type ReactElement } from 'react';
+import { useId, useMemo, type ReactElement } from 'react';
 import { useFolderInfo } from '@/features/folders/folder-context';
 import { FolderTreePicker, NoFolders } from '@/features/folders/FolderTreePicker';
 import type { RepoView } from '@/features/search/repo-view';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { SearchIcon } from '@/shared/ui/icons';
-import { captureRepoOptions } from './capture-targets';
+import { rankLibrary, repoOptionsFrom } from './capture-targets';
 
 export interface CaptureTargetsProps {
   readonly library: readonly RepoView[];
@@ -121,7 +121,9 @@ function FolderChoices(props: Pick<CaptureTargetsProps, 'pickedFolders' | 'onTog
 
 export function CaptureTargets(props: CaptureTargetsProps): ReactElement {
   const { t } = useT();
-  const shown = captureRepoOptions(props.library, props.query);
+  // UI review L11: ranked once per library, so a keystroke only filters.
+  const ranked = useMemo(() => rankLibrary(props.library), [props.library]);
+  const shown = repoOptionsFrom(ranked, props.query);
   const shownIds = new Set(shown.map((repo) => repo.id));
   const hiddenPicks = props.library.filter(
     (repo) => props.pickedRepos.has(repo.id) && !shownIds.has(repo.id),
