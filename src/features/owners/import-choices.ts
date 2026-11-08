@@ -80,18 +80,30 @@ export function importItemsOf(
 /** None, some or all of the shown rows that can still be picked are picked. */
 export type PickState = 'none' | 'some' | 'all';
 
-/** Scaffold for the try-out fix: reads any pick as some. */
-export function pickState(choices: ImportChoices, shown: readonly OwnerRepoRow[]): PickState {
-  return shown.length > 0 && choices.picked.size > 0 ? 'some' : 'none';
+/** The ids of the shown rows that can still be picked: new ones, not starred or saved yet. */
+function pickableIds(shown: readonly OwnerRepoRow[]): readonly number[] {
+  return shown.filter((row) => row.state === 'new').map((row) => row.id);
 }
 
-/** Scaffold for the try-out fix: picks nothing yet. */
+/** Try-out 2026-11-08: what "Select all shown" reads; none when no shown row can be picked. */
+export function pickState(choices: ImportChoices, shown: readonly OwnerRepoRow[]): PickState {
+  const ids = pickableIds(shown);
+  const picked = ids.filter((id) => choices.picked.has(id)).length;
+  return picked === 0 ? 'none' : picked === ids.length ? 'all' : 'some';
+}
+
+/**
+ * Picks (or unpicks) every shown row that can still be picked; the starred and saved rows are
+ * skipped, and picks of rows the list does not show stay as they are.
+ */
 export function withAllPicked(
   choices: ImportChoices,
   shown: readonly OwnerRepoRow[],
   on: boolean,
 ): ImportChoices {
-  return on ? choices : { ...choices, picked: new Set() };
+  const ids: ReadonlySet<number> = new Set(pickableIds(shown));
+  const kept = [...choices.picked].filter((id) => !ids.has(id));
+  return { ...choices, picked: new Set(on ? [...kept, ...ids] : kept) };
 }
 
 export function choiceCounts(

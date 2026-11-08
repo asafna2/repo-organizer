@@ -5,7 +5,9 @@
 // and its own star or save. Rows already starred or saved are marked and cannot be picked. A plain
 // list: at most 500 rows (five pages of `owner/listRepos`), read one page at a time, the next one
 // on "Load more" (UI security review L-4); past the fifth page it says the list stops there (L5).
-import { useId, type ReactElement } from 'react';
+// Try-out 2026-11-08: "Select all shown" above the list (the library's wording) picks every shown
+// row that can still be added, and reads mixed while only some are picked. Not in the design.
+import { useId, useLayoutEffect, useRef, type ReactElement } from 'react';
 import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import { useT } from '@/shared/i18n/use-t';
 import { BookmarkIcon, StarIcon } from '@/shared/ui/icons';
@@ -13,6 +15,8 @@ import { canLoadMore, isCapped, type ReadyListing } from './use-owner-listing';
 import {
   actionOf,
   choiceCounts,
+  pickState,
+  withAllPicked,
   withMode,
   withOverride,
   withPick,
@@ -157,6 +161,38 @@ function NoStarWriteNote(props: { readonly onChangeToken: () => void }): ReactEl
         {t('ownerImport.permissions')}
       </button>
     </p>
+  );
+}
+
+/** Picks every shown row that can still be added, or clears them when all are picked. */
+function SelectShown(props: OwnerPickerProps & { readonly shown: readonly OwnerRepoRow[] }) {
+  const { t } = useT();
+  const { choices, shown } = props;
+  const box = useRef<HTMLInputElement>(null);
+  const state = pickState(choices, shown);
+  const none = shown.every((row) => row.state !== 'new');
+  useLayoutEffect(() => {
+    if (box.current !== null) {
+      // eslint-disable-next-line functional/immutable-data -- a mixed checkbox has no attribute; the property is the platform's only way.
+      box.current.indeterminate = state === 'some';
+    }
+  }, [state]);
+  return (
+    <div className="flex items-center border-b border-line py-1">
+      <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-[13.5px] font-bold has-disabled:cursor-default has-disabled:text-ink3">
+        <input
+          ref={box}
+          type="checkbox"
+          checked={state === 'all'}
+          disabled={none}
+          onChange={() => {
+            props.onChoicesChange(withAllPicked(choices, shown, state !== 'all'));
+          }}
+          className={CHECK}
+        />
+        <span>{t('bulk.selectAll')}</span>
+      </label>
+    </div>
   );
 }
 
@@ -311,6 +347,7 @@ export function OwnerPicker(props: OwnerPickerProps): ReactElement {
       </h2>
       <Counts {...props} />
       <ModeRow {...props} />
+      <SelectShown {...props} shown={shown} />
       <ul aria-label={t('ownerImport.list', { login: props.login })} className="flex flex-col">
         {shown.map((row) => (
           <PickerRow key={row.id} {...props} row={row} />
