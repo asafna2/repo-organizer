@@ -93,7 +93,8 @@ describe('messageDefinitions', () => {
     expect(costs).toEqual({
       'annotations/byFullNames': [],
       'annotations/get': [],
-      'annotations/state': [],
+      // Security review LOW-2 (round 3): free, but a tab names at most 20 repositories a minute.
+      'annotations/state': ['state'],
       'annotations/update': ['write'],
       'dashboard/open': ['open'],
       'inject/context': [],
@@ -103,8 +104,9 @@ describe('messageDefinitions', () => {
       'links/listByOwner': [],
       'links/open': ['open'],
       'links/update': ['write'],
-      // A cached GET /users/{login} at most: a page cannot list owners for free.
-      'owner/libraryCount': ['token'],
+      // A cached GET /users/{login} at most, sent as an owner bar mounts. Security review LOW-1
+      // (round 3): from a bucket of its own (a few distinct owners a minute), never the token's.
+      'owner/libraryCount': ['lookup'],
       'saved/add': ['write', 'token'],
       'tags/create': ['write'],
       'tags/search': [],
