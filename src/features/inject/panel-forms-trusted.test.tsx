@@ -3,10 +3,12 @@
 // focus. A page script's synthetic click must not open them: a focused field is where a page's
 // capture-phase key listener can rewrite what the person types before the implicit submit. They
 // open from a trusted click only, like every write.
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { fakeSend, named, renderInFrame } from '../../../tests/support/inject-ui';
+import { fakeSend, named, renderInFrame, servicesOf } from '../../../tests/support/inject-ui';
 import { en } from '@/shared/i18n/en';
+import { InjectFrame } from './inject-services';
+import { LinkAdder } from './RepoPageLinkAdder';
 import { RepoPageLinks } from './RepoPageLinks';
 import { RepoPageTags } from './RepoPageTags';
 
@@ -50,5 +52,30 @@ describe('the forms of the panel', () => {
     expect(screen.getByRole('textbox', { name: en['inject.tags.field'] })).toBeDefined();
     expect(screen.getByRole('textbox', { name: en['inject.links.url'] })).toBeDefined();
     expect(screen.getByRole('textbox', { name: en['inject.links.renameField'] })).toBeDefined();
+  });
+});
+
+describe('LinkAdder', () => {
+  // A page script can submit an open form without a person, and the browser then fires a trusted
+  // submit event: only the trusted click of Add sends the link.
+  it('sends nothing for a submit the page made in a form the person opened', async () => {
+    let trusting = true;
+    const send = fakeSend(ANSWERS);
+    const services = { ...servicesOf(send), trust: () => trusting };
+    render(
+      <InjectFrame services={services} locale="en">
+        <LinkAdder fullName={FULL_NAME} onAdded={() => undefined} />
+      </InjectFrame>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: en['inject.links.addLabel'] }));
+    trusting = false;
+
+    fireEvent.change(screen.getByRole('textbox', { name: en['inject.links.url'] }), {
+      target: { value: 'example.com/docs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['inject.links.submit'] }));
+    await Promise.resolve();
+
+    expect(send).not.toHaveBeenCalled();
   });
 });

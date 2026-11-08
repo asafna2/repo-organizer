@@ -16,7 +16,6 @@ import {
   summaryOf,
   type SendMock,
 } from '../../../tests/support/inject-ui';
-import { LinkAdder } from './RepoPageLinkAdder';
 import { RepoPagePanel } from './RepoPagePanel';
 
 const FULL_NAME = 'example-org/toolkit';
@@ -329,25 +328,6 @@ describe('RepoPagePanel after a refused write', () => {
 
     expect(await screen.findByText('Saved')).toBeTruthy();
     expect(busyOnce.mock.calls.filter(([type]) => type === 'annotations/update')).toHaveLength(2);
-  });
-});
-
-describe('LinkAdder', () => {
-  it('sends nothing for a submit the page made', async () => {
-    const send = fakeSend(ANSWERS);
-    renderInFrame(<LinkAdder fullName={FULL_NAME} onAdded={vi.fn()} />, {
-      send,
-      trusted: false,
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add a link' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Link address' }), {
-      target: { value: 'example.com/docs' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
-    await Promise.resolve();
-
-    expect(send).not.toHaveBeenCalled();
   });
 });
 
