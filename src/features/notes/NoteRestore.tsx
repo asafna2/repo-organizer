@@ -9,6 +9,7 @@ import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { NoteVersion } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
+import { useTextDirection } from '@/shared/text/use-text-direction';
 import { formatRelativeTime } from '@/shared/time/relative-time';
 import { useNow } from '@/shared/time/use-now';
 import { createNoteVersionStore } from './note-versions';
@@ -59,6 +60,7 @@ export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | nu
   const heading = useId();
   const now = useNow();
   const { store, version } = useLiveVersion(repoId, db);
+  const bodyDir = useTextDirection(version?.body ?? '');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   if (version === null) {
     return outcome.kind === 'idle' ? null : <OutcomeLine outcome={outcome} />;
@@ -81,7 +83,7 @@ export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | nu
       <span className="text-[12.5px] text-ink2">
         {t('noteRestore.kept', { time: formatRelativeTime(version.savedAt, now, locale) ?? '' })}
       </span>
-      <p dir="auto" className="max-h-40 overflow-y-auto text-sm whitespace-pre-wrap text-ink">
+      <p dir={bodyDir} className="max-h-40 overflow-y-auto text-sm whitespace-pre-wrap text-ink">
         {version.body}
       </p>
       <button

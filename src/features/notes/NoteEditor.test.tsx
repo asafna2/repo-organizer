@@ -85,7 +85,8 @@ describe('NoteEditor', () => {
     await renderEditor(fakeStore('Check the license'));
 
     expect(field()).toHaveProperty('value', 'Check the license');
-    expect(field().getAttribute('dir')).toBe('auto');
+    // Round 2 (#14): the direction of its letters, not `auto` (its first letter).
+    expect(field().getAttribute('dir')).toBe('ltr');
     expect(field().getAttribute('maxlength')).toBe('20000');
     expect(saveLine()).toBe(en['note.hint']);
   });

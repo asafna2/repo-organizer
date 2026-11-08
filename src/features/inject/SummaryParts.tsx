@@ -7,6 +7,7 @@ import { describeDue } from '@/features/follow-ups/due-label';
 import { tagTone } from '@/features/tags/TagBadge';
 import type { AnnotationSummary, TagChip } from '@/shared/messaging/protocol-inject';
 import { useT } from '@/shared/i18n/use-t';
+import { useTextDirection } from '@/shared/text/use-text-direction';
 import { BookmarkIcon, ClockIcon, InboxIcon, LinkIcon } from '@/shared/ui/icons';
 import { useInjectServices } from './inject-services';
 
@@ -33,10 +34,11 @@ export function TagChips({ tags }: { readonly tags: readonly TagChip[] }): React
 
 export function NotePreview({ text }: { readonly text: string }): ReactElement {
   const { t } = useT();
+  const textDir = useTextDirection(text);
   return (
     <span className="ro-note">
       <span className="ro-sr">{t('inject.badge.note')} </span>
-      <bdi dir="auto">{text}</bdi>
+      <bdi dir={textDir}>{text}</bdi>
     </span>
   );
 }

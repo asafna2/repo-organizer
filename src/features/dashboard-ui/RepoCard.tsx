@@ -10,6 +10,7 @@ import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagBadge } from '@/features/tags/TagBadge';
 import { useT } from '@/shared/i18n/use-t';
+import { useTextDirection } from '@/shared/text/use-text-direction';
 import { IndexCard } from '@/shared/ui/IndexCard';
 import { RepoFlags, SourceIcons, StarCount, dateLine, ownerPrefix } from './repo-parts';
 
@@ -22,6 +23,7 @@ const CARD_TAGS = 3;
  */
 function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
   const { t } = useT();
+  const noteDir = useTextDirection(repo.note ?? '');
   const hidden = repo.tags.length - CARD_TAGS;
   return (
     <>
@@ -44,7 +46,7 @@ function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
         </ul>
       )}
       {repo.note === null ? null : (
-        <p dir="auto" className="line-clamp-2 text-sm leading-normal">
+        <p dir={noteDir} className="line-clamp-2 text-sm leading-normal">
           <span className="font-extrabold">{t('card.note')}</span> <span>{repo.note}</span>
         </p>
       )}

@@ -14,6 +14,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
 import { formatClockTime } from '@/shared/time/clock-time';
+import { useTextDirection } from '@/shared/text/use-text-direction';
 import type { Clock } from '@/shared/time/clock';
 import type { NoteKey } from './note-draft';
 import { NOTE_MAX_LENGTH, type NoteStore } from './note-store';
@@ -62,6 +63,8 @@ export function NoteField<K extends NoteKey>(props: NoteFieldProps<K>): ReactEle
   const { t } = useT();
   const id = useId();
   const { read, text, state, change, flush } = useNoteDraft(props);
+  // Round 2 (#14): the letters of the note decide its direction, not its first one.
+  const textDir = useTextDirection(text);
   const ready = read === 'ready';
   const announce = ready && state.saved && !state.pending && state.error === null;
   return (
@@ -75,7 +78,7 @@ export function NoteField<K extends NoteKey>(props: NoteFieldProps<K>): ReactEle
       {ready ? (
         <textarea
           id={id}
-          dir="auto"
+          dir={textDir}
           rows={4}
           maxLength={NOTE_MAX_LENGTH}
           value={text}

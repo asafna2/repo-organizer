@@ -9,6 +9,7 @@ import { useId, useRef, useState, type ReactElement, type SyntheticEvent } from 
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
+import { useTextDirection } from '@/shared/text/use-text-direction';
 import type { AnnotationDetail } from '@/shared/messaging/protocol-inject';
 import { repoRoute } from './content-routes';
 import { useInjectServices, useTrusted } from './inject-services';
@@ -75,6 +76,7 @@ export function RepoPageNote(props: RepoPageNoteProps): ReactElement {
   const id = useId();
   const [draft, setDraft] = useState(() => drafts.get(props.fullName) ?? props.note ?? '');
   const { status, save, typed, dirty } = useNoteSave(props, draft);
+  const draftDir = useTextDirection(draft);
   const openDashboard = (event: SyntheticEvent) => {
     if (trusted(event)) {
       void send('dashboard/open', { route: repoRoute(props.fullName) });
@@ -88,7 +90,7 @@ export function RepoPageNote(props: RepoPageNoteProps): ReactElement {
       <textarea
         id={id}
         className="ro-field"
-        dir="auto"
+        dir={draftDir}
         aria-label={t('inject.note.field')}
         value={draft}
         onChange={(event) => {
