@@ -103,6 +103,20 @@ describe('the note of a folder', () => {
     expect(box.getAttribute('placeholder')).toBe(he['folders.note.placeholder']);
   });
 
+  // Round 2 (#14): a Hebrew note that starts with a Latin name is right to left as a whole, also in
+  // the English interface, and the field follows what is typed; the repository note is the same
+  // field (NoteField).
+  it('lays out the note by its text, not by its first letter, as it is typed', async () => {
+    const id = await newFolder('proveskit ב-GitHub הוא ארגון של חלליות קטנות');
+    renderIn('en', <FolderNote folderId={id} delayMs={60_000} />);
+    const box = await screen.findByRole('textbox', { name: en['details.note'] });
+    expect(box.getAttribute('dir')).toBe('rtl');
+
+    fireEvent.change(box, { target: { value: 'Small satellites, and what to learn from them' } });
+
+    expect(box.getAttribute('dir')).toBe('ltr');
+  });
+
   it('sits on the folder page under the name and the actions, once', async () => {
     const id = await newFolder('An old summary');
     window.history.replaceState(null, '', `#/folders/${id}`);

@@ -113,6 +113,15 @@ describe('RepoCard', () => {
     expect(screen.getByText('Check it')).toBeDefined();
   });
 
+  // Try-out round 2 (#14): the note preview takes the direction of its text, not of its first
+  // letter, so a Hebrew note that starts with a Latin name reads right to left.
+  it('lays out the note preview by its text', () => {
+    const note = 'proveskit ב-GitHub הוא ארגון של חלליות קטנות';
+    renderIn('en', <RepoCard repo={{ ...starred, note }} now={NOW} />);
+
+    expect(screen.getByText(note).closest('p')?.getAttribute('dir')).toBe('rtl');
+  });
+
   // The merge of the Phase 3 UI review fixes into Phase 4: the strip has the folder chip and the
   // body the first three tags with the number of the others, in one fixed-height card.
   it('shows the folder chip with the first tags and the note in the fixed-height card', () => {
