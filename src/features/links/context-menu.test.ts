@@ -99,7 +99,7 @@ describe('listenForSaveLinkMenu', () => {
     click()?.({ menuItemId: SAVE_LINK_MENU_ID, pageUrl: 'https://example.test/a' }, { title: 'A' });
 
     await vi.waitFor(() => {
-      expect(openDashboard).toHaveBeenCalledWith(expect.stringMatching(/^#\/capture\?at=\d+$/u));
+      expect(openDashboard).toHaveBeenCalledWith('#/capture');
     });
   });
 });
@@ -108,7 +108,7 @@ describe('handleMenuClick', () => {
   const open = () => vi.fn(() => Promise.resolve());
   const NOW = Date.parse('2026-11-08T10:00:00Z');
 
-  it('saves the clicked link, not the page, and opens #/capture with a fresh visit', async () => {
+  it('saves the clicked link, not the page, and opens #/capture', async () => {
     const openDashboard = open();
 
     const done = await handleMenuClick(
@@ -126,21 +126,19 @@ describe('handleMenuClick', () => {
       url: 'https://drive.example.test/doc',
       title: 'drive.example.test',
     });
-    expect(openDashboard).toHaveBeenCalledWith(`#/capture?at=${String(NOW)}`);
+    expect(openDashboard).toHaveBeenCalledWith('#/capture');
   });
 
-  // Code review M5: a second capture opens a new hash, even on a tab still at the first one.
-  it('opens a new hash for every capture', async () => {
+  // Code review M5: a second capture opens a new hash, even on a tab still at the first one; L-C:
+  // openDashboard adds the mark for #/capture (open-dashboard.test.ts), so the menu asks plainly.
+  it('opens #/capture for every capture, leaving the visit mark to openDashboard', async () => {
     const openDashboard = open();
     const info = { menuItemId: SAVE_LINK_MENU_ID, pageUrl: 'https://example.test/b' };
 
     await handleMenuClick(info, undefined, { openDashboard, clock: fixedClock(NOW) });
     await handleMenuClick(info, undefined, { openDashboard, clock: fixedClock(NOW + 5000) });
 
-    expect(openDashboard.mock.calls).toEqual([
-      [`#/capture?at=${String(NOW)}`],
-      [`#/capture?at=${String(NOW + 5000)}`],
-    ]);
+    expect(openDashboard.mock.calls).toEqual([['#/capture'], ['#/capture']]);
   });
 
   it('saves the page URL and the tab title for a click on a page', async () => {
