@@ -62,6 +62,11 @@ export const DB_VERSIONS: readonly DbVersion[] = [
   // github.com page, for 14 days. Device state like the undo log: no SyncMeta, never exported or
   // synced; `savedAt` orders the pruning.
   { version: 6, stores: { noteVersions: 'repoId, savedAt' } },
+  // Round 3 (the user's item 17, T11.06 brought forward): how each of the viewer's own forks
+  // stands against its upstream. GitHub-derived like the Lists snapshot: no SyncMeta, never
+  // exported or synced. Only a new table, so every row of version 6 stays as it is (Dexie keeps
+  // the tables of earlier versions); `parentKey` (lower case) finds a fork from its upstream.
+  { version: 7, stores: { forkStatus: 'repoId, checkedAt, parentKey' } },
 ];
 
 const isoDateTime = z.iso.datetime();
