@@ -7,7 +7,7 @@ import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import type { CapturedTab } from '@/shared/messaging/protocol-library';
-import { ok } from '@/shared/result';
+import { err, ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
 
 // T7.17, D12, D51: the popup is the extension icon's small window: the brand, "Open dashboard"
@@ -65,5 +65,28 @@ describe('PopupApp', () => {
 
     expect(await screen.findByRole('dialog', { name: he['capture.dialog'] })).toBeTruthy();
     expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+  });
+
+  // Try-out 2026-11-08: on a page whose URL the browser hides (chrome://extensions) the popup
+  // says without alarm that the page cannot be saved, and opening the dashboard is its action.
+  it('opens the dashboard from a page that cannot be saved, without an error', async () => {
+    const openDashboard = vi.fn(() => Promise.resolve());
+    const close = vi.fn();
+    render(
+      <PopupApp
+        readTab={() => Promise.resolve(err('errors.capture.noTab'))}
+        openDashboard={openDashboard}
+        close={close}
+      />,
+    );
+
+    expect(await screen.findByText('את הדף הזה אי אפשר לשמור')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const buttons = screen.getAllByRole('button', { name: he['capture.openDashboard'] });
+    fireEvent.click(buttons[buttons.length - 1] ?? document.body);
+    await waitFor(() => {
+      expect(close).toHaveBeenCalledOnce();
+    });
+    expect(openDashboard).toHaveBeenCalledWith(undefined);
   });
 });

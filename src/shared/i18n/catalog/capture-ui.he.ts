@@ -6,6 +6,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
   'capture.dialog': 'שמירת הטאב כקישור',
   'capture.openDashboard': 'פתיחת הלוח',
   'capture.loading': 'קוראים את הטאב…',
+  'capture.unsavable': 'את הדף הזה אי אפשר לשמור',
   'capture.current': 'הטאב הנוכחי',
   'capture.source.pending': 'מתפריט ההקשר',
   'capture.source.tab': 'הטאב הפעיל',

@@ -9,6 +9,8 @@ export const captureUiEn = {
   'capture.dialog': 'Save this tab as a link',
   'capture.openDashboard': 'Open dashboard',
   'capture.loading': 'Reading the tab…',
+  // Try-out 2026-11-08: the browser hides the URL of this tab (chrome:// pages), not an error.
+  'capture.unsavable': "This page can't be saved",
   'capture.current': 'Current tab',
   'capture.source.pending': 'From the context menu',
   'capture.source.tab': 'The active tab',
