@@ -15,7 +15,7 @@ export const injectUiEn = {
   'inject.toolbar.open': 'Open dashboard',
   'inject.hide': 'Hide Repo Organizer on this page',
   'inject.show': 'Show Repo Organizer',
-  'inject.owner.import': 'Import from {login}',
+  'inject.owner.import': 'Add from {login}',
   'inject.badge.label': 'Repo Organizer: {name}',
   'inject.badge.untagged': 'No tags yet',
   'inject.badge.note': 'Note:',

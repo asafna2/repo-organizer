@@ -61,6 +61,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
     other: 'מוסתרים: {count} forks וריפוזיטוריז בארכיון',
   },
   'ownerImport.countSoFar': 'ברשימה עד עכשיו: {count}',
+  'ownerImport.inLibrary': 'כבר בספרייה: {count} מתוך {total}',
   'ownerImport.loadMore': 'טעינת ריפוזיטוריז נוספים',
   'ownerImport.loadingMore': 'טוענים ריפוזיטוריז נוספים…',
   'ownerImport.capped': 'הרשימה נעצרת ב-500 ריפוזיטוריז, הכי הרבה שייבוא אחד לוקח.',

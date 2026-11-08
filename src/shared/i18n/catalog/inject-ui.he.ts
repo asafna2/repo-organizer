@@ -14,7 +14,7 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'inject.toolbar.open': 'פתיחת הלוח',
   'inject.hide': 'הסתרת Repo Organizer בדף הזה',
   'inject.show': 'הצגת Repo Organizer',
-  'inject.owner.import': 'ייבוא מ-{login}',
+  'inject.owner.import': 'הוספה מ-{login}',
   'inject.badge.label': 'Repo Organizer: {name}',
   'inject.badge.untagged': 'עדיין בלי תגים',
   'inject.badge.note': 'הערה:',

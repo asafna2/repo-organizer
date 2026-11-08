@@ -7,6 +7,8 @@
 // on "Load more" (UI security review L-4); past the fifth page it says the list stops there (L5).
 // Try-out 2026-11-08: "Select all shown" above the list (the library's wording) picks every shown
 // row that can still be added, and reads mixed while only some are picked. Not in the design.
+// Round 2 (#15): the counts say how many of the listed rows are in the library already (their rows
+// are marked and cannot be picked), since the bar on github.com never says it (UI review L-3).
 import { useId, useLayoutEffect, useRef, type ReactElement } from 'react';
 import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import { useT } from '@/shared/i18n/use-t';
@@ -46,6 +48,7 @@ function Counts(props: OwnerPickerProps): ReactElement {
   const { t } = useT();
   const { rows, ownerType, skipped, hasNext } = props.listing;
   const { hidden } = visibleRows(rows, props.showHidden);
+  const there = rows.filter((row) => row.state !== 'new').length;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1.5">
       <span className="text-sm">
@@ -53,6 +56,11 @@ function Counts(props: OwnerPickerProps): ReactElement {
           ? t('ownerImport.countSoFar', { count: rows.length })
           : t(`ownerImport.count.${ownerType}`, { count: rows.length })}
       </span>
+      {there === 0 ? null : (
+        <span className="text-sm">
+          {t('ownerImport.inLibrary', { count: there, total: rows.length })}
+        </span>
+      )}
       <span className="text-sm text-ink2">
         {props.showHidden
           ? t('ownerImport.hiddenShown')

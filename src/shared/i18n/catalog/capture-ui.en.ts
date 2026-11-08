@@ -64,6 +64,7 @@ export const captureUiEn = {
   },
   // UI security review L-4 and code review L5: one page when the route opens, more on a click.
   'ownerImport.countSoFar': 'Listed so far: {count}',
+  'ownerImport.inLibrary': 'Already in your library: {count} of {total}',
   'ownerImport.loadMore': 'Load more repositories',
   'ownerImport.loadingMore': 'Loading more repositories…',
   'ownerImport.capped': 'The list stops at 500 repositories, the most one import takes.',

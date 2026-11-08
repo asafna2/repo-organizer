@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // UI security review L-2: a page can make our host invisible with its own CSS (opacity, visibility)
 // and put it under the person's next click, so the actions that disclose the repository's data or
-// spend the token ("Show details", "Save in extension", "Import from <login>") act only on a host
+// spend the token ("Show details", "Save in extension", "Add from <login>") act only on a host
 // the person can see. The check reads the host of the clicked element's closed root, while the
 // click is dispatched (afterwards the browser clears a target inside a shadow root).
 import { afterEach, describe, expect, it, vi } from 'vitest';

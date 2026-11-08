@@ -1,6 +1,6 @@
 // The toolbar of the injected UI (T7.08, GitHubInject #1, #5): the small square mark, how many
 // repositories of the page are in the library, "Open dashboard", "Hide" (everything injected on
-// this page leaves at once), and on another user's or organization's page "Import from <login>",
+// this page leaves at once), and on another user's or organization's page "Add from <login>",
 // which only opens the dashboard's import route (T7.23: the picker and the confirmation live
 // there, security review M3). Every action runs from a trusted event only; a busy answer is shown
 // quietly, with no retry. After "Hide" only the small "Show" button stays (design note 5). Code

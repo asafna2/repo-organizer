@@ -89,7 +89,7 @@ export function useInjectServices(): InjectServices {
 /**
  * UI security review L-2: a trusted event on a piece the person can see. The gate of the actions
  * that disclose the repository's data or spend the token: "Show details", "Save in extension"
- * and "Import from <login>". It reads the native event while it is dispatched.
+ * and "Add from <login>". It reads the native event while it is dispatched.
  */
 export function useSeen(): (event: SyntheticEvent) => boolean {
   const { trust, visible } = useInjectServices();
