@@ -9,6 +9,7 @@ import type { Note } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger } from '@/shared/logger';
 import type { Result } from '@/shared/result';
+import type { Clock } from '@/shared/time/clock';
 import {
   firstDraft,
   forgetUnsaved,
@@ -27,6 +28,8 @@ export interface NoteDraftOptions {
   readonly repoId: number;
   readonly store: Pick<NoteStore, 'get' | 'save'>;
   readonly delayMs?: number;
+  /** When a save finished (try-out 2026-11-08); the system clock by default. */
+  readonly clock?: Clock;
 }
 
 export interface SaveState {

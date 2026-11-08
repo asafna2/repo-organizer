@@ -4,6 +4,8 @@ import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import { err, ok } from '@/shared/result';
+import { fixedClock } from '@/shared/time/clock';
+import { formatClockTime } from '@/shared/time/clock-time';
 import { NOTE_AUTOSAVE_MS, NoteEditor } from './NoteEditor';
 import type { NoteStore } from './note-store';
 
@@ -40,11 +42,28 @@ async function advance(ms: number): Promise<void> {
   });
 }
 
+/** When the saves in these tests finish, on the editor's clock. */
+const SAVED_AT = Date.parse('2026-11-08T14:05:00Z');
+
 /** Renders the editor and lets its first read land (liveQuery starts it on a timer). */
 async function renderEditor(store: EditorStore, locale: 'en' | 'he' = 'en') {
-  const view = renderIn(locale, <NoteEditor repoId={4} store={store} />);
+  const view = renderIn(
+    locale,
+    <NoteEditor repoId={4} store={store} clock={fixedClock(SAVED_AT)} />,
+  );
   await advance(0);
   return view;
+}
+
+/** The line next to the label that says how the note is saved. */
+function saveState(): HTMLElement {
+  const line = document.querySelector<HTMLElement>('[data-note-save]');
+  expect(line).not.toBeNull();
+  return line ?? document.body;
+}
+
+function saveLine(): string {
+  return plain(saveState().textContent);
 }
 
 function setVisibility(state: DocumentVisibilityState): void {
@@ -68,7 +87,28 @@ describe('NoteEditor', () => {
     expect(field()).toHaveProperty('value', 'Check the license');
     expect(field().getAttribute('dir')).toBe('auto');
     expect(field().getAttribute('maxlength')).toBe('20000');
-    expect(screen.getByText(en['note.saved'])).toBeDefined();
+    expect(saveLine()).toBe(en['note.hint']);
+  });
+
+  // Try-out 2026-11-08: "Saved automatically" was also the line before any typing, so it read as
+  // an explanation and the user looked for a save button. Before typing it is a hint; after each
+  // save, a confirmation with a check and the time of the save.
+  it('hints before typing, says saving while typing, and confirms each save with its time', async () => {
+    await renderEditor(fakeStore());
+    expect(saveLine()).toBe(en['note.hint']);
+    expect(saveState().querySelector('svg')).toBeNull();
+
+    fireEvent.change(field(), { target: { value: 'Check' } });
+    expect(saveLine()).toBe(en['note.saving']);
+    await advance(NOTE_AUTOSAVE_MS);
+
+    expect(saveLine()).toBe(`Saved at ${formatClockTime(SAVED_AT, 'en')}`);
+    expect(saveState().querySelector('svg')).not.toBeNull();
+
+    fireEvent.change(field(), { target: { value: 'Check the docs' } });
+    expect(saveLine()).toBe(en['note.saving']);
+    await advance(NOTE_AUTOSAVE_MS);
+    expect(saveLine()).toBe(`Saved at ${formatClockTime(SAVED_AT, 'en')}`);
   });
 
   it('saves 800 ms after the last change, once', async () => {
@@ -86,7 +126,7 @@ describe('NoteEditor', () => {
 
     expect(store.save).toHaveBeenCalledTimes(1);
     expect(store.save).toHaveBeenCalledWith(4, 'Check the docs');
-    expect(screen.getByText(en['note.saved'])).toBeDefined();
+    expect(saveLine()).toBe(`Saved at ${formatClockTime(SAVED_AT, 'en')}`);
   });
 
   it('saves a pending change at once when the field loses the focus or closes', async () => {
@@ -181,11 +221,13 @@ describe('NoteEditor', () => {
   it('works in Hebrew', async () => {
     const store = fakeStore();
     await renderEditor(store, 'he');
+    expect(saveLine()).toBe('נשמר לבד תוך כדי הקלדה');
     fireEvent.change(field(he['details.note']), { target: { value: 'לבדוק את הרישיון' } });
+    expect(saveLine()).toBe(he['note.saving']);
 
     await advance(NOTE_AUTOSAVE_MS);
 
     expect(store.save).toHaveBeenCalledWith(4, 'לבדוק את הרישיון');
-    expect(screen.getByText(he['note.saved'])).toBeDefined();
+    expect(saveLine()).toBe(`נשמר ב-${formatClockTime(SAVED_AT, 'he')}`);
   });
 });

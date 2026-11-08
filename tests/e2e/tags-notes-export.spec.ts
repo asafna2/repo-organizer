@@ -46,9 +46,10 @@ test('tags and notes from the keyboard, searchable, exported and imported back',
   await expect(details.getByRole('button', { name: /Remove tag .?מחקר/u })).toBeVisible();
   await expect(grid.getByText('research')).toBeVisible();
 
-  // The note saves itself and is searchable.
+  // The note saves itself, says so with the time (try-out 2026-11-08), and is searchable.
+  await expect(details.getByText(en['note.hint'])).toBeVisible();
   await details.getByRole('textbox', { name: en['details.note'] }).fill(NOTE);
-  await expect(details.getByText(en['note.saved'])).toBeVisible();
+  await expect(details.getByText(/^Saved at /u)).toBeVisible();
   await expect(grid.getByText(NOTE)).toBeVisible();
   await details.getByRole('button', { name: en['details.close'] }).click();
   await search.fill('הרישיון');

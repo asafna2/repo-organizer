@@ -7,6 +7,9 @@ export const notesEn = {
   'details.note': 'Note',
   'note.placeholder': 'Why did you save this repo? What should you check?',
   'note.saved': 'Saved automatically',
+  // Try-out 2026-11-08: a hint before any typing, then a confirmation after each save.
+  'note.hint': 'Saves by itself as you type',
+  'note.savedAt': 'Saved at {time}',
   'note.saving': 'Saving…',
   'note.announce.saved': 'Note saved.',
   'errors.notes.read': 'The note could not be read in this browser. Reload the page to try again.',

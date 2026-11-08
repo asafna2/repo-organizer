@@ -31,7 +31,7 @@ export function NoteEditor(props: NoteEditorProps): ReactElement {
           {t('details.note')}
         </label>
         {ready ? (
-          <span className="text-[12.5px] text-ink2">
+          <span data-note-save="" className="text-[12.5px] text-ink2">
             {t(state.pending ? 'note.saving' : 'note.saved')}
           </span>
         ) : null}
