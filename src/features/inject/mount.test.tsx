@@ -200,6 +200,34 @@ describe('createMounter', () => {
     expect(mount.stale()).toBe(true);
   });
 
+  // Security review LOW-1: a page may move a host into a wrapper of its own (transparent, or one
+  // it moves), where it is still connected with the same anchor. A host away from its anchor is
+  // stale, and the next mount puts a fresh one back in its place.
+  it.each([
+    ['after', (anchor: HTMLElement) => anchor.nextElementSibling],
+    ['before', (anchor: HTMLElement) => anchor.previousElementSibling],
+    ['prepend', (anchor: HTMLElement) => anchor.firstElementChild],
+  ] as const)(
+    'puts back a host the page moved away from its anchor (%s)',
+    async (placement, at) => {
+      const { first } = page();
+      const anchor = placement === 'prepend' ? (first.parentElement ?? first) : first;
+      const mount = mounterOf();
+      const spec = { key: 'piece', kind: 'toolbar', anchor, placement } as const;
+      const moved = await act(() => Promise.resolve(mount.mount(spec, 'shown')));
+      const wrapper = document.createElement('div');
+      document.body.append(wrapper);
+      wrapper.append(moved.host);
+
+      expect(mount.stale()).toBe(true);
+      const fresh = await act(() => Promise.resolve(mount.mount(spec, 'shown')));
+
+      expect(moved.host.isConnected).toBe(false);
+      expect(at(anchor)).toBe(fresh.host);
+      expect(mount.stale()).toBe(false);
+    },
+  );
+
   it('sweeps hosts it does not own, such as an empty copy from a page snapshot', () => {
     const { first } = page();
     const stale = document.createElement('div');

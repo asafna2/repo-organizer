@@ -39,6 +39,14 @@ describe('the injected stylesheet', () => {
       'transform: none !important',
       'position: static !important',
       'clip-path: none !important',
+      'mask: none !important',
+      // Security review LOW-1: what else draws the host differently, moved or scaled.
+      'mix-blend-mode: normal !important',
+      'translate: none !important',
+      'scale: none !important',
+      'rotate: none !important',
+      'zoom: 1 !important',
+      'offset-path: none !important',
     ]) {
       expect(host).toContain(pinned);
     }
