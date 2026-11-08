@@ -187,4 +187,27 @@ describe('version 7 (fork status)', () => {
     expect(forkStatusRecordSchema.safeParse({ ...row, state: 'gone' }).success).toBe(false);
     expect(forkStatusRecordSchema.safeParse({ ...row, behindBy: -1 }).success).toBe(false);
   });
+
+  // Security review LOW-3 (round 4): the time of a failed try is a field of the row, not an index,
+  // so the database stays at version 7, and the rows of the user's version 7 database still pass.
+  it('takes the time of a failed try as a plain field, still at version 7', async () => {
+    const row = {
+      repoId: 1002,
+      fullName: 'example-user/fork',
+      parentFullName: 'example-org/upstream',
+      parentKey: 'example-org/upstream',
+      state: 'behind',
+      aheadBy: 0,
+      behindBy: 3,
+      checkedAt: '2026-11-08T09:00:00.000Z',
+    } as const;
+    const tried = { ...row, attemptedAt: '2026-11-08T10:00:00.000Z' };
+
+    expect(DB_VERSIONS.map(({ version }) => version).at(-1)).toBe(7);
+    expect(forkStatusRecordSchema.safeParse(tried).success).toBe(true);
+    expect(forkStatusRecordSchema.safeParse({ ...tried, attemptedAt: 'soon' }).success).toBe(false);
+    await testDb().forkStatus.put(tried);
+    expect(await testDb().forkStatus.get(1002)).toEqual(tried);
+    expect(indexPaths(testDb().forkStatus)).toEqual(['checkedAt', 'parentKey']);
+  });
 });
