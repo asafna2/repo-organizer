@@ -28,6 +28,10 @@ export interface LibraryRouteState extends Pick<
   readonly selectOwner: (login: string) => void;
   /** Phase 5: opens the follow-up view (`#/due`, T5.07). */
   readonly showDue: () => void;
+  /** Try-out 2026-11-08: shows the library with one tag (the sidebar's tags). */
+  readonly selectTag: (id: string) => void;
+  /** Ends the tag filter, keeping the place and the rest of the query. */
+  readonly clearTags: () => void;
 }
 
 function withoutViews(filters: RepoFilters): RepoFilters {
@@ -72,5 +76,8 @@ export function useLibraryRoute(): LibraryRouteState {
     showDue: () => {
       navigate(DUE_PAGE_ROUTE);
     },
+    // Scaffold: the next commit fills these in.
+    selectTag: () => undefined,
+    clearTags: () => undefined,
   };
 }

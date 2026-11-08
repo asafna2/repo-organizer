@@ -46,4 +46,12 @@ export const tagsEn = {
     one: '1 more tag',
     other: '{count} more tags',
   },
+  // Try-out 2026-11-08: the sidebar's tags (Main.dc.html `secTags`) and the head of a tag's view.
+  'tags.sidebar.title': 'Tags',
+  'tags.sidebar.empty': 'No tags yet. Add one in the details of a repository.',
+  'tags.sidebar.clear': 'Clear the tag filter',
+  'tags.head.kicker': 'Tag',
+  'tags.head.title': 'Tag: {name}',
+  'tags.head.unknown': 'a tag that no longer exists',
+  'tags.head.sub': 'Everything you gave this tag: starred, your own or saved in the extension.',
 } as const satisfies MessageCatalog;
