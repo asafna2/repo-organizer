@@ -95,6 +95,33 @@ describe('RepoPagePanel, closed', () => {
 
     expect(onHide).toHaveBeenCalledTimes(1);
   });
+
+  // Code review L8: "Hide details" while the details load keeps the panel closed.
+  it('stays closed when the person closes it before the details arrive', async () => {
+    const base = fakeSend(ANSWERS);
+    let release: () => void = () => undefined;
+    const late = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const send: SendMock = vi.fn(async (type: string, payload: unknown) => {
+      await late;
+      return base(type, payload);
+    });
+    panel({ send });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+    release();
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+
+    expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Note on this repo' })).toBeNull();
+  });
 });
 
 describe('RepoPagePanel, open', () => {
