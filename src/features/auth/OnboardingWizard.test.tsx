@@ -97,6 +97,20 @@ describe('OnboardingWizard', () => {
     ).toBeDefined();
   });
 
+  // The E2E steps find the token field by a part of its label (Playwright matches substrings), so
+  // nothing else on the token step may carry the word in its accessible name.
+  it.each(['en', 'he'] as const)(
+    'keeps the token label to the token field alone in %s',
+    (locale) => {
+      const c = locale === 'en' ? en : he;
+      renderIn(locale, <OnboardingWizard onDone={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: c['onboarding.start'] }));
+
+      const named = screen.getAllByLabelText(new RegExp(c['token.label'], 'iu'));
+      expect(named.map((element) => element.tagName)).toEqual(['INPUT']);
+    },
+  );
+
   it("walks through GitHub's token form in its order, with its own labels", () => {
     renderIn('en', <OnboardingWizard onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: en['onboarding.start'] }));
