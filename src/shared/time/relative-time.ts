@@ -28,9 +28,14 @@ const FORMATTERS: Readonly<Record<Locale, Intl.RelativeTimeFormat>> = {
   en: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }),
 };
 
-/** Scaffold for the try-out fix: the text as ICU wrote it. */
+// Try-out 2026-11-08: ICU's Hebrew data repeats the number after the forms for one and two, as
+// in "לפני חודשיים (2)" and "לפני שעה (1)", where the word already says it. Bidi marks around it
+// go too, should another ICU build add them.
+const COUNT_ECHO = /[\s‎‏]*\(\d+\)[‎‏]*$/u;
+
+/** `text` without the "(2)" that ICU's Hebrew data adds at its end; English stays as it is. */
 export function dropCountEcho(text: string, locale: Locale): string {
-  return locale === 'he' ? text.trimEnd() : text;
+  return locale === 'he' ? text.replace(COUNT_ECHO, '') : text;
 }
 
 /** `iso` relative to `now` in `locale`: "now", "4 minutes ago", "in 5 minutes"; null if invalid. */
@@ -45,5 +50,7 @@ export function formatRelativeTime(iso: string, now: number, locale: Locale): st
     return format.format(0, 'second');
   }
   const step = STEPS.find(({ below }) => Math.abs(delta) < below) ?? STEPS[STEPS.length - 1];
-  return step === undefined ? null : format.format(Math.round(delta / step.size), step.unit);
+  return step === undefined
+    ? null
+    : dropCountEcho(format.format(Math.round(delta / step.size), step.unit), locale);
 }
