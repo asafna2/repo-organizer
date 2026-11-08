@@ -334,6 +334,13 @@ function pagedAnswers(perPage: number, pages: number) {
   };
 }
 
+/** A person's click on "Load more": the button has the focus first. */
+function clickLoadMore(): void {
+  const more = screen.getByRole('button', { name: en['ownerImport.loadMore'] });
+  more.focus();
+  fireEvent.click(more);
+}
+
 function listedPages(seen: ReturnType<typeof playBackground>): readonly unknown[] {
   return seen.mock.calls
     .filter(([message]) => message.type === 'owner/listRepos')
@@ -342,7 +349,8 @@ function listedPages(seen: ReturnType<typeof playBackground>): readonly unknown[
 
 // UI security review L-4: opening the route spends one list request; each further page waits for
 // a click. Code review L5: past five pages (500 rows, the most one import takes) the route says
-// the list stops there, instead of hiding that the owner has more.
+// the list stops there, instead of hiding that the owner has more. L-D: when "Load more" leaves
+// after the last page or the cap, the focus goes to the first new row or to the cap message.
 describe('OwnerImportRoute, page by page', () => {
   it('lists only the first page when it opens, and the next one on "Load more"', async () => {
     const seen = playBackground(pagedAnswers(3, 2));
@@ -351,13 +359,14 @@ describe('OwnerImportRoute, page by page', () => {
     expect(await screen.findByText('repo-1000')).toBeTruthy();
     expect(listedPages(seen)).toEqual([1]);
     expect(plain(screen.getByText(/^Listed so far/u).textContent)).toBe('Listed so far: 3');
-    fireEvent.click(screen.getByRole('button', { name: en['ownerImport.loadMore'] }));
+    clickLoadMore();
 
     expect(await screen.findByText('repo-2000')).toBeTruthy();
     expect(listedPages(seen)).toEqual([1, 2]);
     expect(within(list()).getAllByRole('listitem')).toHaveLength(6);
     expect(screen.queryByRole('button', { name: en['ownerImport.loadMore'] })).toBeNull();
     expect(screen.getByText('6 repositories in this organization')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'repo-2000' }));
   });
 
   it('says the list stops at 500 once five pages are listed', async () => {
@@ -366,12 +375,12 @@ describe('OwnerImportRoute, page by page', () => {
     await screen.findByText('repo-1000');
 
     for (const page of [2, 3, 4, 5]) {
-      fireEvent.click(screen.getByRole('button', { name: en['ownerImport.loadMore'] }));
+      clickLoadMore();
       await screen.findByText(`repo-${String(page * 1000)}`);
     }
 
     expect(listedPages(seen)).toEqual([1, 2, 3, 4, 5]);
-    expect(screen.getByText(en['ownerImport.capped'])).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByText(en['ownerImport.capped']));
     expect(screen.queryByRole('button', { name: en['ownerImport.loadMore'] })).toBeNull();
   }, 20_000);
 });
