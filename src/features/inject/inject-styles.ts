@@ -1,9 +1,13 @@
 // The quiet variant of the injected UI (T7.27, D53): thin 1px neutral lines, small tags, a small
 // square mark on every piece, no heavy frames. Light or dark follows GitHub's color mode
 // (github-color-mode.ts) through `data-mode` on each piece's frame, never the extension's theme
-// (D51). No font is set anywhere: the text inherits GitHub's own font through the host (no
-// extension fonts in the page, so no web_accessible_resources). The sheet reaches each closed
-// shadow root through adoptedStyleSheets only (security review L8: no <style>, no <link>).
+// (D51). The frame sets the generic system-ui font, the face GitHub uses on Windows and macOS: a
+// page's @font-face can redefine an inherited font name and so redraw our labels, never a generic
+// family (security review LOW-1, a small deviation from D53). No font is loaded (no extension
+// fonts in the page, so no web_accessible_resources), and the frame pins the other text styles
+// a page could pass down through the host: fill color, text security, shadow, indent and writing
+// mode. The sheet reaches each closed shadow root through adoptedStyleSheets only (security
+// review L8: no <style>, no <link>).
 // Layout uses logical properties only (FR-16), so the same rules serve Hebrew and English. The
 // highlight (D50) paints one state here, due today, through the same state selector as states.css;
 // highlight-scope.test.ts holds this file to it.
@@ -52,7 +56,9 @@ const BASE = `
 .ro-frame { --ro-hl: ${HIGHLIGHT.fill}; --ro-hl-ink: ${HIGHLIGHT.ink}; }
 .ro-frame {
   box-sizing: border-box; color: var(--ro-ink); font-size: 12.5px; line-height: 1.45;
-  text-align: start; letter-spacing: normal;
+  text-align: start; letter-spacing: normal; font-family: system-ui, sans-serif;
+  -webkit-text-fill-color: currentColor; -webkit-text-security: none; text-shadow: none;
+  text-indent: 0; writing-mode: horizontal-tb;
 }
 .ro-frame *, .ro-frame *::before, .ro-frame *::after { box-sizing: border-box; }
 .ro-frame svg {
