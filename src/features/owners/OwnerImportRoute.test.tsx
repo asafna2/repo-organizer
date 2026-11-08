@@ -85,7 +85,7 @@ const list = () =>
 // t() isolates string parameters (U+2068, U+2069), so names built from a repo name use plain().
 // UI review L4: a row's toggle is named by what it shows now and by its repository.
 const toggleOf =
-  (repo: string, shown = en['ownerImport.row.save']) =>
+  (repo: string, shown: string = en['ownerImport.row.save']) =>
   (name: string) =>
     plain(name) === `${shown} for ${repo}`;
 
