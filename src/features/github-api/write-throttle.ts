@@ -164,8 +164,9 @@ async function acquire(ctx: Context): Promise<Acquired> {
   }
 }
 
+/** Code review L14: `maxWaitMs` bounds the whole wait, from the first ask to the slot. */
 async function take(ctx: Context, options: TakeOptions): Promise<TakeOutcome> {
-  const maxWaitMs = options.maxWaitMs ?? Number.POSITIVE_INFINITY;
+  const deadline = ctx.clock.now() + (options.maxWaitMs ?? Number.POSITIVE_INFINITY);
   for (;;) {
     if (options.signal?.aborted === true) {
       return { kind: 'aborted' };
@@ -175,7 +176,7 @@ async function take(ctx: Context, options: TakeOptions): Promise<TakeOutcome> {
       return { kind: 'granted', at: acquired.at };
     }
     const delay = Math.max(0, acquired.retryAt - ctx.clock.now());
-    if (delay > maxWaitMs) {
+    if (acquired.retryAt > deadline) {
       return { kind: 'deferred', retryAt: acquired.retryAt };
     }
     options.onWait?.(acquired.retryAt, delay);
