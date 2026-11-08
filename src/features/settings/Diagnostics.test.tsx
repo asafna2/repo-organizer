@@ -56,6 +56,20 @@ describe('Diagnostics', () => {
     expect(await store.list()).toEqual([]);
   });
 
+  // Code review M4: Clear goes away with the list, so the focus moves to what replaced it.
+  it('moves the focus to the empty list message after Clear', async () => {
+    const { store, view } = renderDiagnostics();
+    await store.record({ surface: 'repo-page', reason: 'missing-anchor', anchor: 'repo-title' });
+    view();
+    const clear = await screen.findByRole('button', { name: 'Clear the list' });
+    clear.focus();
+
+    fireEvent.click(clear);
+
+    const none = await screen.findByText('No problems so far.');
+    expect(document.activeElement).toBe(none);
+  });
+
   it('speaks Hebrew', async () => {
     const { store, view } = renderDiagnostics('he');
     await store.record({ surface: 'owner-page', reason: 'missing-anchor', anchor: 'main' });
