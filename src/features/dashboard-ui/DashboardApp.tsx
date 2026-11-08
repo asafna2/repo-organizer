@@ -86,14 +86,18 @@ function useOnboardingRedirect(
   }, [auth, route, navigate]);
 }
 
-/** Phase 7: the context menu's tab capture (T7.18) and the import from an owner page (T7.22). */
+/**
+ * Phase 7: the context menu's tab capture (T7.18) and the import from an owner page (T7.22). Code
+ * review M5: each visit mark of `#/capture` mounts the page anew, so it reads the new capture.
+ */
 function PhaseSevenPages(props: {
   readonly page: Page;
   readonly route: string;
   readonly navigate: (route: string) => void;
 }): ReactElement | null {
+  const { visit } = useHashState();
   if (props.page === 'capture') {
-    return <CapturePage onNavigate={props.navigate} />;
+    return <CapturePage key={visit ?? ''} onNavigate={props.navigate} />;
   }
   if (props.page !== 'owner-import') {
     return null;

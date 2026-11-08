@@ -13,7 +13,10 @@ import { DEFAULT_QUERY, DEFAULT_ROUTE, type RepoQuery } from '@/features/search/
 import { scopeOf, withScope, type LibraryScope } from './library-scopes';
 import { useHashState, type HashStateApi } from './use-hash-state';
 
-export interface LibraryRouteState extends Pick<HashStateApi, 'query' | 'setQuery' | 'navigate'> {
+export interface LibraryRouteState extends Pick<
+  HashStateApi,
+  'query' | 'setQuery' | 'navigate' | 'visit'
+> {
   readonly page: LibraryPage;
   /** The query the list shows: the hash's, with the route's folder. */
   readonly effective: RepoQuery;
@@ -38,7 +41,7 @@ function organized(page: LibraryPage, filters: RepoFilters): boolean {
 }
 
 export function useLibraryRoute(): LibraryRouteState {
-  const { route, query, setQuery, navigate, go } = useHashState();
+  const { route, query, visit, setQuery, navigate, go } = useHashState();
   const page = useMemo(() => libraryPageOf(route), [route]);
   const folderId = page.kind === 'folder' ? page.id : null;
   const effective = useMemo(
@@ -52,7 +55,7 @@ export function useLibraryRoute(): LibraryRouteState {
   const fresh = withScope(withoutViews(query.filters), 'all');
   const unsortedOnly = { ...DEFAULT_QUERY.filters, unsorted: true };
   return {
-    ...{ page, query, effective, setQuery, navigate },
+    ...{ page, query, visit, effective, setQuery, navigate },
     scope: organized(page, query.filters) ? null : scopeOf(query.filters),
     selectScope: (scope) => {
       library(withScope(withoutViews(query.filters), scope));

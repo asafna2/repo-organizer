@@ -1,6 +1,8 @@
 // The dashboard route and query in the URL hash (Phase 2, step 5): `#<route>?<params>`, parsed by
 // search/query-state.ts. A filter, sort or route change adds a history entry, so the back button
 // restores the previous view; search typing replaces the entry instead of adding one per pause.
+// Code review M5: the hash may carry a visit mark (`at`), which a page uses to read its route
+// again; writing a query drops it.
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   DEFAULT_QUERY,
@@ -8,6 +10,7 @@ import {
   parseHash,
   type RepoQuery,
 } from '@/features/search/query-state';
+import { visitOf } from '@/shared/navigation/visit';
 
 export interface SetQueryOptions {
   /** Replace the current history entry instead of adding one. */
@@ -17,6 +20,8 @@ export interface SetQueryOptions {
 export interface HashStateApi {
   readonly route: string;
   readonly query: RepoQuery;
+  /** The visit mark of the hash (code review M5), or null. */
+  readonly visit: string | null;
   readonly setQuery: (query: RepoQuery, options?: SetQueryOptions) => void;
   /** Goes to another route with the default query. */
   readonly navigate: (route: string, options?: SetQueryOptions) => void;
@@ -71,5 +76,5 @@ export function useHashState(): HashStateApi {
     writeHash(formatHash(next, nextQuery), options.replace === true);
   }, []);
 
-  return { route, query, setQuery, navigate, go };
+  return { route, query, visit: visitOf(hash), setQuery, navigate, go };
 }

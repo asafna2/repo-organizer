@@ -25,8 +25,9 @@ import type {
 import { DASHBOARD_ROUTE, TAG_SEARCH_MAX } from '@/shared/messaging/protocol-inject';
 import type { HandlerContext, MessageHandlers } from '@/shared/messaging/router';
 import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
+import { freshRoute } from '@/shared/navigation/visit';
 import { err, ok, type Result } from '@/shared/result';
-import type { Clock } from '@/shared/time/clock';
+import { systemClock, type Clock } from '@/shared/time/clock';
 import { findLibraryEntries, loadDetail, loadSummaries } from './annotations';
 import { contentDashboardRoute } from './content-routes';
 import { detectPage, sameFullName } from './page-detect';
@@ -47,6 +48,7 @@ type Defs = MessageDefinitions;
 type Answer<T extends keyof Defs> = Promise<Result<HandlerDataOf<Defs, T>, MessageKey>>;
 
 const DEFAULT_TAG_RESULTS = 10;
+const REPO_ROUTE_PREFIX = '#/repo/';
 
 function chip(tag: Tag) {
   return { id: tag.id, name: tag.name, color: tag.color };
@@ -128,6 +130,14 @@ function dashboardTarget(
   return isDashboardRoute(route) ? ok(route) : err('errors.messaging.invalid');
 }
 
+/**
+ * Code review M5: a repository's route gets a fresh visit mark once it passed the checks above,
+ * so a dashboard tab already on it (its details closed) opens them again.
+ */
+function visited(route: DashboardRoute | undefined, now: number): DashboardRoute | undefined {
+  return route?.startsWith(REPO_ROUTE_PREFIX) === true ? freshRoute(route, now) : route;
+}
+
 export function createAnnotationHandlers(
   deps: AnnotationHandlerDeps = {},
 ): MessageHandlers<MessageDefinitions> {
@@ -135,6 +145,7 @@ export function createAnnotationHandlers(
   const storeDeps = deps.storeDeps ?? {};
   const open = deps.openDashboard ?? openDashboard;
   const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
+  const clock = deps.clock ?? systemClock;
   return {
     'annotations/byFullNames': async ({ fullNames }, { sender }) =>
       mayReadSummaries(sender, fullNames, await viewerLogin())
@@ -159,7 +170,7 @@ export function createAnnotationHandlers(
       if (!target.success) {
         return target;
       }
-      await open(target.data);
+      await open(visited(target.data, clock.now()));
       return ok({ opened: true });
     },
   };

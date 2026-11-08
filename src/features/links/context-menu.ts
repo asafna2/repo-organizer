@@ -3,7 +3,9 @@
 // runtime.onStartup can both run it (A38), and the title follows the extension's language. A
 // click reaches the background with the clicked link, or the page and its tab title, under the
 // activeTab grant the click gives (A37): the URL is validated, kept as capture.pending
-// (capture.ts) and the dashboard opens at #/capture. A forbidden URL is never kept.
+// (capture.ts) and the dashboard opens at #/capture. A forbidden URL is never kept. Code review
+// M5: the route carries a fresh visit mark, so a dashboard tab still at an earlier capture reads
+// the new one.
 import { browser } from 'wxt/browser';
 import { createSettingsStore } from '@/features/settings/settings-store';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -11,7 +13,9 @@ import type { Locale } from '@/shared/i18n/locale';
 import { createTranslator } from '@/shared/i18n/translate';
 import { logger } from '@/shared/logger';
 import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
+import { freshRoute } from '@/shared/navigation/visit';
 import { err, ok, type Result } from '@/shared/result';
+import { systemClock } from '@/shared/time/clock';
 import { savePendingCapture, type CaptureDeps } from './capture';
 
 export const SAVE_LINK_MENU_ID = 'save-as-link';
@@ -105,6 +109,6 @@ export async function handleMenuClick(
   if (!saved.success) {
     return saved;
   }
-  await deps.openDashboard(CAPTURE_ROUTE);
+  await deps.openDashboard(freshRoute(CAPTURE_ROUTE, (deps.clock ?? systemClock).now()));
   return ok(undefined);
 }

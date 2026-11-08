@@ -276,7 +276,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
   const { open, setOpenId, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
-  const missing = useRepoRoute(route.page, views, setOpenId);
+  const missing = useRepoRoute(route.page, views, setOpenId, route.visit);
 
   useEffect(() => {
     start('incremental');

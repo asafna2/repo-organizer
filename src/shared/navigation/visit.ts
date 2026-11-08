@@ -1,15 +1,28 @@
-// Code review M5: a visit mark on a dashboard route, `#/capture?at=<now>`. Scaffold.
+// Code review M5: a visit mark on a dashboard route, `#/capture?at=<now>`. An open dashboard tab
+// moves to a route with `tabs.update`, and when it already shows that very URL nothing happens (a
+// same-URL fragment navigation fires no hashchange), so a second capture or a second "Edit in
+// dashboard" would show nothing new. A fresh mark makes a new hash every time. The dashboard
+// reads the mark to read the route again (the capture page mounts anew, the details of the
+// repository open again); the query parser ignores it, and any change of the query drops it.
 import type { DashboardRoute } from './open-dashboard';
 
 /** The query parameter of the mark. */
 export const VISIT_PARAM = 'at';
 
-/** The route with a fresh visit mark. */
-export function freshRoute(...[route]: readonly [DashboardRoute, number]): DashboardRoute {
-  return route;
+// Epoch milliseconds, with room to spare and nothing else.
+const VISIT = /^\d{1,16}$/u;
+
+/** The route with a fresh visit mark, the moment `now`. */
+export function freshRoute(route: DashboardRoute, now: number): DashboardRoute {
+  return `${route}?${VISIT_PARAM}=${String(Math.trunc(now))}`;
 }
 
 /** The visit mark of a dashboard hash, or null without a valid one. */
 export function visitOf(hash: string): string | null {
-  return hash === '' ? null : null;
+  const mark = hash.indexOf('?');
+  if (mark === -1) {
+    return null;
+  }
+  const value = new URLSearchParams(hash.slice(mark + 1)).get(VISIT_PARAM);
+  return value !== null && VISIT.test(value) ? value : null;
 }
