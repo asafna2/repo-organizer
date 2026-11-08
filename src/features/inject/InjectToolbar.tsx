@@ -48,7 +48,10 @@ function CountText({ count }: { readonly count: number }): ReactElement {
   return <span className="ro-state ro-muted">{text}</span>;
 }
 
-/** D56 (the user's item 16): "In your library: N of M" on another user's or org's page. */
+/**
+ * D56 (the user's item 16): "In your library: N of M" on another user's or org's page. Code review
+ * L2 (round 3): keyed by the owner, so a move to another owner's page starts from an empty line.
+ */
 function OwnerCount({ owner }: { readonly owner: string }): ReactElement {
   return <OwnerCountLine count={useOwnerCount(owner)} />;
 }
@@ -66,7 +69,7 @@ export function InjectToolbar(props: InjectToolbarProps): ReactElement {
         <span className="ro-mark" aria-hidden="true" />
         <span className="ro-strong ro-nowrap ro-brand">{t('inject.brand')}</span>
         {props.count === undefined ? null : <CountText count={props.count} />}
-        {props.owner === undefined ? null : <OwnerCount owner={props.owner} />}
+        {props.owner === undefined ? null : <OwnerCount key={props.owner} owner={props.owner} />}
         {/* Code review M2 (round 3): one group, the second line of a narrow bar. */}
         <span className="ro-actions">
           <ToolbarActions {...props} onError={setError} />

@@ -342,7 +342,7 @@ export function OwnerPicker(props: OwnerPickerProps): ReactElement {
         ref={listRef}
         tabIndex={-1}
         aria-label={t('ownerImport.list', { login: props.login })}
-        className="flex flex-col focus-visible:outline-none"
+        className="flex flex-col focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frame"
       >
         {shown.map((row) => (
           <PickerRow key={row.id} {...props} row={row} />

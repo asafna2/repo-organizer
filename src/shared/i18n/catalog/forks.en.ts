@@ -16,6 +16,12 @@ export const forksEn = {
   'fork.checkNow': 'Check now',
   'fork.checkAll': 'Check all forks now',
   'fork.checking': 'Checking…',
+  // Code review L4 (round 3): what a check could not do.
+  'fork.checkFailed': {
+    one: 'One fork could not be checked; the next check tries it again.',
+    other: '{count} forks could not be checked; the next check tries them again.',
+  },
+  'fork.checkStopped': 'The check stopped early; the next check goes on from there.',
   'fork.title': 'Upstream',
   'filters.forkBehind': 'Forks behind their upstream',
 } as const satisfies MessageCatalog;

@@ -209,8 +209,8 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
   };
 }
 
-/** Round 3: the status of each own fork, and whether any is known. */
-function indexForks(
+/** Round 3: the status of each own fork, and whether any is known (also for the live hook, L5). */
+export function indexForks(
   statuses: readonly ForkStatus[],
 ): Pick<RepoUserData, 'forkByRepo' | 'forksKnown'> {
   const forkByRepo = new Map(statuses.map((status) => [status.repoId, status]));
@@ -302,8 +302,17 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     listIds: listIdsFor(repo, data),
     followUp,
     followUpAt: fireAt === null ? null : Date.parse(fireAt),
-    forkStatus: data.forkByRepo.get(repo.id) ?? null,
+    forkStatus: isOwnFork(repo) ? (data.forkByRepo.get(repo.id) ?? null) : null,
   };
+}
+
+/**
+ * Code review L6 (round 3): a status row may outlive the fork until the next check prunes it (a
+ * repository the viewer no longer owns, one that went, or one only starred), so the chip, the
+ * filter and the details show only an active own fork's.
+ */
+function isOwnFork(repo: Repo): boolean {
+  return repo.status === 'active' && repo.isFork && repo.sources.owned;
 }
 
 /** One view per repository, in the same order. Build them again when the repositories change. */

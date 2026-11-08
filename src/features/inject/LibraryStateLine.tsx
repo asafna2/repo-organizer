@@ -39,7 +39,10 @@ export function LibraryStateLine({ state }: { readonly state: LibraryState | nul
   return <StateParts parts={state === null ? [] : partsOf(t, state)} />;
 }
 
-/** The owner bar's line: "In your library: N of M", or N alone, empty until the answer. */
+/**
+ * The owner bar's line: "In your library: N of M", or N alone, empty until the answer. Code review
+ * L3 (round 3): N alone also when it is above M (saves without a row, a repository made private).
+ */
 export function OwnerCountLine({ count }: { readonly count: OwnerCount | null }) {
   const { t } = useT();
   if (count === null) {
@@ -47,7 +50,7 @@ export function OwnerCountLine({ count }: { readonly count: OwnerCount | null })
   }
   const { inLibrary, publicRepos } = count;
   const text =
-    publicRepos === null
+    publicRepos === null || inLibrary > publicRepos
       ? t('inject.owner.countOnly', { count: inLibrary })
       : t('inject.owner.count', { count: inLibrary, total: publicRepos });
   return <StateParts parts={[text]} />;

@@ -5,16 +5,20 @@
 // once per change and kept in state, so its object changes only after a write: the dashboard
 // rebuilds its 10,000 views only then. Like useLiveRepos (review M2), while a sync runs the
 // changes are delivered at most once per `throttleMs`, and `refreshKey` reads the tables again.
+// Code review L5 (round 3): the fork statuses (GitHub-derived) have a live query of their own,
+// delivered at most once a second, so the writes of "Check now" (about one a second, outside a
+// sync) read no other table and index no user data again.
 import { liveQuery } from 'dexie';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   EMPTY_USER_DATA,
+  indexForks,
   indexUserData,
   type RepoUserData,
   type UserDataRecords,
 } from '@/features/search/repo-view';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import type { Tag } from '@/shared/db/types';
+import type { ForkStatus, Tag } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import { throttleLatest } from './throttle-latest';
@@ -50,11 +54,13 @@ type Records = Required<
     | 'folderItems'
     | 'listsSnapshot'
     | 'followUps'
-    | 'forkStatus'
   >
 >;
 
 const EMPTY: LiveUserData = { data: EMPTY_USER_DATA, tags: [], hasData: false, failed: false };
+
+/** The fork statuses reach the dashboard at most this often (L5). */
+export const FORK_STATUS_THROTTLE_MS = 1000;
 
 function readRecords(db: RepoOrganizerDb): Promise<Records> {
   return db.transaction(
@@ -69,7 +75,6 @@ function readRecords(db: RepoOrganizerDb): Promise<Records> {
       db.folderItems,
       db.listsSnapshot,
       db.followUps,
-      db.forkStatus,
     ],
     async () => ({
       tags: await db.tags.toArray(),
@@ -81,8 +86,6 @@ function readRecords(db: RepoOrganizerDb): Promise<Records> {
       folderItems: await db.folderItems.toArray(),
       listsSnapshot: await db.listsSnapshot.toArray(),
       followUps: await db.followUps.toArray(),
-      // Round 3 (the user's item 17): GitHub-derived, not user data.
-      forkStatus: await db.forkStatus.toArray(),
     }),
   );
 }
@@ -104,9 +107,31 @@ export function toLiveUserData(records: Records): LiveUserData {
   };
 }
 
+/** L5: the fork statuses, live and throttled, apart from the user data. */
+function useLiveForkStatus(db: RepoOrganizerDb, refreshKey: string): readonly ForkStatus[] {
+  const [forks, setForks] = useState<readonly ForkStatus[]>([]);
+  useEffect(() => {
+    const gate = throttleLatest<readonly ForkStatus[]>(FORK_STATUS_THROTTLE_MS, setForks);
+    const subscription = liveQuery(() => db.forkStatus.toArray()).subscribe({
+      next: (rows) => {
+        gate.push(rows);
+      },
+      error: () => {
+        logger.warn('The fork statuses could not be read.');
+      },
+    });
+    return () => {
+      subscription.unsubscribe();
+      gate.stop();
+    };
+  }, [db, refreshKey]);
+  return forks;
+}
+
 export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData {
   const { refreshKey = '', throttleMs = 0, db = getDb() } = options;
   const [state, setState] = useState<LiveUserData>(EMPTY);
+  const forks = useLiveForkStatus(db, refreshKey);
 
   useEffect(() => {
     const deliver = (records: Records): void => {
@@ -132,5 +157,9 @@ export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData
     };
   }, [db, refreshKey, throttleMs]);
 
-  return state;
+  // Before the first read nothing is shown, whatever the fork statuses say.
+  return useMemo(
+    () => (state === EMPTY ? EMPTY : { ...state, data: { ...state.data, ...indexForks(forks) } }),
+    [state, forks],
+  );
 }

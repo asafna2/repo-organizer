@@ -24,6 +24,12 @@ export const forksHe: CatalogShape<typeof forksEn> = {
   'fork.checkNow': 'בדיקה עכשיו',
   'fork.checkAll': 'בדיקת כל ה-forks עכשיו',
   'fork.checking': 'בודקים…',
+  'fork.checkFailed': {
+    one: 'fork אחד לא נבדק; הבדיקה הבאה תנסה אותו שוב.',
+    two: 'שני forks לא נבדקו; הבדיקה הבאה תנסה אותם שוב.',
+    other: '{count} forks לא נבדקו; הבדיקה הבאה תנסה אותם שוב.',
+  },
+  'fork.checkStopped': 'הבדיקה נעצרה מוקדם; הבדיקה הבאה תמשיך משם.',
   'fork.title': 'Upstream',
   'filters.forkBehind': 'forks שמאחור ב-upstream',
 };

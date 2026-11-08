@@ -4,7 +4,8 @@
 // is offered only when the background allows it; otherwise the reason shows (undoBlockedBy).
 // UI review L3: a read still out skips the next tick (no answers out of order), Undo is sent once
 // however often it is clicked, and "Import more" shows only where the card can start one.
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { takeLostFocus } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
@@ -70,7 +71,32 @@ function useImportStatus(login: string, initial: ImportStatusView) {
   return { status, error, undo };
 }
 
-function StateLine({ status, now }: { readonly status: ImportStatusView; readonly now: number }) {
+/**
+ * Code review L9 (round 3): a confirmed undo takes the undo button away once its answer comes,
+ * and the focus with it; the state line, which then says "Undone", takes the lost focus.
+ */
+function useFocusAfterUndo(canUndo: boolean) {
+  const line = useRef<HTMLDivElement | null>(null);
+  const pending = useRef(false);
+  useEffect(() => {
+    if (!canUndo && pending.current) {
+      pending.current = false;
+      takeLostFocus(line.current);
+    }
+  }, [canUndo]);
+  const arm = (): void => {
+    pending.current = true;
+  };
+  return { line, arm };
+}
+
+interface StateLineProps {
+  readonly status: ImportStatusView;
+  readonly now: number;
+  readonly lineRef: RefObject<HTMLDivElement | null>;
+}
+
+function StateLine({ status, now, lineRef }: StateLineProps) {
   const { t, locale } = useT();
   const when = (iso: string | null) =>
     iso === null ? '' : (formatRelativeTime(iso, now, locale) ?? '');
@@ -79,7 +105,12 @@ function StateLine({ status, now }: { readonly status: ImportStatusView; readonl
       ? t('ownerImport.state.waiting', { time: when(status.nextWriteAt) })
       : t(`ownerImport.state.${status.state}`);
   return (
-    <div role="status" className="flex flex-col gap-1 text-sm">
+    <div
+      ref={lineRef}
+      role="status"
+      tabIndex={-1}
+      className="flex flex-col gap-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frame"
+    >
       <p className="font-bold">{line}</p>
       <p className="text-ink2">{t('ownerImport.counts', status.counts)}</p>
       {MOVING.has(status.state) && status.estimatedDoneAt !== null ? (
@@ -157,10 +188,15 @@ export function ImportProgress(props: ImportProgressProps): ReactElement {
   const { t } = useT();
   const { status, error, undo } = useImportStatus(props.login, props.initial);
   const blocked = status.state === 'undone' ? null : status.undoBlockedBy;
+  const afterUndo = useFocusAfterUndo(status.canUndo);
+  const confirmed = (): void => {
+    afterUndo.arm();
+    undo();
+  };
   return (
     <section className={props.earlier === true ? EARLIER_CARD : CARD}>
       <CardHead {...props} status={status} />
-      <StateLine status={status} now={props.now} />
+      <StateLine status={status} now={props.now} lineRef={afterUndo.line} />
       {blocked === null ? null : <p className="text-sm text-ink2">{t(blocked)}</p>}
       {error === null ? null : (
         <p role="alert" className="text-sm font-bold text-danger">
@@ -168,7 +204,9 @@ export function ImportProgress(props: ImportProgressProps): ReactElement {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {status.canUndo ? <UndoControl login={props.login} status={status} undo={undo} /> : null}
+        {status.canUndo ? (
+          <UndoControl login={props.login} status={status} undo={confirmed} />
+        ) : null}
         {MOVING.has(status.state) || props.onAgain === undefined ? null : (
           <button
             type="button"

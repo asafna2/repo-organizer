@@ -59,7 +59,9 @@ function useHeadActions({
     if (expanded && trusted(event)) {
       panel.close();
     } else if (!expanded && seen(event)) {
-      // UI security review L-2: the details leave the background only for a host in sight.
+      // UI security review L-2: the details leave the background only for a host in sight. Code
+      // review L8 (round 3): the reason of an earlier refused click leaves with this one.
+      onError(null);
       void panel.open();
     }
   };

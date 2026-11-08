@@ -63,7 +63,11 @@ export function PickerMoreRows({
   const { t } = useT();
   if (isCapped(listing)) {
     return (
-      <p ref={capRef} tabIndex={-1} className="py-2 text-sm text-ink2 focus-visible:outline-none">
+      <p
+        ref={capRef}
+        tabIndex={-1}
+        className="py-2 text-sm text-ink2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frame"
+      >
         {t('ownerImport.capped')}
       </p>
     );
