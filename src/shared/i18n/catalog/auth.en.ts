@@ -40,8 +40,9 @@ export const authEn = {
   'token.steps.create': 'Create a fine-grained token on GitHub',
   'token.steps.createLink': 'Open the token creation page',
   'token.steps.access': 'Under {section}, choose {choice}',
-  // Try-out 2026-11-08: GitHub's form in its order, its two permission tabs and its labels.
-  'token.steps.label': 'How to create the token',
+  // Try-out 2026-11-08: GitHub's form in its order, its two permission tabs and its labels. The
+  // list's name leaves out the word of the token field's label, which E2E finds by a part of it.
+  'token.steps.label': 'Steps on GitHub',
   'token.steps.name': 'Name it, for example {name}, and set an expiration of 90 days or less',
   'token.steps.repoTab':
     'In the {tab} tab, choose {button}, add {permission} and set it to {level}. {auto} is added by itself.',
