@@ -89,11 +89,11 @@ export function useInjectServices(): InjectServices {
 /**
  * UI security review L-2: a trusted event on a piece the person can see. The gate of the actions
  * that disclose the repository's data or spend the token: "Show details", "Save in extension"
- * and "Import from <login>". Scaffold: the trusted gate only.
+ * and "Import from <login>". It reads the native event while it is dispatched.
  */
 export function useSeen(): (event: SyntheticEvent) => boolean {
-  const { trust } = useInjectServices();
-  return (event) => trust(event.nativeEvent);
+  const { trust, visible } = useInjectServices();
+  return (event) => trust(event.nativeEvent) && visible(event.nativeEvent);
 }
 
 /** Whether a React event came from the person: the gate of every write, spend and tab open. */

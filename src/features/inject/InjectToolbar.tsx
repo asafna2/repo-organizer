@@ -13,7 +13,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { ArrowIcon } from '@/shared/ui/icons';
 import { ownerImportRoute } from './content-routes';
 import { EyeOffIcon } from './inject-icons';
-import { useInjectServices, useTrusted } from './inject-services';
+import { useInjectServices, useSeen, useTrusted } from './inject-services';
 
 /** Hides or shows the page; resolves to an error message key, or null when it worked. */
 export type PageAction = () => Promise<MessageKey | null>;
@@ -64,14 +64,15 @@ interface ToolbarActionsProps extends InjectToolbarProps {
   readonly onError: (error: MessageKey | null) => void;
 }
 
+/** UI security review L-2: the import spends the token, so it acts only on a host in sight. */
 function ToolbarActions(props: ToolbarActionsProps): ReactElement {
   const { owner, onHide, onError } = props;
   const { t } = useT();
   const { send } = useInjectServices();
-  const trusted = useTrusted();
+  const [trusted, seen] = [useTrusted(), useSeen()];
   const hideButton = useFocusOnMount<HTMLButtonElement>(props.focusHide === true);
-  const open = async (route: string, event: SyntheticEvent) => {
-    if (trusted(event)) {
+  const open = async (route: string, event: SyntheticEvent, gate = trusted) => {
+    if (gate(event)) {
       const answer = await send('dashboard/open', { route });
       onError(answer.success ? null : answer.error);
     }
@@ -87,7 +88,7 @@ function ToolbarActions(props: ToolbarActionsProps): ReactElement {
         <button
           type="button"
           className="ro-btn"
-          onClick={(event) => void open(ownerImportRoute(owner), event)}
+          onClick={(event) => void open(ownerImportRoute(owner), event, seen)}
         >
           {t('inject.owner.import', { login: owner })}
         </button>

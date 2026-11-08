@@ -24,8 +24,11 @@ const PALETTES = `
   --ro-focus: #f2f2f2; color-scheme: dark;
 }`;
 
+// UI security review L-2: for important declarations the shadow tree's :host rule wins over the
+// page's rules for the host, its important and inline ones too, so the page cannot make the host
+// transparent, hidden, filtered, scaled, moved or clipped to clickjack it.
 const BASE = `
-:host { display: block; }
+:host { display: block; opacity: 1 !important; visibility: visible !important; filter: none !important; transform: none !important; position: static !important; clip-path: none !important; mask: none !important; }
 .ro-frame { --ro-hl: ${HIGHLIGHT.fill}; --ro-hl-ink: ${HIGHLIGHT.ink}; }
 .ro-frame {
   box-sizing: border-box; color: var(--ro-ink); font-size: 12.5px; line-height: 1.45;

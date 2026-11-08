@@ -2,12 +2,13 @@
 // not in the library, "Save in extension" (`saved/add`, which spends the token: trusted events
 // only); on a repository saved in the extension, the saved mark. Security review M3: ending the
 // saved state happens in the dashboard, so the button here only opens `#/repo/<owner>/<name>`.
+// UI security review L-2: "Save in extension" acts only on a host the person can see.
 import { useState, type ReactElement, type SyntheticEvent } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { BookmarkIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
-import { useInjectServices, useTrusted } from './inject-services';
+import { useInjectServices, useSeen, useTrusted } from './inject-services';
 import { SavedMark } from './SummaryParts';
 
 export interface RepoPageSavedProps {
@@ -35,10 +36,10 @@ export function useRequestStatus() {
 function SaveInExtension({ fullName, onChanged }: RepoPageSavedProps): ReactElement {
   const { t } = useT();
   const { send } = useInjectServices();
-  const trusted = useTrusted();
+  const seen = useSeen();
   const { status, setError } = useRequestStatus();
   const save = async (event: SyntheticEvent) => {
-    if (trusted(event)) {
+    if (seen(event)) {
       const answer = await send('saved/add', { fullName });
       setError(answer.success ? null : answer.error);
       if (answer.success) {

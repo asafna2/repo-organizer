@@ -14,7 +14,7 @@ import type { AnnotationDetail } from '@/shared/messaging/protocol-inject';
 import { ArrowIcon, ChevronIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
 import { EyeOffIcon } from './inject-icons';
-import { useInjectServices, useTrusted } from './inject-services';
+import { useInjectServices, useSeen, useTrusted } from './inject-services';
 import type { PageAction } from './InjectToolbar';
 import { RepoPageLinks } from './RepoPageLinks';
 import { RepoPageNote } from './RepoPageNote';
@@ -43,15 +43,15 @@ interface HeadProps {
 function PanelHead({ panel, onHide, onError, focusHide, toggleRef }: HeadProps): ReactElement {
   const { t } = useT();
   const trusted = useTrusted();
+  const seen = useSeen();
   const hideButton = useFocusOnMount<HTMLButtonElement>(focusHide);
   const expanded = isExpanded(panel.state);
   const toggle = (event: SyntheticEvent) => {
-    if (trusted(event)) {
-      if (expanded) {
-        panel.close();
-      } else {
-        void panel.open();
-      }
+    if (expanded && trusted(event)) {
+      panel.close();
+    } else if (!expanded && seen(event)) {
+      // UI security review L-2: the details leave the background only for a host in sight.
+      void panel.open();
     }
   };
   const hide = async (event: SyntheticEvent) => {
