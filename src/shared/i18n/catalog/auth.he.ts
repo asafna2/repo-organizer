@@ -29,7 +29,6 @@ export const authHe: CatalogShape<typeof authEn> = {
   'token.steps.create': 'יוצרים טוקן מסוג fine-grained ב-GitHub',
   'token.steps.createLink': 'פתיחת דף יצירת הטוקן',
   'token.steps.access': 'תחת {section} בוחרים {choice}',
-  'token.steps.permissions': 'מסמנים רק את ההרשאות שבטבלה, וקובעים תוקף של 90 יום לכל היותר',
   'token.steps.label': 'איך יוצרים את הטוקן',
   'token.steps.name': 'נותנים לו שם, למשל {name}, וקובעים תוקף של 90 יום לכל היותר',
   'token.steps.repoTab':

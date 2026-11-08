@@ -31,8 +31,6 @@ export const authEn = {
   'token.steps.create': 'Create a fine-grained token on GitHub',
   'token.steps.createLink': 'Open the token creation page',
   'token.steps.access': 'Under {section}, choose {choice}',
-  'token.steps.permissions':
-    'Select only the permissions in the table, and set an expiration of 90 days or less',
   // Try-out 2026-11-08: GitHub's form in its order, its two permission tabs and its labels.
   'token.steps.label': 'How to create the token',
   'token.steps.name': 'Name it, for example {name}, and set an expiration of 90 days or less',
