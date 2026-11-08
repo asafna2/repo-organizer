@@ -102,6 +102,25 @@ describe('FilterBar', () => {
     expect(plain(select.selectedOptions[0]?.textContent)).toBe('Cobol (0)');
   });
 
+  // T5.07, FR-09: the follow-up filter, overdue among its choices, lives in the hash.
+  it('filters by follow-up date, overdue among the choices', () => {
+    renderIn('en', <Harness />);
+
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: en['filters.due'] });
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+      en['filters.due.any'],
+      en['filters.due.scheduled'],
+      en['filters.due.overdue'],
+      en['filters.due.today'],
+      en['filters.due.week'],
+      en['filters.due.later'],
+      en['filters.due.none'],
+    ]);
+    fireEvent.change(select, { target: { value: 'overdue' } });
+
+    expect(window.location.hash).toBe('#/?due=overdue');
+  });
+
   it('clears every filter, and offers to clear only when something is set', () => {
     window.history.replaceState(null, '', '#/?fork=exclude');
     renderIn('en', <Harness />);

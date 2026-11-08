@@ -7,6 +7,7 @@ import type {
   Backup,
   Folder,
   FolderItem,
+  FollowUp,
   ImportBatch,
   Link,
   ListSnapshot,
@@ -36,6 +37,8 @@ export class RepoOrganizerDb extends Dexie {
   declare readonly folders: EntityTable<Folder, 'id'>;
   declare readonly folderItems: Table<FolderItem, [string, number]>;
   declare readonly listsSnapshot: EntityTable<ListSnapshot, 'listId'>;
+  // Version 4 (Phase 5): follow-up dates.
+  declare readonly followUps: EntityTable<FollowUp, 'repoId'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);

@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
+import { followUpFixture } from '../../../tests/fixtures/follow-ups';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { FolderInfoProvider, folderInfoOf } from '@/features/folders/folder-context';
@@ -153,6 +154,19 @@ describe('RepoCard', () => {
     expect(card.getAttribute('aria-current')).toBe('true');
     expect(card.hasAttribute('data-selected')).toBe(false);
   });
+
+  // T5.07 (Main.dc.html): the follow-up date opens the bottom row of the card.
+  it('shows the follow-up date first in the bottom row', () => {
+    const due = '2026-10-31T12:00:00.000Z';
+    const data = indexUserData({
+      followUps: [followUpFixture(7, { dueAt: due, nextFireAt: due })],
+    });
+    renderIn('en', <RepoCard repo={toRepoView(starredRepo, data)} now={NOW} />);
+
+    const chip = screen.getByRole('article').querySelector('[data-follow-up]');
+    expect(chip?.parentElement?.firstElementChild).toBe(chip);
+    expect(plain(chip?.querySelector('.sr-only')?.textContent)).toBe('Follow-up: 3 days overdue');
+  });
 });
 
 describe('RepoRow', () => {
@@ -171,5 +185,20 @@ describe('RepoRow', () => {
     expect(screen.getByText('TypeScript')).toBeDefined();
     expect(screen.getByText('3,593 stars')).toBeDefined();
     expect(plain(screen.getByText(/^Starred /).textContent)).toBe('Starred 4 days ago');
+  });
+
+  it('shows the follow-up date next to the name (T5.07)', () => {
+    const due = '2026-10-31T12:00:00.000Z';
+    const data = indexUserData({
+      followUps: [followUpFixture(7, { dueAt: due, nextFireAt: due })],
+    });
+    const { container } = renderIn(
+      'en',
+      <RepoRow repo={toRepoView(starredRepo, data)} now={NOW} />,
+    );
+
+    const chip = container.querySelector('[data-follow-up]');
+    expect(plain(chip?.querySelector('.sr-only')?.textContent)).toBe('Follow-up: 3 days overdue');
+    expect(chip?.closest('bdi')).toBeNull();
   });
 });

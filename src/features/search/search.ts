@@ -3,6 +3,7 @@
 // Latin text match the way people type it: case, accents, niqqud and cantillation, final letters,
 // geresh and gershayim, bidi marks and full-width forms make no difference. `queryRepos` runs the
 // filters, the search and the sort in one pass.
+import type { FilterContext } from './due-filter';
 import { createFilterPredicate } from './filters';
 import type { RepoQuery } from './query-state';
 import type { RepoView } from './repo-view';
@@ -67,8 +68,12 @@ export function searchRepos(views: readonly RepoView[], text: string): readonly 
 }
 
 /** Filters, then text search, then sort: the dashboard's list for a query, as a new array. */
-export function queryRepos(views: readonly RepoView[], query: RepoQuery): readonly RepoView[] {
-  const passesFilters = createFilterPredicate(query.filters);
+export function queryRepos(
+  views: readonly RepoView[],
+  query: RepoQuery,
+  context: FilterContext = {},
+): readonly RepoView[] {
+  const passesFilters = createFilterPredicate(query.filters, context);
   const tokens = tokenize(query.text);
   const matched = views.filter((view) => passesFilters(view) && matchesText(view, tokens));
   return sortRepos(matched, query.sort);

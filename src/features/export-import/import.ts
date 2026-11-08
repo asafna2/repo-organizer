@@ -33,6 +33,7 @@ import { putBackup } from './backup-store';
 import { validateExportFile, type ParsedExportFile } from './export-file-schema';
 import { buildExportFile, readRepoRefs } from './export';
 import { BACKUP_NOT_FOUND, IMPORT_STORAGE_ERROR, type ImportError } from './import-errors';
+import { importedFollowUps } from './import-follow-ups';
 import {
   planImport,
   readKnownRepoIds,
@@ -68,6 +69,7 @@ async function writeRecords(db: RepoOrganizerDb, records: UserDataSnapshot): Pro
   await db.tags.bulkPut([...records.tags]);
   await db.repoTags.bulkPut([...records.repoTags]);
   await db.notes.bulkPut([...records.notes]);
+  await db.followUps.bulkPut([...records.followUps]);
   await db.folders.bulkPut([...records.folders]);
   await db.folderItems.bulkPut([...records.folderItems]);
   await db.links.bulkPut([...records.links]);
@@ -107,14 +109,23 @@ async function writeRepaired(
   );
 }
 
-async function writePlan(db: RepoOrganizerDb, plan: ImportPlan, meta: WriteMeta): Promise<void> {
+/** Writes the plan; a follow-up's notification mark after `now` is written as none (review M1). */
+async function writePlan(
+  db: RepoOrganizerDb,
+  plan: ImportPlan,
+  meta: WriteMeta,
+  now: number,
+): Promise<void> {
   if (plan.clearFirst) {
     await clearUserData(db);
   }
   const rewritten = [...plan.writes.tags, ...plan.restamp.liveTags].map((tag) => tag.id);
   await db.tags.bulkDelete([...plan.removals.tags, ...rewritten]);
   await db.repoTags.bulkDelete(plan.removals.repoTags.map(([repoId, tagId]) => [repoId, tagId]));
-  await writeRecords(db, plan.writes);
+  await writeRecords(db, {
+    ...plan.writes,
+    followUps: importedFollowUps(plan.writes.followUps, now),
+  });
   await writeRestamped(db, plan.restamp, meta);
   await writeRepaired(db, plan.repaired, meta);
 }
@@ -157,7 +168,7 @@ export async function importUserData(
           clock,
         );
         const plan = planImport(current, await readKnownRepoIds(db), parsed, mode);
-        await writePlan(db, plan, writeMeta);
+        await writePlan(db, plan, writeMeta, clock.now());
         await retireUnsourcedRepos(db, meta.exportedAt);
         return ok({ backupId: backup.id, preview: plan.preview });
       },

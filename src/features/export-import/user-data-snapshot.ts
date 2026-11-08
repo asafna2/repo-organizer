@@ -1,12 +1,13 @@
 // The user data tables, read together: the export (T3.11), the backup taken before an import and
 // the import itself (T3.12) all work on one consistent snapshot. Phase 4 adds the folders and
-// their memberships (T4.09). Read inside a transaction that covers `userDataTables(db)`, so no
+// their memberships (T4.09), Phase 5 the follow-up dates (T5.08). Read inside a transaction that covers `userDataTables(db)`, so no
 // store writes in between.
 import type { Table } from 'dexie';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type {
   Folder,
   FolderItem,
+  FollowUp,
   ImportBatch,
   Link,
   Note,
@@ -19,6 +20,7 @@ export interface UserDataSnapshot {
   readonly tags: readonly Tag[];
   readonly repoTags: readonly RepoTag[];
   readonly notes: readonly Note[];
+  readonly followUps: readonly FollowUp[];
   readonly folders: readonly Folder[];
   readonly folderItems: readonly FolderItem[];
   readonly links: readonly Link[];
@@ -32,6 +34,7 @@ export const USER_DATA_COLLECTIONS: readonly UserDataCollection[] = [
   'tags',
   'repoTags',
   'notes',
+  'followUps',
   'folders',
   'folderItems',
   'links',
@@ -43,6 +46,7 @@ export const EMPTY_SNAPSHOT: UserDataSnapshot = {
   tags: [],
   repoTags: [],
   notes: [],
+  followUps: [],
   folders: [],
   folderItems: [],
   links: [],
@@ -56,6 +60,7 @@ export function userDataTables(db: RepoOrganizerDb): readonly Table[] {
     db.tags,
     db.repoTags,
     db.notes,
+    db.followUps,
     db.folders,
     db.folderItems,
     db.links,
@@ -70,6 +75,7 @@ export async function readUserData(db: RepoOrganizerDb): Promise<UserDataSnapsho
     tags: await db.tags.toArray(),
     repoTags: await db.repoTags.toArray(),
     notes: await db.notes.toArray(),
+    followUps: await db.followUps.toArray(),
     folders: await db.folders.toArray(),
     folderItems: await db.folderItems.toArray(),
     links: await db.links.toArray(),
@@ -83,6 +89,7 @@ export function referencedRepoIds(snapshot: UserDataSnapshot): readonly number[]
   const ids = [
     ...snapshot.repoTags.map((record) => record.repoId),
     ...snapshot.notes.map((note) => note.repoId),
+    ...snapshot.followUps.map((followUp) => followUp.repoId),
     ...snapshot.folderItems.map((item) => item.repoId),
     ...snapshot.links.flatMap((link) => (link.repoId === null ? [] : [link.repoId])),
     ...snapshot.savedRepos.map((saved) => saved.repoId),

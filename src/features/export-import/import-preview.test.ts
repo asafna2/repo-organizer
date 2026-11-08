@@ -37,6 +37,7 @@ describe('import-preview (T3.12)', () => {
         tags: { ...NONE, added: 1, updated: 1 },
         repoTags: { ...NONE, added: 2 },
         notes: { ...NONE, unchanged: 1 },
+        followUps: { ...NONE, added: 1 },
         folders: NONE,
         folderItems: NONE,
         links: { ...NONE, added: 1 },

@@ -32,10 +32,16 @@ async function findDashboardTab(dashboardUrl: string): Promise<DashboardTab | un
   }
 }
 
-/** False when the tab closed between finding it and bringing it to the front. */
-async function bringToFront(tab: DashboardTab): Promise<boolean> {
+/** A route of the dashboard, such as `#/due` (P5). */
+export type DashboardRoute = `#/${string}`;
+
+/**
+ * False when the tab closed between finding it and bringing it to the front. With `url` (a
+ * route), the tab also moves to it.
+ */
+async function bringToFront(tab: DashboardTab, url: string | null): Promise<boolean> {
   try {
-    await browser.tabs.update(tab.tabId, { active: true });
+    await browser.tabs.update(tab.tabId, url === null ? { active: true } : { active: true, url });
   } catch (error) {
     logger.debug('The dashboard tab closed before it came to the front.', {
       reason: reasonOf(error),
@@ -46,13 +52,17 @@ async function bringToFront(tab: DashboardTab): Promise<boolean> {
   return true;
 }
 
-/** D11, D12: brings an open dashboard tab to the front, or opens a new one. */
-export async function openDashboard(): Promise<void> {
-  const url = browser.runtime.getURL(DASHBOARD_PATH);
+/**
+ * D11, D12: brings an open dashboard tab to the front, or opens a new one. With a route (P5: a
+ * click on a reminder opens `#/due`), the open tab moves to that route as well.
+ */
+export async function openDashboard(route?: DashboardRoute): Promise<void> {
+  const dashboardUrl = browser.runtime.getURL(DASHBOARD_PATH);
+  const routeUrl = route === undefined ? null : `${dashboardUrl}${route}`;
   try {
-    const existing = await findDashboardTab(url);
-    if (existing === undefined || !(await bringToFront(existing))) {
-      await browser.tabs.create({ url });
+    const existing = await findDashboardTab(dashboardUrl);
+    if (existing === undefined || !(await bringToFront(existing, routeUrl))) {
+      await browser.tabs.create({ url: routeUrl ?? dashboardUrl });
     }
   } catch (error) {
     logger.error('Could not open the dashboard tab.', { reason: reasonOf(error) });

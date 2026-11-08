@@ -1,7 +1,7 @@
 // RepoView (PRD 3.3): a repository joined in memory with what the user added to it. It is built
 // here, never stored, and search, filters and sort are pure functions over it. Phase 3 joins the
 // live tags, the note, the links (FR-17) and the saved state (FR-19); Phase 4 joins the folders
-// with their ancestors (FR-18, D43). Tombstones never join.
+// with their ancestors (FR-18, D43); Phase 5 the open follow-up (FR-08). Tombstones never join.
 // `searchText` holds the full name, description, topics, note, tag names, link titles and link
 // hostnames, never a link's path or query (T3.20). The user data argument is optional, so Phase
 // 2 callers that pass repositories only keep working. Build the views again when data changes:
@@ -9,6 +9,7 @@
 import type {
   Folder,
   FolderItem,
+  FollowUp,
   IsoDateTime,
   Link,
   ListSnapshot,
@@ -54,6 +55,10 @@ export interface RepoView extends Repo {
   readonly folderScopeIds: readonly string[];
   /** The GitHub Lists that held it at the last read import, by id (T4.10). */
   readonly listIds: readonly string[];
+  /** Phase 5: its open follow-up (FR-08), or null; done and deleted ones do not join. */
+  readonly followUp: FollowUp | null;
+  /** `followUp.nextFireAt` in epoch ms (the due sort and filter), or null. */
+  readonly followUpAt: number | null;
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -76,6 +81,8 @@ export interface RepoUserData {
   readonly listsKnown: boolean;
   /** The live folder tree the memberships were counted against (the sidebar shows it). */
   readonly folderTree: FolderTree;
+  /** The open follow-up of each repository (done and deleted ones are left out). */
+  readonly followUpsByRepo: ReadonlyMap<number, FollowUp>;
 }
 
 /** The folders of one repository: where it is, and where it counts (with the ancestors). */
@@ -95,6 +102,8 @@ export interface UserDataRecords {
   readonly folderItems?: readonly FolderItem[];
   /** GitHub-derived, not user data: the last read of the Lists (T4.10). */
   readonly listsSnapshot?: readonly ListSnapshot[];
+  /** Phase 5: follow-up dates. */
+  readonly followUps?: readonly FollowUp[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -107,6 +116,7 @@ export const EMPTY_USER_DATA: RepoUserData = {
   listsByNode: new Map(),
   listsKnown: false,
   folderTree: buildFolderTree([]),
+  followUpsByRepo: new Map(),
 };
 
 function compareText(a: string, b: string): number {
@@ -181,7 +191,15 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     foldersByRepo: indexFolders(folderTree, records.folderItems ?? []),
     ...indexLists(records.listsSnapshot ?? []),
     folderTree,
+    followUpsByRepo: new Map(
+      (records.followUps ?? []).filter(firesLater).map((followUp) => [followUp.repoId, followUp]),
+    ),
   };
+}
+
+/** An open, live follow-up: the only kind with a fire time. */
+function firesLater(followUp: FollowUp): boolean {
+  return isLive(followUp) && followUp.status === 'open' && followUp.nextFireAt !== null;
 }
 
 /** The lists of each repository, by REST id and by node id, from the Lists snapshot. */
@@ -246,6 +264,8 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
   const links = data.linksByRepo.get(repo.id) ?? [];
   const savedAt = data.savedAtByRepo.get(repo.id) ?? null;
   const folders = data.foldersByRepo.get(repo.id);
+  const followUp = data.followUpsByRepo.get(repo.id) ?? null;
+  const fireAt = followUp?.nextFireAt ?? null;
   return {
     ...repo,
     sources: { ...repo.sources, saved: savedAt !== null },
@@ -260,6 +280,8 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     folderIds: folders?.direct ?? [],
     folderScopeIds: folders?.scope ?? [],
     listIds: listIdsFor(repo, data),
+    followUp,
+    followUpAt: fireAt === null ? null : Date.parse(fireAt),
   };
 }
 

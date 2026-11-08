@@ -1,5 +1,6 @@
 // The user data (tags, taggings, notes, links, saved repositories; from Phase 4 the folders, their
-// memberships and the read snapshot of the GitHub Lists), kept live with Dexie's
+// memberships and the read snapshot of the GitHub Lists; from Phase 5 the follow-ups), kept live
+// with Dexie's
 // liveQuery and indexed by repository for the views (search/repo-view.ts). The index is built
 // once per change and kept in state, so its object changes only after a write: the dashboard
 // rebuilds its 10,000 views only then. Like useLiveRepos (review M2), while a sync runs the
@@ -48,6 +49,7 @@ type Records = Required<
     | 'folders'
     | 'folderItems'
     | 'listsSnapshot'
+    | 'followUps'
   >
 >;
 
@@ -65,6 +67,7 @@ function readRecords(db: RepoOrganizerDb): Promise<Records> {
       db.folders,
       db.folderItems,
       db.listsSnapshot,
+      db.followUps,
     ],
     async () => ({
       tags: await db.tags.toArray(),
@@ -75,6 +78,7 @@ function readRecords(db: RepoOrganizerDb): Promise<Records> {
       folders: await db.folders.toArray(),
       folderItems: await db.folderItems.toArray(),
       listsSnapshot: await db.listsSnapshot.toArray(),
+      followUps: await db.followUps.toArray(),
     }),
   );
 }
@@ -87,7 +91,7 @@ function byNormalized(a: Tag, b: Tag): number {
 export function toLiveUserData(records: Records): LiveUserData {
   // The Lists snapshot comes from GitHub: it is not user data.
   const lists = [records.tags, records.repoTags, records.notes, records.links, records.savedRepos];
-  const folderLists = [records.folders, records.folderItems];
+  const folderLists = [records.folders, records.folderItems, records.followUps];
   return {
     data: indexUserData(records),
     tags: records.tags.filter(isLive).toSorted(byNormalized),

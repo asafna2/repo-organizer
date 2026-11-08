@@ -1,13 +1,14 @@
 // The details pane of the open repository (Main.dc.html): its source and flags, the name, the
 // description in its own direction, the facts, the topics and a link to GitHub. Phase 3 adds its
 // sections below: the tags (T3.09), the note (T3.09) and the links (T3.18), each keyed by the
-// repository so its draft never leaks into another one. Later phases add follow-ups (P5) and
-// folders (P4). The link URL passed the record schema (http or https only).
+// repository so its draft never leaks into another one. Phase 4 adds the folders and Phase 5 the
+// follow-up after them (T5.07). The link URL passed the record schema (http or https only).
 // Review H1: the page scrolls the window, so in a wide window the pane is a column whose content
 // sticks to the top of the viewport, and in a narrower one it is a drawer over the list instead of
 // wrapping below it. Review M3: it takes the focus when a repo opens, and Escape closes it.
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
+import { RepoFollowUpSection } from '@/features/follow-ups/RepoFollowUpSection';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
 import { StarAction } from '@/features/saved/StarAction';
@@ -175,6 +176,9 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
         <UserDataSections repo={repo} />
         <div className={SECTION}>
           <RepoFoldersSection key={repo.id} repo={repo} />
+        </div>
+        <div className={SECTION}>
+          <RepoFollowUpSection key={repo.id} repo={repo} now={now} />
         </div>
       </div>
     </aside>

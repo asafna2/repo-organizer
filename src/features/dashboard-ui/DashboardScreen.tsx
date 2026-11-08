@@ -2,7 +2,8 @@
 // change, and the query from the URL hash (search, filters, sort) picks and orders what the grid
 // shows (FR-09, NFR-04). Opening the dashboard asks for an incremental sync (D16). Phase 4 adds
 // the folder route, the unsorted view and the folder parts of the sidebar (use-library-route.ts),
-// with the page's folder tree in one context (folders/folder-context.tsx).
+// with the page's folder tree in one context (folders/folder-context.tsx). Phase 5 adds the
+// follow-up view at `#/due`, its sidebar entry and the follow-up filter's "now" (T5.07).
 import {
   useCallback,
   useEffect,
@@ -25,8 +26,12 @@ import { FolderSidebar } from '@/features/folders/FolderSidebar';
 import { FolderView } from '@/features/folders/FolderView';
 import { UnsortedHead } from '@/features/folders/UnsortedHead';
 import { UnsortedQueue } from '@/features/folders/UnsortedQueue';
+import { DueNavEntry } from '@/features/follow-ups/DueNavEntry';
+import { DueView } from '@/features/follow-ups/DueView';
+import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
+import { isTimedDueFilter } from '@/features/search/due-filter';
 import { languageFacets } from '@/features/search/filters';
 import {
   EMPTY_USER_DATA,
@@ -34,8 +39,10 @@ import {
   type RepoUserData,
   type RepoView,
 } from '@/features/search/repo-view';
+import type { RepoQuery } from '@/features/search/query-state';
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
+import type { FollowUp } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
 import { LibraryNav } from './LibraryNav';
 import { LibraryPane, type LibraryPaneProps } from './LibraryPane';
@@ -126,6 +133,20 @@ function usePageFolders(userData: RepoUserData | undefined, failed: boolean): Fo
   );
 }
 
+/**
+ * What the query picks; the follow-up filter (T5.07) groups at the page's "now" and zone. Only a
+ * time group of it reads "now", so the 30-second tick of the page runs the query again only then
+ * (review L7).
+ */
+function useShown(views: readonly RepoView[] | null, query: RepoQuery, now: number) {
+  const { timeZone } = useFollowUpServices();
+  const clock = isTimedDueFilter(query.filters.due) ? now : null;
+  return useMemo(() => {
+    const context = clock === null ? { timeZone } : { now: clock, timeZone };
+    return views === null ? [] : queryRepos(views, query, context);
+  }, [views, query, clock, timeZone]);
+}
+
 /** The head of the library's main column for the view in the hash; undefined: the library's. */
 function headOf(route: LibraryRouteState, count: number): ReactNode {
   const { owner, unsorted } = route.query.filters;
@@ -141,14 +162,29 @@ function headOf(route: LibraryRouteState, count: number): ReactNode {
   return <UnsortedHead count={count} onStartTriage={start} />;
 }
 
-/** The main column: a folder (`#/folders/:id`), or the library with the head of its view. */
+/**
+ * The main column: a folder (`#/folders/:id`), the follow-up view (`#/due`, T5.07; it waits for
+ * the user data like the triage queue), or the library with the head of its view.
+ */
 function MainColumn(props: {
   readonly route: LibraryRouteState;
   readonly pane: Omit<LibraryPaneProps, 'head'>;
+  readonly followUps: ReadonlyMap<number, FollowUp>;
+  readonly folderInfo: FolderInfo;
 }): ReactElement {
-  const { route, pane } = props;
+  const { route, pane, folderInfo } = props;
   if (route.page.kind === 'folder') {
     return <FolderView {...pane} folderId={route.page.id} onNavigate={route.navigate} />;
+  }
+  if (route.page.kind === 'due') {
+    const ready = folderInfo.ready && !folderInfo.failed;
+    return (
+      <DueView
+        {...{ followUps: props.followUps, now: pane.now, openId: pane.openId, onOpen: pane.onOpen }}
+        views={ready ? pane.views : null}
+        userDataFailed={folderInfo.failed}
+      />
+    );
   }
   return <LibraryPane {...pane} head={headOf(route, pane.shown.length)} />;
 }
@@ -156,10 +192,19 @@ function MainColumn(props: {
 function Sidebar(props: {
   readonly route: LibraryRouteState;
   readonly views: readonly RepoView[] | null;
+  readonly now: number;
   readonly onShowRepo: (id: number) => void;
 }): ReactElement {
   const { route, views } = props;
   const counts = useMemo(() => scopeCounts(views ?? []), [views]);
+  const dueEntry = (
+    <DueNavEntry
+      views={views}
+      now={props.now}
+      pressed={route.page.kind === 'due'}
+      onShow={route.showDue}
+    />
+  );
   return (
     <LibraryNav current={route.scope} counts={counts} onSelect={route.selectScope}>
       <FolderSidebar
@@ -169,6 +214,7 @@ function Sidebar(props: {
         onOpenFolder={route.openFolder}
         onShowUnsorted={route.showUnsorted}
         onSelectOwner={route.selectOwner}
+        dueEntry={dueEntry}
       />
       <AddRepoByName onShow={props.onShowRepo} />
     </LibraryNav>
@@ -208,10 +254,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   );
   const route = useLibraryRoute();
   const { effective, query, setQuery } = route;
-  const shown = useMemo(
-    () => (views === null ? [] : queryRepos(views, effective)),
-    [views, effective],
-  );
+  const shown = useShown(views, effective, now);
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
   const { open, setOpenId, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
@@ -236,9 +279,14 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   return (
     <FolderInfoProvider value={folderInfo}>
       <div className="flex flex-auto flex-wrap items-stretch">
-        <Sidebar route={route} views={views} onShowRepo={setOpenId} />
+        <Sidebar route={route} views={views} now={now} onShowRepo={setOpenId} />
         <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
-          <MainColumn route={route} pane={pane} />
+          <MainColumn
+            route={route}
+            pane={pane}
+            followUps={userData.followUpsByRepo}
+            folderInfo={folderInfo}
+          />
           {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
         </main>
       </div>

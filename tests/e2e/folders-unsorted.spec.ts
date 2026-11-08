@@ -25,10 +25,11 @@ test.afterAll(async () => {
   await github?.close();
 });
 
+// "Views" also holds the follow-up view's entry from Phase 5, so the unsorted one is named.
 function unsortedButton(page: Page) {
   return page
     .getByRole('navigation', { name: en['folders.views'], exact: true })
-    .getByRole('button');
+    .getByRole('button', { name: new RegExp(`^${en['nav.unsorted']}`, 'u') });
 }
 
 async function makeFolder(page: Page, name: string): Promise<void> {

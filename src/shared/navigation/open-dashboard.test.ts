@@ -120,3 +120,27 @@ describe('openDashboard', () => {
     });
   });
 });
+
+describe('openDashboard with a route (P5)', () => {
+  it('opens a route of the dashboard, such as the follow-up view', async () => {
+    mockContexts([]);
+    const create = vi.spyOn(fakeBrowser.tabs, 'create');
+
+    await openDashboard('#/due');
+
+    expect(create).toHaveBeenCalledExactlyOnceWith({ url: `${dashboardUrl()}#/due` });
+  });
+
+  it('moves an open dashboard tab to the route and brings it to the front', async () => {
+    const { tabId, windowId } = await openTab('https://example.invalid/');
+    mockContexts([tabContext(`${dashboardUrl()}#/repos`, tabId, windowId)]);
+    const updateTab = vi.spyOn(fakeBrowser.tabs, 'update');
+
+    await openDashboard('#/due');
+
+    expect(updateTab).toHaveBeenCalledExactlyOnceWith(tabId, {
+      active: true,
+      url: `${dashboardUrl()}#/due`,
+    });
+  });
+});

@@ -47,6 +47,9 @@ export const DB_VERSIONS: readonly DbVersion[] = [
       listsSnapshot: 'listId',
     },
   },
+  // Phase 5: follow-up dates (FR-08, PRD 3.6). Only an open follow-up has a `nextFireAt`, so a
+  // done one or a tombstone is not in the index (A29) and the reminder scan never reads it.
+  { version: 4, stores: { followUps: 'repoId, nextFireAt' } },
 ];
 
 const isoDateTime = z.iso.datetime();

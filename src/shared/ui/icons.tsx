@@ -264,3 +264,15 @@ export function InboxIcon(props: IconProps): ReactElement {
     </Svg>
   );
 }
+
+// Phase 5 (follow-ups).
+
+/** A clock: a follow-up date (FR-08, Main.dc.html). */
+export function ClockIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.2}>
+      <circle cx="12" cy="12.5" r="8" />
+      <path d="M12 8.5v4l2.8 1.8" />
+    </Svg>
+  );
+}

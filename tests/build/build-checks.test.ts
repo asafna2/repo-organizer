@@ -141,14 +141,15 @@ describe('build checks', () => {
     ]);
   });
 
-  it('pin the phase 2 grants in every browser: storage, alarms and the GitHub API host only', () => {
+  it('pin the phase 5 grants in every browser: the phase 2 grants and optional notifications', () => {
     BUILD_TARGETS.forEach((target) => {
       const expected = MANIFEST_EXPECTATIONS[target];
 
       expect(expected.extensionPagesCsp).toBe(EXTENSION_PAGES_CSP);
       expect(expected.permissions).toEqual(['storage', 'unlimitedStorage', 'alarms']);
       expect(expected.host_permissions).toEqual(['https://api.github.com/*']);
-      expect(expected.optional_permissions).toEqual([]);
+      // PRD 3.6, A26: asked for only when the user turns reminders on; the badge works without.
+      expect(expected.optional_permissions).toEqual(['notifications']);
       expect(expected.optional_host_permissions).toEqual([]);
       expect(expected.web_accessible_resources).toEqual([]);
       expect(expected.content_scripts).toEqual([]);

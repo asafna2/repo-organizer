@@ -1,7 +1,9 @@
 // T2.15, FR-09: the Phase 2 filters that need no user data: language, forks, archived, private
 // and removed from GitHub (hidden by default, PRD 3.5). Native selects keep them keyboard and
 // screen reader friendly; the source (starred or mine) lives in the sidebar's library views.
+// Phase 5 adds the follow-up filter after the language (T5.07).
 import { useId, type ReactElement, type ReactNode } from 'react';
+import { DUE_FILTERS, type DueFilter } from '@/features/search/due-filter';
 import {
   TRI_STATES,
   type LanguageFacet,
@@ -137,12 +139,47 @@ function LanguageField({ filters, languages, onChange }: FilterBarProps): ReactE
   );
 }
 
+const DUE_LABELS: Readonly<Record<DueFilter, MessageKey>> = {
+  any: 'filters.due.any',
+  scheduled: 'filters.due.scheduled',
+  overdue: 'filters.due.overdue',
+  today: 'filters.due.today',
+  week: 'filters.due.week',
+  later: 'filters.due.later',
+  none: 'filters.due.none',
+};
+
+/** Phase 5 (T5.07, FR-09): the follow-up dates, overdue among them, on the fire time. */
+function DueField({ filters, onChange }: FilterBarProps): ReactElement {
+  const { t } = useT();
+  return (
+    <SelectField
+      label={t('filters.due')}
+      name="due"
+      value={filters.due}
+      onChange={(value) => {
+        const due = DUE_FILTERS.find((filter) => filter === value);
+        if (due !== undefined) {
+          onChange({ ...filters, due });
+        }
+      }}
+    >
+      {DUE_FILTERS.map((filter) => (
+        <option key={filter} value={filter}>
+          {t(DUE_LABELS[filter])}
+        </option>
+      ))}
+    </SelectField>
+  );
+}
+
 export function FilterBar(props: FilterBarProps): ReactElement {
   const { filters, onChange } = props;
   const { t } = useT();
   return (
     <div role="group" aria-label={t('filters.label')} className="flex flex-wrap items-end gap-3">
       <LanguageField {...props} />
+      <DueField {...props} />
       {TRI_FILTERS.map(([name, label]) => (
         <SelectField
           key={name}

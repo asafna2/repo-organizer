@@ -1,9 +1,11 @@
 // T2.15, D52: one repository as a fixed-height index card. The strip carries the source and the
 // flags, the body the description in its own direction, the bottom row the language and when it
 // was starred or last updated. Phase 3 adds the tags and the note to the body and the number of
-// links to the bottom row (T3.09, T3.19); folders and follow-ups join in later phases.
+// links to the bottom row (T3.09, T3.19); Phase 4 the folder to the strip, and Phase 5 the
+// follow-up date to the start of the bottom row (T5.07).
 import { memo, type ReactElement } from 'react';
 import { FolderChip } from '@/features/folders/FolderChip';
+import { DueChip } from '@/features/follow-ups/DueChip';
 import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagBadge } from '@/features/tags/TagBadge';
@@ -87,6 +89,7 @@ export const RepoCard = memo(function RepoCard({
       }
       footer={
         <>
+          <DueChip repo={repo} now={now} />
           <LinkCountChip count={repo.linkCount} />
           {repo.language === null ? null : (
             <span className="truncate font-medium">{repo.language}</span>

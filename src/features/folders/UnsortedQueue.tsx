@@ -3,9 +3,12 @@
 // anywhere on the page except in a field, where Escape leaves the field so they work again. The
 // buttons do the same as the keys. An empty queue says so, and brings skipped repositories back
 // on request. Skips are never stored (D19). A failed read of the user data is said instead of
-// loading forever (Phase 3 UI review M4).
+// loading forever (Phase 3 UI review M4). Phase 5 (T5.07): `d` opens the follow-up picker for the
+// current repository in a dialog (follow-ups/triage-key.ts), and the queue's keys rest meanwhile.
 import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
+import { FollowUpDialog } from '@/features/follow-ups/FollowUpDialog';
+import { isFollowUpTriageKey } from '@/features/follow-ups/triage-key';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { ArrowIcon } from '@/shared/ui/icons';
@@ -60,6 +63,12 @@ function runAction(action: TriageAction, queue: TriageQueue, areas: Areas, skip:
   moves[action]();
 }
 
+/** Phase 5 (T5.07): the follow-up picker of `d`; the queue's keys rest while it is open. */
+interface FollowUpKey {
+  readonly open: boolean;
+  readonly show: (repo: RepoView) => void;
+}
+
 /**
  * The queue's keys on the whole page, while the queue has a repository. The listener is set in a
  * layout effect, in the same task as the render it reads: a key right after a new card shows
@@ -67,16 +76,24 @@ function runAction(action: TriageAction, queue: TriageQueue, areas: Areas, skip:
  */
 function useTriageKeys(
   queue: TriageQueue,
-  tag: Areas['tag'],
-  folder: Areas['folder'],
+  { tag, folder }: Areas,
   skip: () => void,
+  followUp: FollowUpKey,
 ): void {
   useLayoutEffect(() => {
     const areas: Areas = { tag, folder };
     const onKey = (event: KeyboardEvent): void => {
       const editable = isEditableTarget(event.target);
+      if (followUp.open) {
+        return;
+      }
       if (event.key === 'Escape' && editable && event.target instanceof HTMLElement) {
         event.target.blur();
+        return;
+      }
+      if (!editable && isFollowUpTriageKey(event) && queue.current !== null) {
+        event.preventDefault();
+        followUp.show(queue.current);
         return;
       }
       const { ctrlKey, metaKey, altKey, key, code } = event;
@@ -177,7 +194,23 @@ function useQueueActions(queue: TriageQueue) {
       });
     }
   };
-  return { announcement, skip, file };
+  return { announcement, skip, file, say: setAnnouncement };
+}
+
+/** Phase 5 (T5.07): the follow-up picker that `d` opens for a repository of the queue. */
+function useFollowUpDialog(now: number, say: (text: string) => void) {
+  const [repo, setRepo] = useState<RepoView | null>(null);
+  const dialog =
+    repo === null ? null : (
+      <FollowUpDialog
+        {...{ repo, now }}
+        onSet={say}
+        onClose={() => {
+          setRepo(null);
+        }}
+      />
+    );
+  return { key: { open: repo !== null, show: setRepo }, dialog };
 }
 
 export function UnsortedQueue(props: UnsortedQueueProps): ReactElement {
@@ -186,9 +219,10 @@ export function UnsortedQueue(props: UnsortedQueueProps): ReactElement {
   const queue = useTriageQueue(views);
   const tagArea = useRef<HTMLDivElement>(null);
   const folderArea = useRef<HTMLDivElement>(null);
-  const { announcement, skip, file } = useQueueActions(queue);
+  const { announcement, skip, file, say } = useQueueActions(queue);
+  const followUp = useFollowUpDialog(now, say);
   const { current } = queue;
-  useTriageKeys(queue, tagArea, folderArea, skip);
+  useTriageKeys(queue, { tag: tagArea, folder: folderArea }, skip, followUp.key);
   return (
     <main className="mx-auto flex w-full max-w-[960px] flex-col gap-[22px] px-5 pt-8 pb-14">
       <Progress queue={queue} onBack={onBack} />
@@ -212,6 +246,7 @@ export function UnsortedQueue(props: UnsortedQueueProps): ReactElement {
           <TriageLegend />
         </>
       )}
+      {followUp.dialog}
       <p role="status" className="sr-only">
         {announcement}
       </p>

@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
+import { followUpFixture } from '../../../tests/fixtures/follow-ups';
 import { TEST_API, rateLimitHeaders } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import {
@@ -299,6 +300,25 @@ describe('purgeGoneRepos', () => {
     ]);
 
     // The default probe and tables: the folder probe runs inside the purge transaction.
+    const deleted = await purgeGoneRepos(reconcileDeps());
+
+    expect(deleted).toBe(2);
+    expect((await createRepoStore(testDb()).findAll()).map((repo) => repo.id)).toEqual([1]);
+  });
+
+  it('keeps a gone repository only for an open follow-up, not a done or deleted one (T5.05)', async () => {
+    const ENDED = { snoozedUntil: null, nextFireAt: null } as const;
+    const DELETED = { deletedAt: SYNC_NOW_ISO, updatedAt: SYNC_NOW_ISO, reason: null };
+    await createRepoStore(testDb()).putMany(
+      [1, 2, 3].map((id) => goneSince(id, GONE_RETENTION_MS + 1)),
+    );
+    await testDb().followUps.bulkPut([
+      followUpFixture(1),
+      followUpFixture(2, { ...ENDED, status: 'done' }),
+      followUpFixture(3, { ...ENDED, ...DELETED }),
+    ]);
+
+    // The default probe and tables: the follow-up probe runs inside the purge transaction.
     const deleted = await purgeGoneRepos(reconcileDeps());
 
     expect(deleted).toBe(2);

@@ -43,8 +43,12 @@ const PHASE_2: ManifestExpectation = {
   content_scripts: [],
 };
 
+// Phase 5 (PRD 3.6, A26): notifications is optional, asked for only when the user turns reminders
+// on; without it the due count shows on the badge alone.
+const PHASE_5: ManifestExpectation = { ...PHASE_2, optional_permissions: ['notifications'] };
+
 export const MANIFEST_EXPECTATIONS: Readonly<Record<BuildTarget, ManifestExpectation>> = {
-  'chrome-mv3': PHASE_2,
-  'edge-mv3': PHASE_2,
-  'firefox-mv3': PHASE_2,
+  'chrome-mv3': PHASE_5,
+  'edge-mv3': PHASE_5,
+  'firefox-mv3': PHASE_5,
 };

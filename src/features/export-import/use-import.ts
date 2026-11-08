@@ -7,7 +7,11 @@
 // Review M1: the preview step carries its mode and Confirm imports in that mode; a preview whose
 // mode is no longer the chosen one is made again (Confirm waits for it), and every step is the
 // answer to the latest request only, so a slower earlier file or preview never replaces it.
+// T5.07: an import or its undo may change follow-up dates, so each one that was written refreshes
+// the reminders (the badge and the next alarm) before it reports.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { refreshReminders } from '@/features/follow-ups/follow-up-actions';
+import { pageReminders, type ReminderRefresh } from '@/features/follow-ups/follow-up-services';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { parseExportFile, type ParsedExportFile } from './export-file-schema';
 import { importUserData, undoImport } from './import';
@@ -40,6 +44,8 @@ async function readText(file: File): Promise<string | null> {
 export interface ImportDeps {
   readonly db?: RepoOrganizerDb;
   readonly appVersion?: string;
+  /** T5.07: refreshed after an import or its undo; the page's reminder scheduler by default. */
+  readonly reminders?: ReminderRefresh;
 }
 
 async function previewStep(
@@ -89,7 +95,7 @@ function useLatestStep() {
   return { step, run };
 }
 
-export function useImport({ db = getDb(), appVersion }: ImportDeps) {
+export function useImport({ db = getDb(), appVersion, reminders }: ImportDeps) {
   const [mode, setModeState] = useState<ImportMode>('merge');
   const chosenMode = useRef<ImportMode>('merge');
   const { step, run } = useLatestStep();
@@ -116,9 +122,11 @@ export function useImport({ db = getDb(), appVersion }: ImportDeps) {
     const version = appVersion ?? manifestVersion();
     await run({ kind: 'busy' }, async () => {
       const result = await importUserData(db, step.parsed, step.mode, { appVersion: version });
-      return result.success
-        ? { kind: 'done', backupId: result.data.backupId }
-        : { kind: 'refused', error: result.error };
+      if (!result.success) {
+        return { kind: 'refused', error: result.error };
+      }
+      await refreshReminders(reminders ?? pageReminders());
+      return { kind: 'done', backupId: result.data.backupId };
     });
   };
 
@@ -126,7 +134,11 @@ export function useImport({ db = getDb(), appVersion }: ImportDeps) {
     if (step.kind === 'done') {
       await run(step, async () => {
         const result = await undoImport(db, step.backupId);
-        return result.success ? { kind: 'undone' } : { kind: 'refused', error: result.error };
+        if (!result.success) {
+          return { kind: 'refused', error: result.error };
+        }
+        await refreshReminders(reminders ?? pageReminders());
+        return { kind: 'undone' };
       });
     }
   };

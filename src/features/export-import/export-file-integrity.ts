@@ -45,6 +45,7 @@ function keyChecks(file: ExportFile): readonly KeyCheck[] {
       keys: file.repoTags.map((record) => `${record.repoId}:${record.tagId}`),
     },
     { collection: 'notes', keys: file.notes.map((note) => String(note.repoId)) },
+    { collection: 'followUps', keys: file.followUps.map((item) => String(item.repoId)) },
     { collection: 'folders', keys: file.folders.map((folder) => folder.id) },
     { collection: 'folderItems', keys: file.folderItems.map(itemKey) },
     { collection: 'links', keys: file.links.map((link) => link.id) },
