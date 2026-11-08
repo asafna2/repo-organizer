@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeSend, named, plain, renderInFrame } from '../../../tests/support/inject-ui';
 import { InjectShowButton, InjectToolbar } from './InjectToolbar';
 
-const IMPORT = { name: named('Import from example-org') };
+// Try-out round 2 (#15): 'Add from', which fits a library that holds none of the owner's
+// repositories and one that holds some; the bar never says which (UI security review L-3).
+const IMPORT = { name: named('Add from example-org') };
 
 describe('InjectToolbar', () => {
   it('says how many repositories of the page are in the library', () => {

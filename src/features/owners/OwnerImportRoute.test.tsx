@@ -102,6 +102,10 @@ describe('OwnerImportRoute', () => {
     const docs = screen.getByRole('checkbox', { name: 'docs' });
     expect((docs as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText(en['ownerImport.state.starred'])).toBeTruthy();
+    // Try-out round 2 (#15): the picker says how many of the owner's repositories are there.
+    expect(plain(screen.getByText(/^Already in your library/u).textContent)).toBe(
+      'Already in your library: 1 of 5',
+    );
 
     fireEvent.click(screen.getByRole('checkbox', { name: en['ownerImport.showHidden'] }));
     expect(within(list()).getAllByRole('listitem')).toHaveLength(5);

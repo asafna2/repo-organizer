@@ -1,6 +1,6 @@
 // UI security review L-2: the page can make our host invisible and put it under the person's next
 // click. A trusted click then does nothing for the three actions that disclose the repository's
-// data or spend the token: "Show details", "Save in extension" and "Import from <login>". The other
+// data or spend the token: "Show details", "Save in extension" and "Add from <login>". The other
 // buttons (Hide, Open dashboard, the links) keep working: their residual is accepted (PRD 3.10).
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -78,7 +78,7 @@ describe('the actions that disclose data or spend the token', () => {
     const host = renderShown(<InjectToolbar owner="example-org" onHide={vi.fn()} />, send);
     host.hide();
 
-    fireEvent.click(screen.getByRole('button', { name: named('Import from example-org') }));
+    fireEvent.click(screen.getByRole('button', { name: named('Add from example-org') }));
     fireEvent.click(screen.getByRole('button', { name: 'Open dashboard' }));
 
     await vi.waitFor(() => {
