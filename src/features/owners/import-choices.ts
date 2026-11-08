@@ -77,6 +77,23 @@ export function importItemsOf(
   }));
 }
 
+/** None, some or all of the shown rows that can still be picked are picked. */
+export type PickState = 'none' | 'some' | 'all';
+
+/** Scaffold for the try-out fix: reads any pick as some. */
+export function pickState(choices: ImportChoices, shown: readonly OwnerRepoRow[]): PickState {
+  return shown.length > 0 && choices.picked.size > 0 ? 'some' : 'none';
+}
+
+/** Scaffold for the try-out fix: picks nothing yet. */
+export function withAllPicked(
+  choices: ImportChoices,
+  shown: readonly OwnerRepoRow[],
+  on: boolean,
+): ImportChoices {
+  return on ? choices : { ...choices, picked: new Set() };
+}
+
 export function choiceCounts(
   choices: ImportChoices,
   shown: readonly OwnerRepoRow[],

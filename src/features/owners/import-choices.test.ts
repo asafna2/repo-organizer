@@ -6,6 +6,8 @@ import {
   choiceCounts,
   importItemsOf,
   ownerImportLoginOf,
+  pickState,
+  withAllPicked,
   withMode,
   withOverride,
   withPick,
@@ -83,5 +85,49 @@ describe('the choices of the owner picker', () => {
       stars: 0,
       saves: 0,
     });
+  });
+});
+
+// Try-out 2026-11-08: 36 rows had to be picked one by one. "Select all shown" (the library's
+// wording) picks every shown row that can still be added and skips those already starred or
+// saved; it reads none, some or all of them.
+describe('picking every shown row', () => {
+  const shown = ROWS.filter((each) => !each.isFork);
+
+  it('picks the new rows shown, and skips the ones already in the library', () => {
+    const all = withAllPicked(EMPTY_CHOICES, shown, true);
+
+    expect([...all.picked]).toEqual([1, 2]);
+    expect(choiceCounts(all, shown, true)).toEqual({ chosen: 2, stars: 0, saves: 2 });
+    expect(pickState(all, shown)).toBe('all');
+  });
+
+  it('reads none, some or all of the rows that can be picked', () => {
+    expect(pickState(EMPTY_CHOICES, shown)).toBe('none');
+    expect(pickState(withPick(EMPTY_CHOICES, 2, true), shown)).toBe('some');
+    expect(pickState(withPick(withPick(EMPTY_CHOICES, 1, true), 2, true), shown)).toBe('all');
+    expect(pickState(withPick(EMPTY_CHOICES, 4, true), shown)).toBe('none');
+    expect(pickState(EMPTY_CHOICES, [row(9, { state: 'saved' })])).toBe('none');
+  });
+
+  it('unpicks the rows shown and keeps a pick of a row the list hides', () => {
+    const picked = withAllPicked(withPick(EMPTY_CHOICES, 4, true), shown, true);
+    const cleared = withAllPicked(picked, shown, false);
+
+    expect([...cleared.picked]).toEqual([4]);
+    expect(pickState(cleared, shown)).toBe('none');
+  });
+
+  it('keeps the mode, the row overrides and the folder', () => {
+    const before = withOverride(
+      withMode({ ...EMPTY_CHOICES, ownerFolder: false }, 'star'),
+      1,
+      'save',
+    );
+    const after = withAllPicked(before, shown, true);
+
+    expect(after.mode).toBe('star');
+    expect(after.overrides).toEqual(before.overrides);
+    expect(after.ownerFolder).toBe(false);
   });
 });

@@ -147,6 +147,38 @@ describe('OwnerImportRoute', () => {
     });
   });
 
+  // Try-out 2026-11-08: 36 rows were checked one by one. "Select all shown", above the list and
+  // in the library's words, picks every new row shown, skips the ones already in the library,
+  // reads "mixed" while only some are picked, and the count below follows.
+  it('picks every new row shown at once from a box above the list, and clears them', async () => {
+    playBackground(answers(true));
+    renderRoute();
+    await screen.findByText('flight-software');
+    const all = screen.getByRole<HTMLInputElement>('checkbox', { name: en['bulk.selectAll'] });
+    const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+    const chosen = () => plain(screen.getByText(/chosen/u).textContent);
+    expect(all.compareDocumentPosition(list()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([all.checked, all.indeterminate]).toEqual([false, false]);
+
+    fireEvent.click(all);
+    expect([box('flight-software').checked, box('ground-station').checked]).toEqual([true, true]);
+    expect(box('docs').checked).toBe(false);
+    expect(chosen()).toBe('2 repos chosen: 0 to star, 2 to save');
+    expect([all.checked, all.indeterminate]).toEqual([true, false]);
+
+    fireEvent.click(box('ground-station'));
+    expect([all.checked, all.indeterminate]).toEqual([false, true]);
+    fireEvent.click(all);
+    expect(chosen()).toBe('2 repos chosen: 0 to star, 2 to save');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: en['ownerImport.showHidden'] }));
+    expect([all.checked, all.indeterminate]).toEqual([false, true]);
+    fireEvent.click(all);
+    expect(chosen()).toBe('4 repos chosen: 0 to star, 4 to save');
+    fireEvent.click(all);
+    expect(chosen()).toBe(en['ownerImport.noneChosen']);
+  });
+
   it('saves only without Starring write, and says why with a way to change the token', async () => {
     playBackground(answers(false));
     renderRoute();
