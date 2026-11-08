@@ -161,4 +161,20 @@ describe('a fresh visit of a dashboard route', () => {
 
     expect(await screen.findByRole('complementary', { name: he['details.label'] })).toBeDefined();
   });
+
+  // Code review L5: a clock set backwards gives a new "Edit in dashboard" a smaller mark; it was
+  // never seen on the route, so it opens the details all the same.
+  it('opens the details again for a new mark smaller than one seen before', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?at=50');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    expect(await screen.findByRole('complementary', { name: he['details.label'] })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: he['details.close'] }));
+    expect(details()).toBeNull();
+
+    moveTo('#/repo/example-org/atlas?at=7');
+
+    expect(await screen.findByRole('complementary', { name: he['details.label'] })).toBeDefined();
+  });
 });

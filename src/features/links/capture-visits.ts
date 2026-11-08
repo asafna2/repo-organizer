@@ -7,6 +7,8 @@
 import { isLaterVisit, isVisitMark } from '@/shared/navigation/visit';
 
 export const CAPTURE_READ_KEY = 'capture.readMark';
+/** Code review L5: how many read marks a tab keeps. */
+export const CAPTURE_READ_MAX = 20;
 
 type MarkStore = Pick<Storage, 'getItem' | 'setItem'>;
 
