@@ -15,7 +15,8 @@ import type { LinkView } from '@/shared/messaging/protocol-library';
 import { EditIcon, LinkIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
 import { useInjectServices, useTrusted } from './inject-services';
-import { LinkAdder, closeOnEscape, stayOnPage } from './RepoPageLinkAdder';
+import { closeOnEscape, stayOnPage } from './panel-forms';
+import { LinkAdder } from './RepoPageLinkAdder';
 import { useRequestStatus } from './RepoPageSaved';
 
 export interface RepoPageLinksProps {

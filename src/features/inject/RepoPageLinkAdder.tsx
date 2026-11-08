@@ -7,12 +7,13 @@
 // the focus when the form opens, Escape closes it like Cancel, and the focus goes back to "+ Link"
 // when it closes, also after the link was added. Security review LOW-2: "+ Link" opens the form
 // from a trusted click only, since its address field takes the focus.
-import { useState, type KeyboardEvent, type ReactElement, type SyntheticEvent } from 'react';
+import { useState, type ReactElement, type SyntheticEvent } from 'react';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import { useT } from '@/shared/i18n/use-t';
 import type { LinkView } from '@/shared/messaging/protocol-library';
 import { PlusIcon } from './inject-icons';
 import { useInjectServices, useTrusted } from './inject-services';
+import { closeOnEscape, stayOnPage } from './panel-forms';
 import { useRequestStatus } from './RepoPageSaved';
 
 interface Draft {
@@ -42,20 +43,6 @@ function useAddLink({ fullName, onAdded }: LinkAdderProps, close: () => void) {
     }
   };
   return { status, submit };
-}
-
-/** A submit only stays on the page; the request goes from the trusted click of the button. */
-export function stayOnPage(event: SyntheticEvent): void {
-  event.preventDefault();
-}
-
-/** Escape closes a form of the panel, like its Cancel button (code review M4). */
-export function closeOnEscape(close: () => void): (event: KeyboardEvent) => void {
-  return (event) => {
-    if (event.key === 'Escape') {
-      close();
-    }
-  };
 }
 
 function LinkForm(props: LinkAdderProps & { readonly onClose: () => void }): ReactElement {

@@ -5,13 +5,7 @@
 // review M4: the field takes the focus when the adder opens, Escape or Cancel closes it, and the
 // focus goes back to "+ Tag" when it closes, also after a tag was added. Security review LOW-2:
 // "+ Tag" opens the adder from a trusted click only, since its field takes the focus.
-import {
-  useEffect,
-  useState,
-  type KeyboardEvent,
-  type ReactElement,
-  type SyntheticEvent,
-} from 'react';
+import { useEffect, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -20,6 +14,7 @@ import type { AnnotationDetail, TagChip } from '@/shared/messaging/protocol-inje
 import { err, ok, type Result } from '@/shared/result';
 import { PlusIcon } from './inject-icons';
 import { useInjectServices, useTrusted } from './inject-services';
+import { closeOnEscape } from './panel-forms';
 import { TagChips } from './SummaryParts';
 
 export interface RepoPageTagsProps {
@@ -135,13 +130,8 @@ function TagAdder(props: TagAdderProps): ReactElement {
   const { t } = useT();
   const [query, setQuery] = useState('');
   const { error, add } = useAddTag(props);
-  const escape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      props.onDone();
-    }
-  };
   return (
-    <div className="ro-form" onKeyDown={escape}>
+    <div className="ro-form" onKeyDown={closeOnEscape(props.onDone)}>
       <input
         className="ro-field"
         aria-label={t('inject.tags.field')}

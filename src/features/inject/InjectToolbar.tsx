@@ -64,13 +64,10 @@ interface ToolbarActionsProps extends InjectToolbarProps {
   readonly onError: (error: MessageKey | null) => void;
 }
 
-/** UI security review L-2: the import spends the token, so it acts only on a host in sight. */
-function ToolbarActions(props: ToolbarActionsProps): ReactElement {
-  const { owner, onHide, onError } = props;
-  const { t } = useT();
+/** Opening the dashboard (behind `gate`) and hiding the page, from trusted events only. */
+function useToolbarActions({ onHide, onError }: ToolbarActionsProps) {
   const { send } = useInjectServices();
-  const [trusted, seen] = [useTrusted(), useSeen()];
-  const hideButton = useFocusOnMount<HTMLButtonElement>(props.focusHide === true);
+  const trusted = useTrusted();
   const open = async (route: string, event: SyntheticEvent, gate = trusted) => {
     if (gate(event)) {
       const answer = await send('dashboard/open', { route });
@@ -82,6 +79,16 @@ function ToolbarActions(props: ToolbarActionsProps): ReactElement {
       onError(await onHide());
     }
   };
+  return { open, hide };
+}
+
+/** UI security review L-2: the import spends the token, so it acts only on a host in sight. */
+function ToolbarActions(props: ToolbarActionsProps): ReactElement {
+  const { owner } = props;
+  const { t } = useT();
+  const seen = useSeen();
+  const { open, hide } = useToolbarActions(props);
+  const hideButton = useFocusOnMount<HTMLButtonElement>(props.focusHide === true);
   return (
     <>
       {owner === undefined ? null : (
