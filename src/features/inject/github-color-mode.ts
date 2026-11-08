@@ -4,6 +4,8 @@
 // prefers-color-scheme; a missing attribute is reported once, for the Diagnostics screen. A
 // switch at run time (GitHub changes the attribute, or the system its scheme) is reported
 // without a reload, and only when the mode really changes. Nothing on GitHub's page is changed.
+// UI review L13: the setting (or, in auto, the system scheme) picks GitHub's day or night theme,
+// and that theme's name decides, since a day theme may be dark (`data-light-theme="dark_dimmed"`).
 
 export type ColorMode = 'light' | 'dark';
 export type GitHubColorSetting = 'light' | 'dark' | 'auto';
@@ -34,11 +36,24 @@ function settingOf(value: string | null): GitHubColorSetting | null {
   return value === 'light' || value === 'dark' || value === 'auto' ? value : null;
 }
 
-/** The mode GitHub shows now: its attribute, or the system scheme for auto and when missing. */
+/** The mode of a GitHub theme name (`dark_dimmed`, `light_high_contrast`), or null. */
+function themeMode(name: string | null): ColorMode | null {
+  if (name?.startsWith('dark') === true) {
+    return 'dark';
+  }
+  return name?.startsWith('light') === true ? 'light' : null;
+}
+
+/**
+ * The mode GitHub shows now: the theme of the side its attribute picks (the system scheme for
+ * auto and when the attribute is missing), or that side when the theme's name says nothing.
+ */
 export function readGitHubColorMode(root: HTMLElement, scheme: ColorSchemeQuery): ColorModeReading {
   const setting = settingOf(root.getAttribute('data-color-mode'));
   const system: ColorMode = scheme.matches ? 'dark' : 'light';
-  return { mode: setting === 'light' || setting === 'dark' ? setting : system, setting };
+  const side = setting === 'light' || setting === 'dark' ? setting : system;
+  const theme = themeMode(root.getAttribute(`data-${side}-theme`));
+  return { mode: theme ?? side, setting };
 }
 
 function systemScheme(): ColorSchemeQuery {
