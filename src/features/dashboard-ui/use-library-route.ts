@@ -1,0 +1,67 @@
+// Phase 4 (T4.07, T4.08, T4.20): the library's place in the URL hash and the moves between its
+// views. A folder is a route (`#/folders/:id`), so its views are the hash's query with that
+// folder's filter added (the hash itself never carries it, so "Clear" keeps the folder); the
+// unsorted view (FR-07) and an owner (FR-20) are filters of the library route. Choosing one view
+// of the sidebar leaves the others, as in Main.dc.html (the 'not in any list' filter too, Phase 4
+// review M6), and keeps the search text and the sort. The unsorted view starts from no other
+// filter and no text (review L6), so its count is the sidebar's and the queue's; the sort stays.
+import { useMemo } from 'react';
+import { folderRoute, libraryPageOf, type LibraryPage } from '@/features/folders/folder-routes';
+import type { RepoFilters } from '@/features/search/filters';
+import { DEFAULT_QUERY, DEFAULT_ROUTE, type RepoQuery } from '@/features/search/query-state';
+import { scopeOf, withScope, type LibraryScope } from './library-scopes';
+import { useHashState, type HashStateApi } from './use-hash-state';
+
+export interface LibraryRouteState extends Pick<HashStateApi, 'query' | 'setQuery' | 'navigate'> {
+  readonly page: LibraryPage;
+  /** The query the list shows: the hash's, with the route's folder. */
+  readonly effective: RepoQuery;
+  /** The library view the sidebar marks, or null while a folder, owner or queue is shown. */
+  readonly scope: LibraryScope | null;
+  readonly selectScope: (scope: LibraryScope) => void;
+  readonly openFolder: (id: string) => void;
+  readonly showUnsorted: () => void;
+  readonly selectOwner: (login: string) => void;
+}
+
+function withoutViews(filters: RepoFilters): RepoFilters {
+  return { ...filters, folder: null, unsorted: false, owner: null, notInList: false };
+}
+
+function organized(page: LibraryPage, filters: RepoFilters): boolean {
+  return (
+    page.kind !== 'library' || filters.folder !== null || filters.unsorted || filters.owner !== null
+  );
+}
+
+export function useLibraryRoute(): LibraryRouteState {
+  const { route, query, setQuery, navigate, go } = useHashState();
+  const page = useMemo(() => libraryPageOf(route), [route]);
+  const folderId = page.kind === 'folder' ? page.id : null;
+  const effective = useMemo(
+    () =>
+      folderId === null ? query : { ...query, filters: { ...query.filters, folder: folderId } },
+    [query, folderId],
+  );
+  const library = (filters: RepoFilters): void => {
+    go(DEFAULT_ROUTE, { ...query, filters });
+  };
+  const fresh = withScope(withoutViews(query.filters), 'all');
+  const unsortedOnly = { ...DEFAULT_QUERY.filters, unsorted: true };
+  return {
+    ...{ page, query, effective, setQuery, navigate },
+    scope: organized(page, query.filters) ? null : scopeOf(query.filters),
+    selectScope: (scope) => {
+      library(withScope(withoutViews(query.filters), scope));
+    },
+    openFolder: (id) => {
+      navigate(folderRoute(id));
+    },
+    showUnsorted: () => {
+      go(DEFAULT_ROUTE, { ...DEFAULT_QUERY, sort: query.sort, filters: unsortedOnly });
+    },
+    selectOwner: (login) => {
+      library({ ...fresh, owner: login });
+    },
+  };
+}

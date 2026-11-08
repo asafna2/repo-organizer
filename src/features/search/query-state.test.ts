@@ -25,6 +25,10 @@ const FULL_QUERY: RepoQuery = {
     tags: [],
     tagMode: 'any',
     untagged: false,
+    folder: null,
+    unsorted: false,
+    owner: null,
+    notInList: false,
   },
   sort: { key: 'stars', direction: 'asc' },
 };
@@ -175,6 +179,37 @@ describe('parseQuery', () => {
     expect(serializeQuery(query)).toBe('gone=any&tags=t-1,t-2&tagmode=all&untagged=1');
     expect(parseQuery(serializeQuery(query))).toEqual(query);
     expect(serializeQuery(withFilters({ sources: ['saved'] }))).toBe('source=saved');
+  });
+
+  it('reads the folder, unsorted and owner filters of Phase 4', () => {
+    expect(parseQuery('folder=f-1&unsorted=1&owner=Example-Org').filters).toMatchObject({
+      folder: 'f-1',
+      unsorted: true,
+      owner: 'Example-Org',
+    });
+  });
+
+  it('falls back for a bad folder id, unsorted value or owner login', () => {
+    const bad = [
+      `folder=${encodeURIComponent('bad id')}`,
+      `folder=${'f'.repeat(65)}`,
+      'unsorted=yes',
+      `owner=${encodeURIComponent('a/b')}`,
+      `owner=${'o'.repeat(101)}`,
+      'owner=-leading',
+    ];
+
+    for (const params of bad) {
+      expect(parseQuery(params)).toEqual(DEFAULT_QUERY);
+    }
+  });
+
+  it('writes the Phase 4 filters after the Phase 3 ones, and reads them back', () => {
+    const query = withFilters({ untagged: true, folder: 'f-1', unsorted: true, owner: 'org-1' });
+
+    expect(serializeQuery(query)).toBe('untagged=1&folder=f-1&unsorted=1&owner=org-1');
+    expect(parseQuery(serializeQuery(query))).toEqual(query);
+    expect(formatHash('/', withFilters({ folder: 'f-2' }))).toBe('#/?folder=f-2');
   });
 
   it('never throws on malformed input', () => {

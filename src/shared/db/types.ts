@@ -223,6 +223,65 @@ export interface ImportBatch extends SyncMeta {
   readonly undoneAt: IsoDateTime | null;
 }
 
+// Phase 4: folders (FR-06, FR-18) and the read snapshot of GitHub Lists (T4.10).
+
+/** The GitHub List a folder is mapped to (Phase 9 write-back); null until the user maps one. */
+export interface FolderGithubList {
+  readonly listId: string;
+  /** The list's own name on GitHub: at most 32 characters there (D44). */
+  readonly name: string;
+  readonly isPrivate: boolean;
+  readonly lastPushedAt: IsoDateTime | null;
+}
+
+/**
+ * A row of `folders` (key `id`; no index on `parentId`: the tree is built in memory). The tree
+ * rules of FR-18 hold for live folders: no cycle, at most 4 levels, and no two siblings whose
+ * names are equal after trim, NFC and case folding (folders/folder-tree.ts).
+ */
+export interface Folder extends SyncMeta {
+  readonly id: string;
+  /** null: a top-level folder (level 1). */
+  readonly parentId: string | null;
+  readonly name: string;
+  readonly description: string | null;
+  /** The order among its siblings, like a link's position; ties fall back to the id. */
+  readonly position: number;
+  readonly githubList: FolderGithubList | null;
+}
+
+/** A row of `folderItems` (key `[folderId+repoId]`; indexes `folderId`, `repoId`). */
+export interface FolderItem extends SyncMeta {
+  readonly folderId: string;
+  readonly repoId: number;
+}
+
+/** One repository of a GitHub List, as the read import saw it. */
+export interface ListSnapshotItem {
+  readonly nodeId: string;
+  /** GraphQL `databaseId`, the REST id; null when GitHub did not give one. */
+  readonly repoId: number | null;
+}
+
+/**
+ * A row of `listsSnapshot` (key `listId`): one GitHub List as the last read import (T4.10) saw
+ * it. GitHub-derived, like `repos`: it is never exported and has no SyncMeta.
+ */
+export interface ListSnapshot {
+  readonly listId: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly isPrivate: boolean;
+  readonly items: readonly ListSnapshotItem[];
+  readonly fetchedAt: IsoDateTime;
+  /**
+   * The folder the import put the list's items in, or null when it made none (a name that cannot
+   * be a folder name). A later run finds the folder by this id, so a rename does not make another
+   * one, and a folder deleted since stays deleted (Phase 4 review M4).
+   */
+  readonly folderId: string | null;
+}
+
 /** A repository that the user data of an export file refers to (PRD 3.3). */
 export interface RepoRef {
   readonly id: number;
@@ -234,8 +293,9 @@ export interface RepoRef {
 /**
  * The JSON export file (FR-05, PRD 3.3), schema version 2: every user record, tombstones
  * included, in a deterministic order. Never included: the token, settings, the undo log, the
- * Lists outbox and GitHub metadata beyond `repoRefs`. `followUps`, `folders` and `folderItems`
- * stay empty until Phases 5 and 4 add those records; this version refuses a file that has some.
+ * Lists outbox, the Lists snapshot and GitHub metadata beyond `repoRefs`. Folders and their
+ * memberships arrive in Phase 4 with the tree (FR-18); `followUps` stays empty until Phase 5 adds
+ * those records, and this version refuses a file that has some.
  */
 export interface ExportFile {
   readonly format: 'repo-organizer-export';
@@ -247,8 +307,8 @@ export interface ExportFile {
   readonly repoTags: readonly RepoTag[];
   readonly notes: readonly Note[];
   readonly followUps: readonly never[];
-  readonly folders: readonly never[];
-  readonly folderItems: readonly never[];
+  readonly folders: readonly Folder[];
+  readonly folderItems: readonly FolderItem[];
   readonly links: readonly Link[];
   readonly savedRepos: readonly SavedRepo[];
   readonly importBatches: readonly ImportBatch[];

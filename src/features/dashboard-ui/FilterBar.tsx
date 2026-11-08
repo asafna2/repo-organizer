@@ -18,6 +18,8 @@ export interface FilterBarProps {
   readonly canClear: boolean;
   readonly onChange: (filters: RepoFilters) => void;
   readonly onClear: () => void;
+  /** Whether a Lists snapshot exists, so 'not in any GitHub list' means something. */
+  readonly listsKnown?: boolean;
 }
 
 type TriFilter = 'fork' | 'archived' | 'private' | 'gone';
@@ -74,6 +76,32 @@ function SelectField({ label, name, value, onChange, children }: FieldProps): Re
 
 function withTriState(filters: RepoFilters, name: TriFilter, state: TriState): RepoFilters {
   return { ...filters, [name]: state };
+}
+
+/**
+ * Phase 4 review M6: 'not in any GitHub list' (T4.10), a checkbox shown once a Lists snapshot
+ * exists, and while the hash has it on, so a shared link never hides repositories without a way
+ * to turn it off.
+ */
+function NotInListField({ filters, onChange }: FilterBarProps): ReactElement {
+  const { t } = useT();
+  const id = useId();
+  return (
+    <div className="flex min-h-11 items-center gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={filters.notInList}
+        onChange={(event) => {
+          onChange({ ...filters, notInList: event.target.checked });
+        }}
+        className="size-[18px] cursor-pointer"
+      />
+      <label htmlFor={id} className="cursor-pointer text-sm font-bold">
+        {t('filters.notInList')}
+      </label>
+    </div>
+  );
 }
 
 /**
@@ -135,6 +163,7 @@ export function FilterBar(props: FilterBarProps): ReactElement {
           ))}
         </SelectField>
       ))}
+      {props.listsKnown === true || filters.notInList ? <NotInListField {...props} /> : null}
       {props.canClear ? (
         <button
           type="button"

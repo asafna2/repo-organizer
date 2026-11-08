@@ -1,4 +1,5 @@
-// The Phase 3 user data (tags, taggings, notes, links, saved repositories), kept live with Dexie's
+// The user data (tags, taggings, notes, links, saved repositories; from Phase 4 the folders, their
+// memberships and the read snapshot of the GitHub Lists), kept live with Dexie's
 // liveQuery and indexed by repository for the views (search/repo-view.ts). The index is built
 // once per change and kept in state, so its object changes only after a write: the dashboard
 // rebuilds its 10,000 views only then. Like useLiveRepos (review M2), while a sync runs the
@@ -36,20 +37,44 @@ export interface LiveUserData {
   readonly failed: boolean;
 }
 
-type Records = Required<UserDataRecords>;
+type Records = Required<
+  Pick<
+    UserDataRecords,
+    | 'tags'
+    | 'repoTags'
+    | 'notes'
+    | 'links'
+    | 'savedRepos'
+    | 'folders'
+    | 'folderItems'
+    | 'listsSnapshot'
+  >
+>;
 
 const EMPTY: LiveUserData = { data: EMPTY_USER_DATA, tags: [], hasData: false, failed: false };
 
 function readRecords(db: RepoOrganizerDb): Promise<Records> {
   return db.transaction(
     'r',
-    [db.tags, db.repoTags, db.notes, db.links, db.savedRepos],
+    [
+      db.tags,
+      db.repoTags,
+      db.notes,
+      db.links,
+      db.savedRepos,
+      db.folders,
+      db.folderItems,
+      db.listsSnapshot,
+    ],
     async () => ({
       tags: await db.tags.toArray(),
       repoTags: await db.repoTags.toArray(),
       notes: await db.notes.toArray(),
       links: await db.links.toArray(),
       savedRepos: await db.savedRepos.toArray(),
+      folders: await db.folders.toArray(),
+      folderItems: await db.folderItems.toArray(),
+      listsSnapshot: await db.listsSnapshot.toArray(),
     }),
   );
 }
@@ -60,11 +85,13 @@ function byNormalized(a: Tag, b: Tag): number {
 
 /** The state for a set of records: the index, the vocabulary and whether anything is live. */
 export function toLiveUserData(records: Records): LiveUserData {
+  // The Lists snapshot comes from GitHub: it is not user data.
   const lists = [records.tags, records.repoTags, records.notes, records.links, records.savedRepos];
+  const folderLists = [records.folders, records.folderItems];
   return {
     data: indexUserData(records),
     tags: records.tags.filter(isLive).toSorted(byNormalized),
-    hasData: lists.some((list) => list.some(isLive)),
+    hasData: [...lists, ...folderLists].some((list) => list.some(isLive)),
     failed: false,
   };
 }

@@ -3,6 +3,7 @@
 // was starred or last updated. Phase 3 adds the tags and the note to the body and the number of
 // links to the bottom row (T3.09, T3.19); folders and follow-ups join in later phases.
 import { memo, type ReactElement } from 'react';
+import { FolderChip } from '@/features/folders/FolderChip';
 import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagBadge } from '@/features/tags/TagBadge';
@@ -76,6 +77,7 @@ export const RepoCard = memo(function RepoCard({
       current={current}
       strip={
         <>
+          <FolderChip repo={repo} />
           <SourceIcons repo={repo} />
           <RepoFlags repo={repo} />
           <span className="ms-auto flex-none">

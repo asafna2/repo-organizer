@@ -36,6 +36,13 @@ export interface TagData {
   readonly repoTags: readonly RepoTag[];
 }
 
+export interface TagUnification {
+  /** The incoming tags, each under the id of the local tag with its name when there is one. */
+  readonly tags: readonly Tag[];
+  /** Incoming tag id -> the id it is written under. */
+  readonly idMap: ReadonlyMap<string, string>;
+}
+
 const byId = (a: Tag, b: Tag) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const taggingKey = (record: Pick<RepoTag, 'repoId' | 'tagId'>) =>
   `${String(record.repoId)}:${record.tagId}`;
@@ -211,5 +218,21 @@ export function planTagMerge(local: TagData, incoming: TagData): TagMergePlan {
         removed.length,
       ),
     },
+  };
+}
+
+/**
+ * The file's tags under the ids they go to by the rules above (id first, then the name for ids
+ * this device does not have); dropped ones are left out.
+ */
+export function unifyTags(local: readonly Tag[], incoming: readonly Tag[]): TagUnification {
+  const { idMap } = planTagMerge({ tags: local, repoTags: [] }, { tags: incoming, repoTags: [] });
+  const moved = incoming.flatMap((tag) => {
+    const id = idMap.get(tag.id) ?? null;
+    return id === null ? [] : [{ from: tag.id, tag: id === tag.id ? tag : { ...tag, id } }];
+  });
+  return {
+    tags: moved.map((entry) => entry.tag),
+    idMap: new Map(moved.map((entry) => [entry.from, entry.tag.id])),
   };
 }

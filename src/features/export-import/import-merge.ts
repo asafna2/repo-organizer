@@ -4,9 +4,8 @@
 // precision. Imported records keep their stamps: a merge never makes a record newer than it is;
 // only the records a merge rule changes (import-tags.ts, import-links.ts) get a stamp of this
 // device. Tags are matched by id first and by name only for ids this device does not have
-// (review M1): `unifyTags` gives that mapping.
-import type { SyncMeta, Tag } from '@/shared/db/types';
-import { planTagMerge } from './import-tags';
+// (review M1): `unifyTags` in import-tags.ts gives that mapping.
+import type { SyncMeta } from '@/shared/db/types';
 
 export interface MergeCounts {
   readonly added: number;
@@ -23,13 +22,6 @@ export interface CollectionCounts extends MergeCounts {
 export interface KeyedMerge<T> extends MergeCounts {
   /** The incoming records to put: new keys, and records newer than the local ones. */
   readonly writes: readonly T[];
-}
-
-export interface TagUnification {
-  /** The incoming tags, each under the id of the local tag with its name when there is one. */
-  readonly tags: readonly Tag[];
-  /** Incoming tag id -> the id it is written under. */
-  readonly idMap: ReadonlyMap<string, string>;
 }
 
 type Outcome = keyof MergeCounts;
@@ -93,21 +85,5 @@ export function countPlan(
     updated,
     unchanged: incomingKeys.filter((key) => key === null || !puts.has(key)).length,
     removed,
-  };
-}
-
-/**
- * The file's tags under the ids they go to by the rules of import-tags.ts (id first, then the
- * name for ids this device does not have); dropped ones are left out.
- */
-export function unifyTags(local: readonly Tag[], incoming: readonly Tag[]): TagUnification {
-  const { idMap } = planTagMerge({ tags: local, repoTags: [] }, { tags: incoming, repoTags: [] });
-  const moved = incoming.flatMap((tag) => {
-    const id = idMap.get(tag.id) ?? null;
-    return id === null ? [] : [{ from: tag.id, tag: id === tag.id ? tag : { ...tag, id } }];
-  });
-  return {
-    tags: moved.map((entry) => entry.tag),
-    idMap: new Map(moved.map((entry) => [entry.from, entry.tag.id])),
   };
 }

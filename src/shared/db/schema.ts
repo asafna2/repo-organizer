@@ -37,6 +37,16 @@ export const DB_VERSIONS: readonly DbVersion[] = [
       importBatches: 'id, createdAt',
     },
   },
+  // Phase 4: folders (FR-06, FR-18) and the read snapshot of GitHub Lists (T4.10). `folders`
+  // has no index on `parentId`: the tree, hundreds of folders at most, is built in memory.
+  {
+    version: 3,
+    stores: {
+      folders: 'id',
+      folderItems: '[folderId+repoId], folderId, repoId',
+      listsSnapshot: 'listId',
+    },
+  },
 ];
 
 const isoDateTime = z.iso.datetime();

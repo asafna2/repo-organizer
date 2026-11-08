@@ -20,6 +20,8 @@ export interface HashStateApi {
   readonly setQuery: (query: RepoQuery, options?: SetQueryOptions) => void;
   /** Goes to another route with the default query. */
   readonly navigate: (route: string, options?: SetQueryOptions) => void;
+  /** Goes to another route with this query (Phase 4: an owner chosen in a folder's view). */
+  readonly go: (route: string, query: RepoQuery, options?: SetQueryOptions) => void;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -65,5 +67,9 @@ export function useHashState(): HashStateApi {
     writeHash(formatHash(next, DEFAULT_QUERY), options.replace === true);
   }, []);
 
-  return { route, query, setQuery, navigate };
+  const go = useCallback((next: string, nextQuery: RepoQuery, options: SetQueryOptions = {}) => {
+    writeHash(formatHash(next, nextQuery), options.replace === true);
+  }, []);
+
+  return { route, query, setQuery, navigate, go };
 }

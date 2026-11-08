@@ -47,9 +47,19 @@ describe('export: the file (T3.11)', () => {
       exportedAt: '2026-11-03T10:01:00.000Z',
       appVersion: APP_VERSION,
       followUps: [],
-      folders: [],
-      folderItems: [],
     });
+    expect(file.folders.map((folder) => [folder.name, folder.parentId, folder.deletedAt])).toEqual([
+      ['Research', null, null],
+      ['Papers', 'seed-5', null],
+      ['Old', null, expect.stringMatching(/^2026-11-03T/u)],
+    ]);
+    expect(
+      file.folderItems.map((item) => [item.folderId, item.repoId, item.deletedAt === null]),
+    ).toEqual([
+      ['seed-5', 102, true],
+      ['seed-6', 101, true],
+      ['seed-7', 103, false],
+    ]);
     expect(file.tags.map((tag) => tag.name)).toEqual(['Research', 'כלים']);
     expect(file.repoTags).toHaveLength(3);
     expect(file.repoTags.filter((record) => record.deletedAt !== null)).toHaveLength(1);
@@ -116,6 +126,8 @@ describe('export: deterministic order', () => {
         tags: await testDb().tags.toArray(),
         repoTags: await testDb().repoTags.toArray(),
         notes: await testDb().notes.toArray(),
+        folders: await testDb().folders.toArray(),
+        folderItems: await testDb().folderItems.toArray(),
         links: await testDb().links.toArray(),
         savedRepos: await testDb().savedRepos.toArray(),
         importBatches: await testDb().importBatches.toArray(),
@@ -147,6 +159,12 @@ describe('export: deterministic order', () => {
     expect(file.links.map((link) => link.id)).toEqual(sorted(file.links.map((link) => link.id)));
     expect(file.repoTags.map((record) => record.repoId)).toEqual([101, 102, 103]);
     expect(file.notes.map((note) => note.repoId)).toEqual([101, 104]);
+    expect(file.folders.map((folder) => folder.id)).toEqual(sorted(file.folders.map((f) => f.id)));
+    expect(file.folderItems.map((item) => `${item.folderId}:${String(item.repoId)}`)).toEqual([
+      'seed-5:102',
+      'seed-6:101',
+      'seed-7:103',
+    ]);
   });
 });
 

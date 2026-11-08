@@ -33,20 +33,33 @@ export interface LibraryPaneProps {
   readonly banner: ReactNode;
   /** The stored repositories could not be read (review L11). */
   readonly readFailed?: boolean;
+  /** Phase 4: the head of a folder, an owner or the unsorted view, instead of the library's. */
+  readonly head?: ReactNode;
+  /** Whether a Lists snapshot exists, for the 'not in any list' filter (Phase 4 review M6). */
+  readonly listsKnown?: boolean;
+  /**
+   * What the route adds to the query (Phase 4 review L7: the folder id), so a switch to another
+   * folder resets the grid and announces its results like a change of the query.
+   */
+  readonly viewKey?: string;
 }
 
 /**
  * Review M4: the number of results, announced after a search, filter or sort changes, and kept
  * while a sync adds repositories under the same query (that would speak for every page).
  */
-function useResultAnnouncement(query: RepoQuery, count: number | null): string {
+function useResultAnnouncement(key: string, count: number | null): string {
   const { t } = useT();
-  const key = JSON.stringify(query);
   const [announced, setAnnounced] = useState({ key, text: '' });
   if (announced.key !== key) {
     setAnnounced({ key, text: count === null ? '' : t('repos.shown', { count }) });
   }
   return announced.text;
+}
+
+/** The key of what the list shows: the query, and the route's part of it. */
+function viewKeyOf(props: LibraryPaneProps): string {
+  return JSON.stringify([props.viewKey ?? '', props.query]);
 }
 
 function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: () => void }) {
@@ -67,7 +80,7 @@ function Results({ onClear, ...props }: LibraryPaneProps & { readonly onClear: (
       currentId={props.openId}
       onOpen={props.onOpen}
       now={props.now}
-      resetKey={JSON.stringify(props.query)}
+      resetKey={viewKeyOf(props)}
     />
   );
 }
@@ -81,17 +94,18 @@ export function LibraryPane(props: LibraryPaneProps): ReactElement {
     setQuery(DEFAULT_QUERY);
   };
   const announcement = useResultAnnouncement(
-    query,
+    viewKeyOf(props),
     props.views === null ? null : props.shown.length,
   );
   return (
     <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] px-[clamp(16px,3vw,32px)] pt-7 pb-12">
       {props.banner}
-      <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />
+      {props.head ?? <LibraryHead scope={scopeOf(query.filters)} count={props.shown.length} />}
       <p role="status" className="sr-only">
         {announcement}
       </p>
       <FilterBar
+        listsKnown={props.listsKnown === true}
         filters={query.filters}
         languages={props.facets}
         canClear={!isDefaultQuery(query)}

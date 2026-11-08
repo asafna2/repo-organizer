@@ -1,8 +1,11 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { plain, renderIn } from '../../../tests/support/ui';
-import { toRepoView } from '@/features/search/repo-view';
+import { FolderInfoProvider, folderInfoOf } from '@/features/folders/folder-context';
+import { indexUserData, toRepoView } from '@/features/search/repo-view';
+import type { Tag } from '@/shared/db/types';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import { RepoCard } from './RepoCard';
@@ -10,19 +13,33 @@ import { RepoRow } from './RepoRow';
 
 const NOW = Date.parse('2026-11-03T12:00:00Z');
 
-const starred = toRepoView(
-  sampleRepo({
-    id: 7,
-    fullName: 'example-org/catalog-tool',
-    ownerLogin: 'example-org',
-    description: 'כלי קטלוג for stars',
-    language: 'TypeScript',
-    stargazersCount: 3593,
-    starredAt: '2026-10-30T12:00:00Z',
-    isFork: true,
-    isArchived: true,
-  }),
-);
+const starredRepo = sampleRepo({
+  id: 7,
+  fullName: 'example-org/catalog-tool',
+  ownerLogin: 'example-org',
+  description: 'כלי קטלוג for stars',
+  language: 'TypeScript',
+  stargazersCount: 3593,
+  starredAt: '2026-10-30T12:00:00Z',
+  isFork: true,
+  isArchived: true,
+});
+
+const starred = toRepoView(starredRepo);
+
+function sampleTags(names: readonly string[]): readonly Tag[] {
+  return names.map((name, index) => ({
+    id: `tag-${String(index)}`,
+    name,
+    normalized: name,
+    color: null,
+    updatedAt: '2026-11-03T10:00:00.000Z',
+    deletedAt: null,
+    deviceId: 'device-test',
+  }));
+}
+
+const SEVEN_TAGS = sampleTags(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta']);
 
 const owned = toRepoView(
   sampleRepo({
@@ -83,16 +100,7 @@ describe('RepoCard', () => {
 
   // Review L9: many tags stay on one row of the fixed-height card, so the note still shows.
   it('shows the first tags and the number of the others, and keeps the note', () => {
-    const names = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
-    const tags = names.map((name, index) => ({
-      id: `tag-${String(index)}`,
-      name,
-      normalized: name,
-      color: null,
-      updatedAt: '2026-11-03T10:00:00.000Z',
-      deletedAt: null,
-      deviceId: 'device-test',
-    }));
+    const tags = SEVEN_TAGS;
     const tagged = { ...starred, tags, tagIds: tags.map((tag) => tag.id), note: 'Check it' };
     renderIn('en', <RepoCard repo={tagged} now={NOW} />);
 
@@ -102,6 +110,40 @@ describe('RepoCard', () => {
     expect(plain(within(list).getByText('+4').textContent)).toBe('+4');
     expect(screen.getByText('4 more tags')).toBeDefined();
     expect(screen.getByText('Check it')).toBeDefined();
+  });
+
+  // The merge of the Phase 3 UI review fixes into Phase 4: the strip has the folder chip and the
+  // body the first three tags with the number of the others, in one fixed-height card.
+  it('shows the folder chip with the first tags and the note in the fixed-height card', () => {
+    const data = indexUserData({
+      folders: [
+        folderFixture('research', { name: 'Research', position: 1 }),
+        folderFixture('papers', { name: 'Papers', parentId: 'research' }),
+        folderFixture('inspiration', { name: 'Inspiration', position: 2 }),
+      ],
+      folderItems: [folderItemFixture('inspiration', 7), folderItemFixture('papers', 7)],
+    });
+    const tags = SEVEN_TAGS;
+    const filed = {
+      ...toRepoView(starredRepo, data),
+      ...{ tags, tagIds: tags.map((tag) => tag.id), note: 'Check it' },
+    };
+    renderIn(
+      'en',
+      <FolderInfoProvider value={folderInfoOf(data.folderTree)}>
+        <RepoCard repo={filed} now={NOW} />
+      </FolderInfoProvider>,
+    );
+
+    const card = screen.getByRole('article');
+    expect(card.className).toContain('h-[292px]');
+    const strip = card.firstElementChild;
+    expect(plain(strip?.textContent)).toContain('1.1Papers+1');
+    const list = within(card).getByRole('list', { name: en['details.tags'] });
+    expect(strip?.contains(list)).toBe(false);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    expect(plain(within(list).getByText('+4').textContent)).toBe('+4');
+    expect(within(card).getByText('Check it')).toBeDefined();
   });
 
   it('marks the card open in the details pane as current, without selecting it', () => {

@@ -2,6 +2,7 @@
 // shows and, for a record, where the record is: its collection, its position and its id. Never
 // its content: a URL, a note or a repository name may be private, and an import that fails is
 // often reported or logged.
+import type { TreeIssueKind } from '@/features/folders/folder-tree';
 import type { LinkUrlIssue } from '@/features/links/link-schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate, TranslateParams } from '@/shared/i18n/translate';
@@ -88,11 +89,12 @@ export type ImportFileError =
       readonly max: number;
       readonly messageKey: MessageKey;
     }
-  // Review M2: the link that takes its owner past `max` live links.
+  // T4.14: a folder tree with a missing parent, a cycle, a level past 4 or a name twice among
+  // siblings.
   | {
-      readonly code: 'too-many-links';
+      readonly code: 'invalid-tree';
       readonly record: ImportRecordRef;
-      readonly max: number;
+      readonly issue: TreeIssueKind;
       readonly messageKey: MessageKey;
     };
 
@@ -143,8 +145,8 @@ export function tooMany(collection: ExportCollection, max: number): ImportFileEr
   return { code: 'too-many', collection, max, messageKey: 'errors.import.tooMany' };
 }
 
-export function tooManyLinks(record: ImportRecordRef, max: number): ImportFileError {
-  return { code: 'too-many-links', record, max, messageKey: 'errors.import.tooManyLinks' };
+export function invalidTree(record: ImportRecordRef, issue: TreeIssueKind): ImportFileError {
+  return { code: 'invalid-tree', record, issue, messageKey: 'errors.import.invalidTree' };
 }
 
 /** An import or an undo that could not finish. Either way nothing was changed. */
@@ -183,13 +185,12 @@ export function importErrorParams(error: ImportError, t: Translate): TranslatePa
     case 'invalid-record':
     case 'forbidden-link':
     case 'duplicate-record':
+    case 'invalid-tree':
       return recordParams(error.record, t);
     case 'future-stamp':
       return error.record === null ? {} : recordParams(error.record, t);
     case 'too-many':
       return { collection: t(COLLECTION_LABELS[error.collection]), max: error.max };
-    case 'too-many-links':
-      return { ...recordParams(error.record, t), max: error.max };
     default:
       return {};
   }

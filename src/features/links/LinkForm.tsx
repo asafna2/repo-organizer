@@ -9,12 +9,10 @@ import { linkKind } from './link-kind';
 import { LinkKindIcon, linkKindLabel } from './LinkKindIcon';
 import { linkErrorText } from './link-messages';
 import { linkHost, normalizeLinkUrl } from './link-schema';
-import type { LinkError, LinkStore } from './link-store';
+import type { LinkError, LinkOwner, LinkStore } from './link-store';
 
-export interface LinkFormProps {
-  readonly repoId: number;
-  readonly store: LinkStore;
-}
+/** The owner of the new link, a repository or (Phase 4, T4.13) a folder, and the store. */
+export type LinkFormProps = LinkOwner & { readonly store: LinkStore };
 
 const FIELD = 'min-h-[46px] min-w-0 border-2 bg-bg px-3 text-ink';
 
@@ -34,7 +32,10 @@ function Preview({ url }: { readonly url: string }): ReactElement | null {
   );
 }
 
-function useLinkForm({ repoId, store }: LinkFormProps) {
+function useLinkForm(props: LinkFormProps) {
+  const { store } = props;
+  const owner: LinkOwner =
+    'folderId' in props ? { folderId: props.folderId } : { repoId: props.repoId };
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [error, setError] = useState<LinkError | null>(null);
@@ -49,7 +50,7 @@ function useLinkForm({ repoId, store }: LinkFormProps) {
     saving.current = true;
     setBusy(true);
     void store
-      .add({ repoId }, { url, title })
+      .add(owner, { url, title })
       .then((result) => {
         setError(result.success ? null : result.error);
         if (result.success) {

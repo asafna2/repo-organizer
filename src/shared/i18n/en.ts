@@ -436,8 +436,6 @@ export const en = {
     'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
   'errors.import.tooMany':
     'The file was not imported: it has more than {max} {collection}, more than this extension keeps. Nothing was changed.',
-  'errors.import.tooManyLinks':
-    'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
   'export.tooLargeForImport':
     'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
   // Phase 3 UI review fixes (2026-11-03).
@@ -455,7 +453,7 @@ export const en = {
     'The file was exported, but this browser could not save the time of the export, so the reminder may show again.',
   'export.banner.dismiss': 'Close',
   'errors.userData.read':
-    'Your tags, notes and links could not be read in this browser, so the library does not show them. Reload the page to try again.',
+    'Your tags, notes, links and folders could not be read in this browser, so the library does not show them. Reload the page to try again.',
   'errors.tags.read': 'The tags could not be read in this browser. Reload the page to try again.',
   'errors.links.read': 'The links could not be read in this browser. Reload the page to try again.',
   'card.moreTags.short': '+{count}',
@@ -463,6 +461,137 @@ export const en = {
     one: '1 more tag',
     other: '{count} more tags',
   },
+  // Phase 4, part A: folders, the folder tree and the read import of GitHub Lists (T4.03-T4.18).
+  // A folder error fills `{name}` with the sibling that has the name, and `{max}` with a limit.
+  'errors.folders.empty': 'Type a name for the folder.',
+  'errors.folders.tooLong': 'A folder name can have up to {max} characters.',
+  'errors.folders.descriptionTooLong': 'A folder description can have up to {max} characters.',
+  'errors.folders.duplicateName': 'A folder named {name} is already in this place.',
+  'errors.folders.tooDeep': 'Folders can be nested up to {max} levels deep.',
+  'errors.folders.intoItself': 'A folder cannot move into itself or into one of its subfolders.',
+  'errors.folders.parentNotFound': 'The folder to put it in no longer exists.',
+  'errors.folders.notFound': 'This folder no longer exists.',
+  'errors.import.invalidTree':
+    'The file was not imported: folder {number} (id {id}) breaks the folder tree (a loop, more than 4 levels, a missing parent or two subfolders with one name). Nothing was changed.',
+  'errors.lists.noAccess':
+    'This token cannot read your GitHub Lists, so none were imported. Importing Lists needs a classic token with the user scope.',
+  // Phase 4, part B: the folder sidebar and view, the folder trees, the owners and the unsorted
+  // queue (T4.07, T4.08, T4.13, T4.15-T4.17, T4.20).
+  'folders.tree': 'Folders',
+  'folders.count': {
+    one: '1 repository',
+    other: '{count} repositories',
+  },
+  'errors.folders.collapsedStorage': 'The folder tree could not remember which folders are closed.',
+  'folders.views': 'Views',
+  'nav.unsorted': 'Unsorted',
+  'folders.none': 'No folders yet. Make one to group repositories your way.',
+  'folders.new': 'New folder',
+  'folders.new.name': 'Folder name',
+  'folders.new.create': 'Create',
+  'folders.cancel': 'Cancel',
+  'folders.created': 'Folder {name} created.',
+  'folders.kicker': 'Folder',
+  'folders.sub.local': 'A local folder, with no 32-list limit.',
+  'folders.sub.kids': {
+    one: 'Includes 1 subfolder, and the list also shows what is inside it.',
+    other: 'Includes {count} subfolders, and the list also shows what is inside them.',
+  },
+  'folders.loading': 'Loading the folder…',
+  'folders.missing.title': 'This folder no longer exists',
+  'folders.missing.body':
+    'It was deleted, here or on another page. Its repositories are still in your library.',
+  'folders.missing.back': 'Back to all repositories',
+  'unsorted.kicker': 'View',
+  'head.unsorted.title': 'Unsorted',
+  'head.unsorted.body':
+    'Repositories with no tags and no folders, from all three sources. One tag or one folder takes a repository out.',
+  'folders.crumbs': 'Folder path',
+  'folders.actions': 'Folder actions',
+  'folders.newSub': 'New subfolder',
+  'folders.newSub.blocked':
+    'This folder is on level {max}, the deepest level, so it cannot have subfolders.',
+  'folders.rename': 'Rename',
+  'folders.rename.name': 'New name',
+  'folders.rename.save': 'Save',
+  'folders.move': 'Move to…',
+  'folders.move.title': 'Move {name}',
+  'folders.move.body':
+    'Its subfolders and repositories move with it. Only places that keep the tree within {max} levels are offered.',
+  'folders.move.places': 'Places',
+  'folders.move.top': 'Top level',
+  'folders.move.none': 'There is no other place this folder can go.',
+  'folders.move.submit': 'Move',
+  'folders.delete': 'Delete',
+  'folders.delete.title': 'Delete {name}?',
+  'folders.delete.body':
+    'Its subfolders move up one level, and its links are removed. Its repositories stay in your library; they only leave this folder.',
+  'folders.delete.confirm': 'Delete the folder',
+  'details.folders': 'Folders',
+  'folders.picker.label': 'Folders of {name}',
+  'folders.picker.none': 'No folders yet. Make one under Folders in the sidebar.',
+  'triage.start': 'Start triage',
+  'triage.title': 'Triage: Unsorted',
+  'triage.back': 'Back to the library',
+  'triage.progress': '{done} of {total} sorted',
+  'triage.progressLabel': 'Triage progress',
+  'triage.position': '{position} of {count} in the queue',
+  'triage.note':
+    'It is in the queue because it has no tags and no folders. One tag or one folder takes it out.',
+  'triage.tagTitle': 'Tag it',
+  'triage.folderTitle': 'Or straight into a folder',
+  'triage.previous': 'Previous',
+  'triage.next': 'Next',
+  'triage.skip': 'Skip for this session',
+  'triage.open': 'Open on GitHub',
+  'triage.keys': 'Keyboard',
+  'triage.key.tag': 'Tag',
+  'triage.key.folder': 'Folder',
+  'triage.key.navigate': 'Next and previous',
+  'triage.key.skip': 'Skip',
+  'triage.key.open': 'Open',
+  'triage.done.title': 'The queue is empty',
+  'triage.done.body': 'Every repository is sorted. The next one you star or save will wait here.',
+  'triage.done.skipped': {
+    one: '1 repository was skipped for this session.',
+    other: '{count} repositories were skipped for this session.',
+  },
+  'triage.startOver': 'Start over',
+  'triage.skipped': 'Skipped {name} for this session.',
+  'triage.filed': 'Put {name} in {folder}.',
+  'owners.title': 'Owners',
+  'owners.auto': 'automatic, by owner',
+  'owners.more': {
+    one: '1 more owner',
+    other: '{count} more owners',
+  },
+  'owners.less': 'Show fewer',
+  'owners.kicker': 'Owner',
+  'owners.sub':
+    'An automatic group: everything you have from this owner, starred, your own or saved in the extension.',
+  'owners.link': '{login} on GitHub',
+  'folders.links': 'Folder links',
+  'lists.import.action': 'Import GitHub Lists',
+  'lists.import.working': 'Importing GitHub Lists…',
+  'lists.import.hint':
+    'Reads your GitHub Lists once and makes a top-level folder for each. Nothing is written to GitHub.',
+  'lists.import.done':
+    'Imported {lists} lists: {created} new folders, {reused} existing folders used again, {added} repositories filed.',
+  'folders.chip.none': 'No folder',
+  'folders.chip.more': '+{count}',
+  // Phase 4 review fixes: the tree repairs (L1) and the owners past the link cap (M5) in the
+  // import preview, the 'not in any list' filter (M6) and a Lists read that finds none (L10).
+  'import.preview.treeRepairs': {
+    one: '1 folder will be moved or renamed to keep the folder tree valid.',
+    other: '{count} folders will be moved or renamed to keep the folder tree valid.',
+  },
+  'import.preview.crowdedLinks': {
+    one: '1 repository or folder will have more than {max} links. Adding a link there is refused until some are removed.',
+    other:
+      '{count} repositories or folders will have more than {max} links. Adding a link there is refused until some are removed.',
+  },
+  'filters.notInList': 'Not in any GitHub list',
+  'lists.import.none': 'No GitHub Lists were found for this token. Nothing changed.',
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

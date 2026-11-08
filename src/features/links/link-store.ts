@@ -2,7 +2,8 @@
 // own SyncMeta, so links added on two devices both survive a Gist merge (PRD 3.7). An owner has
 // at most 50 live links and no URL twice (compared after normalization); a removal leaves a
 // tombstone, which counts for neither rule. A move rewrites the moved record only, unless the
-// owner's positions must be renumbered (link-order.ts). Folder owners are used from Phase 4.
+// owner's positions must be renumbered (link-order.ts). A folder owner (Phase 4, T4.13) must be
+// a live folder; deleting the folder ends its links (`removeOwnerLinks`, folder-store.ts).
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { Link } from '@/shared/db/types';
 import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
@@ -41,6 +42,7 @@ export type LinkError =
   | { readonly code: 'limit'; readonly max: number; readonly messageKey: MessageKey }
   | { readonly code: 'duplicate'; readonly existingId: string; readonly messageKey: MessageKey }
   | { readonly code: 'not-found'; readonly messageKey: MessageKey }
+  | { readonly code: 'owner-not-found'; readonly messageKey: MessageKey }
   | UserStoreError;
 
 export interface LinkStore {
@@ -58,6 +60,10 @@ export interface LinkStore {
 }
 
 const NOT_FOUND: LinkError = { code: 'not-found', messageKey: 'errors.links.notFound' };
+const OWNER_NOT_FOUND: LinkError = {
+  code: 'owner-not-found',
+  messageKey: 'errors.folders.notFound',
+};
 const TITLE_TOO_LONG: LinkError = {
   code: 'title-too-long',
   max: LINK_TITLE_MAX,
@@ -100,6 +106,15 @@ async function putLink(db: RepoOrganizerDb, link: Link): Promise<Link> {
   return valid;
 }
 
+/** A folder owner must be a live folder (T4.13); a repository owner is not checked. */
+async function ownerExists(db: RepoOrganizerDb, owner: LinkOwner): Promise<boolean> {
+  if ('repoId' in owner) {
+    return true;
+  }
+  const folder = await db.folders.get(owner.folderId);
+  return folder !== undefined && isLive(folder);
+}
+
 /** Checks the owner's rules for a new URL; null when the link may be added. */
 function addRefusal(live: readonly Link[], url: string): LinkError | null {
   if (live.length >= MAX_LINKS_PER_OWNER) {
@@ -127,7 +142,10 @@ function addLink(
   }
   const { db } = ctx;
   return guardedWrite(ctx, 'links.add', (meta) =>
-    db.transaction('rw', db.links, async () => {
+    db.transaction('rw', db.links, db.folders, async () => {
+      if (!(await ownerExists(db, owner))) {
+        return err(OWNER_NOT_FOUND);
+      }
       const live = await listByOwner(db, owner);
       const refusal = addRefusal(live, url.data);
       if (refusal !== null) {
@@ -212,6 +230,22 @@ function moveLink(
       return ok(await listByOwner(db, owner));
     }),
   );
+}
+
+/**
+ * Ends every live link of `owner` (a deleted folder, T4.13); returns how many. Runs inside the
+ * caller's transaction, which must cover `links`. Links of other owners are never touched.
+ */
+export async function removeOwnerLinks(
+  db: RepoOrganizerDb,
+  meta: WriteMeta,
+  owner: LinkOwner,
+): Promise<number> {
+  const live = await listByOwner(db, owner);
+  await db.links.bulkPut(
+    live.map((link) => linkRecordSchema.parse({ ...link, ...tombstoneMeta(meta, link) })),
+  );
+  return live.length;
 }
 
 export function createLinkStore(db: RepoOrganizerDb, deps: UserStoreDeps = {}): LinkStore {

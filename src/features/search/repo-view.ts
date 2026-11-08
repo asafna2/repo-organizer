@@ -1,13 +1,17 @@
 // RepoView (PRD 3.3): a repository joined in memory with what the user added to it. It is built
 // here, never stored, and search, filters and sort are pure functions over it. Phase 3 joins the
-// live tags, the note, the links (FR-17) and the saved state (FR-19); tombstones never join.
+// live tags, the note, the links (FR-17) and the saved state (FR-19); Phase 4 joins the folders
+// with their ancestors (FR-18, D43). Tombstones never join.
 // `searchText` holds the full name, description, topics, note, tag names, link titles and link
 // hostnames, never a link's path or query (T3.20). The user data argument is optional, so Phase
 // 2 callers that pass repositories only keep working. Build the views again when data changes:
 // indexing 10,000 repositories is a one-off cost outside the 50 ms query budget (NFR-04).
 import type {
+  Folder,
+  FolderItem,
   IsoDateTime,
   Link,
+  ListSnapshot,
   Note,
   Repo,
   RepoSources,
@@ -16,6 +20,8 @@ import type {
   Tag,
 } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { buildFolderTree, type FolderTree } from '@/features/folders/folder-tree';
+import { buildMembershipIndex, listIdsOf } from '@/features/github-lists/membership-index';
 import { linkHost } from '@/features/links/link-schema';
 import { normalizeSearchText } from './search';
 
@@ -42,6 +48,12 @@ export interface RepoView extends Repo {
   readonly note: string | null;
   /** Its live links (T3.19): the chip shows when it is above 0. Folder links do not count. */
   readonly linkCount: number;
+  /** The live folders it is in (live memberships of live folders), by id (FR-06). */
+  readonly folderIds: readonly string[];
+  /** `folderIds` and all of their ancestors, each once, by id: the folder filter (D43). */
+  readonly folderScopeIds: readonly string[];
+  /** The GitHub Lists that held it at the last read import, by id (T4.10). */
+  readonly listIds: readonly string[];
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -56,6 +68,20 @@ export interface RepoUserData {
   readonly noteByRepo: ReadonlyMap<number, string>;
   readonly linksByRepo: ReadonlyMap<number, readonly LinkText[]>;
   readonly savedAtByRepo: ReadonlyMap<number, IsoDateTime>;
+  readonly foldersByRepo: ReadonlyMap<number, RepoFolders>;
+  /** The lists of each repository, by REST id and by node id (an item may lack either). */
+  readonly listsByRepo: ReadonlyMap<number, readonly string[]>;
+  readonly listsByNode: ReadonlyMap<string, readonly string[]>;
+  /** Whether a Lists snapshot exists: the 'not in any list' filter is offered then (review M6). */
+  readonly listsKnown: boolean;
+  /** The live folder tree the memberships were counted against (the sidebar shows it). */
+  readonly folderTree: FolderTree;
+}
+
+/** The folders of one repository: where it is, and where it counts (with the ancestors). */
+export interface RepoFolders {
+  readonly direct: readonly string[];
+  readonly scope: readonly string[];
 }
 
 /** The records of the user data tables, as the stores list them; tombstones may be included. */
@@ -65,6 +91,10 @@ export interface UserDataRecords {
   readonly notes?: readonly Note[];
   readonly links?: readonly Link[];
   readonly savedRepos?: readonly SavedRepo[];
+  readonly folders?: readonly Folder[];
+  readonly folderItems?: readonly FolderItem[];
+  /** GitHub-derived, not user data: the last read of the Lists (T4.10). */
+  readonly listsSnapshot?: readonly ListSnapshot[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -72,6 +102,11 @@ export const EMPTY_USER_DATA: RepoUserData = {
   noteByRepo: new Map(),
   linksByRepo: new Map(),
   savedAtByRepo: new Map(),
+  foldersByRepo: new Map(),
+  listsByRepo: new Map(),
+  listsByNode: new Map(),
+  listsKnown: false,
+  folderTree: buildFolderTree([]),
 };
 
 function compareText(a: string, b: string): number {
@@ -108,15 +143,75 @@ function indexLinks(links: readonly Link[]): ReadonlyMap<number, readonly LinkTe
   return new Map([...byRepo].map(([repoId, entries]) => [repoId, entries.map((e) => e.text)]));
 }
 
+/**
+ * Each repository's live folders and, once each, their ancestors (D43). Only a live membership of
+ * a folder in the live tree counts; the tree is the one the sidebar shows (folder-tree.ts).
+ */
+function indexFolders(
+  tree: FolderTree,
+  items: readonly FolderItem[],
+): ReadonlyMap<number, RepoFolders> {
+  if (tree.byId.size === 0 || items.length === 0) {
+    return new Map();
+  }
+  const scopeOf = new Map(
+    [...tree.byId].map(([id, node]) => [id, [...node.ancestorIds, id]] as const),
+  );
+  const live = items.filter((item) => isLive(item) && tree.byId.has(item.folderId));
+  const byRepo = Map.groupBy(live, (item) => item.repoId);
+  return new Map(
+    [...byRepo].map(([repoId, entries]) => {
+      const direct = [...new Set(entries.map((entry) => entry.folderId))].toSorted(compareText);
+      const scope = new Set(direct.flatMap((id) => scopeOf.get(id) ?? []));
+      return [repoId, { direct, scope: [...scope].toSorted(compareText) }];
+    }),
+  );
+}
+
 /** Indexes the live records by repository; tombstones and taggings of deleted tags are left out. */
 export function indexUserData(records: UserDataRecords): RepoUserData {
   const { tags = [], repoTags = [], notes = [], links = [], savedRepos = [] } = records;
+  // Built once per change, here: the counts, the filter and the sidebar all use this tree.
+  const folderTree = buildFolderTree(records.folders ?? []);
   return {
     tagsByRepo: indexTags(tags, repoTags),
     noteByRepo: new Map(notes.filter(isLive).map((note) => [note.repoId, note.body])),
     linksByRepo: indexLinks(links),
     savedAtByRepo: new Map(savedRepos.filter(isLive).map((saved) => [saved.repoId, saved.savedAt])),
+    foldersByRepo: indexFolders(folderTree, records.folderItems ?? []),
+    ...indexLists(records.listsSnapshot ?? []),
+    folderTree,
   };
+}
+
+/** The lists of each repository, by REST id and by node id, from the Lists snapshot. */
+function indexLists(
+  snapshot: readonly ListSnapshot[],
+): Pick<RepoUserData, 'listsByRepo' | 'listsByNode' | 'listsKnown'> {
+  const index = buildMembershipIndex(snapshot);
+  const byRepo = Map.groupBy(
+    snapshot.flatMap((list) =>
+      list.items.flatMap((item) =>
+        item.repoId === null ? [] : [[item.repoId, list.listId] as const],
+      ),
+    ),
+    ([repoId]) => repoId,
+  );
+  return {
+    listsByRepo: new Map([...byRepo].map(([repoId, pairs]) => [repoId, pairs.map(([, id]) => id)])),
+    listsByNode: new Map([...index.keys()].map((nodeId) => [nodeId, listIdsOf(index, nodeId)])),
+    listsKnown: snapshot.length > 0,
+  };
+}
+
+/** The lists that hold `repo`, matched by REST id or by node id, each once, sorted. */
+function listIdsFor(repo: Repo, data: RepoUserData): readonly string[] {
+  const byRepo = data.listsByRepo.get(repo.id);
+  const byNode = repo.nodeId === null ? undefined : data.listsByNode.get(repo.nodeId);
+  if (byRepo === undefined && byNode === undefined) {
+    return [];
+  }
+  return [...new Set([...(byRepo ?? []), ...(byNode ?? [])])].toSorted(compareText);
 }
 
 // Query tokens never contain whitespace, so a line break keeps a token from matching across
@@ -150,6 +245,7 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
   const note = data.noteByRepo.get(repo.id) ?? null;
   const links = data.linksByRepo.get(repo.id) ?? [];
   const savedAt = data.savedAtByRepo.get(repo.id) ?? null;
+  const folders = data.foldersByRepo.get(repo.id);
   return {
     ...repo,
     sources: { ...repo.sources, saved: savedAt !== null },
@@ -161,6 +257,9 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     tagIds: tags.map((tag) => tag.id),
     note,
     linkCount: links.length,
+    folderIds: folders?.direct ?? [],
+    folderScopeIds: folders?.scope ?? [],
+    listIds: listIdsFor(repo, data),
   };
 }
 

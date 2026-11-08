@@ -32,8 +32,9 @@ describe('envelopeSchema', () => {
 });
 
 describe('messageDefinitions', () => {
-  it('lists the Phase 2 dashboard messages, accepted from extension pages only', () => {
+  it('lists the dashboard messages, accepted from extension pages only', () => {
     expect(Object.keys(messageDefinitions).toSorted()).toEqual([
+      'lists/import',
       'repos/list',
       'sync/cancel',
       'sync/start',
@@ -53,6 +54,25 @@ describe('messageDefinitions', () => {
     expect(start.safeParse({ mode: 'full', token: 'x' }).success).toBe(false);
     expect(messageDefinitions['sync/cancel'].request.safeParse({ extra: 1 }).success).toBe(false);
     expect(messageDefinitions['sync/status'].request.safeParse({}).success).toBe(true);
+  });
+
+  it('takes no payload for lists/import and answers its counts or the skip of gate G1', () => {
+    const { request, response } = messageDefinitions['lists/import'];
+    const imported = {
+      ...{ status: 'imported', lists: 2, foldersCreated: 1, foldersReused: 1 },
+      ...{ itemsAdded: 3, itemsSkipped: 0, requests: 2 },
+    };
+    const skipped = { status: 'skipped', reason: 'no-access', messageKey: 'errors.lists.noAccess' };
+
+    expect(request.safeParse({}).success).toBe(true);
+    expect(request.safeParse({ token: 'x' }).success).toBe(false);
+    expect(response.safeParse(imported).success).toBe(true);
+    expect(response.safeParse(skipped).success).toBe(true);
+    expect(response.safeParse({ ...imported, lists: -1 }).success).toBe(false);
+    expect(response.safeParse({ ...skipped, reason: 'offline' }).success).toBe(false);
+    expect(response.safeParse({ ...skipped, messageKey: 'errors.github.auth' }).success).toBe(
+      false,
+    );
   });
 
   it('limits repos/list to pages of 1 to 500 records', () => {

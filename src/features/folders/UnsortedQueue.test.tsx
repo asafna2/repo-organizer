@@ -1,0 +1,203 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
+import { createRepoStore } from '@/features/corpus/repo-store';
+import type { SyncStatusState } from '@/features/corpus/use-sync-status';
+import { LibraryRoute } from '@/features/dashboard-ui/LibraryRoute';
+import { createUserStores } from '@/features/dashboard-ui/user-stores';
+import { getDb } from '@/shared/db/db';
+import { en } from '@/shared/i18n/en';
+import { isLive } from '@/shared/sync-meta/sync-meta';
+
+// T4.08, FR-07, D19: the triage queue at #/unsorted holds every unsorted repository from all
+// sources. From the keyboard alone: t focuses the tag field, f the folder tree, j and k move,
+// s skips for this session (nothing is stored), o opens the repository on GitHub. One tag or one
+// folder takes a repository out of the queue and the next one comes up; the progress counts
+// what this session sorted.
+const NOW = Date.parse('2026-11-03T10:00:00Z');
+
+const idleSync: SyncStatusState = {
+  progress: null,
+  status: null,
+  error: null,
+  authFailed: false,
+  start: vi.fn(),
+  cancel: vi.fn(),
+};
+
+function renderAt(hash: string) {
+  window.history.replaceState(null, '', hash);
+  return renderIn(
+    'en',
+    <LibraryRoute
+      listMode="cards"
+      onListModeChange={vi.fn()}
+      sync={idleSync}
+      now={NOW}
+      onNavigate={vi.fn()}
+    />,
+  );
+}
+
+function press(key: string): void {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key });
+}
+
+function current(): string {
+  const card = screen.getByRole('article');
+  return plain(within(card).getByRole('heading', { level: 2 }).textContent);
+}
+
+// Each step writes to IndexedDB and waits for the live read, which a full parallel run slows.
+const STEP_WAIT = { timeout: 5000 };
+
+async function currentIs(name: string): Promise<void> {
+  await waitFor(() => {
+    expect(current()).toBe(name);
+  }, STEP_WAIT);
+}
+
+function tagCurrent(tag: string): void {
+  press('t');
+  const field = screen.getByRole('combobox', { name: en['tags.picker.label'] });
+  expect(document.activeElement).toBe(field);
+  fireEvent.change(field, { target: { value: tag } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+}
+
+function fileCurrent(): void {
+  press('f');
+  const item = document.activeElement;
+  expect(item?.getAttribute('role')).toBe('treeitem');
+  fireEvent.keyDown(item ?? document.body, { key: ' ' });
+}
+
+let research = '';
+
+beforeEach(async () => {
+  stubElementWidth(1000);
+  vi.stubGlobal('scrollTo', vi.fn());
+  const db = getDb();
+  await Promise.all(
+    [db.repos, db.tags, db.repoTags, db.folders, db.folderItems, db.savedRepos].map((table) =>
+      table.clear(),
+    ),
+  );
+  await createRepoStore(db).putMany(
+    Array.from({ length: 12 }, (_, index) => storedRepo(index + 1)),
+  );
+  const stores = createUserStores(db);
+  const folder = await stores.folders.create({ name: 'Research' });
+  research = folder.success ? folder.data.id : '';
+  await stores.folderItems.add(research, 11);
+  const tag = await stores.tags.ensure('kept');
+  await stores.repoTags.add(12, tag.success ? tag.data.id : '');
+});
+
+describe('UnsortedQueue', () => {
+  it(
+    'triages 10 repositories from the keyboard alone, and stores no skip',
+    { timeout: 30_000 },
+    async () => {
+      renderAt('#/unsorted');
+      expect(
+        await screen.findByRole('heading', { level: 1, name: en['triage.title'] }),
+      ).toBeDefined();
+      await currentIs('example-user/repo-1');
+      expect(plain(screen.getByText(/in the queue$/u).textContent)).toBe('1 of 10 in the queue');
+
+      press('j');
+      await currentIs('example-user/repo-2');
+      press('k');
+      await currentIs('example-user/repo-1');
+
+      tagCurrent('maps');
+      await currentIs('example-user/repo-2');
+      fileCurrent();
+      await currentIs('example-user/repo-3');
+      press('s');
+      await currentIs('example-user/repo-4');
+      for (const repo of [4, 5, 6, 7, 8, 9, 10]) {
+        if (repo % 2 === 0) {
+          tagCurrent('maps');
+        } else {
+          fileCurrent();
+        }
+        if (repo < 10) {
+          await currentIs(`example-user/repo-${String(repo + 1)}`);
+        }
+      }
+
+      expect(await screen.findByRole('heading', { level: 2, name: en['triage.done.title'] }));
+      expect(plain(screen.getByText(/^[0-9]+ of [0-9]+ sorted$/u).textContent)).toBe(
+        '9 of 10 sorted',
+      );
+      const progress = screen.getByRole('progressbar', { name: en['triage.progressLabel'] });
+      expect(progress.getAttribute('aria-valuenow')).toBe('9');
+      expect(progress.getAttribute('aria-valuemax')).toBe('10');
+      const db = getDb();
+      const tagged = (await db.repoTags.toArray()).filter(isLive).map((row) => row.repoId);
+      const filed = (await db.folderItems.toArray()).filter(isLive).map((row) => row.repoId);
+      expect([...tagged, ...filed].toSorted((a, b) => a - b)).toEqual([
+        1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+      ]);
+      expect(await fakeBrowser.storage.local.get(null)).toEqual({});
+
+      fireEvent.click(screen.getByRole('button', { name: en['triage.startOver'] }));
+      await currentIs('example-user/repo-3');
+    },
+  );
+
+  it(
+    'moves with the physical J and K keys under the Hebrew layout (review H1)',
+    {
+      timeout: 15_000,
+    },
+    async () => {
+      renderAt('#/unsorted');
+      await currentIs('example-user/repo-1');
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ח', code: 'KeyJ' });
+      await currentIs('example-user/repo-2');
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ל', code: 'KeyK' });
+      await currentIs('example-user/repo-1');
+    },
+  );
+
+  it('does not act on letters typed in the tag field', async () => {
+    renderAt('#/unsorted');
+    await currentIs('example-user/repo-1');
+    press('t');
+    const field = screen.getByRole('combobox', { name: en['tags.picker.label'] });
+
+    fireEvent.keyDown(field, { key: 's' });
+    fireEvent.keyDown(field, { key: 'j' });
+    expect(current()).toBe('example-user/repo-1');
+  });
+
+  it('opens the repository on GitHub in a new tab with o', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    renderAt('#/unsorted');
+    await currentIs('example-user/repo-1');
+
+    press('o');
+    expect(open).toHaveBeenCalledWith(
+      'https://github.com/example-user/repo-1',
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
+
+  it('goes back to the library, and starts from the unsorted view', async () => {
+    renderAt('#/?unsorted=1');
+    fireEvent.click(await screen.findByRole('button', { name: en['triage.start'] }));
+    expect(window.location.hash).toBe('#/unsorted');
+    await currentIs('example-user/repo-1');
+
+    fireEvent.click(screen.getByRole('button', { name: en['triage.back'] }));
+    expect(window.location.hash).toBe('#/');
+  });
+});

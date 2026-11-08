@@ -28,18 +28,22 @@ const V2_TABLES = [
   'tags',
 ];
 
+const V3_TABLES = [...V2_TABLES, 'folderItems', 'folders', 'listsSnapshot'].toSorted();
+
+const SYNC_META = { updatedAt: '2026-11-03T09:30:00.000Z', deletedAt: null, deviceId: 'device-1' };
+
 function indexPaths(table: Table): readonly string[] {
   return table.schema.indexes
     .map(({ keyPath }) => (typeof keyPath === 'string' ? keyPath : (keyPath ?? []).join('+')))
     .toSorted();
 }
 
-describe('createDb (Dexie v2 on fake-indexeddb)', () => {
-  it('opens version 2 with the tables of PRD 3.4', async () => {
+describe('createDb (Dexie v3 on fake-indexeddb)', () => {
+  it('opens version 3 with the tables of PRD 3.4', async () => {
     await db.open();
 
-    expect(db.verno).toBe(2);
-    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V2_TABLES);
+    expect(db.verno).toBe(3);
+    expect(db.tables.map((table) => table.name).toSorted()).toEqual(V3_TABLES);
     expect(db.repos.schema.primKey.keyPath).toBe('id');
     expect(db.repos.schema.indexes.map((index) => index.keyPath).toSorted()).toEqual([
       'fullName',
@@ -157,7 +161,7 @@ describe('version 2 (Phase 3 user data)', () => {
     expect(v1.verno).toBe(1);
     v1.close();
 
-    const v2 = createDb(name);
+    const v2 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 2));
     try {
       await v2.open();
       expect(v2.verno).toBe(2);
@@ -172,6 +176,127 @@ describe('version 2 (Phase 3 user data)', () => {
       expect(await v2.savedRepos.count()).toBe(0);
     } finally {
       await v2.delete();
+    }
+  });
+});
+
+describe('version 3 (Phase 4 folders and the Lists snapshot)', () => {
+  const folder = {
+    id: 'folder-1',
+    parentId: null,
+    name: 'Research',
+    description: null,
+    position: 1024,
+    githubList: null,
+    ...SYNC_META,
+  };
+
+  it('has the keys and indexes of PRD 3.4: no index on parentId', async () => {
+    await db.open();
+
+    expect(db.folders.schema.primKey.keyPath).toBe('id');
+    expect(indexPaths(db.folders)).toEqual([]);
+    expect(db.folderItems.schema.primKey.keyPath).toEqual(['folderId', 'repoId']);
+    expect(indexPaths(db.folderItems)).toEqual(['folderId', 'repoId']);
+    expect(db.listsSnapshot.schema.primKey.keyPath).toBe('listId');
+    expect(indexPaths(db.listsSnapshot)).toEqual([]);
+  });
+
+  it('keeps one membership per folder and repository, and a repository in several folders', async () => {
+    await db.folders.bulkPut([folder, { ...folder, id: 'folder-2', name: 'Tools' }]);
+    await db.folderItems.bulkPut([
+      { folderId: 'folder-1', repoId: 1001, ...SYNC_META },
+      { folderId: 'folder-1', repoId: 1001, ...SYNC_META, deletedAt: SYNC_META.updatedAt },
+      { folderId: 'folder-2', repoId: 1001, ...SYNC_META },
+    ]);
+
+    expect(await db.folderItems.count()).toBe(2);
+    expect(await db.folderItems.where('repoId').equals(1001).count()).toBe(2);
+    expect(await db.folderItems.where('folderId').equals('folder-1').count()).toBe(1);
+    expect(await db.folderItems.get(['folder-1', 1001])).toMatchObject({
+      deletedAt: SYNC_META.updatedAt,
+    });
+  });
+
+  it('stores a Lists snapshot by list id', async () => {
+    const snapshot = {
+      listId: 'UL_example_1',
+      name: 'Reading',
+      description: null,
+      isPrivate: true,
+      items: [{ nodeId: 'R_example_1001', repoId: 1001 }],
+      fetchedAt: '2026-11-03T09:30:00.000Z',
+      folderId: 'folder-reading',
+    };
+    await db.listsSnapshot.put(snapshot);
+
+    expect(await db.listsSnapshot.get('UL_example_1')).toEqual(snapshot);
+  });
+
+  it('migrates a version 2 database and keeps every table and row of it', async () => {
+    const name = `test-migrate-v2-${crypto.randomUUID()}`;
+    const v2 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 2));
+    const rows = {
+      repos: [sampleRepo(), sampleRepo({ id: 1002, fullName: 'example-org/two' })],
+      syncState: [{ ...initialSyncState('owned'), lastFullAt: '2026-11-02T09:30:00Z' }],
+      meta: [{ key: 'deviceId', value: 'device-1' }],
+      tags: [{ id: 'tag-1', name: 'React', normalized: 'react', color: null, ...SYNC_META }],
+      repoTags: [{ repoId: 1001, tagId: 'tag-1', origin: 'manual', ...SYNC_META }],
+      notes: [{ repoId: 1001, body: 'הערה', ...SYNC_META }],
+      backups: [{ id: 'backup-1', createdAt: SYNC_META.updatedAt, reason: 'import', file: {} }],
+      links: [
+        {
+          id: 'link-1',
+          repoId: null,
+          folderId: 'folder-1',
+          url: 'https://example.com/',
+          title: 'example.com',
+          position: 1024,
+          createdAt: SYNC_META.updatedAt,
+          ...SYNC_META,
+        },
+      ],
+      savedRepos: [
+        {
+          repoId: 1002,
+          nodeId: null,
+          fullName: 'example-org/two',
+          savedAt: SYNC_META.updatedAt,
+          importBatchId: null,
+          ...SYNC_META,
+        },
+      ],
+      importBatches: [
+        {
+          id: 'batch-1',
+          ownerLogin: 'example-org',
+          originDeviceId: 'device-1',
+          createdAt: SYNC_META.updatedAt,
+          createdFolderIds: [],
+          items: [],
+          undoneAt: null,
+          ...SYNC_META,
+        },
+      ],
+    };
+    for (const [table, records] of Object.entries(rows)) {
+      await v2.table(table).bulkPut(records);
+    }
+    v2.close();
+
+    const v3 = createDb(name);
+    try {
+      await v3.open();
+      expect(v3.verno).toBe(3);
+      expect(v3.tables.map((table) => table.name).toSorted()).toEqual(V3_TABLES);
+      for (const [table, records] of Object.entries(rows)) {
+        expect(await v3.table(table).toArray()).toEqual(records);
+      }
+      expect(await v3.folders.count()).toBe(0);
+      expect(await v3.folderItems.count()).toBe(0);
+      expect(await v3.listsSnapshot.count()).toBe(0);
+    } finally {
+      await v3.delete();
     }
   });
 });

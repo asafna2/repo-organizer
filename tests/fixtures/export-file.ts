@@ -1,4 +1,5 @@
 import type { ExportFile, Link } from '../../src/shared/db/types';
+import { folderFixture, folderItemFixture } from './folders';
 
 // Synthetic export files for the export and import tests (owner `example-org` only).
 
@@ -75,6 +76,35 @@ export function exportFileFixture(overrides: Partial<ExportFile> = {}): ExportFi
 export function v1FileFixture(): Readonly<Record<string, unknown>> {
   const entries = Object.entries(exportFileFixture()).filter(([key]) => !V2_ONLY.has(key));
   return { ...Object.fromEntries(entries), schemaVersion: 1 };
+}
+
+/**
+ * The valid file plus a folder tree: Research with its subfolder Papers, and a deleted Old; 101
+ * in Papers, 102 in Research (and once in Old, now ended); and a link owned by Research.
+ */
+export function folderFileFixture(overrides: Partial<ExportFile> = {}): ExportFile {
+  return exportFileFixture({
+    folders: [
+      folderFixture('folder-a', { name: 'Research' }),
+      folderFixture('folder-b', { name: 'Papers', parentId: 'folder-a' }),
+      folderFixture('folder-c', { name: 'Old', position: 2048, deletedAt: FILE_STAMP }),
+    ],
+    folderItems: [
+      folderItemFixture('folder-a', 102),
+      folderItemFixture('folder-b', 101),
+      folderItemFixture('folder-c', 102, { deletedAt: FILE_STAMP }),
+    ],
+    links: [
+      linkFixture(),
+      linkFixture({
+        id: 'link-f',
+        repoId: null,
+        folderId: 'folder-a',
+        url: 'https://example.com/folder',
+      }),
+    ],
+    ...overrides,
+  });
 }
 
 /** A file with no user records at all. */
