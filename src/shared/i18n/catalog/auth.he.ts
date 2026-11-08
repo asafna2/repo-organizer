@@ -26,6 +26,14 @@ export const authHe: CatalogShape<typeof authEn> = {
   'onboarding.sync.body':
     'התוסף קורא עכשיו את הכוכבים והריפוזיטוריז שלך. כמה אלפים לוקחים בערך דקה, ואפשר להתחיל לעיין כבר עכשיו.',
   'onboarding.sync.open': 'פתיחת הספרייה',
+  'onboarding.sync.result': {
+    one: 'בספרייה עכשיו: {stars} וריפו אחד שלך',
+    other: 'בספרייה עכשיו: {stars} ו-{count} ריפוזיטוריז שלך',
+  },
+  'onboarding.sync.stars': {
+    one: 'כוכב אחד',
+    other: '{count} כוכבים',
+  },
   'token.steps.create': 'יוצרים טוקן מסוג fine-grained ב-GitHub',
   'token.steps.createLink': 'פתיחת דף יצירת הטוקן',
   'token.steps.access': 'תחת {section} בוחרים {choice}',

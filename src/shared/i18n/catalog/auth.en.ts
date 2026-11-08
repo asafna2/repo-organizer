@@ -28,6 +28,15 @@ export const authEn = {
   'onboarding.sync.body':
     'The extension is reading your stars and repos now. A few thousand take about a minute, and you can start browsing right away.',
   'onboarding.sync.open': 'Open the library',
+  // Try-out 2026-11-08: what the first sync brought in. `count` is the user's own repos.
+  'onboarding.sync.result': {
+    one: 'Now in your library: {stars} and 1 repo of your own',
+    other: 'Now in your library: {stars} and {count} of your own repos',
+  },
+  'onboarding.sync.stars': {
+    one: '1 star',
+    other: '{count} stars',
+  },
   'token.steps.create': 'Create a fine-grained token on GitHub',
   'token.steps.createLink': 'Open the token creation page',
   'token.steps.access': 'Under {section}, choose {choice}',

@@ -1,6 +1,7 @@
 // The steps of the onboarding wizard (T2.16): the stepper, welcome, the token and the first sync.
 import { useState, type ReactElement } from 'react';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
+import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
@@ -128,7 +129,13 @@ export function TokenStep({ onBack, onConnected }: TokenStepProps): ReactElement
   );
 }
 
-export function SyncStep({ onDone }: { readonly onDone: () => void }): ReactElement {
+export interface SyncStepProps {
+  readonly onDone: () => void;
+  /** The sync state, when the caller follows it; the step follows it itself by default. */
+  readonly sync?: SyncStatusState;
+}
+
+export function SyncStep({ onDone }: SyncStepProps): ReactElement {
   const { t } = useT();
   const now = useNow();
   return (
