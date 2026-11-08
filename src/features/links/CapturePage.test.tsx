@@ -87,4 +87,22 @@ describe('CapturePage', () => {
       { timeout: 3000 },
     );
   });
+
+  // UI review L6: a dashboard tab that was moved here goes back to its route instead of closing,
+  // so it says that, not "This tab closes now."
+  it('says it goes back, not that it closes, in a tab with history', async () => {
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    window.history.pushState(null, '', '#/capture?at=1');
+    renderPage();
+    await saveTo('example-org/beacon');
+
+    expect(await screen.findByText(en['capture.goingBack'])).toBeTruthy();
+    expect(screen.queryByText(en['capture.closing'])).toBeNull();
+    await vi.waitFor(
+      () => {
+        expect(back).toHaveBeenCalledOnce();
+      },
+      { timeout: 3000 },
+    );
+  });
 });

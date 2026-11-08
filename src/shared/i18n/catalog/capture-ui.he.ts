@@ -36,6 +36,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
   'capture.undone': 'הקישור הוסר שוב.',
   'capture.openInDashboard': 'פתיחה בלוח',
   'capture.closing': 'הקישור נשמר. הטאב הזה נסגר עכשיו.',
+  'capture.goingBack': 'הקישור נשמר. חוזרים ללוח.',
   'capture.nothing':
     'אין כרגע מה לשמור. בקליק ימני על דף או על קישור אפשר לבחור "שמירה כקישור לריפו…", או ללחוץ על סמל התוסף בטאב שרוצים לשמור.',
   'errors.capture.readFailed': 'לא הצלחנו לקרוא את הספרייה. אפשר לסגור ולנסות שוב.',

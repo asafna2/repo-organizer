@@ -40,6 +40,7 @@ export const captureUiEn = {
   'capture.undone': 'The link was taken out again.',
   'capture.openInDashboard': 'Open in dashboard',
   'capture.closing': 'Link saved. This tab closes now.',
+  'capture.goingBack': 'Link saved. Going back to the dashboard.',
   'capture.nothing':
     'Nothing waits to be saved. Right-click a page or a link and choose "Save as a link to a repository…", or click the extension icon on the tab to save.',
   'errors.capture.readFailed': 'The library could not be read. Close this and try again.',
