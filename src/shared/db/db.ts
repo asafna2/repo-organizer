@@ -8,6 +8,7 @@ import type {
   Folder,
   FolderItem,
   FollowUp,
+  ForkStatus,
   ImportBatch,
   Link,
   ListSnapshot,
@@ -46,6 +47,8 @@ export class RepoOrganizerDb extends Dexie {
   declare readonly undoItems: Table<UndoItem, [string, number]>;
   // Version 6 (Phase 7, security review M3): notes from before edits on github.com (device state).
   declare readonly noteVersions: EntityTable<NoteVersion, 'repoId'>;
+  // Version 7 (round 3, T11.06 brought forward): how each own fork stands (GitHub-derived).
+  declare readonly forkStatus: EntityTable<ForkStatus, 'repoId'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);

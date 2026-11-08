@@ -3,7 +3,7 @@
 // migration).
 import type { Transaction } from 'dexie';
 import { z } from 'zod';
-import type { MetaEntry, Repo, SyncKey, SyncState } from './types';
+import type { ForkStatus, MetaEntry, Repo, SyncKey, SyncState } from './types';
 
 export const DB_NAME = 'repo-organizer';
 
@@ -167,6 +167,23 @@ export const metaEntrySchema: z.ZodType<MetaEntry> = z.discriminatedUnion('key',
     .readonly(),
   z.object({ key: z.literal('lastStamp'), value: isoDateTime }).readonly(),
 ]);
+
+/** At most this many commits ahead or behind are kept; GitHub's compare counts stay far below. */
+export const FORK_COUNT_MAX = 10_000_000;
+
+/** A row of `forkStatus` (version 7): GitHub-derived, so it is validated on every write. */
+export const forkStatusRecordSchema: z.ZodType<ForkStatus> = z
+  .object({
+    repoId: z.number().int().positive(),
+    fullName: z.string().min(3).max(REPO_FIELD_CAPS.fullName),
+    parentFullName: z.string().min(3).max(REPO_FIELD_CAPS.fullName).nullable(),
+    parentKey: z.string().min(3).max(REPO_FIELD_CAPS.fullName).nullable(),
+    state: z.enum(['identical', 'ahead', 'behind', 'diverged']).nullable(),
+    aheadBy: z.number().int().min(0).max(FORK_COUNT_MAX),
+    behindBy: z.number().int().min(0).max(FORK_COUNT_MAX),
+    checkedAt: isoDateTime,
+  })
+  .readonly();
 
 /** The state of a sync source that has never run. */
 export function initialSyncState(key: SyncKey): SyncState {

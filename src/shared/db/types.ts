@@ -319,6 +319,34 @@ export interface FollowUp extends SyncMeta {
   readonly lastNotifiedAt: IsoDateTime | null;
 }
 
+// Round 3 (the user's item 17, T11.06 brought forward): fork status.
+
+/** How a fork stands against its upstream, in GitHub's compare words. */
+export type ForkState = 'identical' | 'ahead' | 'behind' | 'diverged';
+
+/**
+ * A row of `forkStatus` (key `repoId`; indexes `checkedAt`, `parentKey`): how one of the viewer's
+ * own forks stands against its upstream, from `GET /repos/{fork}` and the compare of the two
+ * default branches. GitHub-derived like the Lists snapshot: no SyncMeta, never exported or synced;
+ * refreshed at most daily (fork-refresh.ts) and on demand.
+ */
+export interface ForkStatus {
+  readonly repoId: number;
+  /** The fork, `owner/name`, as the check saw it. */
+  readonly fullName: string;
+  /** The upstream (`parent`), `owner/name`; null when GitHub named none. */
+  readonly parentFullName: string | null;
+  /** `parentFullName` in lower case, so the upstream's page finds "you have a fork". */
+  readonly parentKey: string | null;
+  /** null: the last check could not compare (no parent, a missing branch, no common history). */
+  readonly state: ForkState | null;
+  /** Commits the fork has that the upstream lacks. */
+  readonly aheadBy: number;
+  /** Commits the upstream has that the fork lacks. */
+  readonly behindBy: number;
+  readonly checkedAt: IsoDateTime;
+}
+
 /** A repository that the user data of an export file refers to (PRD 3.3). */
 export interface RepoRef {
   readonly id: number;
