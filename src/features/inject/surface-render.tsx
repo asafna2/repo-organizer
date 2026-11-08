@@ -97,8 +97,9 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
 }
 
 /**
- * UI security review L-3: the panel is the same for every repository until the person opens it,
- * so the page asks for no summary of the repository here.
+ * The panel of a repository page. The page asks for no summary of the repository here (security
+ * review LOW-3): since D56 (round 3) the closed panel says only the library state, which it asks
+ * for itself (`annotations/state`); notes, links and tags wait for "Show details".
  */
 function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
   const title = findRepoTitle(scope.document, page.fullName);

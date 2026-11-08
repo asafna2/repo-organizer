@@ -61,7 +61,8 @@ async function searchTags(tags: TagStore, query: string, limit: number): Promise
 
 /**
  * The viewer's own stars or repositories tab. Security review LOW-3: a repository page asks for no
- * summary since UI review L-3 (its closed panel is the same for every repository), so it gets none.
+ * summary (its closed panel shows only the library state, `annotations/state`, since D56 of round
+ * 3; notes, links and tags wait for "Show details"), so it gets none.
  */
 function mayReadSummaries(sender: SenderInfo, viewerLogin: string | null): boolean {
   const page = detectPage(sender.url ?? '', viewerLogin);

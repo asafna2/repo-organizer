@@ -61,16 +61,16 @@ function OutcomeLine({ outcome }: { readonly outcome: Outcome }): ReactElement {
  * Code review L7: what the last restore did, and the note stamp of the version it left; a version
  * with another stamp (new edits on github.com while the pane is open) starts the title over.
  */
-interface Result {
+interface RestoreResult {
   readonly outcome: Outcome;
   readonly stamp: string | null;
 }
 
-const IDLE: Result = { outcome: { kind: 'idle' }, stamp: null };
+const IDLE: RestoreResult = { outcome: { kind: 'idle' }, stamp: null };
 
 /** One restore at a time (UI review L2), and its result with the stamp it left (L7). */
 function useRestore(store: NoteVersionStore, repoId: number) {
-  const [result, setResult] = useState<Result>(IDLE);
+  const [result, setResult] = useState<RestoreResult>(IDLE);
   const restoring = useRef(false);
   const restore = (version: NoteVersion): void => {
     if (restoring.current) {
