@@ -183,12 +183,7 @@ function ValidImport(props: OwnerImportRouteProps): ReactElement {
   return (
     <>
       {earlier === null ? null : (
-        <ImportProgress
-          key={earlier.batchId}
-          {...{ login: props.login, now }}
-          initial={earlier}
-          onAgain={() => undefined}
-        />
+        <ImportProgress key={earlier.batchId} {...{ login: props.login, now }} initial={earlier} />
       )}
       <ImportFlow {...props} />
     </>

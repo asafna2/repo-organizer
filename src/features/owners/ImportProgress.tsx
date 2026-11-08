@@ -2,7 +2,9 @@
 // background, read again every 1.5 seconds while stars are written, wait for the shared budget
 // (with when the next one may start) or an undo runs, and left alone once done or undone. Undo
 // is offered only when the background allows it; otherwise the reason shows (undoBlockedBy).
-import { useEffect, useState, type ReactElement } from 'react';
+// UI review L3: a read still out skips the next tick (no answers out of order), Undo is sent once
+// however often it is clicked, and "Import more" shows only where the card can start one.
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
@@ -15,7 +17,8 @@ export interface ImportProgressProps {
   readonly login: string;
   readonly initial: ImportStatusView;
   readonly now: number;
-  readonly onAgain: () => void;
+  /** Starts another import of the owner; without it the card offers none. */
+  readonly onAgain?: (() => void) | undefined;
 }
 
 const MOVING: ReadonlySet<ImportStatusView['state']> = new Set(['running', 'waiting', 'undoing']);
@@ -24,12 +27,19 @@ function useImportStatus(login: string, initial: ImportStatusView) {
   const [status, setStatus] = useState(initial);
   const [error, setError] = useState<MessageKey | null>(null);
   const moving = MOVING.has(status.state);
+  const reading = useRef(false);
+  const undoing = useRef(false);
   useEffect(() => {
     if (!moving) {
       return undefined;
     }
     const timer = setInterval(() => {
+      if (reading.current) {
+        return;
+      }
+      reading.current = true;
       void sendMessage('owner/importStatus', { login, batchId: status.batchId }).then((answer) => {
+        reading.current = false;
         if (answer.success && answer.data.status !== null) {
           setStatus(answer.data.status);
         }
@@ -40,7 +50,12 @@ function useImportStatus(login: string, initial: ImportStatusView) {
     };
   }, [login, moving, status.batchId]);
   const undo = (): void => {
+    if (undoing.current) {
+      return;
+    }
+    undoing.current = true;
     void sendMessage('owner/undoImport', { login, batchId: status.batchId }).then((answer) => {
+      undoing.current = false;
       if (answer.success) {
         setStatus(answer.data.status);
         setError(null);
@@ -99,7 +114,7 @@ export function ImportProgress(props: ImportProgressProps): ReactElement {
             {t('ownerImport.undo')}
           </button>
         ) : null}
-        {MOVING.has(status.state) ? null : (
+        {MOVING.has(status.state) || props.onAgain === undefined ? null : (
           <button
             type="button"
             onClick={props.onAgain}
