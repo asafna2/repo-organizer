@@ -53,6 +53,10 @@ async function openFromToolbar(context: BrowserContext): Promise<Page> {
   const shown = label.replace(/[\u2068\u2069]/gu, '');
   // React renders inside the closed root after the host is placed: poll its text.
   await expect.poll(async () => (await pieceTexts(site, 'toolbar')).join(' ')).toContain(shown);
+  // D56 (the user's item 16): the bar says how much of the owner the library holds.
+  await expect
+    .poll(async () => (await pieceTexts(site, 'toolbar')).join(' '))
+    .toContain(`In your library: 0 of ${String(DATASET.team)}`);
   await clickButton(site, label);
   // `dashboard/open` moves the open dashboard tab to the route, or opens a new tab.
   const onRoute = () => context.pages().find((each) => each.url().endsWith(ROUTE));

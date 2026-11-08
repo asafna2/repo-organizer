@@ -114,6 +114,43 @@ export async function clickButton(page: Page, label: string): Promise<void> {
 }
 
 /**
+ * Security review LOW-4: the computed values of `properties` on the injected button named by
+ * `label` (or by its text), read inside the closed root through DevTools.
+ */
+export async function buttonStyle(
+  page: Page,
+  label: string,
+  properties: readonly string[],
+): Promise<readonly string[]> {
+  const root = await documentTree(page);
+  const button = allNodes(root).find(
+    (node) =>
+      node.nodeName === 'BUTTON' &&
+      (attribute(node, 'aria-label') === label || textOf(node).trim() === label),
+  );
+  if (button === undefined) {
+    throw new Error(`No injected button "${label}".`);
+  }
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { object } = (await cdp.send('DOM.resolveNode', {
+      backendNodeId: button.backendNodeId,
+    })) as { readonly object: { readonly objectId: string } };
+    const { result } = (await cdp.send('Runtime.callFunctionOn', {
+      objectId: object.objectId,
+      functionDeclaration:
+        'function (names) { const style = getComputedStyle(this); ' +
+        'return names.map((name) => style.getPropertyValue(name)); }',
+      arguments: [{ value: properties }],
+      returnByValue: true,
+    })) as { readonly result: { readonly value: readonly string[] } };
+    return result.value;
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/**
  * Which way each arrow (an svg with `className`) inside the pieces of `kind` points, in page
  * order, by the same rule as direction-checks.ts `pointing`, which runs on each element (T7.28).
  */

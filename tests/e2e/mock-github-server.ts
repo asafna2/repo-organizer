@@ -214,9 +214,39 @@ function route(dataset: MockDataset, request: RouteRequest, response: ServerResp
     sendPage(response, url, starredFor(dataset, stars));
   } else if (path.startsWith('/user/starred/')) {
     starRoute(method, path, stars, response);
-  } else if (!teamRoute(dataset, url, response)) {
+  } else if (!teamRoute(dataset, url, response) && !forkRoute(dataset, url, response)) {
     send(response, 404, { message: 'Not Found' });
   }
+}
+
+/**
+ * Round 3 (the user's item 17): an owned fork of the dataset as `GET /repos/{fork}`, with its
+ * upstream example-org/<same name>, and the compare of the two, two commits behind; else false.
+ */
+function forkRoute(dataset: MockDataset, url: URL, response: ServerResponse): boolean {
+  const forks = Array.from({ length: dataset.owned }, (_, index) =>
+    ownedRepoJson(index, dataset),
+  ).filter((repo) => repo.fork);
+  const fork = forks.find((repo) => url.pathname === `/repos/${repo.full_name}`);
+  if (fork !== undefined) {
+    const parent = { ...fork, full_name: `example-org/${fork.name}`, default_branch: 'main' };
+    send(response, 200, { ...fork, default_branch: 'main', parent });
+    return true;
+  }
+  const upstream = forks.find((repo) =>
+    url.pathname.startsWith(`/repos/example-org/${repo.name}/compare/`),
+  );
+  if (upstream !== undefined) {
+    send(response, 200, {
+      status: 'behind',
+      ahead_by: 0,
+      behind_by: 2,
+      total_commits: 0,
+      commits: [],
+    });
+    return true;
+  }
+  return false;
 }
 
 interface RouteRequest {
@@ -228,7 +258,14 @@ interface RouteRequest {
 /** T7.25: the owner TEAM_OWNER as `GET /users/{owner}` and its public repositories; else false. */
 function teamRoute(dataset: MockDataset, url: URL, response: ServerResponse): boolean {
   if (url.pathname === `/users/${TEAM_OWNER}`) {
-    send(response, 200, { login: TEAM_OWNER, id: 503, type: 'Organization' });
+    // Round 3 (D56): `public_repos`, the M of the owner bar's "N of M".
+    const publicRepos = dataset.team ?? 0;
+    send(response, 200, {
+      login: TEAM_OWNER,
+      id: 503,
+      type: 'Organization',
+      public_repos: publicRepos,
+    });
     return true;
   }
   if (url.pathname === `/orgs/${TEAM_OWNER}/repos`) {

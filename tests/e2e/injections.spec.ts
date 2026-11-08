@@ -8,7 +8,7 @@
 // parent the page made invisible opens no details.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
-import { clickButton, pieceTexts } from './closed-shadow';
+import { buttonStyle, clickButton, pieceTexts } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -21,6 +21,8 @@ const STARS = 'https://github.com/example-user?tab=stars';
 const REPOS = 'https://github.com/example-user?tab=repositories';
 const REPO = 'https://github.com/example-org/atlas-00000';
 const DRIFT = 'https://github.com/example-user?tab=stars&drift=1';
+const FORK_PATH = '/example-user/toolkit-001';
+const UPSTREAM_PATH = '/example-org/toolkit-001';
 
 let github: MockGitHub | null = null;
 
@@ -50,8 +52,10 @@ function pageFor(url: URL): string | null {
       'example-user/Hello-World': 'example-user/toolkit-001',
     });
   }
-  return url.pathname === '/example-org/atlas-00000'
-    ? renamed(fixture('repo-page'), { 'example-user/Hello-World': 'example-org/atlas-00000' })
+  // Round 3: the user's own fork (toolkit-001 of the mock is one) and its upstream.
+  const repoPages = ['/example-org/atlas-00000', FORK_PATH, UPSTREAM_PATH];
+  return repoPages.includes(url.pathname)
+    ? renamed(fixture('repo-page'), { 'example-user/Hello-World': url.pathname.slice(1) })
     : null;
 }
 
@@ -88,11 +92,23 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await site.goto(REPOS);
   await expect(hosts(site, 'badge')).toHaveCount(2);
 
-  // A repository page of the library: the panel before GitHub's React root (code review M3), with
-  // the summary.
+  // A repository page of the library: the panel before GitHub's React root (code review M3). D56
+  // (the user's item 16): closed, it says at once that the repository is in the library.
   await site.goto(REPO);
   await expect(hosts(site, 'panel')).toHaveCount(1);
   await expect.poll(texts('panel')).toContain(en['inject.panel.open']);
+  await expect.poll(texts('panel')).toContain(en['inject.state.inLibrary']);
+
+  // The user's item 17: the own fork's page says how it stands, and its upstream's page that the
+  // user has a fork of it (the check runs after the first full sync).
+  const behind = 'Behind by 2 commits';
+  await expect(async () => {
+    await site.goto(`https://github.com${FORK_PATH}`);
+    await expect.poll(texts('panel'), { timeout: 3000 }).toContain(behind);
+  }).toPass({ timeout: 30_000 });
+  await site.goto(`https://github.com${UPSTREAM_PATH}`);
+  await expect.poll(texts('panel')).toContain(en['inject.state.notInLibrary']);
+  await expect.poll(texts('panel')).toContain(`You have a fork: ${behind}`);
 
   // DOM drift: no anchor, so the page stays as it was, and Diagnostics lists the problem.
   await site.goto(DRIFT);
@@ -121,13 +137,35 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await expect.poll(texts('toolbar')).toContain('2 repos on this page');
 });
 
-/** The host's own computed opacity, filter, blend mode and zoom. */
+/**
+ * The host's own computed opacity, filter, blend mode and zoom, and (security review LOW-6) its
+ * outline, mask box image, width and the content of its ::before.
+ */
 function drawnAs(page: Page) {
   return hosts(page, 'panel').evaluate((host) => {
     const style = getComputedStyle(host);
-    return [style.opacity, style.filter, style.mixBlendMode, style.zoom];
+    return [
+      style.opacity,
+      style.filter,
+      style.mixBlendMode,
+      style.zoom,
+      style.outlineStyle,
+      style.getPropertyValue('-webkit-mask-box-image-source'),
+      String(host.getBoundingClientRect().width > 100),
+      getComputedStyle(host, '::before').content,
+    ];
   });
 }
+
+const DRAWN_AS_IS = ['1', 'none', 'normal', '1', 'none', 'none', 'true', 'none'];
+
+/** Security review LOW-4: rules that would erase our colors if they could name our properties. */
+const ERASING_PROPERTIES = ['--ro-ink', '--ro-surf', '--ro-line', '--ro-mark']
+  .map(
+    (name) =>
+      `@property ${name} { syntax: '<color>'; inherits: false; initial-value: transparent; }`,
+  )
+  .join('\n');
 
 test('keeps a host opaque, and opens no details under a parent the page hid', async ({
   context,
@@ -153,12 +191,23 @@ test('keeps a host opaque, and opens no details under a parent the page hid', as
   await site.addStyleTag({
     content:
       '[data-repo-organizer] { opacity: 0 !important; filter: blur(8px) !important; ' +
-      'mix-blend-mode: multiply !important; }',
+      'mix-blend-mode: multiply !important; outline: 4000px solid red !important; ' +
+      'outline-offset: -2000px !important; width: 1px !important; overflow: hidden !important; ' +
+      '-webkit-mask-box-image: linear-gradient(transparent, transparent) !important; }\n' +
+      "[data-repo-organizer]::before { content: 'Click here' !important; }\n" +
+      ERASING_PROPERTIES,
   });
   await hosts(site, 'panel').evaluate((host) => {
     host.setAttribute('style', 'opacity: 0 !important; zoom: 0.05 !important');
   });
-  expect(await drawnAs(site)).toEqual(['1', 'none', 'normal', '1']);
+  expect(await drawnAs(site)).toEqual(DRAWN_AS_IS);
+  // LOW-4: the page's @property rules name properties our sheet does not use this load.
+  const [color, background] = await buttonStyle(site, en['inject.panel.open'], [
+    'color',
+    'background-color',
+  ]);
+  expect(color).not.toBe('rgba(0, 0, 0, 0)');
+  expect(background).not.toBe('rgba(0, 0, 0, 0)');
 
   // A parent made invisible is no rule of the host: the gate reads it, refuses the click, and
   // says why (code review M1).
