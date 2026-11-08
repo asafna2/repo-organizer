@@ -75,9 +75,9 @@ describe('the note of a folder', () => {
       expect(await storedNote(id)).toBe(summary);
     });
     const said = `Saved at ${formatClockTime(SAVED_AT, 'en')}`;
-    expect(
-      await screen.findByText((_, element) => plain(element?.textContent) === said),
-    ).toBeDefined();
+    await waitFor(() => {
+      expect(plain(document.querySelector('[data-note-save]')?.textContent)).toBe(said);
+    });
   });
 
   it('saves at once when the field loses the focus', async () => {

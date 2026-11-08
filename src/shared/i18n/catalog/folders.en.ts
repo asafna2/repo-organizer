@@ -6,7 +6,7 @@ import type { MessageCatalog } from '../types';
 export const foldersEn = {
   'errors.folders.empty': 'Type a name for the folder.',
   'errors.folders.tooLong': 'A folder name can have up to {max} characters.',
-  'errors.folders.descriptionTooLong': 'A folder description can have up to {max} characters.',
+  'errors.folders.descriptionTooLong': 'A folder note can have up to {max} characters.',
   'errors.folders.duplicateName': 'A folder named {name} is already in this place.',
   'errors.folders.tooDeep': 'Folders can be nested up to {max} levels deep.',
   'errors.folders.intoItself': 'A folder cannot move into itself or into one of its subfolders.',

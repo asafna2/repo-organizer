@@ -9,11 +9,15 @@ import {
   recordIdSchema,
   repoIdSchema,
   syncMetaShape,
+  USER_DATA_LIMITS,
 } from '@/shared/db/user-schema';
 import { FOLDER_NAME_MAX, folderNameKey } from './folder-name';
 
-/** The longest folder description. The PRD sets no limit; a header line needs no more. */
-export const FOLDER_DESCRIPTION_MAX = 500;
+/**
+ * The longest folder description, which the folder page shows as the folder's note (try-out
+ * 2026-11-08, round 2): as long as a repository note. It was 500, so older files still pass.
+ */
+export const FOLDER_DESCRIPTION_MAX = USER_DATA_LIMITS.noteBody;
 /** GitHub Lists names have at most 32 characters (D44). */
 export const GITHUB_LIST_NAME_MAX = 32;
 

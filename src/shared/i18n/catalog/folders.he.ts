@@ -5,7 +5,7 @@ import type { foldersEn } from './folders.en';
 export const foldersHe: CatalogShape<typeof foldersEn> = {
   'errors.folders.empty': 'יש להקליד שם לתיקייה.',
   'errors.folders.tooLong': 'שם של תיקייה יכול להכיל עד {max} תווים.',
-  'errors.folders.descriptionTooLong': 'תיאור של תיקייה יכול להכיל עד {max} תווים.',
+  'errors.folders.descriptionTooLong': 'הערה של תיקייה יכולה להכיל עד {max} תווים.',
   'errors.folders.duplicateName': 'כבר יש כאן תיקייה בשם {name}.',
   'errors.folders.tooDeep': 'אפשר לקנן תיקיות עד {max} רמות.',
   'errors.folders.intoItself': 'אי אפשר להעביר תיקייה לתוך עצמה או לתוך אחת מתת-התיקיות שלה.',

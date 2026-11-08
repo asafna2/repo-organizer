@@ -8,16 +8,30 @@
 // announces each finished save; errors are alerts. Try-out 2026-11-08: the line beside the label
 // hints that the note saves itself before any typing, says "Saving…" while a change waits, and
 // after each save confirms it with a check and the time, so nobody looks for a save button.
+// Round 2: a folder's note is the same field (NoteField), with its own store and hint.
 import { useId, type ReactElement } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon } from '@/shared/ui/icons';
 import { formatClockTime } from '@/shared/time/clock-time';
-import { NOTE_MAX_LENGTH } from './note-store';
+import type { Clock } from '@/shared/time/clock';
+import type { NoteKey } from './note-draft';
+import { NOTE_MAX_LENGTH, type NoteStore } from './note-store';
 import { useNoteDraft, type NoteDraftOptions, type SaveState } from './use-note-draft';
 
 export { NOTE_AUTOSAVE_MS } from './use-note-draft';
 
-export type NoteEditorProps = NoteDraftOptions;
+export interface NoteFieldProps<K extends NoteKey> extends NoteDraftOptions<K> {
+  /** The message of the hint inside the empty field. */
+  readonly placeholderKey: MessageKey;
+}
+
+export interface NoteEditorProps {
+  readonly repoId: number;
+  readonly store: Pick<NoteStore, 'get' | 'save'>;
+  readonly delayMs?: number;
+  readonly clock?: Clock;
+}
 
 const FIELD =
   'min-h-[110px] w-full resize-y border-2 border-frame bg-bg px-3.5 py-3 leading-[1.6] text-ink';
@@ -43,7 +57,8 @@ function SaveLine({ state }: { readonly state: SaveState }): ReactElement {
   );
 }
 
-export function NoteEditor(props: NoteEditorProps): ReactElement {
+/** The field of a note, a repository's or a folder's, with how it is saved. */
+export function NoteField<K extends NoteKey>(props: NoteFieldProps<K>): ReactElement {
   const { t } = useT();
   const id = useId();
   const { read, text, state, change, flush } = useNoteDraft(props);
@@ -64,7 +79,7 @@ export function NoteEditor(props: NoteEditorProps): ReactElement {
           rows={4}
           maxLength={NOTE_MAX_LENGTH}
           value={text}
-          placeholder={t('note.placeholder')}
+          placeholder={t(props.placeholderKey)}
           onChange={(event) => {
             change(event.target.value);
           }}
@@ -87,4 +102,9 @@ export function NoteEditor(props: NoteEditorProps): ReactElement {
       </p>
     </div>
   );
+}
+
+/** T3.09: the note of one repository. */
+export function NoteEditor({ repoId, ...rest }: NoteEditorProps): ReactElement {
+  return <NoteField noteKey={repoId} placeholderKey="note.placeholder" {...rest} />;
 }

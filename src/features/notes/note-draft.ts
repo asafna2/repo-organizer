@@ -4,8 +4,15 @@
 // tab, an import, an undo, which may put back an older stamp) and replaces the field. While the
 // user's text is not saved yet (dirty), the draft stays: the last write wins. A snapshot read
 // while a save is in flight may predate that save, so then only a newer stamp counts. A snapshot
-// with the typed body makes the editor clean whatever its stamp (the echo of a save).
+// with the typed body makes the editor clean whatever its stamp (the echo of a save). Try-out
+// 2026-11-08, round 2: a folder's note (its description) uses the same draft, keyed by the folder.
 import type { Note } from '@/shared/db/types';
+
+/** Whose note: a repository's id, or a folder's id. */
+export type NoteKey = number | string;
+
+/** What the editor needs of a stored note: its body and its stamp. */
+export type StoredNote = Pick<Note, 'body' | 'updatedAt'>;
 
 export interface NoteSnapshot {
   readonly body: string;
@@ -23,7 +30,7 @@ export interface DraftState {
   readonly saving: number;
 }
 
-export function snapshotOf(note: Note | null): NoteSnapshot {
+export function snapshotOf(note: StoredNote | null): NoteSnapshot {
   return note === null ? { body: '', stamp: null } : { body: note.body, stamp: note.updatedAt };
 }
 
@@ -57,21 +64,21 @@ export function receiveSnapshot(
     : draft;
 }
 
-// The text each closed editor is still saving, by repository: an editor opened again before that
+// The text each closed editor is still saving, by its note: an editor opened again before that
 // save lands starts from it instead of the older stored note.
-let unsavedByRepo: ReadonlyMap<number, string> = new Map();
+let unsavedByKey: ReadonlyMap<NoteKey, string> = new Map();
 
-export function unsavedNote(repoId: number): string | null {
-  return unsavedByRepo.get(repoId) ?? null;
+export function unsavedNote(key: NoteKey): string | null {
+  return unsavedByKey.get(key) ?? null;
 }
 
-export function rememberUnsaved(repoId: number, body: string): void {
-  unsavedByRepo = new Map([...unsavedByRepo, [repoId, body]]);
+export function rememberUnsaved(key: NoteKey, body: string): void {
+  unsavedByKey = new Map([...unsavedByKey, [key, body]]);
 }
 
 /** Forgets the text once it is saved, unless a later flush replaced it. */
-export function forgetUnsaved(repoId: number, body: string): void {
-  if (unsavedByRepo.get(repoId) === body) {
-    unsavedByRepo = new Map([...unsavedByRepo].filter(([id]) => id !== repoId));
+export function forgetUnsaved(key: NoteKey, body: string): void {
+  if (unsavedByKey.get(key) === body) {
+    unsavedByKey = new Map([...unsavedByKey].filter(([id]) => id !== key));
   }
 }
