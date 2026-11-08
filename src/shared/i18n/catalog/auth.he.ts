@@ -30,6 +30,15 @@ export const authHe: CatalogShape<typeof authEn> = {
   'token.steps.createLink': 'פתיחת דף יצירת הטוקן',
   'token.steps.access': 'תחת {section} בוחרים {choice}',
   'token.steps.permissions': 'מסמנים רק את ההרשאות שבטבלה, וקובעים תוקף של 90 יום לכל היותר',
+  'token.steps.label': 'איך יוצרים את הטוקן',
+  'token.steps.name': 'נותנים לו שם, למשל {name}, וקובעים תוקף של 90 יום לכל היותר',
+  'token.steps.repoTab':
+    'בלשונית {tab} לוחצים {button}, מוסיפים את {permission} ובוחרים {level}. {auto} נוסף לבד.',
+  'token.steps.accountTab':
+    'בלשונית {tab} לוחצים {button}, מוסיפים את {permission} ובוחרים {level}.',
+  'token.steps.generate': 'לוחצים פעם אחת על {button}, ומדביקים את הטוקן למטה',
+  'perm.tab': 'לשונית',
+  'perm.auto': 'נוסף לבד',
   'token.label': 'הטוקן',
   'token.check': 'בדיקת הטוקן',
   'token.checking': 'בודק את הטוקן…',
