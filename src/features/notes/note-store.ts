@@ -14,7 +14,7 @@ import {
 } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
-import { isLive, liveMeta, tombstoneMeta } from '@/shared/sync-meta/sync-meta';
+import { isLive, liveMeta, tombstoneMeta, type WriteMeta } from '@/shared/sync-meta/sync-meta';
 
 /** UTF-16 code units, as a textarea's `maxLength` counts them. */
 export const NOTE_MAX_LENGTH = USER_DATA_LIMITS.noteBody;
@@ -38,34 +38,53 @@ async function getNote(db: RepoOrganizerDb, repoId: number): Promise<Note | null
   return note !== undefined && isLive(note) ? note : null;
 }
 
+/** The error of a body over the limit, or null. */
+export function noteTooLong(body: string): NoteError | null {
+  return body.length > NOTE_MAX_LENGTH
+    ? { code: 'too-long', max: NOTE_MAX_LENGTH, messageKey: 'errors.notes.tooLong' }
+    : null;
+}
+
+/**
+ * Writes `body` as the note of `repoId` inside the caller's read-write transaction, which must
+ * include `notes`: a blank body leaves a tombstone, the same body changes nothing (and gives the
+ * record back as it was). Gives the live note, or null.
+ */
+export async function writeNote(
+  db: RepoOrganizerDb,
+  meta: WriteMeta,
+  repoId: number,
+  body: string,
+): Promise<Note | null> {
+  const existing = await db.notes.get(repoId);
+  const live = existing !== undefined && isLive(existing) ? existing : null;
+  if (body.trim() === '') {
+    if (live !== null) {
+      const deleted = { ...live, body: '', ...tombstoneMeta(meta, live) };
+      await db.notes.put(noteRecordSchema.parse(deleted));
+    }
+    return null;
+  }
+  if (live?.body === body) {
+    return live;
+  }
+  const note = noteRecordSchema.parse({ repoId, body, ...liveMeta(meta, existing) });
+  await db.notes.put(note);
+  return note;
+}
+
 function saveNote(
   ctx: UserStoreContext,
   repoId: number,
   body: string,
 ): Promise<Result<Note | null, NoteError>> {
-  if (body.length > NOTE_MAX_LENGTH) {
-    const messageKey = 'errors.notes.tooLong';
-    return Promise.resolve(err({ code: 'too-long', max: NOTE_MAX_LENGTH, messageKey }));
+  const tooLong = noteTooLong(body);
+  if (tooLong !== null) {
+    return Promise.resolve(err(tooLong));
   }
   const { db } = ctx;
   return guardedWrite(ctx, 'notes.save', (meta) =>
-    db.transaction('rw', db.notes, async () => {
-      const existing = await db.notes.get(repoId);
-      const live = existing !== undefined && isLive(existing) ? existing : null;
-      if (body.trim() === '') {
-        if (live !== null) {
-          const deleted = { ...live, body: '', ...tombstoneMeta(meta, live) };
-          await db.notes.put(noteRecordSchema.parse(deleted));
-        }
-        return ok(null);
-      }
-      if (live?.body === body) {
-        return ok(live);
-      }
-      const note = noteRecordSchema.parse({ repoId, body, ...liveMeta(meta, existing) });
-      await db.notes.put(note);
-      return ok(note);
-    }),
+    db.transaction('rw', db.notes, async () => ok(await writeNote(db, meta, repoId, body))),
   );
 }
 

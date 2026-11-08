@@ -40,7 +40,7 @@ export const dashboardHe: CatalogShape<typeof dashboardEn> = {
   'filters.tri.exclude': 'להסתיר',
   'filters.clear': 'ניקוי סינון וחיפוש',
   'search.label': 'חיפוש',
-  'search.placeholder': 'חיפוש בשם, בתיאור וב-topics',
+  'search.placeholder': 'חיפוש בשם, בתיאור, ב-topics, בתגים, בהערות ובקישורים',
   'sort.label': 'מיון',
   'sort.starred': 'סומנו לאחרונה',
   'sort.pushed': 'עודכנו לאחרונה',

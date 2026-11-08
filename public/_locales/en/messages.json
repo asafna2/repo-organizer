@@ -9,6 +9,6 @@
   },
   "actionTitle": {
     "message": "Open Repo Organizer",
-    "description": "Tooltip of the toolbar icon, which opens the dashboard."
+    "description": "Tooltip of the toolbar icon, which opens the popup."
   }
 }

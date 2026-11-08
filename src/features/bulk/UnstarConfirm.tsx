@@ -2,10 +2,19 @@
 // its button name the number of repositories GitHub will unstar. The user chooses what happens to
 // the ones with no other source: kept as saved in the extension (the default, D49) or removed from
 // the library (their data stays). The plan's warnings always include the GitHub Lists warning
-// (G2) and the new star date after an undo (A9). At one request a second, the time is about one
-// second a repository (a shared write bucket arrives with Phase 7).
-import { useId, useState, type ReactElement } from 'react';
+// (G2) and the new star date after an undo (A9). The time comes from the write bucket every
+// GitHub write shares (T7.23, PRD 3.8: one a second, 60 a minute, 450 an hour), on its own clock,
+// so a pause or the stars of an import lengthen it; above 450 the run waits for the hourly budget.
+import { useEffect, useId, useState, type ReactElement } from 'react';
+import { useLibraryServices } from '@/features/dashboard-ui/library-services';
+import {
+  EMPTY_THROTTLE_STATE,
+  WRITE_BUDGET,
+  estimateDoneAt,
+} from '@/features/github-api/write-budget';
+import { getWriteThrottle } from '@/features/github-api/write-throttle';
 import { useT } from '@/shared/i18n/use-t';
+import { formatDuration } from '@/shared/time/duration';
 import { Dialog } from '@/shared/ui/Dialog';
 import { SECONDARY } from '@/features/folders/folder-ui';
 import type { RepoView } from '@/features/search/repo-view';
@@ -20,18 +29,42 @@ export interface UnstarConfirmProps {
 }
 
 /**
- * PRD 3.8: about 450 star writes an hour (GitHub's secondary limit is about 500). Above it the
- * run may stop at GitHub's hourly limit; the shared write bucket arrives with P7 (review L1).
+ * How long until the last of `count` writes could start in the shared bucket, on its clock; with
+ * the same rules on an empty bucket when the stored budget cannot be read. Null until known.
  */
-export const UNSTAR_HOURLY_LIMIT = 450;
+function useBucketWait(count: number): number | null {
+  const { github } = useLibraryServices();
+  const throttle = github.throttle ?? getWriteThrottle();
+  const [wait, setWait] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    const settle = (ms: number): void => {
+      if (active) {
+        setWait(ms);
+      }
+    };
+    throttle.estimateWaitMs(count).then(settle, () => {
+      settle(estimateDoneAt(EMPTY_THROTTLE_STATE, 0, count));
+    });
+    return () => {
+      active = false;
+    };
+  }, [throttle, count]);
+  return wait;
+}
 
-/** How long the run takes at one request a second, and GitHub's hourly limit above 450 (L1). */
+/** How long the run takes in the shared write bucket, and the hourly budget above 450 (L1). */
 function Estimate({ count }: { readonly count: number }): ReactElement {
-  const { t } = useT();
+  const { t, locale } = useT();
+  const wait = useBucketWait(count);
+  // The last write takes its own second too.
+  const duration = wait === null ? null : formatDuration(wait + WRITE_BUDGET.minIntervalMs, locale);
   return (
     <>
-      <p className="text-sm text-ink2">{t('bulk.unstar.estimate', { count })}</p>
-      {count > UNSTAR_HOURLY_LIMIT ? (
+      {duration === null ? null : (
+        <p className="text-sm text-ink2">{t('bulk.unstar.estimate', { duration })}</p>
+      )}
+      {count > WRITE_BUDGET.perHour ? (
         <p className="text-sm font-bold">{t('bulk.unstar.hourly')}</p>
       ) : null}
     </>

@@ -36,7 +36,11 @@ function renderForm(
   graphql: GitHubAccess['graphql'] = () => Promise.resolve(testGraphQLClient()),
   formStores: UserStores = stores,
 ) {
-  const github = { rest: () => Promise.resolve(testClient()), graphql };
+  const github = {
+    rest: () => Promise.resolve(testClient()),
+    write: () => Promise.resolve(testClient()),
+    graphql,
+  };
   renderIn(
     locale,
     <LibraryServicesProvider

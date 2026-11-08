@@ -31,6 +31,7 @@ import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
+import { RepoMissing } from '@/features/saved/RepoMissing';
 import { isTimedDueFilter } from '@/features/search/due-filter';
 import { languageFacets } from '@/features/search/filters';
 import {
@@ -42,6 +43,8 @@ import {
 import type { RepoQuery } from '@/features/search/query-state';
 import { queryRepos } from '@/features/search/search';
 import type { ListMode } from '@/features/settings/settings-schema';
+import { TagHead } from '@/features/tags/TagHead';
+import { TagsSection } from '@/features/tags/TagsSection';
 import type { FollowUp } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
 import { LibraryNav } from './LibraryNav';
@@ -51,6 +54,7 @@ import { RepoDetails } from './RepoDetails';
 import { TAB_ORDER_ITEM } from './use-grid-navigation';
 import { useLibraryRoute, type LibraryRouteState } from './use-library-route';
 import { useLiveRepos, type LiveReposOptions } from './use-live-repos';
+import { useRepoRoute } from './use-repo-route';
 
 export interface DashboardScreenProps {
   readonly listMode: ListMode;
@@ -147,19 +151,29 @@ function useShown(views: readonly RepoView[] | null, query: RepoQuery, now: numb
   }, [views, query, clock, timeZone]);
 }
 
-/** The head of the library's main column for the view in the hash; undefined: the library's. */
-function headOf(route: LibraryRouteState, count: number): ReactNode {
-  const { owner, unsorted } = route.query.filters;
+/**
+ * The head of the library's main column for the view in the hash; undefined: the library's. The
+ * try-out of 2026-11-08 adds the head of one tag (the sidebar's tags).
+ */
+function headOf(
+  route: LibraryRouteState,
+  count: number,
+  views: readonly RepoView[] | null,
+): ReactNode {
+  const { owner, unsorted, tags } = route.query.filters;
   if (owner !== null) {
     return <OwnerHead login={owner} count={count} />;
   }
-  if (!unsorted) {
-    return undefined;
+  if (unsorted) {
+    const start = (): void => {
+      route.navigate(UNSORTED_ROUTE);
+    };
+    return <UnsortedHead count={count} onStartTriage={start} />;
   }
-  const start = (): void => {
-    route.navigate(UNSORTED_ROUTE);
-  };
-  return <UnsortedHead count={count} onStartTriage={start} />;
+  const [tag] = tags;
+  return tags.length === 1 && tag !== undefined ? (
+    <TagHead tagId={tag} views={views} count={count} />
+  ) : undefined;
 }
 
 /**
@@ -186,7 +200,7 @@ function MainColumn(props: {
       />
     );
   }
-  return <LibraryPane {...pane} head={headOf(route, pane.shown.length)} />;
+  return <LibraryPane {...pane} head={headOf(route, pane.shown.length, pane.views)} />;
 }
 
 function Sidebar(props: {
@@ -216,6 +230,12 @@ function Sidebar(props: {
         onSelectOwner={route.selectOwner}
         dueEntry={dueEntry}
       />
+      <TagsSection
+        views={views}
+        current={route.page.kind === 'library' ? route.query.filters.tags : []}
+        onSelect={route.selectTag}
+        onClear={route.clearTags}
+      />
       <AddRepoByName onShow={props.onShowRepo} />
     </LibraryNav>
   );
@@ -243,6 +263,22 @@ function TriageRoute(props: {
   );
 }
 
+/** The details of the open repository, or the route's repository that is not in the library. */
+function SidePane(props: {
+  readonly open: RepoView | null;
+  readonly missing: string | null;
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onOpen: (id: number) => void;
+}): ReactElement | null {
+  if (props.open !== null) {
+    return <RepoDetails repo={props.open} now={props.now} onClose={props.onClose} />;
+  }
+  return props.missing === null ? null : (
+    <RepoMissing key={props.missing} fullName={props.missing} onSaved={props.onOpen} />
+  );
+}
+
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
   const { start } = sync;
@@ -258,6 +294,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
   const { open, setOpenId, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
+  const missing = useRepoRoute(route.page, views, setOpenId, route.visit);
 
   useEffect(() => {
     start('incremental');
@@ -274,6 +311,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
     ...{ openId: open?.id ?? null, onOpen: setOpenId, readFailed: failed },
     listsKnown: userData.listsKnown,
+    forksKnown: userData.forksKnown,
     banner: <Banners {...props} />,
   };
   return (
@@ -287,7 +325,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
             followUps={userData.followUpsByRepo}
             folderInfo={folderInfo}
           />
-          {open === null ? null : <RepoDetails repo={open} now={now} onClose={close} />}
+          <SidePane {...{ open, missing, now, onClose: close, onOpen: setOpenId }} />
         </main>
       </div>
     </FolderInfoProvider>

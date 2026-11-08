@@ -50,4 +50,14 @@ describe('unstarRepo', () => {
 
     expect(result.success ? null : result.error).toBeInstanceOf(GitHubValidationError);
   });
+
+  // Phase 5 review L3, as for starRepo: a dot segment would move the request to another path.
+  it.each(['../user', 'example-org/..', 'example-org/.', './tool', '-bad/tool', 'a_b/tool'])(
+    'sends nothing for %s, which GitHub would not name a repository',
+    async (fullName) => {
+      const result = await unstarRepo(testClient(), fullName);
+
+      expect(result.success ? null : result.error).toBeInstanceOf(GitHubValidationError);
+    },
+  );
 });

@@ -2,7 +2,7 @@ import type { Table } from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
-import { RepoOrganizerDb, createDb } from './db';
+import { RepoOrganizerDb } from './db';
 import { DB_VERSIONS } from './schema';
 
 // Version 5 (Phase 6): the undo log (PRD 3.4, D21) and the migration from version 4. The undo log
@@ -43,7 +43,7 @@ describe('version 5 (Phase 6 undo log)', () => {
   it('keys undo entries by id and indexes createdAt (PRD 3.4)', async () => {
     await testDb().open();
 
-    expect(testDb().verno).toBe(5);
+    expect(testDb().verno).toBeGreaterThanOrEqual(5);
     expect(testDb().table('undoLog').schema.primKey.keyPath).toBe('id');
     expect(indexPaths(testDb().table('undoLog'))).toEqual(['createdAt']);
   });
@@ -120,7 +120,7 @@ describe('version 5 (Phase 6 undo log)', () => {
     }
     v4.close();
 
-    const v5 = createDb(name);
+    const v5 = new RepoOrganizerDb(name, DB_VERSIONS.slice(0, 5));
     try {
       await v5.open();
       expect(v5.verno).toBe(5);

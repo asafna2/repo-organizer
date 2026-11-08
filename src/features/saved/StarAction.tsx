@@ -72,7 +72,8 @@ function StarSaved({ repo, services, onDone }: ActionProps): ReactElement {
   const noteId = useId();
   const { stores, canWriteStars, github } = services;
   const action = useAction(
-    () => starSavedRepo({ stores, rest: github.rest }, repo),
+    // T7.23: a GitHub write, so the write client and the bucket every write shares.
+    () => starSavedRepo({ stores, rest: github.write, throttle: github.throttle }, repo),
     () => {
       onDone('saved.starredNow');
     },

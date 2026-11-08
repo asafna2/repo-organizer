@@ -9,6 +9,7 @@ import {
   createMessageRouter,
   createProtocolRouter,
   listenForMessages,
+  type Admission,
   type MessageHandler,
 } from './router';
 
@@ -204,6 +205,50 @@ describe('createProtocolRouter: handler failures', () => {
   });
 });
 
+// Security review M3: the background admits a content script message only within its tab's
+// budget (content-budget.ts); the router asks after the sender and the payload passed.
+describe('createProtocolRouter: admission', () => {
+  function admittingRouter(admit: Admission, handler = countHandler()) {
+    return createProtocolRouter(testProtocol, {
+      handlers: { 'notes/count': handler },
+      runtimeId: ID,
+      extensionOrigin: ORIGIN,
+      logger: quietLog(),
+      admit,
+    });
+  }
+
+  it('refuses a message the admission refuses, and never runs its handler', async () => {
+    const handler = countHandler();
+    const admit = vi.fn<Admission>(() => 'errors.inject.busy');
+
+    expect(
+      await admittingRouter(admit, handler).handle(
+        { type: 'notes/count', payload: { fullName: 'o/r' } },
+        GITHUB_PAGE,
+      ),
+    ).toEqual({ success: false, error: 'errors.inject.busy' });
+    expect(handler).not.toHaveBeenCalled();
+    expect(admit).toHaveBeenCalledWith(
+      testProtocol['notes/count'],
+      { fullName: 'o/r' },
+      { sender: GITHUB_PAGE, senderKind: 'github-content' },
+    );
+  });
+
+  it('runs an admitted message, and asks only about an allowed sender with a valid payload', async () => {
+    const admit = vi.fn<Admission>(() => null);
+    const router = admittingRouter(admit);
+
+    expect(
+      await router.handle({ type: 'notes/count', payload: { fullName: 'o/r' } }, DASHBOARD),
+    ).toEqual({ success: true, data: { count: 3 } });
+    await router.handle({ type: 'notes/count', payload: { fullName: 7 } }, GITHUB_PAGE);
+    await router.handle({ type: 'capture/activeTab', payload: {} }, GITHUB_PAGE);
+    expect(admit).toHaveBeenCalledOnce();
+  });
+});
+
 describe('listenForMessages', () => {
   it('answers through sendResponse and returns true to keep the channel open', async () => {
     const router = createMessageRouter({
@@ -212,9 +257,11 @@ describe('listenForMessages', () => {
     const stop = listenForMessages(router);
     const sendResponse = vi.fn();
 
+    // The fake browser types a full MessageSender; the router reads the SenderInfo part of it.
+    type MessageSender = Parameters<typeof fakeBrowser.runtime.onMessage.trigger>[1];
     const returned = await fakeBrowser.runtime.onMessage.trigger(
       { type: 'sync/cancel', payload: {} },
-      DASHBOARD,
+      DASHBOARD as MessageSender,
       sendResponse,
     );
 

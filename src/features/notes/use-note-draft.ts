@@ -2,13 +2,15 @@
 // liveQuery per open repository, not the shared index, which lags behind writes), and the field
 // shows only after the first read. What the user types is saved 800 ms after the last change,
 // and at once when the field loses the focus, the editor closes or the page is hidden (review
-// L1). How a stored change meets the draft is note-draft.ts.
+// L1). How a stored change meets the draft is note-draft.ts. Try-out 2026-11-08: the state says
+// when the last save finished, on an injectable clock, so the editor can show the time. Round 2:
+// the same draft serves a folder's note; the editor reads and writes through the store it is given.
 import { liveQuery } from 'dexie';
 import { useEffect, useMemo, useState } from 'react';
-import type { Note } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger } from '@/shared/logger';
 import type { Result } from '@/shared/result';
+import { systemClock, type Clock } from '@/shared/time/clock';
 import {
   firstDraft,
   forgetUnsaved,
@@ -17,16 +19,31 @@ import {
   snapshotOf,
   unsavedNote,
   type DraftState,
+  type NoteKey,
   type NoteSnapshot,
+  type StoredNote,
 } from './note-draft';
-import type { NoteError, NoteStore } from './note-store';
 
 export const NOTE_AUTOSAVE_MS = 800;
 
-export interface NoteDraftOptions {
-  readonly repoId: number;
-  readonly store: Pick<NoteStore, 'get' | 'save'>;
+/** Why a save failed, as the editor says it. */
+export interface NoteSaveError {
+  readonly messageKey: MessageKey;
+}
+
+/** Where an editor reads and writes its note: the note store, or a folder's note (round 2). */
+export interface NoteDraftStore<K extends NoteKey> {
+  readonly get: (key: K) => Promise<StoredNote | null>;
+  readonly save: (key: K, body: string) => Promise<Result<StoredNote | null, NoteSaveError>>;
+}
+
+export interface NoteDraftOptions<K extends NoteKey> {
+  /** Whose note: a repository's id with the note store, or a folder's id with its own store. */
+  readonly noteKey: K;
+  readonly store: NoteDraftStore<K>;
   readonly delayMs?: number;
+  /** When a save finished (try-out 2026-11-08); the system clock by default. */
+  readonly clock?: Clock;
 }
 
 export interface SaveState {
@@ -35,7 +52,11 @@ export interface SaveState {
   readonly error: MessageKey | null;
   /** A save finished since the last change (announced once). */
   readonly saved: boolean;
+  /** When that save finished, in epoch ms on the editor's clock; null while `saved` is false. */
+  readonly savedAt: number | null;
 }
+
+const UNSAVED: SaveState = { pending: false, error: null, saved: false, savedAt: null };
 
 export type ReadState = 'loading' | 'ready' | 'failed';
 
@@ -46,15 +67,24 @@ interface Core {
   readonly timer: ReturnType<typeof setTimeout> | null;
 }
 
+/** The editor's store, bound to its note. */
+interface BoundNote {
+  readonly key: NoteKey;
+  readonly read: () => Promise<StoredNote | null>;
+  readonly write: (body: string) => Promise<SaveResult>;
+  readonly delayMs: number;
+  readonly clock: Clock;
+}
+
 /** One editor's draft, outside React: React only shows the text and state it reports. */
 interface Editor {
-  readonly options: Required<NoteDraftOptions>;
+  readonly options: BoundNote;
   readonly showText: (text: string) => void;
   readonly showState: (state: SaveState) => void;
   readonly cell: { current: Core };
 }
 
-type SaveResult = Result<Note | null, NoteError>;
+type SaveResult = Result<StoredNote | null, NoteSaveError>;
 
 function apply(editor: Editor, next: DraftState, readDuringSave: NoteSnapshot | null): void {
   const { cell } = editor;
@@ -68,7 +98,7 @@ function apply(editor: Editor, next: DraftState, readDuringSave: NoteSnapshot | 
 function receive(editor: Editor, snapshot: NoteSnapshot): void {
   const { draft } = editor.cell.current;
   if (draft === null) {
-    apply(editor, firstDraft(snapshot, unsavedNote(editor.options.repoId)), null);
+    apply(editor, firstDraft(snapshot, unsavedNote(editor.options.key)), null);
     return;
   }
   const saving = draft.saving > 0;
@@ -91,7 +121,7 @@ function settle(editor: Editor, body: string, previous: string, result: SaveResu
     return;
   }
   if (result.success) {
-    forgetUnsaved(editor.options.repoId, body);
+    forgetUnsaved(editor.options.key, body);
   }
   const after = afterSave(draft, body, previous, result);
   if (after.saving === 0 && readDuringSave !== null) {
@@ -102,7 +132,8 @@ function settle(editor: Editor, body: string, previous: string, result: SaveResu
   const shown = editor.cell.current.draft ?? after;
   const pending = shown.typed !== shown.stored;
   const error = result.success ? null : result.error.messageKey;
-  editor.showState({ pending, error, saved: result.success && !pending });
+  const saved = result.success && !pending;
+  editor.showState({ pending, error, saved, savedAt: saved ? editor.options.clock.now() : null });
 }
 
 function stopTimer(editor: Editor): void {
@@ -123,8 +154,8 @@ function flush(editor: Editor): void {
   const body = draft.typed;
   const previous = draft.stored;
   cell.current = { ...cell.current, draft: { ...draft, stored: body, saving: draft.saving + 1 } };
-  rememberUnsaved(options.repoId, body);
-  void options.store.save(options.repoId, body).then((result) => {
+  rememberUnsaved(options.key, body);
+  void options.write(body).then((result) => {
     settle(editor, body, previous, result);
   });
 }
@@ -140,15 +171,14 @@ function change(editor: Editor, body: string): void {
     flush(editor);
   }, editor.options.delayMs);
   cell.current = { ...cell.current, draft: { ...draft, typed: body }, timer };
-  editor.showState({ pending: true, error: null, saved: false });
+  editor.showState({ ...UNSAVED, pending: true });
 }
 
 /** Follows the note live into the draft; the read state gates the field. */
 function useLiveNote(editor: Editor): ReadState {
   const [read, setRead] = useState<ReadState>('loading');
   useEffect(() => {
-    const { store, repoId } = editor.options;
-    const subscription = liveQuery(() => store.get(repoId)).subscribe({
+    const subscription = liveQuery(() => editor.options.read()).subscribe({
       next: (note) => {
         receive(editor, snapshotOf(note));
         setRead('ready');
@@ -186,17 +216,28 @@ function useFlushOnLeave(editor: Editor): void {
   }, [editor]);
 }
 
-export function useNoteDraft({ repoId, store, delayMs = NOTE_AUTOSAVE_MS }: NoteDraftOptions) {
+export function useNoteDraft<K extends NoteKey>({
+  noteKey,
+  store,
+  delayMs = NOTE_AUTOSAVE_MS,
+  clock = systemClock,
+}: NoteDraftOptions<K>) {
   const [text, setText] = useState('');
-  const [state, setState] = useState<SaveState>({ pending: false, error: null, saved: false });
+  const [state, setState] = useState<SaveState>(UNSAVED);
   const editor = useMemo<Editor>(
     () => ({
-      options: { repoId, store, delayMs },
+      options: {
+        key: noteKey,
+        read: () => store.get(noteKey),
+        write: (body) => store.save(noteKey, body),
+        delayMs,
+        clock,
+      },
       showText: setText,
       showState: setState,
       cell: { current: { draft: null, readDuringSave: null, timer: null } },
     }),
-    [repoId, store, delayMs],
+    [noteKey, store, delayMs, clock],
   );
   const read = useLiveNote(editor);
   useFlushOnLeave(editor);

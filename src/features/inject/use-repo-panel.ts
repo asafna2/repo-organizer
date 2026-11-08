@@ -1,0 +1,81 @@
+// The state of the panel of a repository page (T7.08, PRD 3.10). The whole note and the link list
+// are asked for only when the person opens the panel (a trusted event, checked by the caller),
+// never on navigation alone. UI security review L-3: until then the panel knows nothing about the
+// repository, not even whether the library has it; an opened panel of a repository outside the
+// library is `missing` (it offers "Save in extension").
+import { useState } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
+import type { MessageResponse, ResponseData } from '@/shared/messaging/protocol';
+import type { AnnotationDetail } from '@/shared/messaging/protocol-inject';
+import type { LinkView } from '@/shared/messaging/protocol-library';
+import { useInjectServices } from './inject-services';
+
+export type PanelState =
+  | { readonly phase: 'closed' }
+  | { readonly phase: 'loading' }
+  | {
+      readonly phase: 'open';
+      readonly detail: AnnotationDetail;
+      readonly links: readonly LinkView[];
+    }
+  | { readonly phase: 'missing' }
+  | { readonly phase: 'failed'; readonly error: MessageKey };
+
+export interface RepoPanel {
+  readonly state: PanelState;
+  /** Asks for the details; also after "Save in extension", to show what was saved. */
+  readonly open: () => Promise<void>;
+  readonly close: () => void;
+  readonly setDetail: (detail: AnnotationDetail) => void;
+  readonly setLinks: (links: readonly LinkView[]) => void;
+}
+
+/** Whether the panel shows more than its head: what "Show details" opened. */
+export function isExpanded(state: PanelState): boolean {
+  return state.phase === 'loading' || state.phase === 'open' || state.phase === 'missing';
+}
+
+type Answer<T extends 'annotations/get' | 'links/listByOwner'> = MessageResponse<ResponseData<T>>;
+
+function stateOf(
+  annotation: Answer<'annotations/get'>,
+  links: Answer<'links/listByOwner'>,
+): PanelState {
+  if (!annotation.success) {
+    return { phase: 'failed', error: annotation.error };
+  }
+  const detail = annotation.data.annotation;
+  if (detail === null) {
+    return { phase: 'missing' };
+  }
+  return links.success
+    ? { phase: 'open', detail, links: links.data.links }
+    : { phase: 'failed', error: links.error };
+}
+
+export function useRepoPanel(fullName: string): RepoPanel {
+  const { send } = useInjectServices();
+  const [state, setState] = useState<PanelState>({ phase: 'closed' });
+  const open = async (): Promise<void> => {
+    setState({ phase: 'loading' });
+    const [annotation, links] = await Promise.all([
+      send('annotations/get', { fullName }),
+      send('links/listByOwner', { fullName }),
+    ]);
+    // Code review L8: a panel closed while it loaded stays closed.
+    setState((current) => (current.phase === 'loading' ? stateOf(annotation, links) : current));
+  };
+  return {
+    state,
+    open,
+    close: () => {
+      setState({ phase: 'closed' });
+    },
+    setDetail: (detail) => {
+      setState((current) => (current.phase === 'open' ? { ...current, detail } : current));
+    },
+    setLinks: (links) => {
+      setState((current) => (current.phase === 'open' ? { ...current, links } : current));
+    },
+  };
+}

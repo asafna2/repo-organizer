@@ -35,4 +35,6 @@ export const savedHe: CatalogShape<typeof savedEn> = {
   'errors.saved.github': 'GitHub החזיר שגיאה. שום דבר לא השתנה. אפשר לנסות שוב מאוחר יותר.',
   'saved.add.notListed':
     'הפרטים של הריפו עוד לא בספרייה. הוא יופיע אחרי הסנכרון הבא של הריפוזיטוריז.',
+  'errors.saved.writesBusy':
+    'הכתיבות של התוסף ל-GitHub מושהות כרגע או הגיעו למגבלה. אפשר לנסות שוב אחרי {time}.',
 };

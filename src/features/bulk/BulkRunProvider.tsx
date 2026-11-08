@@ -34,14 +34,20 @@ import { StarRunDialog } from './StarRunDialog';
 import type { BulkOutcome } from './UndoStatus';
 import { recordUnrecorded } from './unstar-retry';
 import { runUnstar, undoUnstar, type UnstarDeps } from './unstar-runner';
-import { useStarRun, type StarRunMode, type StarRunResult, type StarRunner } from './use-star-run';
+import {
+  useStarRun,
+  type StarRun,
+  type StarRunMode,
+  type StarRunResult,
+  type StarRunner,
+} from './use-star-run';
 
 export interface BulkRunProviderProps {
   /** The page's database; getDb() by default. */
   readonly db?: RepoOrganizerDb;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars: boolean;
-  /** The REST client of the stored token and the wait between two writes. */
+  /** The write client of the stored token, and the write bucket with its wait for a slot. */
   readonly github?: GitHubAccess;
   readonly children: ReactNode;
 }
@@ -58,18 +64,18 @@ export interface BulkRuns {
 
 const BulkRunsContext = createContext<BulkRuns | null>(null);
 
-interface Services extends Pick<UnstarDeps, 'client' | 'canWriteStars' | 'wait'> {
+interface Services extends Pick<UnstarDeps, 'client' | 'canWriteStars' | 'wait' | 'throttle'> {
   readonly db: RepoOrganizerDb;
   readonly meta: SyncMetaSource;
 }
 
 function useServices(props: BulkRunProviderProps): Services {
   const db = props.db ?? getDb();
-  const { rest, wait } = props.github ?? STORED_GITHUB;
+  const { write, wait, throttle } = props.github ?? STORED_GITHUB;
   const { canWriteStars } = props;
   return useMemo(
-    () => ({ db, meta: uiSyncMeta(db), client: rest, canWriteStars, wait }),
-    [db, rest, canWriteStars, wait],
+    () => ({ db, meta: uiSyncMeta(db), client: write, canWriteStars, wait, throttle }),
+    [db, write, canWriteStars, wait, throttle],
   );
 }
 
@@ -143,9 +149,9 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   const [keepSaved, setKeepSaved] = useState(true);
   const record = useRecord(services, runner, info);
   const deps = useCallback(
-    (signal: AbortSignal, onProgress: (done: number, total: number) => void): UnstarDeps => {
-      const { meta, client, canWriteStars, wait } = services;
-      return { meta, client, canWriteStars, wait, signal, onProgress };
+    (...[signal, onProgress, onWaiting]: Parameters<StarRun>): UnstarDeps => {
+      const { meta, client, canWriteStars, wait, throttle } = services;
+      return { meta, client, canWriteStars, wait, throttle, signal, onProgress, onWaiting };
     },
     [services],
   );
@@ -153,8 +159,8 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
     (plan: BulkPlan) => {
       info.current = { ...NO_RUN, keepSaved: keepSavedOf(plan) };
       setKeepSaved(keepSavedOf(plan));
-      start('unstar', namesOf(plan), async (signal, onProgress) => {
-        const result = await runUnstar(db, plan, deps(signal, onProgress));
+      start('unstar', namesOf(plan), async (...run) => {
+        const result = await runUnstar(db, plan, deps(...run));
         info.current = { ...info.current, ended: await entryNow(db, unstarEntryId(result)) };
         return result;
       });
@@ -165,8 +171,8 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
     async (entryId: string) => {
       info.current = { ...NO_RUN, entryId };
       // The dialog opens at once; the names of the entry follow (review M2).
-      start('restar', new Map(), async (signal, onProgress) => {
-        const result = await undoUnstar(db, entryId, deps(signal, onProgress));
+      start('restar', new Map(), async (...run) => {
+        const result = await undoUnstar(db, entryId, deps(...run));
         info.current = { ...info.current, ended: await entryNow(db, entryId) };
         return result;
       });

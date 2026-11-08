@@ -9,8 +9,10 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
 import { RepoFollowUpSection } from '@/features/follow-ups/RepoFollowUpSection';
+import { ForkSection } from '@/features/forks/ForkSection';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
+import { NoteRestore } from '@/features/notes/NoteRestore';
 import { StarAction } from '@/features/saved/StarAction';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagPicker } from '@/features/tags/TagPicker';
@@ -135,6 +137,8 @@ function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
       </section>
       <div className={SECTION}>
         <NoteEditor key={repo.id} repoId={repo.id} store={stores.notes} />
+        {/* Security review M3: the note from before edits on github.com, with its restore. */}
+        <NoteRestore key={`restore-${String(repo.id)}`} repoId={repo.id} db={stores.db} />
       </div>
       <div className={SECTION}>
         <LinksSection key={repo.id} repoId={repo.id} store={stores.links} />
@@ -163,6 +167,7 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
           {repo.description ?? t('card.noDescription')}
         </p>
         <Facts repo={repo} now={now} />
+        <ForkSection key={repo.id} repo={repo} now={now} />
         {repo.topics.length === 0 ? null : (
           <p className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[12.5px] text-ink2">
             <span className="sr-only">{t('details.topics')}</span>

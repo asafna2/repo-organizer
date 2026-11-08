@@ -58,7 +58,20 @@ describe('DB_VERSIONS', () => {
       version: 5,
       stores: { undoLog: 'id, createdAt', undoItems: '[entryId+seq], entryId, [entryId+repoId]' },
     });
-    expect(DB_VERSIONS).toHaveLength(5);
+  });
+
+  // Security review M3: the note from before edits on github.com, device state only.
+  it('adds the Phase 7 note versions in version 6, without changing earlier versions', () => {
+    expect(DB_VERSIONS[5]).toEqual({ version: 6, stores: { noteVersions: 'repoId, savedAt' } });
+  });
+
+  // Round 3 (the user's item 17): only a new table, so no row of version 6 changes.
+  it('adds the fork status in version 7, without changing earlier versions', () => {
+    expect(DB_VERSIONS[6]).toEqual({
+      version: 7,
+      stores: { forkStatus: 'repoId, checkedAt, parentKey' },
+    });
+    expect(DB_VERSIONS).toHaveLength(7);
   });
 
   it('lists versions in strictly increasing order, so later phases only append', () => {

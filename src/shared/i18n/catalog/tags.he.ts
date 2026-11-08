@@ -49,4 +49,12 @@ export const tagsHe: CatalogShape<typeof tagsEn> = {
     two: 'עוד שני תגים',
     other: 'עוד {count} תגים',
   },
+  'tags.sidebar.title': 'תגים',
+  'tags.sidebar.empty': 'עדיין אין תגים. מוסיפים תג בפרטים של ריפו.',
+  'tags.sidebar.clear': 'ניקוי סינון התג',
+  'tags.head.kicker': 'תג',
+  'tags.head.title': 'תג: {name}',
+  'tags.head.missing': 'התג הזה כבר לא קיים',
+  'tags.head.missingSub': 'הוא נמחק. הריפוזיטוריז שסומנו בו עדיין בספרייה.',
+  'tags.head.sub': 'כל מה שסימנת בתג הזה: מסומן בכוכב, שלך או שמור בתוסף.',
 };

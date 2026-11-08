@@ -10,6 +10,7 @@ import type {
   Folder,
   FolderItem,
   FollowUp,
+  ForkStatus,
   IsoDateTime,
   Link,
   ListSnapshot,
@@ -59,6 +60,8 @@ export interface RepoView extends Repo {
   readonly followUp: FollowUp | null;
   /** `followUp.nextFireAt` in epoch ms (the due sort and filter), or null. */
   readonly followUpAt: number | null;
+  /** Round 3 (the user's item 17): how an own fork stands, with the time of the check, or null. */
+  readonly forkStatus: ForkStatus | null;
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -83,6 +86,10 @@ export interface RepoUserData {
   readonly folderTree: FolderTree;
   /** The open follow-up of each repository (done and deleted ones are left out). */
   readonly followUpsByRepo: ReadonlyMap<number, FollowUp>;
+  /** Round 3: the fork status of each own fork; GitHub-derived, not user data. */
+  readonly forkByRepo: ReadonlyMap<number, ForkStatus>;
+  /** Whether any fork status is known: the filter "forks behind their upstream" is offered then. */
+  readonly forksKnown: boolean;
 }
 
 /** The folders of one repository: where it is, and where it counts (with the ancestors). */
@@ -104,6 +111,8 @@ export interface UserDataRecords {
   readonly listsSnapshot?: readonly ListSnapshot[];
   /** Phase 5: follow-up dates. */
   readonly followUps?: readonly FollowUp[];
+  /** Round 3 (the user's item 17): GitHub-derived, not user data. */
+  readonly forkStatus?: readonly ForkStatus[];
 }
 
 export const EMPTY_USER_DATA: RepoUserData = {
@@ -117,6 +126,8 @@ export const EMPTY_USER_DATA: RepoUserData = {
   listsKnown: false,
   folderTree: buildFolderTree([]),
   followUpsByRepo: new Map(),
+  forkByRepo: new Map(),
+  forksKnown: false,
 };
 
 function compareText(a: string, b: string): number {
@@ -194,7 +205,16 @@ export function indexUserData(records: UserDataRecords): RepoUserData {
     followUpsByRepo: new Map(
       (records.followUps ?? []).filter(firesLater).map((followUp) => [followUp.repoId, followUp]),
     ),
+    ...indexForks(records.forkStatus ?? []),
   };
+}
+
+/** Round 3: the status of each own fork, and whether any is known (also for the live hook, L5). */
+export function indexForks(
+  statuses: readonly ForkStatus[],
+): Pick<RepoUserData, 'forkByRepo' | 'forksKnown'> {
+  const forkByRepo = new Map(statuses.map((status) => [status.repoId, status]));
+  return { forkByRepo, forksKnown: forkByRepo.size > 0 };
 }
 
 /** An open, live follow-up: the only kind with a fire time. */
@@ -282,7 +302,17 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     listIds: listIdsFor(repo, data),
     followUp,
     followUpAt: fireAt === null ? null : Date.parse(fireAt),
+    forkStatus: isOwnFork(repo) ? (data.forkByRepo.get(repo.id) ?? null) : null,
   };
+}
+
+/**
+ * Code review L6 (round 3): a status row may outlive the fork until the next check prunes it (a
+ * repository the viewer no longer owns, one that went, or one only starred), so the chip, the
+ * filter and the details show only an active own fork's.
+ */
+function isOwnFork(repo: Repo): boolean {
+  return repo.status === 'active' && repo.isFork && repo.sources.owned;
 }
 
 /** One view per repository, in the same order. Build them again when the repositories change. */

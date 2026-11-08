@@ -44,13 +44,14 @@ export default defineConfig({
       default_locale: 'en',
       // PRD 3.9, P2: storage.local (settings, token, progress), IndexedDB quota headroom (A14)
       // and alarms (sync, resume). The only host is the GitHub API: REST now, GraphQL and Gists
-      // later.
-      permissions: ['storage', 'unlimitedStorage', 'alarms'],
+      // later. P7 (FR-17, D12, D40): activeTab and contextMenus to save the tab the user clicks
+      // on as a link; never tabs, and no new host, since link targets are never fetched.
+      permissions: ['storage', 'unlimitedStorage', 'alarms', 'activeTab', 'contextMenus'],
       host_permissions: ['https://api.github.com/*'],
       // PRD 3.6, A26, P5: the reminders ask for notifications only when the user turns them on;
       // without it the due count shows on the badge alone.
       optional_permissions: ['notifications'],
-      // No popup until P7 (D12): the icon click reaches the background, which opens the dashboard.
+      // D12 (T7.17): WXT adds default_popup from src/entrypoints/popup; the icon opens the popup.
       action: {
         default_title: '__MSG_actionTitle__',
       },

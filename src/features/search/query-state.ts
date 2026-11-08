@@ -49,7 +49,9 @@ export interface HashState {
 }
 
 const LIST_SEPARATOR = ',';
-const ROUTE = /^\/[\w/-]{0,99}$/u;
+// Phase 7: dots and up to 199 characters, for `#/repo/<owner>/<name>` (GitHub names have dots,
+// and the longest one is 146 characters with its prefix).
+const ROUTE = /^\/[\w./-]{0,199}$/u;
 
 /** Never ends on the first half of a surrogate pair. */
 function capText(text: string): string {
@@ -118,6 +120,10 @@ const paramsSchema = z.object({
     .transform(() => true)
     .catch(DEFAULT_FILTERS.notInList),
   due: z.enum(DUE_FILTERS).catch(DEFAULT_FILTERS.due),
+  behind: z
+    .literal('1')
+    .transform(() => true)
+    .catch(DEFAULT_FILTERS.forkBehind),
 });
 
 type ParamName = keyof z.input<typeof paramsSchema>;
@@ -144,6 +150,8 @@ const PARAM_NAMES: readonly ParamName[] = [
   'nolist',
   // Phase 5: appended the same way.
   'due',
+  // Round 3 (the user's item 17): appended the same way.
+  'behind',
 ];
 
 const routeSchema = z.string().regex(ROUTE).catch(DEFAULT_ROUTE);
@@ -162,6 +170,7 @@ export function parseQuery(params: URLSearchParams | string): RepoQuery {
       ...{ fork, archived, private: isPrivate, gone, languages: lang, sources: source },
       ...{ tags, tagMode, untagged, folder, unsorted, owner, notInList: nolist },
       due,
+      forkBehind: parsed.behind,
     },
     sort: { key: sort, direction: dir ?? defaultDirection(sort) },
   };
@@ -194,6 +203,7 @@ function changedValues(query: RepoQuery): Readonly<Partial<Record<ParamName, str
     ...(filters.owner === null ? {} : { owner: filters.owner }),
     ...(filters.notInList ? { nolist: '1' } : {}),
     ...(filters.due === DEFAULT_FILTERS.due ? {} : { due: filters.due }),
+    ...(filters.forkBehind ? { behind: '1' } : {}),
   };
 }
 

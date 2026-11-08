@@ -7,10 +7,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { E2E_API_BASE } from '../../scripts/build-mode.ts';
 import {
   SAVABLE_REPOS,
+  TEAM_OWNER,
   ownedRepoJson,
   rateLimitJson,
   savableNodeJson,
   starredItemJson,
+  teamRepoJson,
   type MockDataset,
 } from './mock-data';
 
@@ -22,13 +24,16 @@ export interface MockGitHub {
   readonly origin: string;
   /** `METHOD /path` of every request so far, oldest first. */
   readonly requests: () => readonly string[];
+  /** T7.25: the repositories a PUT starred that the dataset does not star, lower case. */
+  readonly starsAdded: () => readonly string[];
   readonly close: () => Promise<void>;
 }
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   // Phase 3: POST for GraphQL (saved repositories, T3.24, T3.26) and PUT for a star (T3.25).
-  // Phase 6: DELETE for a bulk unstar (T6.11).
+  // Phase 6: DELETE for a bulk unstar (T6.11); T7.25: DELETE also for the unstar of an owner
+  // import's undo.
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'access-control-allow-headers':
     'Authorization, Accept, Content-Type, X-GitHub-Api-Version, If-None-Match',
@@ -127,41 +132,71 @@ function readBody(request: IncomingMessage): Promise<string> {
   });
 }
 
+/** A star a PUT gave a repository the dataset does not star (T7.25), and when. */
+interface AddedStar {
+  readonly key: string;
+  readonly at: number;
+}
+
 /**
  * Phase 6 (T6.11): the stars the user removed through the mock (DELETE), until a PUT gives them
- * back. The starred list leaves them out, and the check of one star answers 404 for them.
+ * back; T7.25: the stars a PUT gave other repositories (an owner import), until a DELETE takes
+ * them. The starred list follows both, and the check of one star answers by them.
  */
 interface StarState {
-  readonly isUnstarred: (fullName: string) => boolean;
+  readonly isStarred: (fullName: string) => boolean;
+  /** The added stars, newest first. */
+  readonly added: () => readonly AddedStar[];
   readonly write: (method: string, fullName: string) => void;
 }
 
-function createStarState(): StarState {
+function createStarState(dataset: MockDataset): StarState {
+  const base: ReadonlySet<string> = new Set(
+    Array.from({ length: dataset.starred }, (_, i) =>
+      starredItemJson(i).repo.full_name.toLowerCase(),
+    ),
+  );
   let unstarred: ReadonlySet<string> = new Set();
+  let added: readonly AddedStar[] = [];
+  const isBase = (key: string) => base.has(key);
   return {
-    isUnstarred: (fullName) => unstarred.has(fullName.toLowerCase()),
+    isStarred: (fullName) => {
+      const key = fullName.toLowerCase();
+      return isBase(key) ? !unstarred.has(key) : added.some((star) => star.key === key);
+    },
+    added: () => added,
     write: (method, fullName) => {
       const key = fullName.toLowerCase();
+      const others = added.filter((star) => star.key !== key);
       if (method === 'DELETE') {
         unstarred = new Set([...unstarred, key]);
+        added = others;
       } else if (method === 'PUT') {
         unstarred = new Set([...unstarred].filter((name) => name !== key));
+        added = isBase(key) ? others : [{ key, at: Date.now() }, ...others];
       }
     },
   };
 }
 
+/** The starred list, newest first: the added stars of TEAM_OWNER, then the dataset's. */
 function starredFor(dataset: MockDataset, stars: StarState): readonly unknown[] {
-  return Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)).filter(
-    (item) => !stars.isUnstarred(item.repo.full_name),
+  const team = Array.from({ length: dataset.team ?? 0 }, (_, i) => teamRepoJson(i));
+  const added = stars.added().flatMap(({ key, at }) => {
+    const repo = team.find((each) => each.full_name.toLowerCase() === key);
+    return repo === undefined ? [] : [{ starred_at: new Date(at).toISOString(), repo }];
+  });
+  const listed = Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)).filter(
+    (item) => stars.isStarred(item.repo.full_name),
   );
+  return [...added, ...listed];
 }
 
 /** `PUT`, `DELETE` or `GET /user/starred/:owner/:repo`: a star write, or whether it is starred. */
 function starRoute(method: string, path: string, stars: StarState, response: ServerResponse) {
   const fullName = decodeURIComponent(path.slice('/user/starred/'.length));
   stars.write(method, fullName);
-  const starred = method !== 'GET' || !stars.isUnstarred(fullName);
+  const starred = method !== 'GET' || stars.isStarred(fullName);
   send(response, starred ? 204 : 404, starred ? null : { message: 'Not Found' });
 }
 
@@ -179,9 +214,39 @@ function route(dataset: MockDataset, request: RouteRequest, response: ServerResp
     sendPage(response, url, starredFor(dataset, stars));
   } else if (path.startsWith('/user/starred/')) {
     starRoute(method, path, stars, response);
-  } else {
+  } else if (!teamRoute(dataset, url, response) && !forkRoute(dataset, url, response)) {
     send(response, 404, { message: 'Not Found' });
   }
+}
+
+/**
+ * Round 3 (the user's item 17): an owned fork of the dataset as `GET /repos/{fork}`, with its
+ * upstream example-org/<same name>, and the compare of the two, two commits behind; else false.
+ */
+function forkRoute(dataset: MockDataset, url: URL, response: ServerResponse): boolean {
+  const forks = Array.from({ length: dataset.owned }, (_, index) =>
+    ownedRepoJson(index, dataset),
+  ).filter((repo) => repo.fork);
+  const fork = forks.find((repo) => url.pathname === `/repos/${repo.full_name}`);
+  if (fork !== undefined) {
+    const parent = { ...fork, full_name: `example-org/${fork.name}`, default_branch: 'main' };
+    send(response, 200, { ...fork, default_branch: 'main', parent });
+    return true;
+  }
+  const upstream = forks.find((repo) =>
+    url.pathname.startsWith(`/repos/example-org/${repo.name}/compare/`),
+  );
+  if (upstream !== undefined) {
+    send(response, 200, {
+      status: 'behind',
+      ahead_by: 0,
+      behind_by: 2,
+      total_commits: 0,
+      commits: [],
+    });
+    return true;
+  }
+  return false;
 }
 
 interface RouteRequest {
@@ -190,8 +255,31 @@ interface RouteRequest {
   readonly stars: StarState;
 }
 
-function handler(dataset: MockDataset, seen: (line: string) => void) {
-  const stars = createStarState();
+/** T7.25: the owner TEAM_OWNER as `GET /users/{owner}` and its public repositories; else false. */
+function teamRoute(dataset: MockDataset, url: URL, response: ServerResponse): boolean {
+  if (url.pathname === `/users/${TEAM_OWNER}`) {
+    // Round 3 (D56): `public_repos`, the M of the owner bar's "N of M".
+    const publicRepos = dataset.team ?? 0;
+    send(response, 200, {
+      login: TEAM_OWNER,
+      id: 503,
+      type: 'Organization',
+      public_repos: publicRepos,
+    });
+    return true;
+  }
+  if (url.pathname === `/orgs/${TEAM_OWNER}/repos`) {
+    sendPage(
+      response,
+      url,
+      Array.from({ length: dataset.team ?? 0 }, (_, i) => teamRepoJson(i)),
+    );
+    return true;
+  }
+  return false;
+}
+
+function handler(dataset: MockDataset, stars: StarState, seen: (line: string) => void) {
   return (request: IncomingMessage, response: ServerResponse): void => {
     const url = new URL(request.url ?? '/', E2E_API_BASE);
     seen(`${request.method ?? 'GET'} ${url.pathname}`);
@@ -222,8 +310,9 @@ function listen(server: Server): Promise<void> {
 /** Starts the mock on the E2E base (fixed: the E2E build has it baked in). */
 export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub> {
   let lines: readonly string[] = [];
+  const stars = createStarState(dataset);
   const server = createServer(
-    handler(dataset, (line) => {
+    handler(dataset, stars, (line) => {
       lines = [...lines, line];
     }),
   );
@@ -231,6 +320,7 @@ export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub>
   return {
     origin: E2E_API_BASE,
     requests: () => lines,
+    starsAdded: () => stars.added().map((star) => star.key),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

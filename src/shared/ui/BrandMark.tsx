@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { BRAND_MARK } from './brand-mark-shape';
 
 export interface BrandMarkProps {
   /** Width and height in CSS pixels. */
@@ -8,32 +9,33 @@ export interface BrandMarkProps {
 /**
  * The brand mark (D50): marks in the inverted ink on an inverted square, so it flips with the
  * theme. Never in the highlight color. Decorative: the app name next to it carries the meaning.
+ * Code review L8: the drawing is the shared shape (brand-mark-shape.ts) of the extension icons.
  */
 export function BrandMark({ size = 38 }: BrandMarkProps): ReactElement {
+  const { box, path, pathOpacity, pathWidth, squares } = BRAND_MARK;
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox={`0 0 ${String(box)} ${String(box)}`}
       width={size}
       height={size}
       aria-hidden="true"
       focusable="false"
       className="flex-none"
     >
-      <rect width="32" height="32" className="fill-(--ro-inv-bg)" />
+      <rect width={box} height={box} className="fill-(--ro-inv-bg)" />
       <path
-        d="M8.5 21.5 13.5 10.5 21.5 13.5 23.5 22"
+        d={path}
         fill="none"
-        strokeOpacity={0.7}
-        strokeWidth={1.4}
+        strokeOpacity={pathOpacity}
+        strokeWidth={pathWidth}
         strokeLinecap="square"
         strokeLinejoin="miter"
         className="stroke-(--ro-inv-ink)"
       />
       <g className="fill-(--ro-inv-ink)">
-        <rect x="6.5" y="19.5" width="4" height="4" />
-        <rect x="11" y="8" width="5" height="5" />
-        <rect x="20" y="12" width="3" height="3" />
-        <rect x="21.5" y="20" width="4" height="4" />
+        {squares.map(({ x, y, size: side }) => (
+          <rect key={`${String(x)},${String(y)}`} x={x} y={y} width={side} height={side} />
+        ))}
       </g>
     </svg>
   );

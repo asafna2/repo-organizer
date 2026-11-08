@@ -1,7 +1,7 @@
 // The GitHub REST client (PRD 3.5, 6.2): fixed headers, Link pagination, typed errors and Zod on
 // every response body. Requests go only to the API base URL, so the token never reaches another
 // host, and the token lives only inside the client: it is never logged or put into an error.
-import { z } from 'zod';
+import type { z } from 'zod';
 import { err, ok, type Result } from '@/shared/result';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import {
@@ -14,6 +14,8 @@ import {
   GitHubValidationError,
   type GitHubApiError,
 } from './errors';
+import { configuredApiBase, resolveApiBase } from './api-base';
+import { readCappedText } from './body-reader';
 import { parseLinkHeader, type LinkRelations } from './link-header';
 import {
   classifyLimit,
@@ -24,18 +26,20 @@ import {
 } from './rate-limit';
 import { issuePaths, restErrorBodySchema } from './schemas';
 
-export const DEFAULT_API_BASE = 'https://api.github.com';
+export { DEFAULT_API_BASE, apiBaseForMode, configuredApiBase, resolveApiBase } from './api-base';
 export const GITHUB_API_VERSION = '2026-03-10';
 export const GITHUB_JSON = 'application/vnd.github+json';
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 const PRIMARY_FALLBACK_WAIT_MS = 60_000;
 /** GitHub's primary window is an hour; a reset further away is broken or hostile (security L2). */
 export const MAX_RESET_WAIT_MS = 60 * 60_000;
 const DEFAULT_MAX_PAGES = 1000;
 /** A stalled request must not hold the sync lock (review L3). */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-/** A page of 100 repositories is well under 1 MB; a larger body is refused (security L4). */
+/**
+ * A page of 100 repositories is well under 1 MB; a larger body is refused (security L4), read or
+ * declared: security review LOW-3 (round 3) reads every body as a stream up to this cap.
+ */
 export const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 export interface SecondaryRetryPolicy {
@@ -58,6 +62,8 @@ export interface GitHubClientOptions {
   readonly secondaryRetry?: SecondaryRetryPolicy;
   /** A request that has not answered by then fails as a network error; 30 seconds by default. */
   readonly requestTimeoutMs?: number;
+  /** The most bytes of a body read (LOW-3); MAX_BODY_BYTES by default. */
+  readonly maxBodyBytes?: number;
 }
 
 export interface RequestOptions {
@@ -114,56 +120,6 @@ export interface GitHubClient {
   ) => AsyncGenerator<GitHubResult<T>, void, undefined>;
 }
 
-function isAllowedBase(value: string): boolean {
-  if (!URL.canParse(value)) {
-    return false;
-  }
-  const url = new URL(value);
-  const secure =
-    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
-  return secure && url.username === '' && url.password === '' && url.search === '' && !url.hash;
-}
-
-const apiBaseSchema = z
-  .string()
-  .refine(isAllowedBase)
-  .transform((value) => new URL(value).href.replace(/\/+$/, ''));
-
-/**
- * The API base URL: `raw` (the build's `WXT_GITHUB_API_BASE`; E2E builds point it at a local
- * mock server, A3) or GitHub. An invalid value throws, so a misconfigured build fails loudly
- * instead of quietly calling the real API.
- */
-export function resolveApiBase(raw: unknown): string {
-  if (raw === undefined || raw === null || raw === '') {
-    return DEFAULT_API_BASE;
-  }
-  const parsed = apiBaseSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new RangeError('WXT_GITHUB_API_BASE must be an https URL, or http on a loopback host.');
-  }
-  return parsed.data;
-}
-
-/**
- * Security review M1: the build modes that may read WXT_GITHUB_API_BASE. A release build always
- * talks to GitHub, whatever its environment held, so the token never goes to a local port.
- */
-const API_BASE_OVERRIDE_MODES: ReadonlySet<string> = new Set(['e2e', 'development', 'test']);
-
-/** The API base for a build mode: WXT_GITHUB_API_BASE in E2E, development and test builds only. */
-export function apiBaseForMode(mode: unknown, raw: unknown): string {
-  return typeof mode === 'string' && API_BASE_OVERRIDE_MODES.has(mode)
-    ? resolveApiBase(raw)
-    : DEFAULT_API_BASE;
-}
-
-/** The API base of this build (M1); the GraphQL client uses it too, so both reach one host. */
-export function configuredApiBase(): string {
-  const raw: unknown = import.meta.env.WXT_GITHUB_API_BASE;
-  return apiBaseForMode(import.meta.env.MODE, raw);
-}
-
 interface Context {
   readonly token: string;
   readonly baseUrl: string;
@@ -172,6 +128,7 @@ interface Context {
   readonly clock: Clock;
   readonly retry: SecondaryRetryPolicy;
   readonly timeoutMs: number;
+  readonly maxBodyBytes: number;
 }
 
 /** A path on the base, or an absolute URL already on it (Link headers, saved checkpoints). */
@@ -221,20 +178,22 @@ async function fetchOnce(
   }
 }
 
-function isOversized(response: Response): boolean {
-  return Number(response.headers.get('content-length') ?? 0) > MAX_BODY_BYTES;
-}
-
-async function readErrorMessage(response: Response): Promise<string | null> {
-  if (isOversized(response)) {
-    return null;
-  }
+/** The body as JSON, or null when it passes the cap (LOW-3: read as a stream), fails or is not JSON. */
+async function readJsonBody(
+  response: Response,
+  maxBytes: number,
+): Promise<{ value: unknown } | null> {
   try {
-    const parsed = restErrorBodySchema.safeParse(await response.json());
-    return parsed.success ? parsed.data.message : null;
+    const text = await readCappedText(response, maxBytes);
+    return text === null ? null : { value: JSON.parse(text) };
   } catch {
     return null;
   }
+}
+
+async function readErrorMessage(response: Response, maxBytes: number): Promise<string | null> {
+  const parsed = restErrorBodySchema.safeParse((await readJsonBody(response, maxBytes))?.value);
+  return parsed.success ? parsed.data.message : null;
 }
 
 interface Failure {
@@ -243,15 +202,17 @@ interface Failure {
   readonly retryInMs: number | null;
 }
 
-async function toFailure(response: Response, attempt: number, now: number): Promise<Failure> {
+async function toFailure(context: Context, response: Response, attempt: number): Promise<Failure> {
   const { status, headers } = response;
+  const now = context.clock.now();
   if (status === 304) {
     return { error: new GitHubNotModifiedError(headers.get('etag')), retryInMs: null };
   }
   if (status === 401) {
     return { error: new GitHubAuthError(), retryInMs: null };
   }
-  const limit = classifyLimit(status, headers, await readErrorMessage(response));
+  const message = await readErrorMessage(response, context.maxBodyBytes);
+  const limit = classifyLimit(status, headers, message);
   if (limit === 'primary') {
     const reset = readRateLimit(headers).resetAt ?? now + PRIMARY_FALLBACK_WAIT_MS;
     const resetAt = Math.min(reset, now + MAX_RESET_WAIT_MS);
@@ -261,7 +222,8 @@ async function toFailure(response: Response, attempt: number, now: number): Prom
     const delay = secondaryBackoffMs(attempt, retryAfterMs(headers, now));
     return { error: new GitHubSecondaryRateLimitError(delay, attempt + 1), retryInMs: delay };
   }
-  return { error: new GitHubHttpError(status), retryInMs: null };
+  // Security review LOW-3 (round 3): a 404 or a failure still says how much of the window is left.
+  return { error: new GitHubHttpError(status, readRateLimit(headers).remaining), retryInMs: null };
 }
 
 async function send(
@@ -275,7 +237,7 @@ async function send(
   if (!sent.success || sent.data.ok || accepted.includes(sent.data.status)) {
     return sent;
   }
-  const failure = await toFailure(sent.data, attempt, context.clock.now());
+  const failure = await toFailure(context, sent.data, attempt);
   const delay = failure.retryInMs;
   if (delay === null || attempt >= context.retry.maxRetries || delay > context.retry.maxWaitMs) {
     return err(failure.error);
@@ -310,18 +272,16 @@ function describeResponse<T>(response: Response, data: T): GitHubResponse<T> {
 async function readBody<T>(
   response: Response,
   schema: z.ZodType<T>,
+  maxBytes: number,
 ): Promise<Result<T, GitHubValidationError>> {
-  if (isOversized(response)) {
+  const body = await readJsonBody(response, maxBytes);
+  if (body === null) {
     return err(new GitHubValidationError(['(body)']));
   }
-  try {
-    const parsed = schema.safeParse(await response.json());
-    return parsed.success
-      ? ok(parsed.data)
-      : err(new GitHubValidationError(issuePaths(parsed.error)));
-  } catch {
-    return err(new GitHubValidationError(['(body)']));
-  }
+  const parsed = schema.safeParse(body.value);
+  return parsed.success
+    ? ok(parsed.data)
+    : err(new GitHubValidationError(issuePaths(parsed.error)));
 }
 
 async function getJson<T>(
@@ -338,7 +298,7 @@ async function getJson<T>(
   if (!sent.success) {
     return sent;
   }
-  const body = await readBody(sent.data, schema);
+  const body = await readBody(sent.data, schema, context.maxBodyBytes);
   return body.success ? ok(describeResponse(sent.data, body.data)) : body;
 }
 
@@ -386,6 +346,7 @@ export function createGitHubClient(options: GitHubClientOptions): GitHubClient {
     clock: options.clock ?? systemClock,
     retry: options.secondaryRetry ?? DEFAULT_SECONDARY_RETRY,
     timeoutMs: options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    maxBodyBytes: options.maxBodyBytes ?? MAX_BODY_BYTES,
   };
   return {
     baseUrl: context.baseUrl,

@@ -172,6 +172,20 @@ export interface Note extends SyncMeta {
 }
 
 /**
+ * A row of `noteVersions` (key `repoId`; index `savedAt`; security review M3): the note body from
+ * before a run of edits made on a github.com page. Device state, never exported or synced.
+ */
+export interface NoteVersion {
+  readonly repoId: number;
+  /** The note as it was before the run. */
+  readonly body: string;
+  /** When the run began; the version is kept 14 days from then. */
+  readonly savedAt: IsoDateTime;
+  /** The note's stamp after the latest edit of the run: an edit elsewhere ends the run. */
+  readonly noteUpdatedAt: IsoDateTime;
+}
+
+/**
  * A row of `links` (key `id`; sparse indexes `repoId`, `folderId`; FR-17, D39). Exactly one owner
  * is set. The kind (Drive, AI chat, ...) is never stored: it comes from the hostname (D38).
  */
@@ -303,6 +317,39 @@ export interface FollowUp extends SyncMeta {
   readonly status: FollowUpStatus;
   /** When a browser notification last showed it; a new `nextFireAt` after it notifies again. */
   readonly lastNotifiedAt: IsoDateTime | null;
+}
+
+// Round 3 (the user's item 17, T11.06 brought forward): fork status.
+
+/** How a fork stands against its upstream, in GitHub's compare words. */
+export type ForkState = 'identical' | 'ahead' | 'behind' | 'diverged';
+
+/**
+ * A row of `forkStatus` (key `repoId`; indexes `checkedAt`, `parentKey`): how one of the viewer's
+ * own forks stands against its upstream, from `GET /repos/{fork}` and the compare of the two
+ * default branches. GitHub-derived like the Lists snapshot: no SyncMeta, never exported or synced;
+ * refreshed at most daily (fork-refresh.ts) and on demand.
+ */
+export interface ForkStatus {
+  readonly repoId: number;
+  /** The fork, `owner/name`, as the check saw it. */
+  readonly fullName: string;
+  /** The upstream (`parent`), `owner/name`; null when GitHub named none. */
+  readonly parentFullName: string | null;
+  /** `parentFullName` in lower case, so the upstream's page finds "you have a fork". */
+  readonly parentKey: string | null;
+  /** null: the last check could not compare (no parent, a missing branch, no common history). */
+  readonly state: ForkState | null;
+  /** Commits the fork has that the upstream lacks. */
+  readonly aheadBy: number;
+  /** Commits the upstream has that the fork lacks. */
+  readonly behindBy: number;
+  readonly checkedAt: IsoDateTime;
+  /**
+   * Security review LOW-3 (round 3): when the last check failed (the row kept), so the fork goes to
+   * the back of the next run; a good check writes a row without it. Not indexed: still version 7.
+   */
+  readonly attemptedAt?: IsoDateTime | undefined;
 }
 
 /** A repository that the user data of an export file refers to (PRD 3.3). */

@@ -6,7 +6,7 @@ import type { MessageCatalog } from '../types';
 export const foldersEn = {
   'errors.folders.empty': 'Type a name for the folder.',
   'errors.folders.tooLong': 'A folder name can have up to {max} characters.',
-  'errors.folders.descriptionTooLong': 'A folder description can have up to {max} characters.',
+  'errors.folders.descriptionTooLong': 'A folder note can have up to {max} characters.',
   'errors.folders.duplicateName': 'A folder named {name} is already in this place.',
   'errors.folders.tooDeep': 'Folders can be nested up to {max} levels deep.',
   'errors.folders.intoItself': 'A folder cannot move into itself or into one of its subfolders.',
@@ -28,6 +28,7 @@ export const foldersEn = {
   'folders.created': 'Folder {name} created.',
   'folders.kicker': 'Folder',
   'folders.sub.local': 'A local folder, with no 32-list limit.',
+  'folders.note.placeholder': 'What is this folder for? What did you find in it so far?',
   'folders.sub.kids': {
     one: 'Includes 1 subfolder, and the list also shows what is inside it.',
     other: 'Includes {count} subfolders, and the list also shows what is inside them.',
@@ -61,6 +62,7 @@ export const foldersEn = {
   'folders.delete.title': 'Delete {name}?',
   'folders.delete.body':
     'Its subfolders move up one level, and its links are removed. Its repositories stay in your library; they only leave this folder.',
+  'folders.delete.bodyNote': 'Its note is deleted too.',
   'folders.delete.confirm': 'Delete the folder',
   'details.folders': 'Folders',
   'folders.picker.label': 'Folders of {name}',

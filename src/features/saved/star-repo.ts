@@ -3,6 +3,9 @@
 // in ONE place, `endSaveAfterStar`, through `saved.remove(repoId, { starred: true })`: one
 // transaction gives the row its star and ends the save, so the row never lacks a source.
 // Review L4: each refusal of GitHub has its own message; a rate limit says when to try again.
+// T7.23: the PUT takes a slot of the write bucket every GitHub write shares and reports its
+// answer to it. A click waits for a slot STAR_MAX_WAIT_MS at most; a slot further away (a paused
+// bucket, or the hourly cap an import reached) sends nothing and says when to try again.
 import type { UserStores } from '@/features/dashboard-ui/user-stores';
 import {
   GitHubAuthError,
@@ -15,6 +18,11 @@ import {
 } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { starRepo } from '@/features/github-api/starred-api';
+import {
+  getWriteThrottle,
+  reportingWrites,
+  type WriteThrottle,
+} from '@/features/github-api/write-throttle';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { TranslateParams } from '@/shared/i18n/translate';
 import { err, ok, type Result } from '@/shared/result';
@@ -53,10 +61,27 @@ export function githubFailure(error: GitHubApiError, httpKey: MessageKey): Actio
   return { messageKey: 'errors.saved.github' };
 }
 
+/** The longest wait for a write slot after a click; a later slot fails with when to try again. */
+export const STAR_MAX_WAIT_MS = 10_000;
+
 export interface StarDeps {
   readonly stores: UserStores;
+  /** The write client of the stored token (no secondary retry in place); null without one. */
   readonly rest: () => Promise<GitHubClient | null>;
   readonly clock?: Clock;
+  /** The bucket every GitHub write shares (T7.23); the one of this context by default. */
+  readonly throttle?: WriteThrottle | undefined;
+}
+
+/** A write slot, waited for up to STAR_MAX_WAIT_MS; else the failure with when to try again. */
+async function starSlot(throttle: WriteThrottle): Promise<Result<void, ActionFailure>> {
+  const slot = await throttle.take({ maxWaitMs: STAR_MAX_WAIT_MS });
+  if (slot.kind === 'granted') {
+    return ok(undefined);
+  }
+  // Without a signal the take ends this way only when the slot is further away than the wait.
+  const retryAt = slot.kind === 'deferred' ? slot.retryAt : await throttle.nextSlotAt();
+  return err({ messageKey: 'errors.saved.writesBusy', retryAt });
 }
 
 /** The one place the saved state ends after a star (T3.25), with the star in the same write. */
@@ -76,7 +101,12 @@ export async function starSavedRepo(
   if (client === null) {
     return err(NO_TOKEN);
   }
-  const starred = await starRepo(client, repo.fullName);
+  const throttle = deps.throttle ?? getWriteThrottle();
+  const slot = await starSlot(throttle);
+  if (!slot.success) {
+    return slot;
+  }
+  const starred = await starRepo(reportingWrites(client, throttle), repo.fullName);
   if (!starred.success) {
     return err(githubFailure(starred.error, 'errors.saved.starFailed'));
   }

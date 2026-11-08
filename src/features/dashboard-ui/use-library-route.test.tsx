@@ -46,3 +46,60 @@ describe('useLibraryRoute: view switches', () => {
     expect(window.location.hash).toBe('#/?sort=name&unsorted=1');
   });
 });
+
+// Try-out 2026-11-08: the sidebar's tags (Main.dc.html `secTags`) are a view like an owner. One
+// tag leaves the other views (as the design's setNav does) and keeps the search, the sort and the
+// other filters; another view ends it; clearing it keeps the place and the rest of the query.
+describe('useLibraryRoute: tags', () => {
+  it('shows one tag, leaving the library view, the owner and the lists filter', () => {
+    const { result } = at('#/?q=maps&sort=name&source=starred&lang=Go&owner=example-org&nolist=1');
+
+    act(() => {
+      result.current.selectTag('t1');
+    });
+
+    expect(window.location.hash).toBe('#/?q=maps&sort=name&lang=Go&tags=t1');
+  });
+
+  it('shows one tag instead of several, and from a folder goes back to the library', () => {
+    const { result } = at('#/folders/f1?tags=t2,t3&tagmode=all&untagged=1');
+
+    act(() => {
+      result.current.selectTag('t1');
+    });
+
+    expect(window.location.hash).toBe('#/?tags=t1');
+  });
+
+  it('marks no library view while a tag is shown', () => {
+    const { result } = at('#/?tags=t1');
+
+    expect(result.current.scope).toBeNull();
+  });
+
+  it('clears the tag and keeps the rest of the query', () => {
+    const { result } = at('#/?q=maps&lang=Go&tags=t1&tagmode=all&untagged=1');
+
+    act(() => {
+      result.current.clearTags();
+    });
+
+    expect(window.location.hash).toBe('#/?q=maps&lang=Go');
+    expect(result.current.scope).toBe('all');
+  });
+
+  it('ends the tag when a library view or an owner is chosen', () => {
+    const { result } = at('#/?lang=Go&tags=t1');
+
+    act(() => {
+      result.current.selectScope('starred');
+    });
+    expect(window.location.hash).toBe('#/?source=starred&lang=Go');
+
+    const owner = at('#/?tags=t1');
+    act(() => {
+      owner.result.current.selectOwner('example-org');
+    });
+    expect(window.location.hash).toBe('#/?owner=example-org');
+  });
+});

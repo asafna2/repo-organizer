@@ -1,7 +1,8 @@
 // The background's message router (PRD 3.2). For each runtime message it checks the sender, the
-// envelope and the payload with Zod, calls the handler registered for the type, checks the data
-// the handler returns, and answers with an ApiResponse. Unknown, malformed or foreign messages
-// get `{ success: false }` and nothing throws. Logs name the message type only, never a payload.
+// envelope and the payload with Zod, asks the admission (security review M3: the budget of a
+// github.com tab), calls the handler registered for the type, checks the data the handler
+// returns, and answers with an ApiResponse. Unknown, malformed, foreign or refused messages get
+// `{ success: false }` and nothing throws. Logs name the message type only, never a payload.
 import { browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -36,8 +37,20 @@ export type MessageHandlers<P extends Protocol> = {
   readonly [T in keyof P]?: MessageHandler<P, T>;
 };
 
+/**
+ * Decides, after the payload parsed, whether a message may run now (security review M3: the
+ * budget of a github.com tab); null admits it, a message key refuses it.
+ */
+export type Admission = (
+  definition: MessageDefinition,
+  payload: unknown,
+  call: HandlerContext,
+) => MessageKey | null;
+
 export interface RouterOptions<P extends Protocol> {
   readonly handlers: MessageHandlers<P>;
+  /** Every message is admitted without one. */
+  readonly admit?: Admission;
   /** `browser.runtime.id` by default. */
   readonly runtimeId?: string;
   /** `browser.runtime.getURL('/')` by default. */
@@ -60,6 +73,7 @@ interface RouterContext {
   readonly handlers: Readonly<Partial<Record<string, ErasedHandler>>>;
   readonly policy: SenderPolicy;
   readonly log: Logger;
+  readonly admit: Admission | undefined;
 }
 
 function definitionOf(protocol: Protocol, type: string): MessageDefinition | undefined {
@@ -108,6 +122,10 @@ async function dispatch(
   if (!parsed.success) {
     return reject(context.log, 'errors.messaging.invalid', 'payload');
   }
+  const refused = context.admit?.(definition, parsed.data, call) ?? null;
+  if (refused !== null) {
+    return reject(context.log, refused, 'budget');
+  }
   const handler = context.handlers[type];
   if (handler === undefined) {
     return err('errors.messaging.unsupported');
@@ -149,6 +167,7 @@ export function createProtocolRouter<P extends Protocol>(
         extensionOrigin: options.extensionOrigin ?? browser.runtime.getURL('/'),
       },
       log: options.logger ?? sharedLogger,
+      admit: options.admit,
     }),
   };
 }

@@ -26,10 +26,28 @@ export const authHe: CatalogShape<typeof authEn> = {
   'onboarding.sync.body':
     'התוסף קורא עכשיו את הכוכבים והריפוזיטוריז שלך. כמה אלפים לוקחים בערך דקה, ואפשר להתחיל לעיין כבר עכשיו.',
   'onboarding.sync.open': 'פתיחת הספרייה',
+  'onboarding.sync.result': {
+    one: 'בספרייה עכשיו: {stars} וריפו אחד שלך',
+    two: 'בספרייה עכשיו: {stars} ו-{count} ריפוזיטוריז שלך',
+    other: 'בספרייה עכשיו: {stars} ו-{count} ריפוזיטוריז שלך',
+  },
+  'onboarding.sync.stars': {
+    one: 'כוכב אחד',
+    two: '{count} כוכבים',
+    other: '{count} כוכבים',
+  },
   'token.steps.create': 'יוצרים טוקן מסוג fine-grained ב-GitHub',
   'token.steps.createLink': 'פתיחת דף יצירת הטוקן',
   'token.steps.access': 'תחת {section} בוחרים {choice}',
-  'token.steps.permissions': 'מסמנים רק את ההרשאות שבטבלה, וקובעים תוקף של 90 יום לכל היותר',
+  'token.steps.label': 'השלבים ב-GitHub',
+  'token.steps.name': 'נותנים לו שם, למשל {name}, וקובעים תוקף של 90 יום לכל היותר',
+  'token.steps.repoTab':
+    'בלשונית {tab} לוחצים {button}, מוסיפים את {permission} ובוחרים {level}. {auto} נוסף לבד.',
+  'token.steps.accountTab':
+    'בלשונית {tab} לוחצים {button}, מוסיפים את {permission} ובוחרים {level}.',
+  'token.steps.generate': 'לוחצים פעם אחת על {button}, ומדביקים את הטוקן למטה',
+  'perm.tab': 'לשונית',
+  'perm.auto': 'נוסף לבד',
   'token.label': 'הטוקן',
   'token.check': 'בדיקת הטוקן',
   'token.checking': 'בודק את הטוקן…',

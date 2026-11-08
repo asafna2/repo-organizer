@@ -3,6 +3,7 @@
 // screen reader friendly; the source (starred or mine) lives in the sidebar's library views.
 // Phase 5 adds the follow-up filter after the language (T5.07).
 import { useId, type ReactElement, type ReactNode } from 'react';
+import { CheckForksButton } from '@/features/forks/CheckForksButton';
 import { DUE_FILTERS, type DueFilter } from '@/features/search/due-filter';
 import {
   TRI_STATES,
@@ -22,6 +23,8 @@ export interface FilterBarProps {
   readonly onClear: () => void;
   /** Whether a Lists snapshot exists, so 'not in any GitHub list' means something. */
   readonly listsKnown?: boolean;
+  /** Round 3 (the user's item 17): whether any fork status is known. */
+  readonly forksKnown?: boolean;
 }
 
 type TriFilter = 'fork' | 'archived' | 'private' | 'gone';
@@ -102,6 +105,35 @@ function NotInListField({ filters, onChange }: FilterBarProps): ReactElement {
       <label htmlFor={id} className="cursor-pointer text-sm font-bold">
         {t('filters.notInList')}
       </label>
+    </div>
+  );
+}
+
+/**
+ * Round 3 (the user's item 17): "Forks behind their upstream", shown once a fork status is known
+ * and while the hash has it on, like the Lists filter; "Check all forks now" beside it.
+ */
+function ForkBehindField({ filters, onChange }: FilterBarProps): ReactElement {
+  const { t } = useT();
+  const id = useId();
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={filters.forkBehind}
+        onChange={(event) => {
+          onChange({ ...filters, forkBehind: event.target.checked });
+        }}
+        className="size-[18px] cursor-pointer"
+      />
+      <label htmlFor={id} className="cursor-pointer text-sm font-bold">
+        {t('filters.forkBehind')}
+      </label>
+      <CheckForksButton
+        labelKey="fork.checkAll"
+        className="min-h-11 cursor-pointer px-2 text-sm font-bold text-ink underline underline-offset-3 disabled:cursor-default disabled:opacity-60"
+      />
     </div>
   );
 }
@@ -201,6 +233,7 @@ export function FilterBar(props: FilterBarProps): ReactElement {
         </SelectField>
       ))}
       {props.listsKnown === true || filters.notInList ? <NotInListField {...props} /> : null}
+      {props.forksKnown === true || filters.forkBehind ? <ForkBehindField {...props} /> : null}
       {props.canClear ? (
         <button
           type="button"

@@ -59,18 +59,29 @@ async function currentIs(name: string): Promise<void> {
   }, STEP_WAIT);
 }
 
-function tagCurrent(tag: string): void {
+// Code review L11 (round 3): `t` and `f` focus a field and a tree item of the current card when
+// they are pressed, and a loaded machine may render the card's parts later than the last check:
+// both helpers wait until the part is there, press, then wait for the focus.
+async function tagCurrent(tag: string): Promise<void> {
+  const field = await screen.findByRole('combobox', { name: en['tags.picker.label'] });
   press('t');
-  const field = screen.getByRole('combobox', { name: en['tags.picker.label'] });
-  expect(document.activeElement).toBe(field);
+  await waitFor(() => {
+    expect(document.activeElement).toBe(field);
+  });
   fireEvent.change(field, { target: { value: tag } });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
 
-function fileCurrent(): void {
+async function fileCurrent(): Promise<void> {
+  await waitFor(() => {
+    expect(document.querySelector('[role="treeitem"][tabindex="0"]')).not.toBeNull();
+  });
   press('f');
-  const item = document.activeElement;
-  expect(item?.getAttribute('role')).toBe('treeitem');
+  const item = await waitFor(() => {
+    const active = document.activeElement;
+    expect(active?.getAttribute('role')).toBe('treeitem');
+    return active;
+  });
   fireEvent.keyDown(item ?? document.body, { key: ' ' });
 }
 
@@ -113,17 +124,17 @@ describe('UnsortedQueue', () => {
       press('k');
       await currentIs('example-user/repo-1');
 
-      tagCurrent('maps');
+      await tagCurrent('maps');
       await currentIs('example-user/repo-2');
-      fileCurrent();
+      await fileCurrent();
       await currentIs('example-user/repo-3');
       press('s');
       await currentIs('example-user/repo-4');
       for (const repo of [4, 5, 6, 7, 8, 9, 10]) {
         if (repo % 2 === 0) {
-          tagCurrent('maps');
+          await tagCurrent('maps');
         } else {
-          fileCurrent();
+          await fileCurrent();
         }
         if (repo < 10) {
           await currentIs(`example-user/repo-${String(repo + 1)}`);

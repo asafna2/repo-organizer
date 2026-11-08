@@ -1,19 +1,26 @@
 // The unstar runner (T6.07, T6.13): a bulk unstar goes to GitHub, so it runs here and not in the
 // local apply. It refuses without the Starring write permission (auth.profile.canWriteStars) or a
 // token before any request, and while another run or undo holds the `bulk-stars` lock (review
-// M2), then sends one `DELETE` at a time, at most one a second (PRD P6 step 7; from P7 the shared
-// write bucket of 3.8 takes over). A repository that is no longer starred here gets no DELETE.
-// Each success writes its local change in its own transaction (unstar-local.ts), so the
-// database matches GitHub even when the run stops half way; when that write fails, the run stops
-// there and names the repository (review H1). A write never carries the user's signal, which is
-// checked between writes and during the wait (review M1, star-write.ts). A refused repository is
-// reported and the run goes on; a refusal that every later request would meet too (401, a 403
-// before any write went through, a rate limit, no network) stops it, and the rest is reported
-// as not tried. Undo stars again with `PUT` and no body (so Content-Length 0, GNF Q3), one a
-// second, under the row's current name; GitHub then shows a new star date (A9), which the
-// preview says.
+// M2), then sends one `DELETE` at a time, each in a slot of the write bucket every GitHub write
+// shares (T7.23, PRD 3.8: one a second, 60 a minute, 450 an hour); every answer reports to the
+// bucket, so a rate limit pauses every writer. A repository that is no longer starred here gets
+// no DELETE. Each success writes its local change in its own transaction (unstar-local.ts), so
+// the database matches GitHub even when the run stops half way; when that write fails, the run
+// stops there and names the repository (review H1). A write never carries the user's signal,
+// which is checked during the wait for a slot and again before each write (review M1,
+// star-write.ts). A refused repository is reported and the run goes on; a refusal that every
+// later request would meet too (401, a 403 before any write went through, a rate limit, no
+// network) stops it, and the rest is reported as not tried. Undo stars again with `PUT` and no
+// body (so Content-Length 0, GNF Q3), in the same bucket, under the row's current name; GitHub
+// then shows a new star date (A9), which the preview says.
 import type { SyncLock } from '@/features/corpus/sync-lock';
 import type { GitHubClient } from '@/features/github-api/http-client';
+import { WRITE_BUDGET } from '@/features/github-api/write-budget';
+import {
+  createWriteThrottle,
+  reportingWrites,
+  type WriteThrottle,
+} from '@/features/github-api/write-throttle';
 import { NO_TOKEN, type ActionFailure } from '@/features/saved/star-repo';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { RecordPatch, RestarItem, UndoEntry } from '@/shared/db/undo-types';
@@ -39,19 +46,33 @@ import { entryItems, isExpired, needsGitHub, type UndoLogDeps } from './undo-log
 
 export type { RepoFailure } from './star-write';
 
-/** PRD P6 step 7: at most one star write a second. */
-export const UNSTAR_INTERVAL_MS = 1000;
+/** PRD P6 step 7: at most one star write a second; the shared bucket's spacing since T7.23. */
+export const UNSTAR_INTERVAL_MS = WRITE_BUDGET.minIntervalMs;
+
+/** Code review M6: a wait for a slot longer than this is told to the page, with when it ends. */
+export const WAIT_NOTICE_MS = 10_000;
 
 export interface UnstarDeps extends UndoLogDeps {
-  /** The REST client of the stored token; null when there is none. */
+  /** The write client of the stored token (no secondary retry in place); null without one. */
   readonly client: () => Promise<GitHubClient | null>;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars: boolean;
-  /** Waits between requests; a real timer by default. */
+  /** Waits for a slot of the write bucket; a real timer by default. */
   readonly wait?: ((ms: number) => Promise<void>) | undefined;
+  /**
+   * The shared write bucket (T7.23); one on storage.local with this clock and wait by default.
+   * Each request waits for one of its slots; the wait ends early, with no slot, once `signal`
+   * aborts, and the runner checks the signal again before it sends.
+   */
+  readonly throttle?: WriteThrottle | undefined;
   /** Stops the run before the next request; the rest is reported as not tried. */
   readonly signal?: AbortSignal;
   readonly onProgress?: (completed: number, total: number) => void;
+  /**
+   * Code review M6: when the next slot is more than WAIT_NOTICE_MS away, the time it is due (the
+   * bucket's clock); null once the run has its slot again.
+   */
+  readonly onWaiting?: (retryAt: number | null) => void;
   /** One run or undo at a time (review M2); `bulk-stars` over Web Locks by default. */
   readonly lock?: SyncLock;
 }
@@ -99,24 +120,6 @@ const NOT_UNSTAR: UnstarError = { code: 'not-unstar', messageKey: 'errors.messag
 const GONE: UnstarError = { code: 'gone', messageKey: 'errors.bulk.undoGone' };
 const BUSY: UnstarError = { code: 'busy', messageKey: 'errors.bulk.busy' };
 
-function waitFor(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
-/** Waits so that requests start at most once every UNSTAR_INTERVAL_MS. */
-function createPacer(clock: Clock, wait: (ms: number) => Promise<void>): () => Promise<void> {
-  let last: number | null = null;
-  return async () => {
-    const delay = last === null ? 0 : last + UNSTAR_INTERVAL_MS - clock.now();
-    if (delay > 0) {
-      await wait(delay);
-    }
-    last = clock.now();
-  };
-}
-
 async function readyClient(deps: UnstarDeps): Promise<Result<GitHubClient, UnstarError>> {
   if (!deps.canWriteStars) {
     return err(NO_PERMISSION);
@@ -136,10 +139,25 @@ interface Runner {
 function runnerOf(db: RepoOrganizerDb, deps: UnstarDeps, client: GitHubClient): Runner {
   const clock = deps.clock ?? systemClock;
   const ctx = userStoreContext(db, deps);
-  return { ctx, clock, client, pace: createPacer(clock, deps.wait ?? waitFor), deps };
+  const throttle =
+    deps.throttle ?? createWriteThrottle({ clock, wait: deps.wait, logger: deps.logger });
+  const onWait = (retryAt: number, waitMs: number): void => {
+    if (waitMs > WAIT_NOTICE_MS) {
+      deps.onWaiting?.(retryAt);
+    }
+  };
+  const pace = async (): Promise<void> => {
+    await throttle.take({ signal: deps.signal, onWait });
+    deps.onWaiting?.(null);
+  };
+  // Each PUT and DELETE reports its answer to the bucket (T7.23).
+  return { ctx, clock, client: reportingWrites(client, throttle), pace, deps };
 }
 
-/** Waits for the next write; false when the user cancelled meanwhile (review M1). */
+/**
+ * Waits for a slot of the write bucket; false when the user cancelled meanwhile (review M1), so
+ * nothing is sent: an aborted wait ends without a slot.
+ */
 async function paced(runner: Runner): Promise<boolean> {
   await untilAborted(runner.pace(), runner.deps.signal);
   return runner.deps.signal?.aborted !== true;

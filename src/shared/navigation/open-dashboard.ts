@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
 import { logger } from '@/shared/logger';
+import { systemClock, type Clock } from '@/shared/time/clock';
+import { freshRoute } from './visit';
 
 export const DASHBOARD_PATH = '/dashboard.html';
 
@@ -53,12 +55,25 @@ async function bringToFront(tab: DashboardTab, url: string | null): Promise<bool
 }
 
 /**
+ * Code review M5, L-C: the repository and capture routes read themselves again on a fresh visit
+ * mark, so a dashboard tab already on them opens the details again or reads the new capture.
+ * The mark is added here only, so every way of opening them has it.
+ */
+function withVisitMark(route: DashboardRoute, clock: Clock): DashboardRoute {
+  const rereads = route === '#/capture' || (route.startsWith('#/repo/') && !route.includes('?'));
+  return rereads ? freshRoute(route, clock.now()) : route;
+}
+
+/**
  * D11, D12: brings an open dashboard tab to the front, or opens a new one. With a route (P5: a
  * click on a reminder opens `#/due`), the open tab moves to that route as well.
  */
-export async function openDashboard(route?: DashboardRoute): Promise<void> {
+export async function openDashboard(
+  route?: DashboardRoute,
+  clock: Clock = systemClock,
+): Promise<void> {
   const dashboardUrl = browser.runtime.getURL(DASHBOARD_PATH);
-  const routeUrl = route === undefined ? null : `${dashboardUrl}${route}`;
+  const routeUrl = route === undefined ? null : `${dashboardUrl}${withVisitMark(route, clock)}`;
   try {
     const existing = await findDashboardTab(dashboardUrl);
     if (existing === undefined || !(await bringToFront(existing, routeUrl))) {

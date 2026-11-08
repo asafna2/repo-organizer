@@ -23,6 +23,7 @@ import {
   GitHubValidationError,
   type GitHubApiError,
 } from './errors';
+import { readCappedText } from './body-reader';
 import {
   GITHUB_API_VERSION,
   GITHUB_JSON,
@@ -41,7 +42,10 @@ import { issuePaths } from './schemas';
 
 export const GRAPHQL_PATH = '/graphql';
 export const DEFAULT_GRAPHQL_TIMEOUT_MS = 30_000;
-/** A larger answer is refused; 100 repositories are well under 1 MB. */
+/**
+ * A larger answer is refused; 100 repositories are well under 1 MB. Security review LOW-3 (round
+ * 3): counted in bytes of the stream as it is read, so the name's "chars" is an upper bound.
+ */
 export const MAX_GRAPHQL_BODY_CHARS = 5 * 1024 * 1024;
 const PRIMARY_FALLBACK_WAIT_MS = 60_000;
 
@@ -145,16 +149,13 @@ async function post(
   }
 }
 
-function isOversized(response: Response, max: number): boolean {
-  return Number(response.headers.get('content-length') ?? '0') > max;
-}
-
 async function readMessage(response: Response, max: number): Promise<string | null> {
-  if (isOversized(response, max)) {
-    return null;
-  }
   try {
-    const parsed = errorBodySchema.safeParse(await response.json());
+    const text = await readCappedText(response, max);
+    if (text === null) {
+      return null;
+    }
+    const parsed = errorBodySchema.safeParse(JSON.parse(text));
     return parsed.success
       ? (parsed.data.message ?? parsed.data.errors?.[0]?.message ?? null)
       : null;
@@ -183,18 +184,15 @@ async function toFailure(response: Response, now: number, max: number): Promise<
   return new GitHubHttpError(status);
 }
 
-/** The body as JSON, refused when larger than `max` characters (declared or read). */
+/** The body as JSON, refused once it is larger than `max` bytes (declared or read, LOW-3). */
 async function readJson(response: Response, max: number): Promise<Result<unknown, GitHubApiError>> {
-  if (isOversized(response, max)) {
-    return err(new GitHubValidationError(['(size)']));
-  }
-  let text: string;
+  let text: string | null;
   try {
-    text = await response.text();
+    text = await readCappedText(response, max);
   } catch {
     return err(new GitHubNetworkError(false));
   }
-  if (text.length > max) {
+  if (text === null) {
     return err(new GitHubValidationError(['(size)']));
   }
   try {

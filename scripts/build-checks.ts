@@ -1,10 +1,12 @@
 // T1.18, D54: checks on the built extensions in .output/<target>, run by `pnpm check:build` at the
 // end of `pnpm build:all`. The bundled woff2 faces and their OFL licenses are present, no other
 // font format ships, the manifest has exactly the CSP, permissions, hosts, page resources and
-// content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, and
-// the production bundles never call console.log (ER-4, D35).
+// content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, the
+// production bundles never call console.log (ER-4, D35), and the content script bundles carry
+// no auth code (PRD 3.10, Phase 7).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, extname, join, relative, sep } from 'node:path';
+import { AUTH_SECRET_KEYS } from '../src/features/auth/auth-keys.ts';
 import {
   BUILD_TARGETS,
   MANIFEST_EXPECTATIONS,
@@ -69,6 +71,31 @@ function loopbackUrl(text: string): string | undefined {
     .map((hostname) => `http://${hostname}`)[0];
 }
 const TEXT_FILES: ReadonlySet<string> = new Set(['.css', '.html', '.js', '.json', '.mjs', '.txt']);
+
+// PRD 3.10, Phase 7: the content script runs on github.com and must never reach the token. The
+// ESLint rule stops a direct import of features/auth, and tests/static/content-script-closure
+// follows every import; these markers catch auth code in the built bundle whatever brought it.
+// Security review L2: the keys come from the auth module's own constants (auth-keys.ts imports
+// nothing, so Node reads it here), with any `:<version>` suffix. Only quoted keys count: message
+// keys such as "errors.auth.tokenFormat" contain the bare words. Any Authorization word (case
+// sensitive: the logger redacts a lower-case "authorization") and the API host count too.
+const CONTENT_SCRIPT_DIR = 'content-scripts/';
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** A quoted key, alone or followed by a `:` suffix such as `:v1` or `:${version}`. */
+function quotedKey(key: string): RegExp {
+  return new RegExp(`["'\`]${escapeRegExp(key)}(?:["'\`]|:)`);
+}
+
+const AUTH_MARKERS: readonly (readonly [string, RegExp])[] = [
+  ...AUTH_SECRET_KEYS.map((key): readonly [string, RegExp] => [`the key ${key}`, quotedKey(key)]),
+  ['a Bearer header', /Bearer (?:\$\{|["'`])/],
+  ['an Authorization header', /\bAuthorization\b/],
+  ['the GitHub API host', /api\.github\.com/],
+];
 
 /** Every file under `root`, relative to it, with forward slashes. */
 function listFiles(root: string): readonly string[] {
@@ -147,6 +174,17 @@ function pinnedKeyProblems(manifest: unknown, expectation: ManifestExpectation):
   });
 }
 
+/** T7.17: the toolbar action as a whole, when the expectation names one. */
+function actionProblems(manifest: unknown, expectation: ManifestExpectation): readonly string[] {
+  if (expectation.action === undefined) {
+    return [];
+  }
+  const actual = field(manifest, 'action');
+  return JSON.stringify(canonical(actual)) === JSON.stringify(canonical(expectation.action))
+    ? []
+    : [`action is ${JSON.stringify(actual)}, expected ${JSON.stringify(expectation.action)}`];
+}
+
 function manifestProblems(
   root: string,
   files: readonly string[],
@@ -162,6 +200,7 @@ function manifestProblems(
   return [
     ...cspProblems(manifest, expectation.extensionPagesCsp),
     ...pinnedKeyProblems(manifest, expectation),
+    ...actionProblems(manifest, expectation),
   ];
 }
 
@@ -179,6 +218,41 @@ function scriptProblems(file: string, text: string): readonly string[] {
             'release builds talk to https://api.github.com only',
         ]),
   ];
+}
+
+/** The script files the manifest's content_scripts list. */
+function listedContentScripts(manifest: unknown): readonly string[] {
+  const entries = field(manifest, 'content_scripts');
+  return Array.isArray(entries)
+    ? entries.flatMap((entry: unknown) => {
+        const js = field(entry, 'js');
+        return Array.isArray(js) ? js.filter((file) => typeof file === 'string') : [];
+      })
+    : [];
+}
+
+function readManifest(root: string, files: readonly string[]): unknown {
+  return files.includes('manifest.json')
+    ? JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
+    : null;
+}
+
+function authProblems(root: string, files: readonly string[]): readonly string[] {
+  const listed = listedContentScripts(readManifest(root, files));
+  const scripts = files.filter(
+    (file) =>
+      listed.includes(file) || (file.startsWith(CONTENT_SCRIPT_DIR) && extname(file) === '.js'),
+  );
+  return scripts.flatMap((file) => {
+    const text = readFileSync(join(root, file), 'utf8');
+    const found = AUTH_MARKERS.filter(([, marker]) => marker.test(text)).map(([name]) => name);
+    return found.length === 0
+      ? []
+      : [
+          `${file} carries auth code (${found.join(', ')}); ` +
+            'the content script must never reach the token',
+        ];
+  });
 }
 
 function contentProblems(root: string, files: readonly string[]): readonly string[] {
@@ -210,6 +284,7 @@ export function checkTarget(
     ...licenseProblems(root, files),
     ...manifestProblems(root, files, expectation),
     ...contentProblems(root, files),
+    ...authProblems(root, files),
   ].map((problem) => `${target}: ${problem}`);
 }
 

@@ -28,11 +28,29 @@ export const authEn = {
   'onboarding.sync.body':
     'The extension is reading your stars and repos now. A few thousand take about a minute, and you can start browsing right away.',
   'onboarding.sync.open': 'Open the library',
+  // Try-out 2026-11-08: what the first sync brought in. `count` is the user's own repos.
+  'onboarding.sync.result': {
+    one: 'Now in your library: {stars} and 1 repo of your own',
+    other: 'Now in your library: {stars} and {count} of your own repos',
+  },
+  'onboarding.sync.stars': {
+    one: '1 star',
+    other: '{count} stars',
+  },
   'token.steps.create': 'Create a fine-grained token on GitHub',
   'token.steps.createLink': 'Open the token creation page',
   'token.steps.access': 'Under {section}, choose {choice}',
-  'token.steps.permissions':
-    'Select only the permissions in the table, and set an expiration of 90 days or less',
+  // Try-out 2026-11-08: GitHub's form in its order, its two permission tabs and its labels. The
+  // list's name leaves out the word of the token field's label, which E2E finds by a part of it.
+  'token.steps.label': 'Steps on GitHub',
+  'token.steps.name': 'Name it, for example {name}, and set an expiration of 90 days or less',
+  'token.steps.repoTab':
+    'In the {tab} tab, choose {button}, add {permission} and set it to {level}. {auto} is added by itself.',
+  'token.steps.accountTab':
+    'In the {tab} tab, choose {button}, add {permission} and set it to {level}.',
+  'token.steps.generate': 'Choose {button} once, then paste the token below',
+  'perm.tab': 'Tab',
+  'perm.auto': 'Added by itself',
   'token.label': 'Token',
   'token.check': 'Check token',
   'token.checking': 'Checking the token…',

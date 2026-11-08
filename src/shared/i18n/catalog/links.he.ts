@@ -33,6 +33,7 @@ export const linksHe: CatalogShape<typeof linksEn> = {
   'links.moveUp': 'הזזת {title} למעלה',
   'links.moveDown': 'הזזת {title} למטה',
   'links.remove': 'הסרת הקישור {title}',
+  'links.actions': 'פעולות על {title}',
   'links.kind.drive': 'Google Drive',
   'links.kind.claude': 'Claude',
   'links.kind.chatgpt': 'ChatGPT',
@@ -43,4 +44,8 @@ export const linksHe: CatalogShape<typeof linksEn> = {
   'links.kind.video': 'וידאו',
   'links.kind.site': 'אתר',
   'errors.links.read': 'לא ניתן היה לקרוא את הקישורים בדפדפן הזה. כדאי לטעון את הדף מחדש.',
+  'errors.capture.noTab': 'אין לשונית פתוחה לשמירה.',
+  'errors.capture.scheme': 'אפשר לשמור כקישור רק דפי אינטרנט (http או https).',
+  'errors.capture.invalid': 'אי אפשר לשמור את הכתובת הזו כקישור.',
+  'contextMenu.saveLink': 'שמירה כקישור לריפו…',
 };

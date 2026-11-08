@@ -1,8 +1,8 @@
 // What the bulk actions need from the library page (T6.08): the database with the page's one
 // SyncMetaSource (user-stores.ts), so the stamps of an apply and of the stores keep increasing
 // together; the vocabulary of the plan (the live tags, the live folders of the page's tree,
-// whether the token may star, `auth.profile.canWriteStars`); and the REST client of the stored
-// token for an unstar and its undo, with the wait between two star writes.
+// whether the token may star, `auth.profile.canWriteStars`); and the write client of the stored
+// token for an unstar and its undo (T7.23), with the wait for a slot of the write bucket.
 import { useMemo } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { uiSyncMeta } from '@/features/dashboard-ui/user-stores';
@@ -19,7 +19,7 @@ export interface BulkServices {
   readonly deps: UndoLogDeps;
   readonly context: PlanContext;
   readonly client: () => Promise<GitHubClient | null>;
-  /** The wait between two star writes; the runner's real timer when undefined. */
+  /** The wait for a slot of the write bucket; the runner's real timer when undefined. */
   readonly wait: ((ms: number) => Promise<void>) | undefined;
 }
 
@@ -36,10 +36,10 @@ export function useBulkServices(): BulkServices {
         folders: [...tree.byId.values()].map((node) => node.folder),
         canWriteStars,
       },
-      client: github.rest,
+      client: github.write,
       wait: github.wait,
     }),
-    [db, vocabulary, tree, canWriteStars, github.rest, github.wait],
+    [db, vocabulary, tree, canWriteStars, github.write, github.wait],
   );
 }
 

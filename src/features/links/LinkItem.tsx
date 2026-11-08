@@ -1,7 +1,11 @@
 // One link in the links section (T3.18): an external link that opens in a new tab without an
 // opener, with its kind icon, its title in its own direction and its host; then buttons to edit
 // the title, move it up or down and remove it. Editing swaps the link for a labelled field:
-// Enter saves, Escape cancels and stays inside the pane.
+// Enter saves, Escape cancels and stays inside the pane. Try-out 2026-11-08: in the details pane
+// the buttons beside the link left one word of the title and one letter of the host, so the
+// title takes up to two lines, the host its full width (it wraps when longer), and the buttons a
+// labelled row of their own under the link. The same item serves the folder links. Deviation:
+// Main.dc.html has one remove button beside the link; edit, up and down came with T3.18.
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Link } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
@@ -25,7 +29,7 @@ export interface LinkItemProps {
 }
 
 const ICON_BUTTON =
-  'inline-flex w-11 flex-none cursor-pointer items-center justify-center border-s border-line text-ink disabled:cursor-default disabled:text-ink3';
+  'inline-flex min-h-11 w-11 flex-none cursor-pointer items-center justify-center border-s border-line text-ink disabled:cursor-default disabled:text-ink3';
 const TEXT_BUTTON = 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-3 font-bold text-ink';
 
 function ItemButton(props: {
@@ -61,13 +65,16 @@ function LinkView({ link }: { readonly link: Link }): ReactElement {
     >
       <LinkKindIcon kind={kind} />
       <span className="flex min-w-0 flex-col">
-        <span dir="auto" className="truncate text-[14.5px] font-medium">
+        <span
+          dir="auto"
+          className="line-clamp-2 text-[14.5px] leading-[1.4] font-medium [overflow-wrap:anywhere]"
+        >
           {link.title}
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink2">
-          <span>{t(linkKindLabel(kind))}</span>
-          <span aria-hidden="true" className="h-3 border-s border-line" />
-          <bdi dir="ltr" className="truncate">
+          <span className="flex-none">{t(linkKindLabel(kind))}</span>
+          <span aria-hidden="true" className="h-3 flex-none border-s border-line" />
+          <bdi dir="ltr" className="min-w-0 [overflow-wrap:anywhere]">
             {linkHost(link.url)}
           </bdi>
         </span>
@@ -173,23 +180,29 @@ export function LinkItem(props: LinkItemProps): ReactElement {
     });
   };
   return (
-    <li data-link-id={link.id} className="flex items-stretch border-b border-line last:border-b-0">
+    <li data-link-id={link.id} className="flex flex-col border-b border-line last:border-b-0">
       {editing ? (
         <TitleEditor link={link} onSave={save} onCancel={stopEditing} />
       ) : (
         <LinkView link={link} />
       )}
-      <span ref={editButton} className="contents">
-        <ItemButton
-          label={t('links.edit', { title: link.title })}
-          onClick={() => {
-            setEditing(true);
-          }}
-        >
-          <EditIcon className="size-4" />
-        </ItemButton>
-      </span>
-      <MoveAndRemove {...props} />
+      <div
+        role="group"
+        aria-label={t('links.actions', { title: link.title })}
+        className="flex justify-end border-t border-line"
+      >
+        <span ref={editButton} className="contents">
+          <ItemButton
+            label={t('links.edit', { title: link.title })}
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            <EditIcon className="size-4" />
+          </ItemButton>
+        </span>
+        <MoveAndRemove {...props} />
+      </div>
     </li>
   );
 }

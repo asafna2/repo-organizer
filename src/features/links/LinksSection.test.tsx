@@ -293,6 +293,33 @@ describe('LinksSection', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  // Try-out 2026-11-08: in the details pane (about 300px) the four buttons beside the link left
+  // the title as "קישור …" and the host as "g…". The title takes two lines, the host its full
+  // width, and the buttons a labelled row of their own under the link, in the same order.
+  it('gives the title two lines and the host its width, with the actions on a row below', async () => {
+    await seed({ url: 'https://drive.google.com/file/d/x', title: 'A long research report' });
+    renderSection();
+
+    const link = await screen.findByRole('link');
+    const title = within(link).getByText('A long research report');
+    expect(title.className).toContain('line-clamp-2');
+    expect(title.className).not.toContain('truncate');
+    expect(within(link).getByText('drive.google.com').className).not.toContain('truncate');
+    const actions = screen.getByRole('group', { name: /Actions for .?A long research report/u });
+    expect(link.contains(actions)).toBe(false);
+    expect(actions.closest('li')).toBe(link.closest('li'));
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map((button) => plain(button.textContent)),
+    ).toEqual([
+      'Edit the title of A long research report',
+      'Move A long research report up',
+      'Move A long research report down',
+      'Remove the link A long research report',
+    ]);
+  });
+
   it('works right to left in Hebrew, with a Hebrew title in its own direction', async () => {
     await seed({ url: 'https://docs.google.com/doc', title: 'דוח המחקר' });
     renderSection('he');

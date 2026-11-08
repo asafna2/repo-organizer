@@ -11,7 +11,7 @@ export const bulkEn = {
   'errors.bulk.undoGone':
     'This action can no longer be undone: it is more than 7 days old, or it was undone already.',
   'errors.bulk.needsGitHub':
-    'This action changes your stars on GitHub, so it runs through GitHub, one repository a second.',
+    'This action changes your stars on GitHub, so it runs through GitHub, in the budget every GitHub write of the extension shares: one a second, 60 a minute and 450 an hour.',
   'bulk.warning.createsTag': {
     one: 'A new tag will be created.',
     other: '{count} new tags will be created.',

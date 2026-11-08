@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+// T7.27 (D53): the quiet variant follows GitHub's color mode through `data-mode`, loads no font
+// (the system font, which is GitHub's on Windows and macOS), and lays out with logical
+// properties only (FR-16), so Hebrew and English share it.
+import { describe, expect, it } from 'vitest';
+import {
+  INJECT_CSS,
+  createInjectStyleSheet,
+  propertySuffix,
+  withPropertySuffix,
+} from './inject-styles';
+
+describe('the injected stylesheet', () => {
+  it('has a palette for each of GitHub color modes', () => {
+    expect(INJECT_CSS).toContain(".ro-frame[data-mode='light']");
+    expect(INJECT_CSS).toContain(".ro-frame[data-mode='dark']");
+    expect(INJECT_CSS).toContain('color-scheme: dark');
+  });
+
+  // Security review LOW-1: the frame inherits from the page's host, so a page could restyle the
+  // text of our buttons into another label: a @font-face that redefines GitHub's font name, a
+  // fill color, bullets for every letter, a shadow, an indent off screen or vertical writing. A
+  // generic family cannot be redefined by @font-face; on Windows and macOS system-ui is the face
+  // GitHub uses (D53, a small deviation). No font is loaded.
+  it('sets only the system font, and pins the text styles a page could pass down', () => {
+    const frame = [...INJECT_CSS.matchAll(/\.ro-frame \{([^}]*)\}/gu)]
+      .map((rule) => rule[1] ?? '')
+      .join(' ');
+    for (const pinned of [
+      'font-family: system-ui, sans-serif',
+      '-webkit-text-fill-color: currentColor',
+      '-webkit-text-security: none',
+      'text-shadow: none',
+      'text-indent: 0',
+      'writing-mode: horizontal-tb',
+    ]) {
+      expect(frame).toContain(pinned);
+    }
+    expect(INJECT_CSS.match(/font-family/gu)).toHaveLength(1);
+    expect(INJECT_CSS).not.toMatch(/@font-face|@import|url\(/u);
+  });
+
+  it('uses no physical side (left, right, margin-left, text-align: left)', () => {
+    expect(INJECT_CSS).not.toMatch(/(?<![\w-])(?:left|right)\s*:/u);
+    expect(INJECT_CSS).not.toMatch(/(?:margin|padding|border)-(?:left|right)/u);
+    expect(INJECT_CSS).not.toMatch(/text-align:\s*(?:left|right)/u);
+  });
+
+  it('gives every sticker tone of the tags its fill', () => {
+    expect(INJECT_CSS).toContain("[data-tone='rose'] { background: #FFB3C1; }");
+    expect(INJECT_CSS).toContain("[data-tone='sky'] { background: #AFCBFF; }");
+  });
+
+  // UI security review L-2: an important :host rule of the shadow tree wins over the page's rules
+  // for the host, even its important and inline ones, so the page cannot hide or move the host.
+  it('pins what the page could use to hide or move a host', () => {
+    const host = /:host \{([^}]*)\}/u.exec(INJECT_CSS)?.[1] ?? '';
+    for (const pinned of [
+      'opacity: 1 !important',
+      'visibility: visible !important',
+      'filter: none !important',
+      'transform: none !important',
+      'position: static !important',
+      'clip-path: none !important',
+      'mask: none !important',
+      // Security review LOW-1: what else draws the host differently, moved or scaled.
+      'mix-blend-mode: normal !important',
+      'translate: none !important',
+      'scale: none !important',
+      'rotate: none !important',
+      'zoom: 1 !important',
+      'offset-path: none !important',
+      // Security review LOW-6: an outline over the host, a mask box image, a flipped back face.
+      'outline: none !important',
+      '-webkit-mask-box-image: none !important',
+      'backface-visibility: visible !important',
+    ]) {
+      expect(host).toContain(pinned);
+    }
+    // Security review LOW-6 (the reviewer's option): every other property the page could set on
+    // the host, its size and inherited text styles among them, starts over; the pins come after.
+    expect(host.trim().startsWith('all: initial !important; display: block !important;')).toBe(
+      true,
+    );
+  });
+
+  // Security review LOW-6: a page rule can paint the host's pseudo-elements over our buttons.
+  it('takes the host its pseudo-elements, and pins the other text styles of the frame', () => {
+    expect(INJECT_CSS).toContain(':host::before, :host::after { content: none !important; }');
+    const frame = [...INJECT_CSS.matchAll(/\.ro-frame \{([^}]*)\}/gu)]
+      .map((rule) => rule[1] ?? '')
+      .join(' ');
+    for (const pinned of [
+      'hyphens: manual',
+      'hyphenate-character: auto',
+      'font-size-adjust: none',
+      '-webkit-text-stroke: 0',
+      'word-spacing: normal',
+    ]) {
+      expect(frame).toContain(pinned);
+    }
+  });
+
+  // Security review LOW-4: a page's `@property --ro-ink { inherits: false; initial-value:
+  // transparent }` reaches the closed root and erases our colors. The sheet of each load names its
+  // custom properties with a suffix the page cannot know.
+  it('names the custom properties of each load with a suffix the page cannot know', () => {
+    const css = withPropertySuffix(INJECT_CSS, 'a1b2c3d4e5f6');
+
+    expect(css).not.toMatch(/--ro-(?!a1b2c3d4e5f6-)/u);
+    expect(css).toContain('color: var(--ro-a1b2c3d4e5f6-ink)');
+    expect(propertySuffix()).toMatch(/^[a-f\d]{12}$/u);
+    expect(propertySuffix()).not.toBe(propertySuffix());
+  });
+
+  it('builds a constructed sheet from the text', () => {
+    const sheet = createInjectStyleSheet('.ro-mark { inline-size: 9px; }');
+
+    expect(sheet).toBeInstanceOf(CSSStyleSheet);
+    expect(sheet.cssRules).toHaveLength(1);
+  });
+
+  // Round 3, D56: the closed panel and the bars now say whether the library holds the page's
+  // repository or how much of its owner, so their box must not depend on it: one line of a
+  // fixed height, and a state text that is cut, not wrapped.
+  it('keeps the closed panel head and the bars on one line of a fixed height', () => {
+    const rule = (selector: string) =>
+      [...INJECT_CSS.matchAll(new RegExp(`${selector.replace('.', '\\.')} \\{([^}]*)\\}`, 'gu'))]
+        .map((match) => match[1] ?? '')
+        .join(' ');
+    for (const selector of ['.ro-panel-head', '.ro-toolbar']) {
+      expect(rule(selector)).toContain('flex-wrap: nowrap');
+      expect(rule(selector)).toMatch(/block-size: \d+px/u);
+      expect(rule(selector)).toContain('overflow: hidden');
+    }
+    for (const declaration of [
+      'white-space: nowrap',
+      'overflow: hidden',
+      'text-overflow: ellipsis',
+    ]) {
+      expect(rule('.ro-state')).toContain(declaration);
+    }
+  });
+
+  // Code review M2 (round 3): the fixed rows cut the focus ring of their buttons, and lost their
+  // reflow at narrow widths and at 200% zoom. The ring is drawn inside the button; a narrow piece
+  // (a container query, so its own width alone decides) gets two lines of a fixed 76px: the state
+  // on the first, the actions on the second, whose labels shrink before the Hide button would.
+  it('draws the focus ring inside the rows, and gives narrow rows two lines of a fixed height', () => {
+    expect(INJECT_CSS).toMatch(
+      /\.ro-toolbar \.ro-btn:focus-visible,\s*\.ro-panel-head \.ro-btn:focus-visible \{[^}]*outline-offset: -3px/u,
+    );
+    expect(INJECT_CSS).toMatch(
+      /:host\(\[data-repo-organizer='panel'\]\) \.ro-frame,\s*:host\(\[data-repo-organizer='toolbar'\]\) \.ro-frame \{[^}]*container-type: inline-size/u,
+    );
+    const narrow = /@container \(max-width: 640px\) \{([\s\S]*?)\n\}/u.exec(INJECT_CSS)?.[1] ?? '';
+    expect(narrow).toContain('flex-wrap: wrap');
+    expect(narrow).toContain('block-size: 76px');
+    expect(narrow).toMatch(/\.ro-actions \{[^}]*flex: 1 1 100%/u);
+    expect(narrow).toMatch(/\.ro-label \{[^}]*text-overflow: ellipsis/u);
+  });
+});

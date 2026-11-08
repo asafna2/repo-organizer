@@ -33,10 +33,13 @@ export function DeleteFolderDialog(props: DeleteFolderDialogProps): ReactElement
       }
     });
   };
+  // Data loss found in the user's testing (2026-11-08): a folder's note goes with the folder.
+  const noted = (node.folder.description ?? '').trim() !== '';
+  const body = t('folders.delete.body');
   return (
     <Dialog
       title={t('folders.delete.title', { name: node.folder.name })}
-      description={t('folders.delete.body')}
+      description={noted ? `${body} ${t('folders.delete.bodyNote')}` : body}
       role="alertdialog"
       initialFocus={cancel}
       onClose={onClose}

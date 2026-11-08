@@ -5,7 +5,7 @@ import type { foldersEn } from './folders.en';
 export const foldersHe: CatalogShape<typeof foldersEn> = {
   'errors.folders.empty': 'יש להקליד שם לתיקייה.',
   'errors.folders.tooLong': 'שם של תיקייה יכול להכיל עד {max} תווים.',
-  'errors.folders.descriptionTooLong': 'תיאור של תיקייה יכול להכיל עד {max} תווים.',
+  'errors.folders.descriptionTooLong': 'הערה של תיקייה יכולה להכיל עד {max} תווים.',
   'errors.folders.duplicateName': 'כבר יש כאן תיקייה בשם {name}.',
   'errors.folders.tooDeep': 'אפשר לקנן תיקיות עד {max} רמות.',
   'errors.folders.intoItself': 'אי אפשר להעביר תיקייה לתוך עצמה או לתוך אחת מתת-התיקיות שלה.',
@@ -28,6 +28,7 @@ export const foldersHe: CatalogShape<typeof foldersEn> = {
   'folders.created': 'התיקייה {name} נוצרה.',
   'folders.kicker': 'תיקייה',
   'folders.sub.local': 'תיקייה מקומית, בלי תקרה של 32 רשימות.',
+  'folders.note.placeholder': 'בשביל מה התיקייה הזו? מה מצאת בה עד עכשיו?',
   'folders.sub.kids': {
     one: 'כוללת תת-תיקייה אחת, והרשימה מציגה גם את מה שבתוכה.',
     two: 'כוללת שתי תת-תיקיות, והרשימה מציגה גם את מה שבתוכן.',
@@ -60,6 +61,7 @@ export const foldersHe: CatalogShape<typeof foldersEn> = {
   'folders.delete.title': 'למחוק את {name}?',
   'folders.delete.body':
     'תת-התיקיות שלה עולות רמה אחת, והקישורים שלה נמחקים. הריפוזיטוריז שבה נשארים בספרייה; הם רק יוצאים מהתיקייה הזו.',
+  'folders.delete.bodyNote': 'גם ההערה שלה נמחקת.',
   'folders.delete.confirm': 'מחיקת התיקייה',
   'details.folders': 'תיקיות',
   'folders.picker.label': 'התיקיות של {name}',

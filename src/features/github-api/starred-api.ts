@@ -61,14 +61,15 @@ export async function isRepoStarred(
 }
 
 /**
- * Stars `owner/name` for the user (T3.25): `PUT /user/starred/{owner}/{repo}` with no body,
- * answered by 204. It needs the optional Starring write permission; a refusal is a typed error.
- * Review L3: a write sends only a name that follows GitHub's rules (never `.` or `..`).
+ * The star of `owner/name` written with `method` (PUT stars, DELETE unstars), with no body and
+ * answered by 204. Review L3: a write sends only a name that follows GitHub's rules (never `.` or
+ * `..`, which would move the request path); any other name is a typed error and sends nothing.
  */
-export async function starRepo(
+async function writeStar(
   client: GitHubClient,
   fullName: string,
-  options: PageRequestOptions = {},
+  method: 'PUT' | 'DELETE',
+  options: PageRequestOptions,
 ): Promise<Result<void, GitHubApiError>> {
   const parts = splitRepoFullName(fullName);
   if (parts === null) {
@@ -76,28 +77,31 @@ export async function starRepo(
   }
   const { owner, name } = parts;
   const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-  const response = await client.getStatus(path, [204], { ...signalOnly(options), method: 'PUT' });
+  const response = await client.getStatus(path, [204], { ...signalOnly(options), method });
   return map(response, () => undefined);
 }
 
 /**
+ * Stars `owner/name` for the user (T3.25): `PUT /user/starred/{owner}/{repo}`. It needs the
+ * optional Starring write permission; a refusal is a typed error.
+ */
+export async function starRepo(
+  client: GitHubClient,
+  fullName: string,
+  options: PageRequestOptions = {},
+): Promise<Result<void, GitHubApiError>> {
+  return writeStar(client, fullName, 'PUT', options);
+}
+
+/**
  * Removes the user's star from `owner/name` (T6.07, bulk unstar): `DELETE
- * /user/starred/{owner}/{repo}` with no body, answered by 204. Like starring it needs the
- * optional Starring write permission; a refusal (403) is a typed error.
+ * /user/starred/{owner}/{repo}`. Like starring it needs the optional Starring write permission;
+ * a refusal (403) is a typed error.
  */
 export async function unstarRepo(
   client: GitHubClient,
   fullName: string,
   options: PageRequestOptions = {},
 ): Promise<Result<void, GitHubApiError>> {
-  const [, owner, name] = FULL_NAME.exec(fullName) ?? [];
-  if (owner === undefined || name === undefined) {
-    return err(new GitHubValidationError(['fullName']));
-  }
-  const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-  const response = await client.getStatus(path, [204], {
-    ...signalOnly(options),
-    method: 'DELETE',
-  });
-  return map(response, () => undefined);
+  return writeStar(client, fullName, 'DELETE', options);
 }

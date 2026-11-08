@@ -6,10 +6,12 @@
 import { memo, type ReactElement, type ReactNode } from 'react';
 import { FolderChip } from '@/features/folders/FolderChip';
 import { DueChip } from '@/features/follow-ups/DueChip';
+import { ForkStatusChip } from '@/features/forks/ForkStatusChip';
 import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagBadge } from '@/features/tags/TagBadge';
 import { useT } from '@/shared/i18n/use-t';
+import { useTextDirection } from '@/shared/text/use-text-direction';
 import { IndexCard } from '@/shared/ui/IndexCard';
 import { RepoFlags, SourceIcons, StarCount, dateLine, ownerPrefix } from './repo-parts';
 
@@ -22,6 +24,7 @@ const CARD_TAGS = 3;
  */
 function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
   const { t } = useT();
+  const noteDir = useTextDirection(repo.note ?? '');
   const hidden = repo.tags.length - CARD_TAGS;
   return (
     <>
@@ -44,8 +47,9 @@ function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
         </ul>
       )}
       {repo.note === null ? null : (
-        <p dir="auto" className="line-clamp-2 text-sm leading-normal">
-          <span className="font-extrabold">{t('card.note')}</span> <span>{repo.note}</span>
+        <p dir={noteDir} className="line-clamp-2 text-sm leading-normal">
+          {/* Code review L4: the label keeps its own direction, so its colon stays after it. */}
+          <bdi className="font-extrabold">{t('card.note')}</bdi> <span>{repo.note}</span>
         </p>
       )}
     </>
@@ -90,6 +94,7 @@ export const RepoCard = memo(function RepoCard({
           <FolderChip repo={repo} />
           <SourceIcons repo={repo} />
           <RepoFlags repo={repo} />
+          <ForkStatusChip repo={repo} />
           <span className="ms-auto flex-none">
             <StarCount count={repo.stargazersCount} />
           </span>

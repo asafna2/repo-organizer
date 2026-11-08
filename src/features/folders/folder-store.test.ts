@@ -12,6 +12,7 @@ import { createLogger } from '@/shared/logger';
 import type { Result } from '@/shared/result';
 import { createFolderItemStore } from './folder-item-store';
 import { FOLDER_NAME_MAX } from './folder-name';
+import { FOLDER_DESCRIPTION_MAX } from './folder-schema';
 import { createFolderStore, type FolderError } from './folder-store';
 import { MAX_FOLDER_DEPTH, buildFolderTree } from './folder-tree';
 
@@ -107,8 +108,10 @@ describe('folder-store: create (T4.03, T4.14)', () => {
     expect(await folders.create({ name: 'x'.repeat(FOLDER_NAME_MAX + 1) })).toMatchObject({
       error: { code: 'invalid-name', issue: 'too-long', max: FOLDER_NAME_MAX },
     });
-    expect(await folders.create({ name: 'Ok', description: 'd'.repeat(501) })).toMatchObject({
-      error: { code: 'description-too-long', max: 500 },
+    expect(
+      await folders.create({ name: 'Ok', description: 'd'.repeat(FOLDER_DESCRIPTION_MAX + 1) }),
+    ).toMatchObject({
+      error: { code: 'description-too-long', max: FOLDER_DESCRIPTION_MAX },
     });
     expect(await folders.create({ name: 'Child', parentId: gone.id })).toMatchObject({
       error: { code: 'parent-not-found', messageKey: 'errors.folders.parentNotFound' },
@@ -142,11 +145,28 @@ describe('folder-store: rename and describe', () => {
     const { folders } = stores();
     const folder = made(await folders.create({ name: 'Research' }));
 
-    expect(made(await folders.setDescription(folder.id, ' מאמרים ')).description).toBe('מאמרים');
+    // Code review L3: as typed, spaces too.
+    expect(made(await folders.setDescription(folder.id, ' מאמרים ')).description).toBe(' מאמרים ');
     expect(made(await folders.setDescription(folder.id, null)).description).toBeNull();
-    expect(await folders.setDescription(folder.id, 'd'.repeat(501))).toMatchObject({
+    expect(
+      await folders.setDescription(folder.id, 'd'.repeat(FOLDER_DESCRIPTION_MAX + 1)),
+    ).toMatchObject({
       error: { code: 'description-too-long' },
     });
+  });
+
+  // Code review L3: the folder note is kept as typed, like a repository's note, so a rename
+  // later never writes back a trimmed copy over what the person sees in the editor.
+  it('keeps the note as typed, through a rename, and checks the length of the raw text', async () => {
+    const { folders } = stores();
+    const folder = made(await folders.create({ name: 'Research' }));
+
+    expect(made(await folders.setDescription(folder.id, 'Para\n')).description).toBe('Para\n');
+    expect(made(await folders.rename(folder.id, 'Papers')).description).toBe('Para\n');
+    expect(made(await folders.setDescription(folder.id, '  \n ')).description).toBeNull();
+    expect(
+      await folders.setDescription(folder.id, `${'d'.repeat(FOLDER_DESCRIPTION_MAX)} `),
+    ).toMatchObject({ error: { code: 'description-too-long' } });
   });
 
   it('answers not-found for an unknown or deleted folder', async () => {

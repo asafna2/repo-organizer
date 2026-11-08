@@ -228,12 +228,25 @@ function renameFolder(
   });
 }
 
+/**
+ * Code review L3: the folder note (#13) is saved as typed, like a repository's note, so the editor
+ * and the store agree and a later rename writes back the same text; a blank one is no note, and
+ * the length is checked on the text as typed.
+ */
+function noteDescription(input: string | null): Result<string | null, FolderError> {
+  const typed = input ?? '';
+  if (typed.length > FOLDER_DESCRIPTION_MAX) {
+    return err(DESCRIPTION_TOO_LONG);
+  }
+  return ok(typed.trim() === '' ? null : typed);
+}
+
 function describeFolder(
   ctx: UserStoreContext,
   id: string,
   description: string | null,
 ): Promise<Result<Folder, FolderError>> {
-  const clean = cleanDescription(description);
+  const clean = noteDescription(description);
   if (!clean.success) {
     return Promise.resolve(clean);
   }

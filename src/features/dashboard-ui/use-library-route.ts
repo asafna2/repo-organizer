@@ -5,6 +5,8 @@
 // of the sidebar leaves the others, as in Main.dc.html (the 'not in any list' filter too, Phase 4
 // review M6), and keeps the search text and the sort. The unsorted view starts from no other
 // filter and no text (review L6), so its count is the sidebar's and the queue's; the sort stays.
+// Try-out 2026-11-08: one tag of the sidebar (`tags=<id>`) is a view the same way, and clearing
+// it keeps the place and the rest of the query.
 import { useMemo } from 'react';
 import { folderRoute, libraryPageOf, type LibraryPage } from '@/features/folders/folder-routes';
 import { DUE_PAGE_ROUTE } from '@/features/follow-ups/due-route';
@@ -13,7 +15,10 @@ import { DEFAULT_QUERY, DEFAULT_ROUTE, type RepoQuery } from '@/features/search/
 import { scopeOf, withScope, type LibraryScope } from './library-scopes';
 import { useHashState, type HashStateApi } from './use-hash-state';
 
-export interface LibraryRouteState extends Pick<HashStateApi, 'query' | 'setQuery' | 'navigate'> {
+export interface LibraryRouteState extends Pick<
+  HashStateApi,
+  'query' | 'setQuery' | 'navigate' | 'visit'
+> {
   readonly page: LibraryPage;
   /** The query the list shows: the hash's, with the route's folder. */
   readonly effective: RepoQuery;
@@ -25,20 +30,34 @@ export interface LibraryRouteState extends Pick<HashStateApi, 'query' | 'setQuer
   readonly selectOwner: (login: string) => void;
   /** Phase 5: opens the follow-up view (`#/due`, T5.07). */
   readonly showDue: () => void;
+  /** Try-out 2026-11-08: shows the library with one tag (the sidebar's tags). */
+  readonly selectTag: (id: string) => void;
+  /** Ends the tag filter, keeping the place and the rest of the query. */
+  readonly clearTags: () => void;
+}
+
+/** The tag part of the filters, off (try-out 2026-11-08: a tag is a view of its own). */
+function withoutTags(filters: RepoFilters): RepoFilters {
+  const { tags, tagMode, untagged } = DEFAULT_QUERY.filters;
+  return { ...filters, tags, tagMode, untagged };
 }
 
 function withoutViews(filters: RepoFilters): RepoFilters {
-  return { ...filters, folder: null, unsorted: false, owner: null, notInList: false };
+  return { ...withoutTags(filters), folder: null, unsorted: false, owner: null, notInList: false };
 }
 
 function organized(page: LibraryPage, filters: RepoFilters): boolean {
   return (
-    page.kind !== 'library' || filters.folder !== null || filters.unsorted || filters.owner !== null
+    page.kind !== 'library' ||
+    filters.folder !== null ||
+    filters.unsorted ||
+    filters.owner !== null ||
+    filters.tags.length > 0
   );
 }
 
 export function useLibraryRoute(): LibraryRouteState {
-  const { route, query, setQuery, navigate, go } = useHashState();
+  const { route, query, visit, setQuery, navigate, go } = useHashState();
   const page = useMemo(() => libraryPageOf(route), [route]);
   const folderId = page.kind === 'folder' ? page.id : null;
   const effective = useMemo(
@@ -52,7 +71,7 @@ export function useLibraryRoute(): LibraryRouteState {
   const fresh = withScope(withoutViews(query.filters), 'all');
   const unsortedOnly = { ...DEFAULT_QUERY.filters, unsorted: true };
   return {
-    ...{ page, query, effective, setQuery, navigate },
+    ...{ page, query, visit, effective, setQuery, navigate },
     scope: organized(page, query.filters) ? null : scopeOf(query.filters),
     selectScope: (scope) => {
       library(withScope(withoutViews(query.filters), scope));
@@ -68,6 +87,12 @@ export function useLibraryRoute(): LibraryRouteState {
     },
     showDue: () => {
       navigate(DUE_PAGE_ROUTE);
+    },
+    selectTag: (id) => {
+      library({ ...fresh, tags: [id] });
+    },
+    clearTags: () => {
+      setQuery({ ...query, filters: withoutTags(query.filters) });
     },
   };
 }

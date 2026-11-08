@@ -17,6 +17,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { FolderActions } from './FolderActions';
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { useFolderInfo } from './folder-context';
+import { FolderNote } from './FolderNote';
 import { folderRoute } from './folder-routes';
 import { folderPath, type FolderNode, type FolderTree } from './folder-tree';
 import { SECONDARY } from './folder-ui';
@@ -127,28 +128,24 @@ export function FolderHead(props: FolderHeadProps): ReactElement {
       <FolderAbout node={node} />
       <FolderActions node={node} onNavigate={onNavigate} />
       <div className="max-w-[640px] border-t border-line pt-4">
+        <FolderNote folderId={node.folder.id} />
+      </div>
+      <div className="max-w-[640px] border-t border-line pt-4">
         <LinksSection folderId={node.folder.id} store={stores.links} />
       </div>
     </div>
   );
 }
 
-/** What the folder is: local, with how many subfolders, and its own description. */
+/** What the folder is: local, with how many subfolders. Its description is its note (FolderNote). */
 function FolderAbout({ node }: { readonly node: FolderNode }): ReactElement {
   const { t } = useT();
   const kids = node.children.length;
   return (
-    <>
-      <p className="max-w-[64ch] text-base text-ink2">
-        <span>{t('folders.sub.local')}</span>
-        {kids === 0 ? null : <span className="ms-1">{t('folders.sub.kids', { count: kids })}</span>}
-      </p>
-      {node.folder.description === null ? null : (
-        <p dir="auto" className="max-w-[64ch] text-base">
-          {node.folder.description}
-        </p>
-      )}
-    </>
+    <p className="max-w-[64ch] text-base text-ink2">
+      <span>{t('folders.sub.local')}</span>
+      {kids === 0 ? null : <span className="ms-1">{t('folders.sub.kids', { count: kids })}</span>}
+    </p>
   );
 }
 

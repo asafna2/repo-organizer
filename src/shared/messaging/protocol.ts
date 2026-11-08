@@ -10,6 +10,9 @@ import { z } from 'zod';
 import { repoRecordSchema, syncStateSchema } from '@/shared/db/schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
+import { injectMessages } from './protocol-inject';
+import { libraryMessages } from './protocol-library';
+import { ownerMessages } from './protocol-owners';
 
 /** The most repositories one `repos/list` answer carries. */
 export const REPOS_PAGE_LIMIT = 500;
@@ -17,12 +20,25 @@ export const REPOS_PAGE_LIMIT = 500;
 /** Extension pages (dashboard, options, popup), or the content script on github.com (P7). */
 export type SenderKind = 'extension-page' | 'github-content';
 
+/**
+ * What a content script message spends of its tab's budget (security review M3,
+ * content-budget.ts): a change of user data or settings, a request with the token, a new tab or
+ * a moved dashboard, or a diagnostic report. Reads cost nothing. Round 3: an owner looked up as
+ * the owner bar mounts (`lookup`, security review LOW-1: a bucket apart from the token's) and the
+ * library state of a repository (`state`, LOW-2): both count distinct names, and a repeat is free.
+ */
+export type ContentCost = 'write' | 'token' | 'open' | 'report' | 'lookup' | 'state';
+
 export interface MessageDefinition {
   /** The payload; use strict objects and size limits (PRD 3.2). */
   readonly request: z.ZodType;
   /** The `data` of a successful answer. */
   readonly response: z.ZodType;
   readonly senders: readonly SenderKind[];
+  /** What a message from the content script spends (M3); none for reads. */
+  readonly cost?: readonly ContentCost[];
+  /** What this payload spends on top of `cost` (UI security review L-4); none by default. */
+  readonly payloadCost?: (payload: unknown) => readonly ContentCost[];
 }
 
 export type Protocol = Readonly<Record<string, MessageDefinition>>;
@@ -47,7 +63,8 @@ const listsImportResultSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-export const messageDefinitions = {
+/** The dashboard's own messages (Phases 2 to 4). */
+const coreMessages = {
   /** Dashboard: run a corpus sync now ("Sync now", PRD 3.5). */
   'sync/start': {
     request: z.strictObject({ mode: z.enum(['full', 'incremental']) }),
@@ -96,6 +113,35 @@ export const messageDefinitions = {
     response: listsImportResultSchema,
     senders: ['extension-page'],
   },
+  /**
+   * Round 3, the user's item 17 (T11.06 brought forward): check how the viewer's own forks stand
+   * against their upstreams now, the one named or every one, fresh checks too.
+   */
+  'forks/refresh': {
+    request: z.strictObject({ repoId: z.number().int().positive().optional() }),
+    response: z.strictObject({ checked: countSchema, failed: countSchema, stopped: z.boolean() }),
+    senders: ['extension-page'],
+  },
+} as const satisfies Protocol;
+
+/**
+ * The parts of the protocol. Phase 7: the github.com content script (protocol-inject.ts), the
+ * links, saved state and tab capture of one repository (protocol-library.ts), and the
+ * repositories of an owner page (FR-19, protocol-owners.ts). Security review L9: no two parts
+ * define the same type (a test checks it), so no spread silently replaces another's senders.
+ */
+export const PROTOCOL_PARTS = {
+  core: coreMessages,
+  inject: injectMessages,
+  library: libraryMessages,
+  owners: ownerMessages,
+} as const;
+
+export const messageDefinitions = {
+  ...coreMessages,
+  ...injectMessages,
+  ...libraryMessages,
+  ...ownerMessages,
 } as const satisfies Protocol;
 
 export type MessageDefinitions = typeof messageDefinitions;
@@ -115,6 +161,12 @@ export type MessageResponse<T> = Result<T, MessageKey>;
 export interface SenderInfo {
   readonly id?: string;
   readonly url?: string;
+  /** The origin of the sending document (Chrome); missing in some browsers. */
+  readonly origin?: string;
+  /** 0 for the top frame of a tab. */
+  readonly frameId?: number;
+  /** The tab of a content script; its id keys the budget of security review M3. */
+  readonly tab?: { readonly id?: number | undefined };
 }
 
 export interface SenderPolicy {
@@ -125,6 +177,26 @@ export interface SenderPolicy {
 }
 
 export const GITHUB_PAGE_PREFIX = 'https://github.com/';
+export const GITHUB_ORIGIN = 'https://github.com';
+
+/**
+ * Phase 7: a content script on github.com. The URL must parse to an https URL of the github.com
+ * origin (no port, no credentials; security review L5: a blob: URL of github.com has that origin
+ * too), the origin the browser reports must agree where it gives one, and only the top frame
+ * counts. The page URL is a consistency check for per-repo requests, not a secret.
+ */
+function isGitHubTopFrame(sender: SenderInfo, url: string): boolean {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  return (
+    parsed !== null &&
+    parsed.protocol === 'https:' &&
+    parsed.origin === GITHUB_ORIGIN &&
+    parsed.username === '' &&
+    parsed.password === '' &&
+    (sender.origin === undefined || sender.origin === GITHUB_ORIGIN) &&
+    (sender.frameId === undefined || sender.frameId === 0)
+  );
+}
 
 export const envelopeSchema = z.strictObject({
   type: z.string().min(1).max(64),
@@ -132,16 +204,28 @@ export const envelopeSchema = z.strictObject({
 });
 
 /**
- * PRD 3.2: a sender must carry this extension's id, and a URL of an extension page or of
- * https://github.com/ (a content script). Anything else is foreign and gets null.
+ * An extension page: its URL starts with this extension's origin, and the origin the browser
+ * reports, where it gives one, is that origin (security review L5, as for github.com).
+ */
+function isExtensionPage(sender: SenderInfo, url: string, extensionOrigin: string): boolean {
+  return (
+    extensionOrigin.endsWith('/') &&
+    url.startsWith(extensionOrigin) &&
+    (sender.origin === undefined || sender.origin === extensionOrigin.slice(0, -1))
+  );
+}
+
+/**
+ * PRD 3.2: a sender must carry this extension's id, and a URL of an extension page or of the top
+ * frame of https://github.com (a content script). Anything else is foreign and gets null.
  */
 export function classifySender(sender: SenderInfo, policy: SenderPolicy): SenderKind | null {
   const { url } = sender;
   if (sender.id === undefined || sender.id !== policy.runtimeId || url === undefined) {
     return null;
   }
-  if (policy.extensionOrigin.endsWith('/') && url.startsWith(policy.extensionOrigin)) {
+  if (isExtensionPage(sender, url, policy.extensionOrigin)) {
     return 'extension-page';
   }
-  return url.startsWith(GITHUB_PAGE_PREFIX) ? 'github-content' : null;
+  return isGitHubTopFrame(sender, url) ? 'github-content' : null;
 }

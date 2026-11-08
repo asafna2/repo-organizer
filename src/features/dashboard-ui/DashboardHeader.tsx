@@ -45,8 +45,9 @@ export function DashboardHeader(props: DashboardHeaderProps): ReactElement {
           <span lang={nextLocale(locale)}>{t('language.toggle.label')}</span>{' '}
           <span className="sr-only">{t('language.toggle.aria')}</span>
         </button>
+        {/* "Back to the library" points back, to the start of the reading direction (T7.28). */}
         <a href={onSettings ? '#/' : '#/settings'} className={SQUARE}>
-          {onSettings ? <ArrowIcon className="size-[18px] ltr:-scale-x-100" /> : <SettingsIcon />}
+          {onSettings ? <ArrowIcon className="size-[18px] rtl:-scale-x-100" /> : <SettingsIcon />}
           <span className="sr-only">{t(onSettings ? 'header.library' : 'header.settings')}</span>
         </a>
       </div>

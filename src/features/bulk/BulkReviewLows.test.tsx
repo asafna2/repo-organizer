@@ -10,6 +10,7 @@ import {
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
+import { createTranslator } from '@/shared/i18n/translate';
 import { ok } from '@/shared/result';
 import { StarRunReport } from './StarRunDialog';
 import { UndoStatus } from './UndoStatus';
@@ -19,6 +20,7 @@ import { UndoStatus } from './UndoStatus';
 // Space toggles once, L11 another folder starts a new selection.
 
 const db = getDb();
+const t = createTranslator('en');
 
 function selected(): string {
   const region = screen
@@ -44,6 +46,10 @@ describe('the low findings of the review', () => {
 
     const confirm = dialogNamed('Unstar 451 repositories on GitHub?');
     expect(within(confirm).getByText(en['bulk.unstar.hourly'])).toBeDefined();
+    // The 451st write waits for the first of the hour to leave the shared bucket's window.
+    expect(
+      await within(confirm).findByText(t('bulk.unstar.estimate', { duration: '1 hour' })),
+    ).toBeDefined();
   });
 
   it('L2: runs one undo for a double click, and offers Undo again once it settled', async () => {

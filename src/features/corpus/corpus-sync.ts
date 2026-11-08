@@ -11,6 +11,7 @@
 // Gate G6 interim default (spike not run yet): no conditional requests (no ETag on page 1), and
 // the owned list is reconciled in full on every run, without `since`.
 import { GitHubValidationError, type GitHubApiError } from '@/features/github-api/errors';
+import { runForkRefresh } from '@/features/forks/fork-refresh';
 import { refreshSavedRepos } from '@/features/saved/saved-refresh';
 import type { SyncState } from '@/shared/db/types';
 import { runIncremental } from './corpus-incremental';
@@ -244,8 +245,26 @@ async function refreshSaved(run: Run): Promise<void> {
 }
 
 /**
- * Drains the unfinished runs. When every source completed, deletes expired gone repositories,
- * and when every source was also clean, refreshes the saved repositories.
+ * Round 3, the user's item 17 (T11.06 brought forward): the status of the own forks that are a
+ * day old, with the daily full sync. It writes only `forkStatus`, ends quietly at a rate limit or
+ * a low budget, and never changes the sync's result. The run's signal stops it too.
+ */
+async function refreshForks(run: Run): Promise<void> {
+  if (isAborted(run)) {
+    return;
+  }
+  const signal = run.signal === null ? {} : { signal: run.signal };
+  // Code review L7 (round 3): a run of "Check now" in flight is joined, not doubled.
+  await runForkRefresh({
+    ...{ db: run.db, client: run.client, clock: run.clock, logger: run.log },
+    ...signal,
+  });
+}
+
+/**
+ * Drains the unfinished runs. When every source completed, deletes expired gone repositories
+ * and checks the own forks that are due, and when every source was also clean, refreshes the
+ * saved repositories.
  */
 async function drainAndPurge(run: Run): Promise<CorpusSyncResult> {
   const result = summarize(await drain(run));
@@ -254,6 +273,9 @@ async function drainAndPurge(run: Run): Promise<CorpusSyncResult> {
   }
   if (isCleanRun(result)) {
     await refreshSaved(run);
+  }
+  if (result.status === 'completed') {
+    await refreshForks(run);
   }
   return result;
 }
