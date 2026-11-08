@@ -55,6 +55,7 @@ beforeEach(async () => {
   );
   window.history.replaceState(null, '', '#');
   localStorage.clear();
+  sessionStorage.clear();
   await getDb().repos.clear();
   vi.spyOn(fakeBrowser.runtime, 'getManifest').mockReturnValue({
     manifest_version: 3,
@@ -89,6 +90,29 @@ describe('a fresh visit of a dashboard route', () => {
     expect(await screen.findByText(tabs[1] ?? '')).toBeDefined();
     expect(screen.queryByText(tabs[0] ?? '')).toBeNull();
     expect(reads).toBe(2);
+  });
+
+  // Code review M-A: Back and Forward between two marks of one route are no new visit.
+  it('keeps the closed details closed on Back and Forward between two marks', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?at=1');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    const close = () => {
+      fireEvent.click(screen.getByRole('button', { name: he['details.close'] }));
+    };
+    expect(await screen.findByRole('complementary', { name: he['details.label'] })).toBeDefined();
+    close();
+    moveTo('#/repo/example-org/atlas?at=2');
+    expect(await screen.findByRole('complementary', { name: he['details.label'] })).toBeDefined();
+    close();
+
+    moveTo('#/repo/example-org/atlas?at=1');
+    await act(() => Promise.resolve());
+    expect(details()).toBeNull();
+    moveTo('#/repo/example-org/atlas?at=2');
+    await act(() => Promise.resolve());
+    expect(details()).toBeNull();
   });
 
   it('opens the closed details of #/repo/... again for a new mark, not for a filter', async () => {

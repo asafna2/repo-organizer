@@ -1,7 +1,7 @@
 // Code review M5: a route opened for a new capture or a repository's details carries a fresh visit
 // mark, so a dashboard tab that already shows that route gets a new hash and reads it again.
 import { describe, expect, it } from 'vitest';
-import { freshRoute, visitOf } from './visit';
+import { freshRoute, isLaterVisit, visitOf } from './visit';
 
 const NOW = Date.parse('2026-11-08T10:00:00Z');
 
@@ -25,5 +25,20 @@ describe('visitOf', () => {
     expect(visitOf('#/capture?at=soon')).toBeNull();
     expect(visitOf('#/capture?at=-1')).toBeNull();
     expect(visitOf(`#/capture?at=${'9'.repeat(17)}`)).toBeNull();
+  });
+});
+
+// Code review M-A, M-B: Back and Forward bring an older mark again, which is no new visit.
+describe('isLaterVisit', () => {
+  it('compares two marks as numbers, past what a double holds exactly', () => {
+    expect(isLaterVisit('2', '1')).toBe(true);
+    expect(isLaterVisit('10', '9')).toBe(true);
+    expect(isLaterVisit('9', '10')).toBe(false);
+    expect(isLaterVisit('7', '0007')).toBe(false);
+    expect(isLaterVisit('9007199254740993', '9007199254740992')).toBe(true);
+  });
+
+  it('takes any mark as later than none', () => {
+    expect(isLaterVisit('1', null)).toBe(true);
   });
 });

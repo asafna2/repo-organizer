@@ -17,6 +17,11 @@ export function freshRoute(route: DashboardRoute, now: number): DashboardRoute {
   return `${route}?${VISIT_PARAM}=${String(Math.trunc(now))}`;
 }
 
+/** Whether the mark `mark` came after `than` (both from visitOf); any mark comes after none. */
+export function isLaterVisit(mark: string, than: string | null): boolean {
+  return than === null && mark.length < 0;
+}
+
 /** The visit mark of a dashboard hash, or null without a valid one. */
 export function visitOf(hash: string): string | null {
   const mark = hash.indexOf('?');
