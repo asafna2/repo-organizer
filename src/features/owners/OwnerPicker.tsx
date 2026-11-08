@@ -214,10 +214,14 @@ function RowToggle(props: {
 }): ReactElement {
   const { t } = useT();
   const star = props.action === 'star';
+  const choice = t(star ? 'ownerImport.row.star' : 'ownerImport.row.save');
+  // UI review L4: the name keeps the visible choice ("Star" or "In extension") and adds the
+  // repository (WCAG 2.5.3, 4.1.2); the title says what a press does.
   return (
     <button
       type="button"
-      aria-label={t('ownerImport.row.toggle', { name: props.row.name })}
+      aria-label={t('ownerImport.row.toggleName', { choice, name: props.row.name })}
+      title={t('ownerImport.row.toggle', { name: props.row.name })}
       onClick={props.onToggle}
       className="inline-flex min-h-11 min-w-24 flex-none cursor-pointer items-center justify-center gap-1.5 border border-line px-3 text-[13px]"
     >
@@ -226,9 +230,7 @@ function RowToggle(props: {
       ) : (
         <BookmarkIcon className="size-[15px]" />
       )}
-      <span className={star ? 'font-bold' : undefined}>
-        {t(star ? 'ownerImport.row.star' : 'ownerImport.row.save')}
-      </span>
+      <span className={star ? 'font-bold' : undefined}>{choice}</span>
     </button>
   );
 }

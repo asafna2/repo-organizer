@@ -79,7 +79,10 @@ async function pickRows(dashboard: Page): Promise<string> {
   }
   await list
     .getByRole('button', {
-      name: `${en['ownerImport.row.save']} ${t('ownerImport.row.for', { name: starred.name })}`,
+      name: t('ownerImport.row.toggleName', {
+        choice: en['ownerImport.row.save'],
+        name: starred.name,
+      }),
     })
     .click();
   const chosen = t('ownerImport.chosen', {
