@@ -176,6 +176,16 @@ function toneRules(): string {
     .join('\n');
 }
 
+/** Security review LOW-4: a suffix per load for the custom properties. Not written yet. */
+export function propertySuffix(): string {
+  return 'x';
+}
+
+/** `css` with its custom properties renamed by `suffix`. Not written yet. */
+export function withPropertySuffix(css: string, suffix: string): string {
+  return `${css}/* ${suffix} */`;
+}
+
 /** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
 export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, toneRules()].join('\n');
 

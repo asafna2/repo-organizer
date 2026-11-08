@@ -3,7 +3,12 @@
 // (the system font, which is GitHub's on Windows and macOS), and lays out with logical
 // properties only (FR-16), so Hebrew and English share it.
 import { describe, expect, it } from 'vitest';
-import { INJECT_CSS, createInjectStyleSheet } from './inject-styles';
+import {
+  INJECT_CSS,
+  createInjectStyleSheet,
+  propertySuffix,
+  withPropertySuffix,
+} from './inject-styles';
 
 describe('the injected stylesheet', () => {
   it('has a palette for each of GitHub color modes', () => {
@@ -65,9 +70,47 @@ describe('the injected stylesheet', () => {
       'rotate: none !important',
       'zoom: 1 !important',
       'offset-path: none !important',
+      // Security review LOW-6: an outline over the host, a mask box image, a flipped back face.
+      'outline: none !important',
+      '-webkit-mask-box-image: none !important',
+      'backface-visibility: visible !important',
     ]) {
       expect(host).toContain(pinned);
     }
+    // Security review LOW-6 (the reviewer's option): every other property the page could set on
+    // the host, its size and inherited text styles among them, starts over; the pins come after.
+    expect(host.trim().startsWith('all: initial !important; display: block !important;')).toBe(
+      true,
+    );
+  });
+
+  // Security review LOW-6: a page rule can paint the host's pseudo-elements over our buttons.
+  it('takes the host its pseudo-elements, and pins the other text styles of the frame', () => {
+    expect(INJECT_CSS).toContain(':host::before, :host::after { content: none !important; }');
+    const frame = [...INJECT_CSS.matchAll(/\.ro-frame \{([^}]*)\}/gu)]
+      .map((rule) => rule[1] ?? '')
+      .join(' ');
+    for (const pinned of [
+      'hyphens: manual',
+      'hyphenate-character: auto',
+      'font-size-adjust: none',
+      '-webkit-text-stroke: 0',
+      'word-spacing: normal',
+    ]) {
+      expect(frame).toContain(pinned);
+    }
+  });
+
+  // Security review LOW-4: a page's `@property --ro-ink { inherits: false; initial-value:
+  // transparent }` reaches the closed root and erases our colors. The sheet of each load names its
+  // custom properties with a suffix the page cannot know.
+  it('names the custom properties of each load with a suffix the page cannot know', () => {
+    const css = withPropertySuffix(INJECT_CSS, 'a1b2c3d4e5f6');
+
+    expect(css).not.toMatch(/--ro-(?!a1b2c3d4e5f6-)/u);
+    expect(css).toContain('color: var(--ro-a1b2c3d4e5f6-ink)');
+    expect(propertySuffix()).toMatch(/^[a-f\d]{12}$/u);
+    expect(propertySuffix()).not.toBe(propertySuffix());
   });
 
   it('builds a constructed sheet from the text', () => {
