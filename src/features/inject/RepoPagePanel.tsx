@@ -1,7 +1,8 @@
-// The panel of a repository page (T7.08, T7.16, T7.24, GitHubInject #4). UI security review L-3:
-// closed, it is the same for every repository, in the library or not (the brand, "Show details"
-// and Hide), and the page asks for nothing about it, since a page script can read the size and
-// the presence of what a closed shadow root shows. "Show details" (a trusted event, PRD 3.10) asks
+// The panel of a repository page (T7.08, T7.16, T7.24, GitHubInject #4). Round 3, D56 (the user's
+// items 16 and 17, which reverse UI security review L-3 on the user's request): closed, it says at
+// once whether the repository is in the library and how the viewer's fork stands, in one line of
+// a fixed height, so a page script that reads the host's size learns nothing from it (the text
+// itself remains findable, PRD 3.10). "Show details" (a trusted event, PRD 3.10) asks
 // for the whole note and the links, and opens the tags with "+ Tag", the note with an explicit
 // Save, the links with add and edit title, and "Edit in dashboard"; a repository outside the
 // library gets "Save in extension" there instead, and once saved the panel shows its details.
@@ -10,12 +11,14 @@ import { useState, type ReactElement, type RefObject, type SyntheticEvent } from
 import { useFocusOnMount, useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
-import type { AnnotationDetail } from '@/shared/messaging/protocol-inject';
+import type { AnnotationDetail, LibraryState } from '@/shared/messaging/protocol-inject';
 import { ArrowIcon, ChevronIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
 import { EyeOffIcon } from './inject-icons';
 import { useInjectServices, useSeen, useTrusted } from './inject-services';
 import type { PageAction } from './InjectToolbar';
+import { LibraryStateLine } from './LibraryStateLine';
+import { useLibraryState } from './use-library-state';
 import { RepoPageLinks } from './RepoPageLinks';
 import { RepoPageNote } from './RepoPageNote';
 import { RepoPageSaved } from './RepoPageSaved';
@@ -38,9 +41,12 @@ interface HeadProps {
   readonly onError: (error: MessageKey | null) => void;
   readonly focusHide: boolean;
   readonly toggleRef: RefObject<HTMLButtonElement | null>;
+  /** D56: what the closed panel says at once; null until the answer. */
+  readonly state: LibraryState | null;
 }
 
-function PanelHead({ panel, onHide, onError, focusHide, toggleRef }: HeadProps): ReactElement {
+function PanelHead(props: HeadProps): ReactElement {
+  const { panel, onHide, onError, focusHide, toggleRef } = props;
   const { t } = useT();
   const trusted = useTrusted();
   // Code review M1: a refused click says why, in the panel's status line.
@@ -63,7 +69,8 @@ function PanelHead({ panel, onHide, onError, focusHide, toggleRef }: HeadProps):
   return (
     <div className="ro-panel-head">
       <span className="ro-mark" aria-hidden="true" />
-      <span className="ro-strong ro-grow">{t('inject.brand')}</span>
+      <span className="ro-strong ro-nowrap">{t('inject.brand')}</span>
+      <LibraryStateLine state={props.state} />
       <button
         ref={toggleRef}
         type="button"
@@ -177,16 +184,20 @@ export function RepoPagePanel({
   const { t } = useT();
   const panel = useRepoPanel(fullName);
   const [error, setError] = useState<MessageKey | null>(null);
+  // D56: the library state shows at once; a save asks for it again.
+  const [version, setVersion] = useState(0);
+  const state = useLibraryState(fullName, version);
   // Code review M4: "Save in extension" leaves once it worked, so the focus moves to the toggle.
   const [toggle, focusToggleLater] = useFocusReturn<HTMLButtonElement>();
   const onSaved = () => {
     focusToggleLater();
+    setVersion((count) => count + 1);
     onChanged();
     void panel.open();
   };
   return (
     <section className="ro-panel" aria-label={t('inject.panel.label')}>
-      <PanelHead {...{ panel, onHide, focusHide }} onError={setError} toggleRef={toggle} />
+      <PanelHead {...{ panel, onHide, focusHide, state }} onError={setError} toggleRef={toggle} />
       <span role="status" className="ro-error">
         {error === null ? null : t(error)}
       </span>

@@ -14,6 +14,8 @@ import { ArrowIcon } from '@/shared/ui/icons';
 import { ownerImportRoute } from './content-routes';
 import { EyeOffIcon } from './inject-icons';
 import { useInjectServices, useSeen, useTrusted } from './inject-services';
+import { OwnerCountLine } from './LibraryStateLine';
+import { useOwnerCount } from './use-library-state';
 
 /** Hides or shows the page; resolves to an error message key, or null when it worked. */
 export type PageAction = () => Promise<MessageKey | null>;
@@ -42,20 +44,31 @@ function useStatus() {
 function CountText({ count }: { readonly count: number }): ReactElement {
   const { t } = useT();
   const text = count === 0 ? t('inject.toolbar.none') : t('inject.toolbar.inLibrary', { count });
-  return <span className="ro-muted">{text}</span>;
+  return <span className="ro-state ro-muted">{text}</span>;
 }
 
+/** D56 (the user's item 16): "In your library: N of M" on another user's or org's page. */
+function OwnerCount({ owner }: { readonly owner: string }): ReactElement {
+  return <OwnerCountLine count={useOwnerCount(owner)} />;
+}
+
+/**
+ * Round 3, D56: the bar keeps one line of a fixed height, whatever it says; the status of a
+ * request (an error after a click) shows under it.
+ */
 export function InjectToolbar(props: InjectToolbarProps): ReactElement {
   const { t } = useT();
   const { status, setError } = useStatus();
   return (
-    <div className="ro-toolbar" role="region" aria-label={t('inject.toolbar.label')}>
-      <span className="ro-mark" aria-hidden="true" />
-      <span className="ro-strong">{t('inject.brand')}</span>
-      {props.count === undefined ? null : <CountText count={props.count} />}
+    <div role="region" aria-label={t('inject.toolbar.label')}>
+      <div className="ro-toolbar">
+        <span className="ro-mark" aria-hidden="true" />
+        <span className="ro-strong ro-nowrap">{t('inject.brand')}</span>
+        {props.count === undefined ? null : <CountText count={props.count} />}
+        {props.owner === undefined ? null : <OwnerCount owner={props.owner} />}
+        <ToolbarActions {...props} onError={setError} />
+      </div>
       {status}
-      <span className="ro-grow" />
-      <ToolbarActions {...props} onError={setError} />
     </div>
   );
 }

@@ -90,14 +90,20 @@ const PIECES = `
   flex: 1 1 140px; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ro-toolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-block: 8px;
-  padding-inline: 8px 0;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 10px; margin-block: 8px;
+  padding-inline: 8px 0; block-size: 38px; overflow: hidden;
 }
 .ro-panel { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; padding: 0 10px 10px; }
 .ro-panel-head {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-inline: -10px;
-  padding-inline: 10px 0; border-block-end: 1px solid var(--ro-line);
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px; margin-inline: -10px;
+  padding-inline: 10px 0; border-block-end: 1px solid var(--ro-line); block-size: 38px;
+  overflow: hidden;
 }
+.ro-toolbar .ro-btn, .ro-panel-head .ro-btn, .ro-toolbar .ro-mark { flex: none; }
+.ro-state {
+  flex: 1 1 0; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ro-state-part + .ro-state-part::before { content: '\\00B7'; padding-inline: 4px; }
 .ro-section { display: flex; flex-direction: column; gap: 4px; }
 .ro-section-title {
   display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px;

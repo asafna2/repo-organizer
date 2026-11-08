@@ -1,7 +1,7 @@
-// T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page. UI security
-// review L-3: closed, it is the same for every repository (the brand, "Show details" and Hide), in
-// the library or not, and it asks for nothing; a trusted "Show details" asks for the whole note and
-// the links. The note saves on the Save click only, once, never while typing or on leaving the
+// T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page. Round 3, D56
+// (it reverses UI security review L-3 on the user's request): closed, it is the brand, a line of
+// library state (panel-state.test.tsx), "Show details" and Hide, and it asks for that state only;
+// a trusted "Show details" asks for the whole note and the links. The note saves on the Save click only, once, never while typing or on leaving the
 // field (security review M-1), and never empty (the dashboard clears notes); its draft survives a
 // close. Tags are added from the vocabulary or created; links open from the background by id, are
 // added and renamed here, and removed in the dashboard. A repository outside the library offers
@@ -62,7 +62,7 @@ async function opened() {
 }
 
 describe('RepoPagePanel, closed', () => {
-  it('is the brand, Show details and Hide only, and asks for nothing until the person opens it', () => {
+  it('is the brand, the state, Show details and Hide, and asks for no details until opened', () => {
     const { send } = panel();
     const region = screen.getByRole('region', { name: 'Repo Organizer: this repo' });
 
@@ -73,7 +73,7 @@ describe('RepoPagePanel, closed', () => {
     ).toEqual(['Show details', '']);
     expect(plain(region.textContent)).toBe('Repo OrganizerShow details');
     expect(screen.queryByRole('button', { name: 'Save in extension' })).toBeNull();
-    expect(send).not.toHaveBeenCalled();
+    expect(typesSent(send)).toEqual(['annotations/state']);
   });
 
   it('ignores a synthetic click on Show details and on Hide', async () => {
@@ -83,7 +83,7 @@ describe('RepoPagePanel, closed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide Repo Organizer on this page' }));
     await Promise.resolve();
 
-    expect(send).not.toHaveBeenCalled();
+    expect(typesSent(send)).toEqual(['annotations/state']);
     expect(onHide).not.toHaveBeenCalled();
   });
 
@@ -112,7 +112,8 @@ describe('RepoPagePanel, closed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
     release();
     await vi.waitFor(() => {
-      expect(send).toHaveBeenCalledTimes(2);
+      // The library state of the closed panel (D56), then the note and the links.
+      expect(send).toHaveBeenCalledTimes(3);
     });
     await new Promise((resolve) => {
       setTimeout(resolve, 20);
@@ -127,7 +128,11 @@ describe('RepoPagePanel, open', () => {
   it('asks for the whole note and the links, and shows each link by host and title only', async () => {
     const { send } = await opened();
 
-    expect(typesSent(send).toSorted()).toEqual(['annotations/get', 'links/listByOwner']);
+    expect(typesSent(send).toSorted()).toEqual([
+      'annotations/get',
+      'annotations/state',
+      'links/listByOwner',
+    ]);
     expect(screen.getByRole('textbox', { name: 'Note on this repo' })).toHaveProperty(
       'value',
       DETAIL.note,

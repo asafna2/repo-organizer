@@ -106,7 +106,8 @@ describe('InjectToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide Repo Organizer on this page' }));
     await Promise.resolve();
 
-    expect(send).not.toHaveBeenCalled();
+    // Only the owner count of D56, which the bar asks for as it mounts.
+    expect(send.mock.calls.map(([type]) => type)).toEqual(['owner/libraryCount']);
     expect(onHide).not.toHaveBeenCalled();
   });
 });
