@@ -1,0 +1,44 @@
+import tailwindcss from '@tailwindcss/vite';
+import { defineConfig } from 'wxt';
+
+// Firefox requires an add-on ID for Manifest V3 (web-ext lint: ADDON_ID_REQUIRED). The PRD planned
+// this for P10 (3.9); it moved to P1 so the Firefox build passes web-ext lint in CI.
+const FIREFOX_ADDON_ID = 'repo-organizer@example.invalid';
+
+// D54, PRD 3.10: extension pages load scripts, styles, images, fonts and connections from the
+// extension only, with no <base> and no form submissions. scripts/manifest-expectations.ts pins
+// this exact string, and `pnpm check:build` compares it with every build.
+const EXTENSION_PAGES_CSP =
+  "default-src 'self'; script-src 'self'; object-src 'self'; base-uri 'none'; " +
+  "form-action 'none'; font-src 'self'";
+// During `wxt` (serve) the pages also load from the dev server. WXT adds its origin to script-src
+// by itself, but not to font-src (the last directive above: the fonts), style-src (Vite injects
+// the CSS as <style> elements) or connect-src (the HMR socket). Builds never ship this.
+const DEV_EXTENSION_PAGES_CSP =
+  `${EXTENSION_PAGES_CSP} http://localhost:*; style-src 'self' 'unsafe-inline'; ` +
+  "connect-src 'self' http://localhost:* ws://localhost:*";
+
+// PRD 3.9 and D1: one code base for Chrome, Edge and Firefox, Manifest V3 everywhere (A24).
+export default defineConfig({
+  srcDir: 'src',
+  modules: ['@wxt-dev/module-react'],
+  vite: () => ({ plugins: [tailwindcss()] }),
+  manifestVersion: 3,
+  // Explicit imports only: every module states where `browser` and `define*` come from.
+  imports: false,
+  manifest: ({ browser, command }) => ({
+    name: '__MSG_extName__',
+    description: '__MSG_extDescription__',
+    default_locale: 'en',
+    // No popup until P7 (D12): the icon click reaches the background, which opens the dashboard.
+    action: {
+      default_title: '__MSG_actionTitle__',
+    },
+    content_security_policy: {
+      extension_pages: command === 'serve' ? DEV_EXTENSION_PAGES_CSP : EXTENSION_PAGES_CSP,
+    },
+    ...(browser === 'firefox'
+      ? { browser_specific_settings: { gecko: { id: FIREFOX_ADDON_ID } } }
+      : {}),
+  }),
+});

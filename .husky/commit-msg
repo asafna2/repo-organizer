@@ -1,0 +1,2 @@
+# ER-6: Conventional Commits, checked by commitlint (commitlint.config.js).
+pnpm exec commitlint --edit "$1"

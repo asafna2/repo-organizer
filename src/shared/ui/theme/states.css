@@ -1,0 +1,39 @@
+/*
+ * D50: the highlight paints exactly three states, nothing else, and this is the only stylesheet
+ * that uses it (highlight-scope.test.ts). An element enters a state with data-selected="true",
+ * data-state="active" or data-due="today". The element itself, or the parts of it that take the
+ * paint, carry data-hl with the name of the state: "selected", "active" or "due-today".
+ * The rules sit outside any layer on purpose, so a state wins over Tailwind utilities.
+ */
+:root {
+  --ro-hl: #d4ff3f;
+  --ro-hl-ink: #0e0e0e;
+}
+
+[data-hl='selected']:is([data-selected='true'], [data-selected='true'] *),
+[data-hl='active']:is([data-state='active'], [data-state='active'] *),
+[data-hl='due-today']:is([data-due='today'], [data-due='today'] *) {
+  background-color: var(--ro-hl);
+  color: var(--ro-hl-ink);
+}
+
+/*
+ * A selected index card (IndexCard marks its frame with data-hl="selected-frame") also gets an
+ * offset shadow toward the inline end: ink in the light theme, the highlight in the dark theme.
+ */
+[data-hl='selected-frame'][data-selected='true'] {
+  border-color: var(--ro-frame);
+  box-shadow: var(--ro-shadow-x) 4px 0 var(--ro-frame);
+}
+
+:root[data-theme='dark'] [data-hl='selected-frame'][data-selected='true'] {
+  border-color: var(--ro-hl);
+  box-shadow: var(--ro-shadow-x) 4px 0 var(--ro-hl);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) [data-hl='selected-frame'][data-selected='true'] {
+    border-color: var(--ro-hl);
+    box-shadow: var(--ro-shadow-x) 4px 0 var(--ro-hl);
+  }
+}

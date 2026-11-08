@@ -1,0 +1,6 @@
+# ER-6, D33, D55: no direct commits on main, also not while main is being rebased. Work on a
+# branch and open a PR. main-guard.sh is shared with pre-merge-commit.
+. "$(dirname "$0")/main-guard.sh"
+refuse_on_main pre-commit "commits"
+
+pnpm exec lint-staged

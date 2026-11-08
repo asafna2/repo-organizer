@@ -1,0 +1,181 @@
+// T1.18, D54: checks on the built extensions in .output/<target>, run by `pnpm check:build` at the
+// end of `pnpm build:all`. The bundled woff2 faces and their OFL licenses are present, no other
+// font format ships, the manifest has exactly the CSP, permissions, hosts, page resources and
+// content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, and
+// the production bundles never call console.log (ER-4, D35).
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, extname, join, relative, sep } from 'node:path';
+import {
+  BUILD_TARGETS,
+  MANIFEST_EXPECTATIONS,
+  PINNED_MANIFEST_KEYS,
+  type ManifestExpectation,
+} from './manifest-expectations.ts';
+
+export { BUILD_TARGETS, EXTENSION_PAGES_CSP } from './manifest-expectations.ts';
+
+/** The expected manifest of each target; tests pass their own. */
+export type ManifestExpectations = Readonly<Partial<Record<string, ManifestExpectation>>>;
+
+/** The faces declared in src/assets/fonts/fonts.css. */
+export const FONT_FACES = [
+  'heebo-hebrew-400-normal',
+  'heebo-latin-400-normal',
+  'heebo-hebrew-500-normal',
+  'heebo-latin-500-normal',
+  'heebo-hebrew-700-normal',
+  'heebo-latin-700-normal',
+  'heebo-hebrew-800-normal',
+  'heebo-latin-800-normal',
+  'secular-one-hebrew-400-normal',
+  'secular-one-latin-400-normal',
+  'space-mono-latin-400-normal',
+  'space-mono-latin-700-normal',
+] as const;
+
+/** Copied from public/licenses into the root of every build. */
+export const FONT_LICENSES = [
+  'licenses/Heebo-OFL.txt',
+  'licenses/SecularOne-OFL.txt',
+  'licenses/SpaceMono-OFL.txt',
+] as const;
+
+const FONT_FILE = /\.(?:woff2?|ttf|otf|eot)$/i;
+const FONT_HOST = /fonts\.(?:googleapis|gstatic)\.com/i;
+const CONSOLE_LOG = /\bconsole\.log\b/;
+const TEXT_FILES: ReadonlySet<string> = new Set(['.css', '.html', '.js', '.json', '.mjs', '.txt']);
+
+/** Every file under `root`, relative to it, with forward slashes. */
+function listFiles(root: string): readonly string[] {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'));
+}
+
+/** The face a built font file belongs to: Vite names them `<face>-<hash>.woff2`. */
+function faceOf(file: string): string | undefined {
+  const name = basename(file);
+  return FONT_FACES.find((face) => name === `${face}.woff2` || name.startsWith(`${face}-`));
+}
+
+function fontProblems(files: readonly string[]): readonly string[] {
+  const fonts = files.filter((file) => FONT_FILE.test(file));
+  const woff2 = fonts.filter((file) => file.endsWith('.woff2'));
+  const missing = FONT_FACES.filter((face) => !woff2.some((file) => faceOf(file) === face));
+  const unexpected = fonts.filter((file) => !file.endsWith('.woff2') || faceOf(file) === undefined);
+  return [
+    ...missing.map((face) => `no woff2 file for ${face}`),
+    ...unexpected.map(
+      (file) => `unexpected font file ${file}: only the woff2 faces of fonts.css ship`,
+    ),
+  ];
+}
+
+function licenseProblems(root: string, files: readonly string[]): readonly string[] {
+  return FONT_LICENSES.filter(
+    (license) =>
+      !files.includes(license) ||
+      !readFileSync(join(root, license), 'utf8').includes('SIL Open Font License'),
+  ).map((license) => `missing or wrong OFL license ${license}`);
+}
+
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined;
+}
+
+function cspProblems(manifest: unknown, expected: string): readonly string[] {
+  const csp = field(field(manifest, 'content_security_policy'), 'extension_pages');
+  return csp === expected
+    ? []
+    : [
+        `content_security_policy.extension_pages is ${csp === undefined ? 'missing' : JSON.stringify(csp)}, ` +
+          `expected ${JSON.stringify(expected)}`,
+      ];
+}
+
+/** Lists of strings compare as sets, and objects compare by value whatever their key order. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const items: readonly unknown[] = value.map(canonical);
+    const strings = items.filter((item): item is string => typeof item === 'string');
+    return strings.length === items.length ? strings.toSorted() : items;
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .map(([key, item]): [string, unknown] => [key, canonical(item)])
+        .toSorted(([left], [right]) => left.localeCompare(right)),
+    );
+  }
+  return value;
+}
+
+function pinnedKeyProblems(manifest: unknown, expectation: ManifestExpectation): readonly string[] {
+  return PINNED_MANIFEST_KEYS.flatMap((key) => {
+    const actual = field(manifest, key) ?? [];
+    const expected = expectation[key];
+    return JSON.stringify(canonical(actual)) === JSON.stringify(canonical(expected))
+      ? []
+      : [`${key} is ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`];
+  });
+}
+
+function manifestProblems(
+  root: string,
+  files: readonly string[],
+  expectation: ManifestExpectation | undefined,
+): readonly string[] {
+  if (!files.includes('manifest.json')) {
+    return ['no manifest.json'];
+  }
+  if (expectation === undefined) {
+    return ['no manifest expectations for this target in scripts/manifest-expectations.ts'];
+  }
+  const manifest: unknown = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+  return [
+    ...cspProblems(manifest, expectation.extensionPagesCsp),
+    ...pinnedKeyProblems(manifest, expectation),
+  ];
+}
+
+function contentProblems(root: string, files: readonly string[]): readonly string[] {
+  return files
+    .filter((file) => TEXT_FILES.has(extname(file)))
+    .flatMap((file) => {
+      const text = readFileSync(join(root, file), 'utf8');
+      return [
+        ...(FONT_HOST.test(text) ? [`${file} mentions a Google font host`] : []),
+        ...(extname(file) === '.js' && CONSOLE_LOG.test(text) ? [`${file} calls console.log`] : []),
+      ];
+    });
+}
+
+/** Problems with one built target, each prefixed with the target name; empty when it passes. */
+export function checkTarget(
+  outputDir: string,
+  target: string,
+  expectations: ManifestExpectations = MANIFEST_EXPECTATIONS,
+): readonly string[] {
+  const root = join(outputDir, target);
+  if (!existsSync(root)) {
+    return [`${target}: no build output in ${root}; run pnpm build:all first`];
+  }
+  const files = listFiles(root);
+  const expectation = Object.hasOwn(expectations, target) ? expectations[target] : undefined;
+  return [
+    ...fontProblems(files),
+    ...licenseProblems(root, files),
+    ...manifestProblems(root, files, expectation),
+    ...contentProblems(root, files),
+  ].map((problem) => `${target}: ${problem}`);
+}
+
+export function checkBuild(
+  outputDir: string,
+  targets: readonly string[] = BUILD_TARGETS,
+  expectations: ManifestExpectations = MANIFEST_EXPECTATIONS,
+): readonly string[] {
+  return targets.flatMap((target) => checkTarget(outputDir, target, expectations));
+}

@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Repo Organizer for GitHub",
+    "description": "Extension name (D37). Shown in the browser's extension list and store."
+  },
+  "extDescription": {
+    "message": "Organize your starred and owned GitHub repositories with tags, folders, notes and follow-ups.",
+    "description": "Extension description in the browser's extension list."
+  },
+  "actionTitle": {
+    "message": "Open Repo Organizer",
+    "description": "Tooltip of the toolbar icon, which opens the dashboard."
+  }
+}
