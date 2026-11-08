@@ -24,10 +24,15 @@ export const PAGE_FINISH: FinishDeps = {
   },
 };
 
+/** Whether the page goes back when it finishes, rather than closing its tab (UI review L6). */
+export function finishesBack(deps: Pick<FinishDeps, 'historyLength'> = PAGE_FINISH): boolean {
+  return deps.historyLength() > 1;
+}
+
 export async function finishCapturePage(
   deps: FinishDeps = PAGE_FINISH,
 ): Promise<'back' | 'closed'> {
-  if (deps.historyLength() > 1) {
+  if (finishesBack(deps)) {
     deps.back();
     return 'back';
   }

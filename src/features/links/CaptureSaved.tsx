@@ -1,10 +1,12 @@
 // After a capture was saved (T7.17, T7.18, Capture.dc.html): where it went, which destination
 // refused it and why, and in the popup "Undo" and "Open in dashboard". The `#/capture` page says it
-// finishes instead (it closes, or goes back to the dashboard route it came from).
+// finishes instead: that it closes, or (UI review L6) that it goes back to the dashboard route it
+// came from, by the rule capture-finish.ts follows.
 import type { ReactElement } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { ArrowIcon, CheckIcon } from '@/shared/ui/icons';
+import { finishesBack } from './capture-finish';
 
 export interface RefusedGroup {
   readonly messageKey: MessageKey;
@@ -38,6 +40,13 @@ export interface CaptureSavedProps {
 
 const BUTTON = 'inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 px-4 font-bold';
 
+function titleOf(finishing: boolean): MessageKey {
+  if (!finishing) {
+    return 'capture.savedTitle';
+  }
+  return finishesBack() ? 'capture.goingBack' : 'capture.closing';
+}
+
 export function CaptureSaved(props: CaptureSavedProps): ReactElement {
   const { t } = useT();
   return (
@@ -49,7 +58,7 @@ export function CaptureSaved(props: CaptureSavedProps): ReactElement {
         >
           <CheckIcon className="size-[18px]" />
         </span>
-        <span>{t(props.finishing ? 'capture.closing' : 'capture.savedTitle')}</span>
+        <span>{t(titleOf(props.finishing))}</span>
       </span>
       <span className="text-sm text-ink2">
         {t('capture.savedTo', { targets: props.savedNames.join(', ') })}
