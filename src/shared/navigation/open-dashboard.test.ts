@@ -144,3 +144,39 @@ describe('openDashboard with a route (P5)', () => {
     });
   });
 });
+
+// Code review L-C: the visit mark (M5) is added in one place, here, for the repository and capture
+// routes, so every way of opening them marks them: the popup's "Open in dashboard" after a save
+// too. Other routes stay as they are.
+describe('openDashboard with a route that reads itself again', () => {
+  const clock = { now: () => 1_700_000_000_000 };
+
+  it.each([
+    ['#/repo/example-org/toolkit', '#/repo/example-org/toolkit?at=1700000000000'],
+    ['#/capture', '#/capture?at=1700000000000'],
+  ] as const)('gives %s a fresh visit mark, in a new tab or an open one', async (route, marked) => {
+    mockContexts([]);
+    const create = vi.spyOn(fakeBrowser.tabs, 'create');
+
+    await openDashboard(route, clock);
+
+    expect(create).toHaveBeenCalledExactlyOnceWith({ url: `${dashboardUrl()}${marked}` });
+
+    const { tabId, windowId } = await openTab('https://example.invalid/');
+    mockContexts([tabContext(`${dashboardUrl()}#/`, tabId, windowId)]);
+    const update = vi.spyOn(fakeBrowser.tabs, 'update');
+
+    await openDashboard(route, clock);
+
+    expect(update).toHaveBeenCalledWith(tabId, { active: true, url: `${dashboardUrl()}${marked}` });
+  });
+
+  it('leaves the other routes without a mark', async () => {
+    mockContexts([]);
+    const create = vi.spyOn(fakeBrowser.tabs, 'create');
+
+    await openDashboard('#/folders/f-1', clock);
+
+    expect(create).toHaveBeenCalledExactlyOnceWith({ url: `${dashboardUrl()}#/folders/f-1` });
+  });
+});
