@@ -166,3 +166,11 @@ export async function refreshForkStatus(
     return { targets: 0, checked: 0, failed: 0, stopped: true };
   }
 }
+
+/** Code review L7 (round 3): a placeholder that shares nothing yet. */
+export function runForkRefresh(
+  deps: ForkRefreshDeps,
+  options: ForkRefreshOptions = {},
+): Promise<ForkRefreshResult> {
+  return refreshForkStatus(deps, options);
+}

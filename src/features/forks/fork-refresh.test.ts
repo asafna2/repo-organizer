@@ -2,87 +2,26 @@
 // checked at most daily (with the daily full sync) and on demand. Each check is two requests, one
 // after the other; the stalest fork goes first and a run checks at most `maxForks`. A failed
 // check keeps the last status; a rate limit, or a budget that runs low, ends the run quietly.
-import { http, HttpResponse } from 'msw';
+import { HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { restRepoJson } from '../../../tests/fixtures/corpus';
-import { sampleRepo } from '../../../tests/fixtures/repos';
-import { TEST_API } from '../../../tests/msw/handlers/github-rest';
-import { server } from '../../../tests/msw/server';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
+import {
+  FORK_NOW as NOW,
+  HOUR,
+  ownFork,
+  serveForks as serve,
+  statusOf,
+} from '../../../tests/support/forks';
 import { testClient } from '../../../tests/support/github-client';
-import type { ForkStatus } from '@/shared/db/types';
 import { createLogger } from '@/shared/logger';
 import { manualClock } from '@/shared/time/clock';
 import { FORK_STALE_AFTER_MS, refreshForkStatus, type ForkRefreshDeps } from './fork-refresh';
 
 const testDb = setupTestDb();
-const NOW = Date.parse('2026-11-08T12:00:00.000Z');
-const HOUR = 60 * 60_000;
 const quiet = createLogger({ dev: false });
 
-function ownFork(id: number, overrides: Parameters<typeof sampleRepo>[0] = {}) {
-  return sampleRepo({
-    id,
-    nodeId: `R_fork_${String(id)}`,
-    fullName: `example-user/fork-${String(id)}`,
-    ownerLogin: 'example-user',
-    htmlUrl: `https://github.com/example-user/fork-${String(id)}`,
-    isFork: true,
-    starredAt: null,
-    sources: { starred: false, owned: true },
-    ...overrides,
-  });
-}
-
-function statusOf(id: number, fields: Partial<ForkStatus> = {}): ForkStatus {
-  return {
-    repoId: id,
-    fullName: `example-user/fork-${String(id)}`,
-    parentFullName: `example-org/fork-${String(id)}`,
-    parentKey: `example-org/fork-${String(id)}`,
-    state: 'identical',
-    aheadBy: 0,
-    behindBy: 0,
-    checkedAt: new Date(NOW - 2 * HOUR).toISOString(),
-    ...fields,
-  };
-}
-
-/** Every fork's upstream is example-org/<same name>, behind by its id; `compare` may override. */
-function serveForks(compare: (name: string) => Response | null = () => null) {
-  let asked: readonly string[] = [];
-  server.use(
-    http.get(`${TEST_API}/repos/example-user/:name`, ({ params }) => {
-      const name = String(params.name);
-      asked = [...asked, `repo ${name}`];
-      const parent = {
-        ...restRepoJson(9, { name, full_name: `example-org/${name}` }),
-        default_branch: 'main',
-      };
-      return HttpResponse.json(
-        restRepoJson(1, {
-          name,
-          full_name: `example-user/${name}`,
-          fork: true,
-          default_branch: 'main',
-          parent,
-        }),
-      );
-    }),
-    http.get(`${TEST_API}/repos/example-org/:name/compare/:basehead`, ({ params }) => {
-      const name = String(params.name);
-      asked = [...asked, `compare ${name}`];
-      const behind = Number(name.replace('fork-', ''));
-      return (
-        compare(name) ??
-        HttpResponse.json(
-          { status: 'behind', ahead_by: 0, behind_by: behind, total_commits: 0, commits: [] },
-          { headers: { 'x-ratelimit-remaining': '4000' } },
-        )
-      );
-    }),
-  );
-  return () => asked;
+function serveForks(compare?: (name: string) => Response | null) {
+  return serve(compare === undefined ? {} : { compare });
 }
 
 function deps(overrides: Partial<ForkRefreshDeps> = {}): ForkRefreshDeps {

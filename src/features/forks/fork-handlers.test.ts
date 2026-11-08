@@ -14,6 +14,7 @@ import type { GitHubClient } from '@/features/github-api/http-client';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { manualClock } from '@/shared/time/clock';
 import { createForkHandlers } from './fork-handlers';
+import { runForkRefresh } from './fork-refresh';
 
 const testDb = setupTestDb();
 const NOW = Date.parse('2026-11-08T12:00:00.000Z');
@@ -111,6 +112,19 @@ describe('forks/refresh', () => {
     ]);
 
     expect(first).toEqual(second);
+    expect(asked()).toEqual(['fork-1']);
+  });
+
+  // Code review L7 (round 3): the daily sync and "Check now" share one run in flight, whatever
+  // each asked for, so the same fork is never asked twice at once.
+  it('joins the run of the daily sync instead of starting a second', async () => {
+    await testDb().repos.put(ownFork(1));
+    const asked = serveForks();
+
+    const sync = runForkRefresh({ db: testDb(), client: testClient(), clock: manualClock(NOW) });
+    const button = ask(router(testDb()), DASHBOARD_SENDER, 'forks/refresh', { repoId: 1 });
+    await Promise.all([sync, button]);
+
     expect(asked()).toEqual(['fork-1']);
   });
 });
