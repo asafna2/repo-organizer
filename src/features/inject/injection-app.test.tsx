@@ -289,8 +289,8 @@ describe('createInjectionApp on a page without its anchors', () => {
 });
 
 describe('createInjectionApp on the other surfaces', () => {
-  // UI security review L-3: the closed panel is the same for every repository, so the page asks
-  // for nothing about it until the person opens the panel.
+  // Round 3, D56 (it reverses UI security review L-3): the closed panel asks for its library state
+  // only (annotations/state), never for a summary or the details until the person opens it.
   it('mounts the panel of a repository page before the React root of its title', async () => {
     const started = await start('repo-page', {
       ...ANSWERS,

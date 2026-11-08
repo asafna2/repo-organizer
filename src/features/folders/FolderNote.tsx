@@ -3,7 +3,8 @@
 // field (NoteField): saved a moment after the typing stops and when the field loses the focus,
 // with the hint before any typing, "Saving…" meanwhile and the time of each save. The note is the
 // folder's `description`, read live from the folder store and written with `setDescription`
-// (which trims it; blank means no note). Its limit is a repository note's (folder-schema.ts).
+// (code review L3: as typed, like a repository's note; blank means no note). Its limit is a
+// repository note's (folder-schema.ts).
 import { useMemo, type ReactElement } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { NoteField } from '@/features/notes/NoteEditor';

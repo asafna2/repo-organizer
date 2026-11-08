@@ -1,8 +1,9 @@
 // The toolbar of the injected UI (T7.08, GitHubInject #1, #5): the small square mark, how many
 // repositories of the page are in the library, "Open dashboard", "Hide" (everything injected on
-// this page leaves at once), and on another user's or organization's page "Add from <login>",
-// which only opens the dashboard's import route (T7.23: the picker and the confirmation live
-// there, security review M3). Every action runs from a trusted event only; a busy answer is shown
+// this page leaves at once), and on another user's or organization's page "In your library: N of
+// M" (D56) with "Add the missing from <login>", which only opens the dashboard's import route
+// (T7.23: the picker and the confirmation live there, security review M3), and which reads the
+// same whatever N and M are. Every action runs from a trusted event only; a busy answer is shown
 // quietly, with no retry. After "Hide" only the small "Show" button stays (design note 5). Code
 // review M4: after Hide the Show button takes the focus, and after Show the Hide button; only
 // those clicks set `focus`, so a navigation render never takes the focus from GitHub.
