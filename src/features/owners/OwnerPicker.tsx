@@ -3,11 +3,13 @@
 // a switch with a visible count, one mode for all rows (save in the extension by default, star on
 // GitHub only with Starring write), the new folder named after the owner, and per row a checkbox
 // and its own star or save. Rows already starred or saved are marked and cannot be picked. A plain
-// list: at most 500 rows (five pages of `owner/listRepos`).
+// list: at most 500 rows (five pages of `owner/listRepos`), read one page at a time, the next one
+// on "Load more" (UI security review L-4); past the fifth page it says the list stops there (L5).
 import { useId, type ReactElement } from 'react';
 import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import { useT } from '@/shared/i18n/use-t';
 import { BookmarkIcon, StarIcon } from '@/shared/ui/icons';
+import { canLoadMore, isCapped, type ReadyListing } from './use-owner-listing';
 import {
   actionOf,
   choiceCounts,
@@ -18,16 +20,17 @@ import {
   type ImportChoices,
 } from './import-choices';
 import { visibleRows } from './picker-rows';
-import type { OwnerListing } from './use-owner-listing';
 
 export interface OwnerPickerProps {
   readonly login: string;
-  readonly listing: Extract<OwnerListing, { kind: 'ready' }>;
+  readonly listing: ReadyListing;
   readonly choices: ImportChoices;
   readonly onChoicesChange: (choices: ImportChoices) => void;
   readonly showHidden: boolean;
   readonly onShowHiddenChange: (show: boolean) => void;
   readonly onPreview: (shown: readonly OwnerRepoRow[]) => void;
+  /** Reads the next page of the owner's repositories. */
+  readonly onLoadMore: () => void;
   readonly onChangeToken: () => void;
   readonly busy: boolean;
 }
@@ -37,11 +40,15 @@ const CHIP = 'inline-flex h-5 flex-none items-center border border-line px-1.5 t
 
 function Counts(props: OwnerPickerProps): ReactElement {
   const { t } = useT();
-  const { rows, ownerType, skipped } = props.listing;
+  const { rows, ownerType, skipped, hasNext } = props.listing;
   const { hidden } = visibleRows(rows, props.showHidden);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1.5">
-      <span className="text-sm">{t(`ownerImport.count.${ownerType}`, { count: rows.length })}</span>
+      <span className="text-sm">
+        {hasNext
+          ? t('ownerImport.countSoFar', { count: rows.length })
+          : t(`ownerImport.count.${ownerType}`, { count: rows.length })}
+      </span>
       <span className="text-sm text-ink2">
         {props.showHidden
           ? t('ownerImport.hiddenShown')
@@ -229,6 +236,34 @@ function PickerRow(props: OwnerPickerProps & { readonly row: OwnerRepoRow }): Re
   );
 }
 
+/** "Load more" while GitHub has another page within the five; past them, where the list stops. */
+function MoreRows({ listing, onLoadMore }: OwnerPickerProps): ReactElement | null {
+  const { t } = useT();
+  if (isCapped(listing)) {
+    return <p className="py-2 text-sm text-ink2">{t('ownerImport.capped')}</p>;
+  }
+  if (!canLoadMore(listing)) {
+    return null;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2">
+      <button
+        type="button"
+        aria-disabled={listing.loadingMore}
+        onClick={listing.loadingMore ? undefined : onLoadMore}
+        className="min-h-11 cursor-pointer border-2 border-frame bg-bg px-4 font-bold text-ink aria-disabled:cursor-wait aria-disabled:text-ink3"
+      >
+        {t(listing.loadingMore ? 'ownerImport.loadingMore' : 'ownerImport.loadMore')}
+      </button>
+      {listing.moreError === null ? null : (
+        <p role="alert" className="text-sm font-bold text-danger">
+          {t(listing.moreError)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Footer(props: OwnerPickerProps & { readonly shown: readonly OwnerRepoRow[] }) {
   const { t } = useT();
   const counts = choiceCounts(props.choices, props.shown, props.listing.canWriteStars);
@@ -281,6 +316,7 @@ export function OwnerPicker(props: OwnerPickerProps): ReactElement {
           <PickerRow key={row.id} {...props} row={row} />
         ))}
       </ul>
+      <MoreRows {...props} />
       <Footer {...props} shown={shown} />
     </section>
   );

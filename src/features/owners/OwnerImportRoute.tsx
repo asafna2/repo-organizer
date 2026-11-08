@@ -131,7 +131,7 @@ function PreviewStep(props: {
 function ImportFlow({ login, onNavigate }: OwnerImportRouteProps): ReactElement {
   const now = useNow();
   const [reload, setReload] = useState(0);
-  const listing = useOwnerListing(login, reload);
+  const { listing, loadMore } = useOwnerListing(login, reload);
   const [choices, setChoices] = useState(EMPTY_CHOICES);
   const [showHidden, setShowHidden] = useState(false);
   const flow = useImportFlow(login);
@@ -167,6 +167,7 @@ function ImportFlow({ login, onNavigate }: OwnerImportRouteProps): ReactElement 
         onChoicesChange={setChoices}
         onShowHiddenChange={setShowHidden}
         onPreview={preview}
+        onLoadMore={loadMore}
         onChangeToken={() => {
           onNavigate('/onboarding/token');
         }}
