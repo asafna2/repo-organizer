@@ -16,3 +16,6 @@ test-results/
 # Research materials stay local until the privacy review (D34, T10.07)
 research_notes/
 reports/
+
+# The gitleaks report the CI writes into the checkout
+results.sarif
