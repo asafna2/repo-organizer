@@ -34,7 +34,13 @@ import { StarRunDialog } from './StarRunDialog';
 import type { BulkOutcome } from './UndoStatus';
 import { recordUnrecorded } from './unstar-retry';
 import { runUnstar, undoUnstar, type UnstarDeps } from './unstar-runner';
-import { useStarRun, type StarRunMode, type StarRunResult, type StarRunner } from './use-star-run';
+import {
+  useStarRun,
+  type StarRun,
+  type StarRunMode,
+  type StarRunResult,
+  type StarRunner,
+} from './use-star-run';
 
 export interface BulkRunProviderProps {
   /** The page's database; getDb() by default. */
@@ -143,9 +149,9 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
   const [keepSaved, setKeepSaved] = useState(true);
   const record = useRecord(services, runner, info);
   const deps = useCallback(
-    (signal: AbortSignal, onProgress: (done: number, total: number) => void): UnstarDeps => {
+    (...[signal, onProgress, onWaiting]: Parameters<StarRun>): UnstarDeps => {
       const { meta, client, canWriteStars, wait, throttle } = services;
-      return { meta, client, canWriteStars, wait, throttle, signal, onProgress };
+      return { meta, client, canWriteStars, wait, throttle, signal, onProgress, onWaiting };
     },
     [services],
   );
@@ -153,8 +159,8 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
     (plan: BulkPlan) => {
       info.current = { ...NO_RUN, keepSaved: keepSavedOf(plan) };
       setKeepSaved(keepSavedOf(plan));
-      start('unstar', namesOf(plan), async (signal, onProgress) => {
-        const result = await runUnstar(db, plan, deps(signal, onProgress));
+      start('unstar', namesOf(plan), async (...run) => {
+        const result = await runUnstar(db, plan, deps(...run));
         info.current = { ...info.current, ended: await entryNow(db, unstarEntryId(result)) };
         return result;
       });
@@ -165,8 +171,8 @@ function useRuns(services: Services, setStatus: (outcome: BulkOutcome) => void) 
     async (entryId: string) => {
       info.current = { ...NO_RUN, entryId };
       // The dialog opens at once; the names of the entry follow (review M2).
-      start('restar', new Map(), async (signal, onProgress) => {
-        const result = await undoUnstar(db, entryId, deps(signal, onProgress));
+      start('restar', new Map(), async (...run) => {
+        const result = await undoUnstar(db, entryId, deps(...run));
         info.current = { ...info.current, ended: await entryNow(db, entryId) };
         return result;
       });

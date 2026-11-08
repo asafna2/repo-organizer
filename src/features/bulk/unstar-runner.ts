@@ -49,6 +49,9 @@ export type { RepoFailure } from './star-write';
 /** PRD P6 step 7: at most one star write a second; the shared bucket's spacing since T7.23. */
 export const UNSTAR_INTERVAL_MS = WRITE_BUDGET.minIntervalMs;
 
+/** Code review M6: a wait for a slot longer than this is told to the page, with when it ends. */
+export const WAIT_NOTICE_MS = 10_000;
+
 export interface UnstarDeps extends UndoLogDeps {
   /** The write client of the stored token (no secondary retry in place); null without one. */
   readonly client: () => Promise<GitHubClient | null>;
@@ -65,6 +68,11 @@ export interface UnstarDeps extends UndoLogDeps {
   /** Stops the run before the next request; the rest is reported as not tried. */
   readonly signal?: AbortSignal;
   readonly onProgress?: (completed: number, total: number) => void;
+  /**
+   * Code review M6: when the next slot is more than WAIT_NOTICE_MS away, the time it is due (the
+   * bucket's clock); null once the run has its slot again.
+   */
+  readonly onWaiting?: (retryAt: number | null) => void;
   /** One run or undo at a time (review M2); `bulk-stars` over Web Locks by default. */
   readonly lock?: SyncLock;
 }
@@ -133,8 +141,14 @@ function runnerOf(db: RepoOrganizerDb, deps: UnstarDeps, client: GitHubClient): 
   const ctx = userStoreContext(db, deps);
   const throttle =
     deps.throttle ?? createWriteThrottle({ clock, wait: deps.wait, logger: deps.logger });
+  const onWait = (retryAt: number, waitMs: number): void => {
+    if (waitMs > WAIT_NOTICE_MS) {
+      deps.onWaiting?.(retryAt);
+    }
+  };
   const pace = async (): Promise<void> => {
-    await throttle.take({ signal: deps.signal });
+    await throttle.take({ signal: deps.signal, onWait });
+    deps.onWaiting?.(null);
   };
   // Each PUT and DELETE reports its answer to the bucket (T7.23).
   return { ctx, clock, client: reportingWrites(client, throttle), pace, deps };

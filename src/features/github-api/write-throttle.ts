@@ -174,11 +174,12 @@ async function take(ctx: Context, options: TakeOptions): Promise<TakeOutcome> {
     if (acquired.granted) {
       return { kind: 'granted', at: acquired.at };
     }
-    const delay = acquired.retryAt - ctx.clock.now();
+    const delay = Math.max(0, acquired.retryAt - ctx.clock.now());
     if (delay > maxWaitMs) {
       return { kind: 'deferred', retryAt: acquired.retryAt };
     }
-    await abortableWait(ctx, Math.max(0, delay), options.signal);
+    options.onWait?.(acquired.retryAt, delay);
+    await abortableWait(ctx, delay, options.signal);
   }
 }
 

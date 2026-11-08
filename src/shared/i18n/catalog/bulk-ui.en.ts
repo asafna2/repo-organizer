@@ -182,6 +182,8 @@ export const bulkUiEn = {
   'bulk.run.title.unstar': 'Unstarring on GitHub',
   'bulk.run.title.restar': 'Starring again on GitHub',
   'bulk.run.progress': '{done} of {total} done',
+  // Code review M6: a run that waits long for the write budget every GitHub write shares.
+  'bulk.run.waiting': 'Waiting for the write budget until {time}.',
   'bulk.run.working':
     'At most one repository a second, within the shared write budget. Cancel stops before the next one; what is done stays.',
   'bulk.run.close': 'Close',

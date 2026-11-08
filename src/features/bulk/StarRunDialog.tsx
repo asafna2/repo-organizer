@@ -123,8 +123,9 @@ function Running({
   readonly state: Extract<StarRunState, { phase: 'running' }>;
   readonly onCancel: () => void;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const counted = state.total > 0;
+  const { waitingUntil } = state;
   return (
     <>
       {counted ? (
@@ -138,6 +139,12 @@ function Running({
         aria-label={t(`bulk.run.title.${state.mode}`)}
         className="h-2 w-full accent-ink"
       />
+      {/* Code review M6: a long wait for the write budget says until when, instead of hanging. */}
+      <p role="status" className="text-sm font-bold">
+        {waitingUntil === null
+          ? null
+          : t('bulk.run.waiting', { time: formatClockTime(waitingUntil, locale) })}
+      </p>
       <p className="text-sm text-ink2">{t('bulk.run.working')}</p>
       <button type="button" onClick={onCancel} className={`${SECONDARY} self-start`}>
         {t('bulk.cancel')}

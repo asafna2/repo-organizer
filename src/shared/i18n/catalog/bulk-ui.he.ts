@@ -223,6 +223,7 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
   'bulk.run.title.unstar': 'מסירים כוכבים ב-GitHub',
   'bulk.run.title.restar': 'מסמנים שוב בכוכב ב-GitHub',
   'bulk.run.progress': '{done} מתוך {total} בוצעו',
+  'bulk.run.waiting': 'ממתינים לתקציב הכתיבה עד {time}.',
   'bulk.run.working':
     'לכל היותר ריפו אחד בשנייה, בתוך תקציב הכתיבה המשותף. ביטול עוצר לפני הריפו הבא; מה שכבר בוצע נשאר.',
   'bulk.run.close': 'סגירה',
