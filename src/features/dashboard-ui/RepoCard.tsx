@@ -1,11 +1,53 @@
 // T2.15, D52: one repository as a fixed-height index card. The strip carries the source and the
 // flags, the body the description in its own direction, the bottom row the language and when it
-// was starred or last updated. Tags, folders, notes, links and follow-ups join in later phases.
+// was starred or last updated. Phase 3 adds the tags and the note to the body and the number of
+// links to the bottom row (T3.09, T3.19); folders and follow-ups join in later phases.
 import { memo, type ReactElement } from 'react';
+import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
+import { TagBadge } from '@/features/tags/TagBadge';
 import { useT } from '@/shared/i18n/use-t';
 import { IndexCard } from '@/shared/ui/IndexCard';
 import { RepoFlags, SourceIcons, StarCount, dateLine, ownerPrefix } from './repo-parts';
+
+/** The card shows this many tags; the details pane has them all. */
+const CARD_TAGS = 3;
+
+/**
+ * The tags and the note of the card, under the description. Review L9: the tags keep to one row
+ * (the first three and the number of the others), so they never push the note out of the card.
+ */
+function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
+  const { t } = useT();
+  const hidden = repo.tags.length - CARD_TAGS;
+  return (
+    <>
+      {repo.tags.length === 0 ? null : (
+        <ul
+          aria-label={t('details.tags')}
+          className="flex flex-nowrap items-center gap-1.5 overflow-hidden"
+        >
+          {repo.tags.slice(0, CARD_TAGS).map((tag) => (
+            <li key={tag.id} className="flex min-w-0">
+              <TagBadge tag={tag} />
+            </li>
+          ))}
+          {hidden > 0 ? (
+            <li className="flex-none text-[12.5px] font-bold text-ink2">
+              <span aria-hidden="true">{t('card.moreTags.short', { count: hidden })}</span>
+              <span className="sr-only">{t('card.moreTags', { count: hidden })}</span>
+            </li>
+          ) : null}
+        </ul>
+      )}
+      {repo.note === null ? null : (
+        <p dir="auto" className="line-clamp-2 text-sm leading-normal">
+          <span className="font-extrabold">{t('card.note')}</span> <span>{repo.note}</span>
+        </p>
+      )}
+    </>
+  );
+}
 
 export interface RepoCardProps {
   readonly repo: RepoView;
@@ -25,6 +67,7 @@ export const RepoCard = memo(function RepoCard({
 }: RepoCardProps): ReactElement {
   const { t, locale } = useT();
   const when = dateLine(repo, now, t, locale);
+  const hasUserData = repo.tags.length > 0 || repo.note !== null;
 
   return (
     <IndexCard
@@ -42,6 +85,7 @@ export const RepoCard = memo(function RepoCard({
       }
       footer={
         <>
+          <LinkCountChip count={repo.linkCount} />
           {repo.language === null ? null : (
             <span className="truncate font-medium">{repo.language}</span>
           )}
@@ -49,9 +93,13 @@ export const RepoCard = memo(function RepoCard({
         </>
       }
     >
-      <p dir="auto" className="line-clamp-4 text-sm leading-[1.45] text-ink2">
+      <p
+        dir="auto"
+        className={`${hasUserData ? 'line-clamp-2' : 'line-clamp-4'} text-sm leading-[1.45] text-ink2`}
+      >
         {repo.description ?? t('card.noDescription')}
       </p>
+      <CardUserData repo={repo} />
     </IndexCard>
   );
 });

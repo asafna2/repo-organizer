@@ -81,6 +81,29 @@ describe('RepoCard', () => {
     expect(plain(within(card).getByText(/^Updated /).textContent)).toBe('Updated 3 hours ago');
   });
 
+  // Review L9: many tags stay on one row of the fixed-height card, so the note still shows.
+  it('shows the first tags and the number of the others, and keeps the note', () => {
+    const names = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta'];
+    const tags = names.map((name, index) => ({
+      id: `tag-${String(index)}`,
+      name,
+      normalized: name,
+      color: null,
+      updatedAt: '2026-11-03T10:00:00.000Z',
+      deletedAt: null,
+      deviceId: 'device-test',
+    }));
+    const tagged = { ...starred, tags, tagIds: tags.map((tag) => tag.id), note: 'Check it' };
+    renderIn('en', <RepoCard repo={tagged} now={NOW} />);
+
+    const list = screen.getByRole('list', { name: en['details.tags'] });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    expect(list.className).toContain('flex-nowrap');
+    expect(plain(within(list).getByText('+4').textContent)).toBe('+4');
+    expect(screen.getByText('4 more tags')).toBeDefined();
+    expect(screen.getByText('Check it')).toBeDefined();
+  });
+
   it('marks the card open in the details pane as current, without selecting it', () => {
     renderIn('en', <RepoCard repo={starred} current now={NOW} />);
 

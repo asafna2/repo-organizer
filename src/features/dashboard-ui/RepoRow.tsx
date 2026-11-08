@@ -2,6 +2,7 @@
 // description beside them, then the language, the stars and the date. On narrow screens only the
 // name column and the date stay.
 import { memo, type ReactElement } from 'react';
+import { LinkCountChip } from '@/features/links/LinkCountChip';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { RepoFlags, SourceIcons, StarCount, dateLine, ownerPrefix } from './repo-parts';
@@ -26,6 +27,7 @@ export const RepoRow = memo(function RepoRow({ repo, now }: RepoRowProps): React
           <span className="font-bold">{repo.name}</span>
         </bdi>
         <RepoFlags repo={repo} />
+        <LinkCountChip count={repo.linkCount} compact />
         {repo.description === null ? null : (
           <span dir="auto" className="min-w-0 flex-1 truncate text-ink2">
             {repo.description}

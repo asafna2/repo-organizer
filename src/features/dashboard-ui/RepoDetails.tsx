@@ -1,15 +1,21 @@
 // The details pane of the open repository (Main.dc.html): its source and flags, the name, the
-// description in its own direction, the facts, the topics and a link to GitHub. Later phases add
-// their sections below the facts: tags and the note (P3), links (P3), follow-ups (P5) and
+// description in its own direction, the facts, the topics and a link to GitHub. Phase 3 adds its
+// sections below: the tags (T3.09), the note (T3.09) and the links (T3.18), each keyed by the
+// repository so its draft never leaks into another one. Later phases add follow-ups (P5) and
 // folders (P4). The link URL passed the record schema (http or https only).
 // Review H1: the page scrolls the window, so in a wide window the pane is a column whose content
 // sticks to the top of the viewport, and in a narrower one it is a drawer over the list instead of
 // wrapping below it. Review M3: it takes the focus when a repo opens, and Escape closes it.
-import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { LinksSection } from '@/features/links/LinksSection';
+import { NoteEditor } from '@/features/notes/NoteEditor';
+import { StarAction } from '@/features/saved/StarAction';
 import type { RepoView } from '@/features/search/repo-view';
+import { TagPicker } from '@/features/tags/TagPicker';
 import { useT } from '@/shared/i18n/use-t';
 import { CloseIcon, ExternalIcon } from '@/shared/ui/icons';
 import { formatRelativeTime } from '@/shared/time/relative-time';
+import { useLibraryServices } from './library-services';
 import { RepoFlags, SourceIcons, ownerPrefix } from './repo-parts';
 
 export interface RepoDetailsProps {
@@ -103,6 +109,38 @@ function GitHubLink({ href }: { readonly href: string }): ReactElement {
   );
 }
 
+const SECTION = 'flex flex-col gap-1.5 border-t border-line pt-5';
+
+/** The tags, the note and the links of the repository (Phase 3). */
+function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
+  const { t } = useT();
+  const tagsHeading = useId();
+  const { stores, vocabulary } = useLibraryServices();
+  return (
+    <>
+      <section aria-labelledby={tagsHeading} className={SECTION}>
+        <h3 id={tagsHeading} className="font-display text-[19px] font-normal">
+          {t('details.tags')}
+        </h3>
+        <TagPicker
+          key={repo.id}
+          repoId={repo.id}
+          current={repo.tags}
+          vocabulary={vocabulary}
+          tagStore={stores.tags}
+          repoTagStore={stores.repoTags}
+        />
+      </section>
+      <div className={SECTION}>
+        <NoteEditor key={repo.id} repoId={repo.id} store={stores.notes} />
+      </div>
+      <div className={SECTION}>
+        <LinksSection key={repo.id} repoId={repo.id} store={stores.links} />
+      </div>
+    </>
+  );
+}
+
 export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElement {
   const { t } = useT();
   return (
@@ -131,7 +169,9 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
             ))}
           </p>
         )}
+        <StarAction key={repo.id} repo={repo} />
         <GitHubLink href={repo.htmlUrl} />
+        <UserDataSections repo={repo} />
       </div>
     </aside>
   );

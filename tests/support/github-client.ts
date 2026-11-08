@@ -6,6 +6,11 @@ import {
   type GitHubClientOptions,
 } from '../../src/features/github-api/http-client';
 import type { GitHubApiError } from '../../src/features/github-api/errors';
+import {
+  createGraphQLClient,
+  type GraphQLClient,
+  type GraphQLClientOptions,
+} from '../../src/features/github-api/graphql-client';
 import type { Result } from '../../src/shared/result';
 import { TEST_API } from '../msw/handlers/github-rest';
 import { server } from '../msw/server';
@@ -22,6 +27,11 @@ export function noWait(): (ms: number) => Promise<void> {
 /** A client on the synthetic test host that never really waits. */
 export function testClient(overrides: Partial<GitHubClientOptions> = {}): GitHubClient {
   return createGitHubClient({ token: TEST_TOKEN, baseUrl: TEST_API, wait: noWait(), ...overrides });
+}
+
+/** A GraphQL client on the synthetic test host (POST /graphql there). */
+export function testGraphQLClient(overrides: Partial<GraphQLClientOptions> = {}): GraphQLClient {
+  return createGraphQLClient({ token: TEST_TOKEN, baseUrl: TEST_API, ...overrides });
 }
 
 export function answer(

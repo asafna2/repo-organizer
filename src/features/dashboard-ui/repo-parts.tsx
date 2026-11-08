@@ -2,6 +2,7 @@
 // source icons, the flags, the star count and the date line. Text comes from i18n; names and
 // counts from GitHub are shown as data (in a bdi when they are names).
 import { memo, type ReactElement } from 'react';
+import { SavedBadge } from '@/features/saved/SavedBadge';
 import type { RepoView } from '@/features/search/repo-view';
 import type { Locale } from '@/shared/i18n/locale';
 import type { Translate } from '@/shared/i18n/translate';
@@ -44,6 +45,7 @@ export const SourceIcons = memo(function SourceIcons({
         <StarIcon filled label={t('card.starred')} className={className} />
       ) : null}
       {repo.sources.owned ? <PersonIcon label={t('card.owned')} className={className} /> : null}
+      {repo.sources.saved ? <SavedBadge className={className} /> : null}
     </>
   );
 });

@@ -1,0 +1,110 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { seedUserData } from '../../../tests/support/user-data';
+import { EMPTY_USER_DATA } from '@/features/search/repo-view';
+import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import { useLiveUserData, type LiveUserData } from './use-live-user-data';
+import { createUserStores } from './user-stores';
+
+// The user data of the dashboard, live from IndexedDB: indexed by repository for the views, with
+// the tag vocabulary, and a new object only when a write changed something.
+
+async function clearUserTables(): Promise<void> {
+  const db = getDb();
+  await Promise.all(
+    [db.tags, db.repoTags, db.notes, db.links, db.savedRepos].map((t) => t.clear()),
+  );
+}
+
+/** Waits for the first read: before it the state is the empty placeholder. */
+async function firstRead(result: { readonly current: LiveUserData }): Promise<void> {
+  await waitFor(() => {
+    expect(result.current.data).not.toBe(EMPTY_USER_DATA);
+  });
+}
+
+beforeEach(async () => {
+  await clearUserTables();
+});
+
+describe('useLiveUserData', () => {
+  it('indexes the live records by repository and lists the live tags', async () => {
+    await seedUserData(getDb());
+    const { result } = renderHook(() => useLiveUserData());
+
+    await waitFor(() => {
+      expect(result.current.hasData).toBe(true);
+    });
+    const { data, tags } = result.current;
+    expect(tags.map((tag) => tag.name)).toEqual(['kept']);
+    expect(data.tagsByRepo.get(1)?.map((tag) => tag.name)).toEqual(['kept']);
+    expect(data.tagsByRepo.has(5)).toBe(false);
+    expect(data.noteByRepo.get(2)).toBe('a note');
+    expect(data.linksByRepo.get(3)).toEqual([{ title: 'example.com', host: 'example.com' }]);
+    expect(data.savedAtByRepo.has(4)).toBe(true);
+    expect(result.current.failed).toBe(false);
+  });
+
+  it('follows writes, and keeps the same object while nothing changes', async () => {
+    const { result, rerender } = renderHook(() => useLiveUserData());
+    await firstRead(result);
+    expect(result.current.data.noteByRepo.size).toBe(0);
+    expect(result.current.hasData).toBe(false);
+    const before = result.current.data;
+    rerender();
+    expect(result.current.data).toBe(before);
+
+    await createUserStores(getDb()).notes.save(9, 'written later');
+
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.get(9)).toBe('written later');
+    });
+    expect(result.current.hasData).toBe(true);
+  });
+
+  it('counts tombstones as no data', async () => {
+    const stores = createUserStores(getDb());
+    await stores.notes.save(4, 'soon gone');
+    await stores.notes.save(4, '');
+    const { result } = renderHook(() => useLiveUserData());
+
+    await firstRead(result);
+    expect(result.current.data.noteByRepo.size).toBe(0);
+    expect(result.current.hasData).toBe(false);
+  });
+
+  // Review M4: the library tells a failed read from a library without user data.
+  it('reports a failed read', async () => {
+    const broken = {
+      tags: {},
+      repoTags: {},
+      notes: {},
+      links: {},
+      savedRepos: {},
+      transaction: () => Promise.reject(new Error('the database refused the read')),
+    };
+    const { result } = renderHook(() =>
+      useLiveUserData({ db: broken as unknown as RepoOrganizerDb }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.failed).toBe(true);
+    });
+    expect(result.current.hasData).toBe(false);
+  });
+
+  it('delivers the writes of a sync at most once per interval', async () => {
+    const stores = createUserStores(getDb());
+    const { result } = renderHook(() => useLiveUserData({ throttleMs: 300 }));
+    await firstRead(result);
+    const start = result.current.data;
+
+    await stores.notes.save(1, 'one');
+    await stores.notes.save(2, 'two');
+
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.size).toBe(2);
+    });
+    expect(result.current.data).not.toBe(start);
+  });
+});

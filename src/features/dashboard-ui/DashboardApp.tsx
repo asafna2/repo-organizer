@@ -18,7 +18,7 @@ import { I18nProvider } from '@/shared/i18n/use-t';
 import { useNow } from '@/shared/time/use-now';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { DashboardFooter, DashboardHeader } from './DashboardHeader';
-import { DashboardScreen } from './DashboardScreen';
+import { LibraryRoute } from './LibraryRoute';
 import { useHashState } from './use-hash-state';
 
 export const ROUTES = {
@@ -48,20 +48,29 @@ interface ShellProps {
   readonly error: MessageKey | null;
 }
 
+/**
+ * Without a token the library route shows onboarding on its own route, so connecting a token
+ * does not swap the page under the wizard before its last step.
+ */
+function useOnboardingRedirect(
+  auth: AuthStatus,
+  route: string,
+  navigate: ReturnType<typeof useHashState>['navigate'],
+): void {
+  useEffect(() => {
+    if (auth === 'missing' && route === ROUTES.library) {
+      navigate(ROUTES.onboarding, { replace: true });
+    }
+  }, [auth, route, navigate]);
+}
+
 function Shell({ settings, update, error }: ShellProps): ReactElement {
   const { route, navigate } = useHashState();
   const auth = useAuthStatus();
   const sync = useSyncStatus(auth.status === 'connected');
   const now = useNow();
   const page = pageFor(route, auth.status);
-
-  // Without a token the library route shows onboarding on its own route, so connecting a token
-  // does not swap the page under the wizard before its last step.
-  useEffect(() => {
-    if (auth.status === 'missing' && route === ROUTES.library) {
-      navigate(ROUTES.onboarding, { replace: true });
-    }
-  }, [auth.status, route, navigate]);
+  useOnboardingRedirect(auth.status, route, navigate);
 
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
@@ -78,11 +87,12 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
       />
       <SettingsSaveError error={error} />
       {page === 'library' ? (
-        <DashboardScreen
+        <LibraryRoute
           listMode={settings.listMode}
           onListModeChange={(listMode) => {
             update({ listMode });
           }}
+          canWriteStars={auth.profile?.canWriteStars === true}
           {...{ sync, now, onNavigate: navigate }}
         />
       ) : null}

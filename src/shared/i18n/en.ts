@@ -221,6 +221,68 @@ export const en = {
   // Phase 2 review fixes (T2.18).
   'errors.sync.slowDown':
     'GitHub asked to slow down several times. Sync waits for the next scheduled run.',
+  // Phase 3, part A: the user data stores (tags, notes, links, saved repositories). Their typed
+  // errors carry these keys as `messageKey`.
+  'errors.userData.storage': 'The change could not be saved in this browser. Try again.',
+  'errors.userData.invalid': 'The change could not be saved: its data has an unexpected format.',
+  'errors.tags.empty': 'Type a name for the tag.',
+  'errors.tags.tooLong': 'A tag name can have up to {max} characters.',
+  'errors.tags.exists': 'A tag with this name already exists.',
+  'errors.tags.mergeSuggested': 'A tag named {name} already exists. Merge the two tags?',
+  'errors.tags.notFound': 'This tag no longer exists.',
+  'errors.tags.sameTag': 'A tag cannot be merged into itself.',
+  'errors.notes.tooLong': 'A note can have up to {max} characters.',
+  'errors.links.empty': 'Paste or type a link.',
+  'errors.links.invalid': 'This is not a web address.',
+  'errors.links.scheme': 'Only links that start with http or https can be saved.',
+  'errors.links.credentials': 'Links with a user name or a password cannot be saved.',
+  'errors.links.tooLong': 'A link can have up to {max} characters.',
+  'errors.links.titleTooLong': 'A link title can have up to {max} characters.',
+  'errors.links.limit': 'A repository or a folder can have up to {max} links.',
+  'errors.links.duplicate': 'This link is already saved here.',
+  'errors.links.notFound': 'This link no longer exists.',
+  'errors.saved.alreadySourced':
+    'This repository is already starred or yours, so there is no need to save it.',
+  // Phase 3, part B: export and import (FR-05, T3.10-T3.12, T3.21) and the GraphQL refresh of
+  // saved repositories (T3.24). An import error names the record by `{collection}` (one of the
+  // `export.collection.*` labels), `{number}` (1-based) and `{id}`, never by its content.
+  'errors.github.graphql':
+    'GitHub answered with an error. Nothing was changed; the refresh tries again later.',
+  'errors.export.storage':
+    'Your data could not be read in this browser, so no export file was made. Try again.',
+  'errors.export.invalidData':
+    'Some of the {collection} have an unexpected format, so no export file was made.',
+  'errors.import.tooLarge':
+    'The file is larger than {max} MB, so it was not imported. Nothing was changed.',
+  'errors.import.notJson':
+    'The file is not a valid JSON file, so it was not imported. Nothing was changed.',
+  'errors.import.notExport':
+    'The file is not a Repo Organizer export, so it was not imported. Nothing was changed.',
+  'errors.import.malformed':
+    'The export file is incomplete or damaged, so it was not imported. Nothing was changed.',
+  'errors.import.futureVersion':
+    'The file comes from a newer version of the extension (format {version}). Update the extension and try again. Nothing was changed.',
+  'errors.import.invalidRecord':
+    'The file was not imported: item {number} of the {collection} (id {id}) is not valid. Nothing was changed.',
+  'errors.import.forbiddenLink':
+    'The file was not imported: link {number} (id {id}) is not an http or https address. Nothing was changed.',
+  'errors.import.duplicateRecord':
+    'The file was not imported: item {number} of the {collection} (id {id}) appears twice. Nothing was changed.',
+  'errors.import.unsupportedContent':
+    'The file has {collection}, which this version cannot import yet. Nothing was changed.',
+  'errors.import.storage':
+    'The import could not be saved in this browser. Nothing was changed. Try again.',
+  'errors.import.backupNotFound': 'This import can no longer be undone: its backup is gone.',
+  'export.collection.repoRefs': 'repository references',
+  'export.collection.tags': 'tags',
+  'export.collection.repoTags': 'tags on repositories',
+  'export.collection.notes': 'notes',
+  'export.collection.followUps': 'follow-up dates',
+  'export.collection.folders': 'folders',
+  'export.collection.folderItems': 'repositories in folders',
+  'export.collection.links': 'links',
+  'export.collection.savedRepos': 'saved repositories',
+  'export.collection.importBatches': 'owner-page imports',
   // Phase 2 UI review fixes (T2.18).
   'empty.error.title': 'Your repositories could not be read',
   'empty.error.body':
@@ -233,6 +295,174 @@ export const en = {
   },
   'settings.account.disconnectFailed':
     'The token could not be removed from this browser. Try again.',
+  // Phase 3, part C: the dashboard UI of tags, notes, links, saved repositories and the export
+  // (T3.09, T3.13, T3.18, T3.19, T3.25, T3.26).
+  'nav.saved': 'Saved in extension',
+  'head.saved.title': 'Saved in the extension',
+  'head.saved.body': 'Repos you saved without starring them on GitHub. Nobody else can see them.',
+  'card.saved': 'Saved in the extension',
+  'card.note': 'Note:',
+  'links.count': {
+    one: '1 link',
+    other: '{count} links',
+  },
+  'details.tags': 'Tags',
+  'details.note': 'Note',
+  'details.links': 'Links',
+  'tags.none': 'No tags yet',
+  'tags.remove': 'Remove tag {name}',
+  'tags.picker.label': 'Add a tag',
+  'tags.picker.placeholder': 'Type a tag, then press Enter',
+  'tags.picker.options': 'Tags',
+  'tags.picker.create': 'Create the tag {name}',
+  'tags.picker.added': 'Tag {name} added.',
+  'tags.picker.removed': 'Tag {name} removed.',
+  'note.placeholder': 'Why did you save this repo? What should you check?',
+  'note.saved': 'Saved automatically',
+  'note.saving': 'Saving…',
+  'links.none':
+    'No links yet. Attach a Google Drive file, a research chat or any page related to this repo.',
+  'links.form': 'Add a link',
+  'links.url': 'Link URL',
+  'links.urlPlaceholder': 'https://',
+  'links.title': 'Link title, optional',
+  'links.titlePlaceholder': 'Title (optional)',
+  'links.add': 'Add',
+  'links.detected': 'Detected: {kind}',
+  'links.edit': 'Edit the title of {title}',
+  'links.newTitle': 'New title for {title}',
+  'links.save': 'Save',
+  'links.cancel': 'Cancel',
+  'links.moveUp': 'Move {title} up',
+  'links.moveDown': 'Move {title} down',
+  'links.remove': 'Remove the link {title}',
+  'links.kind.drive': 'Google Drive',
+  'links.kind.claude': 'Claude',
+  'links.kind.chatgpt': 'ChatGPT',
+  'links.kind.gemini': 'Gemini',
+  'links.kind.perplexity': 'Perplexity',
+  'links.kind.github': 'GitHub',
+  'links.kind.notion': 'Notion',
+  'links.kind.video': 'Video',
+  'links.kind.site': 'Website',
+  'saved.notice': 'Saved only in the extension. It is not starred on GitHub.',
+  'saved.star': 'Star on GitHub',
+  'saved.starring': 'Starring on GitHub…',
+  'saved.starredNow': 'Starred on GitHub.',
+  'saved.noStarWrite':
+    'Starring needs a token with the optional permission Starring: Read and write.',
+  'saved.permissions': 'Change the token',
+  'saved.goneNotice':
+    'This repo is no longer in your stars or your repos. Save it to keep it in the library.',
+  'saved.save': 'Save in the extension',
+  'saved.savingNow': 'Looking it up on GitHub…',
+  'saved.savedNow': 'Saved in the extension.',
+  'saved.add.title': 'Save a repository',
+  'saved.add.label': 'owner/name or a GitHub link',
+  'saved.add.placeholder': 'owner/name',
+  'saved.add.submit': 'Save',
+  'saved.add.done': '{name} was saved in the extension.',
+  'saved.add.exists': '{name} is already in your library.',
+  'saved.add.show': 'Show it',
+  'errors.saved.notRepoName': 'Type owner/name, or the link of a repository on github.com.',
+  'errors.saved.notFound':
+    'GitHub has no repository {name} that this token can see. Nothing was saved.',
+  'errors.saved.noToken': 'Connect a GitHub token first.',
+  'errors.saved.starFailed':
+    'GitHub did not star the repository (status {status}). It stays saved in the extension.',
+  'export.title': 'Backup and restore',
+  'export.body':
+    'Your tags, notes, links and saved repos live only in this browser. Export them to a JSON file, and import a file to restore or merge them.',
+  'export.action': 'Export JSON',
+  'export.working': 'Exporting…',
+  'export.done': 'Exported {file}.',
+  'export.last': 'Last export: {when}',
+  'export.never': 'No export yet.',
+  'export.banner.never':
+    'Your tags, notes and links exist only in this browser. Export a backup file.',
+  'export.banner.stale': 'You have not exported a backup for 14 days. Export a new file.',
+  'export.banner.action': 'Export now',
+  'export.banner.more': 'Backup and import',
+  'import.file': 'Import a JSON file',
+  'import.mode': 'How to import',
+  'import.mode.merge': 'Merge with your data',
+  'import.mode.replace': 'Replace your data',
+  'import.replaceWarning':
+    'Replace removes the tags, notes, links and saved repos that the file does not have.',
+  'import.preview': 'Before you import',
+  'import.preview.from': 'Exported by version {version}.',
+  'import.preview.row': '{collection}: {added} new, {updated} updated, {unchanged} unchanged',
+  'import.preview.rowRemoved':
+    '{collection}: {added} new, {updated} updated, {unchanged} unchanged, {removed} removed',
+  'import.preview.unknown': {
+    one: '1 repository is not in your library yet. It shows after the next sync.',
+    other: '{count} repositories are not in your library yet. They show after the next sync.',
+  },
+  'import.confirm': 'Import',
+  'import.cancel': 'Cancel',
+  'import.working': 'Importing…',
+  'import.done': 'The file was imported. Your data from before the import was backed up.',
+  'import.undo': 'Undo the import',
+  'import.undoWarning':
+    'Undo restores your data as it was before the import. Changes made since then are lost.',
+  'import.undone': 'The import was undone.',
+  'tags.manager.title': 'Tags',
+  'tags.manager.empty': 'No tags yet. Add tags in the details of a repository.',
+  'tags.manager.count': {
+    one: '1 repository',
+    other: '{count} repositories',
+  },
+  'tags.manager.rename': 'Rename {name}',
+  'tags.manager.newName': 'New name for {name}',
+  'tags.manager.save': 'Save',
+  'tags.manager.cancel': 'Cancel',
+  'tags.manager.color': 'Color of {name}',
+  'tags.manager.color.auto': 'Automatic',
+  'tags.manager.color.rose': 'Pink',
+  'tags.manager.color.lilac': 'Lilac',
+  'tags.manager.color.mint': 'Mint',
+  'tags.manager.color.butter': 'Yellow',
+  'tags.manager.color.orchid': 'Orchid',
+  'tags.manager.color.peach': 'Peach',
+  'tags.manager.color.leaf': 'Green',
+  'tags.manager.color.sky': 'Blue',
+  'tags.manager.delete': 'Delete {name}',
+  'tags.manager.confirmDelete': 'Delete {name} from every repository',
+  'tags.manager.merge': 'Merge {source} into {target}',
+  // Phase 3 logic review fixes (2026-11-03).
+  'errors.import.futureStamp':
+    'The file was not imported: item {number} of the {collection} (id {id}) is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
+  'errors.import.futureExport':
+    'The file was not imported: it is dated more than a day in the future. Check the clock of the device that made it. Nothing was changed.',
+  'errors.import.tooMany':
+    'The file was not imported: it has more than {max} {collection}, more than this extension keeps. Nothing was changed.',
+  'errors.import.tooManyLinks':
+    'The file was not imported: item {number} of the {collection} (id {id}) gives one repository or folder more than {max} links. Nothing was changed.',
+  'export.tooLargeForImport':
+    'This export is larger than {max} MB, the most an import reads. Keep it as a backup; it cannot be imported back as it is.',
+  // Phase 3 UI review fixes (2026-11-03).
+  'note.announce.saved': 'Note saved.',
+  'errors.notes.read': 'The note could not be read in this browser. Reload the page to try again.',
+  'errors.saved.rateLimit': 'GitHub’s request limit was reached. Try again after {time}.',
+  'errors.saved.secondaryRateLimit': 'GitHub asked to slow down. Try again in a few minutes.',
+  'errors.saved.network': 'GitHub could not be reached. Check the connection and try again.',
+  'errors.saved.github': 'GitHub answered with an error. Nothing was changed. Try again later.',
+  'saved.add.notListed':
+    'Its details are not in the library yet. It shows after the next sync of your repositories.',
+  'export.privacy':
+    'The file includes the names of your private repos and the address of every link, also share links that anyone who has them can open. Keep the file private.',
+  'export.lastExportNotSaved':
+    'The file was exported, but this browser could not save the time of the export, so the reminder may show again.',
+  'export.banner.dismiss': 'Close',
+  'errors.userData.read':
+    'Your tags, notes and links could not be read in this browser, so the library does not show them. Reload the page to try again.',
+  'errors.tags.read': 'The tags could not be read in this browser. Reload the page to try again.',
+  'errors.links.read': 'The links could not be read in this browser. Reload the page to try again.',
+  'card.moreTags.short': '+{count}',
+  'card.moreTags': {
+    one: '1 more tag',
+    other: '{count} more tags',
+  },
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

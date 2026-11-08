@@ -5,6 +5,7 @@ import { logger } from '@/shared/logger';
 import { err, map, type Result } from '@/shared/result';
 import { GitHubValidationError, type GitHubApiError } from './errors';
 import type { GitHubClient } from './http-client';
+import { splitRepoFullName } from './repo-name';
 import { signalOnly, toRepoPage, type PageRequestOptions, type RepoPage } from './repo-page';
 import {
   restListSchema,
@@ -57,4 +58,24 @@ export async function isRepoStarred(
   const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
   const response = await client.getStatus(path, [204, 404], signalOnly(options));
   return map(response, (answer) => answer.data === 204);
+}
+
+/**
+ * Stars `owner/name` for the user (T3.25): `PUT /user/starred/{owner}/{repo}` with no body,
+ * answered by 204. It needs the optional Starring write permission; a refusal is a typed error.
+ * Review L3: a write sends only a name that follows GitHub's rules (never `.` or `..`).
+ */
+export async function starRepo(
+  client: GitHubClient,
+  fullName: string,
+  options: PageRequestOptions = {},
+): Promise<Result<void, GitHubApiError>> {
+  const parts = splitRepoFullName(fullName);
+  if (parts === null) {
+    return err(new GitHubValidationError(['fullName']));
+  }
+  const { owner, name } = parts;
+  const path = `/user/starred/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+  const response = await client.getStatus(path, [204], { ...signalOnly(options), method: 'PUT' });
+  return map(response, () => undefined);
 }

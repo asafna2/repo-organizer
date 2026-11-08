@@ -1,8 +1,11 @@
 // T2.16, T2.19, FR-15: the settings, on the dashboard's settings route and on the options page:
 // the theme (D51), the dashboard view (D52), the interface language (D8), the GitHub account and
-// the privacy statement. Each change applies at once and is saved in settings.v1.
+// the privacy statement. Each change applies at once and is saved in settings.v1. Phase 3 adds
+// the tag manager (T3.09) and the backup panel: export and import (T3.13).
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { ViewModeToggle } from '@/features/dashboard-ui/ViewModeToggle';
+import { ExportImportPanel } from '@/features/export-import/ExportImportPanel';
+import { TagManager } from '@/features/tags/TagManager';
 import { LOCALES, type Locale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
 import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
@@ -97,6 +100,8 @@ export function SettingsPage({ settings, onChange, onNavigate }: SettingsPagePro
         </Row>
       </section>
       <AccountSection onNavigate={onNavigate} />
+      <TagManager />
+      <ExportImportPanel />
       <PrivacyStatement />
     </main>
   );

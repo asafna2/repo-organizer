@@ -3,8 +3,12 @@
 // starred candidates per run are checked one by one against GitHub: a 404 removes the star at
 // once. A candidate nobody checked is removed only when a second complete run misses it too (the
 // first miss marks it), at most a budget per run, and never after a run that skipped items it
-// could not identify (review H1). A repository left with no source is marked `gone`; a gone
-// repository without user data is deleted after 30 days. Only a completed run calls this.
+// could not identify (review H1). A repository left with no source is marked `gone`, unless it is
+// saved in the extension (FR-19): saved repositories have no GitHub list, so missing from the
+// starred and owned lists says nothing about them. A gone repository without user data is deleted
+// after 30 days. Both checks read the user data tables by default (user-data-probe.ts), inside
+// the transaction that writes, so callers cannot forget them; tests may inject probes. Only a
+// completed run calls this.
 import type { Table } from 'dexie';
 import {
   GitHubAuthError,
@@ -20,6 +24,15 @@ import type { Logger } from '@/shared/logger';
 import type { Clock } from '@/shared/time/clock';
 import type { CorpusSource } from './merge-repos';
 import { createRepoStore } from './repo-store';
+import { retireUnsourced } from './unsourced-repos';
+import {
+  createSavedProbe,
+  createUserDataProbe,
+  userDataTables,
+  type UserDataProbe,
+} from './user-data-probe';
+
+export type { UserDataProbe } from './user-data-probe';
 
 /** PRD 3.5: the star checks a run may send for suspected removals. */
 export const MAX_VERIFIED_REMOVALS = 20;
@@ -28,13 +41,7 @@ export const UNCHECKED_REMOVAL_SHARE = 0.05;
 /** PRD 3.5 "cleanup": a gone repository without user data is deleted after 30 days. */
 export const GONE_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
-/**
- * The ids among `ids` that have user data (tags, notes, links, dates, folders, saved). It runs
- * inside the purge's read-write transaction, so it must make Dexie calls on `userTables` only (no
- * fetch, no timer). The user data tables arrive in Phase 3; until then there is none.
- */
-export type UserDataProbe = (ids: readonly number[]) => Promise<ReadonlySet<number>>;
-
+/** A probe that finds no user data (for tests that need the Phase 2 behavior). */
 export const noUserData: UserDataProbe = () => Promise.resolve(new Set<number>());
 
 export interface ReconcileDeps {
@@ -44,8 +51,14 @@ export interface ReconcileDeps {
   readonly logger: Logger;
   /** The star checks per run; MAX_VERIFIED_REMOVALS by default. */
   readonly verifyLimit?: number;
+  /** Which gone repositories have user data; the live tags, notes, links and saves by default. */
   readonly hasUserData?: UserDataProbe;
-  /** The tables `hasUserData` reads (P3): the purge holds them in its transaction (review M7). */
+  /** Which repositories are saved in the extension; the live `savedRepos` by default. */
+  readonly isSaved?: UserDataProbe;
+  /**
+   * The tables the probes read: the plan and the purge hold them in their read-write
+   * transactions (review M7). The Phase 3 user data tables by default (userDataTables).
+   */
   readonly userTables?: readonly Table[];
 }
 
@@ -64,7 +77,7 @@ export interface ReconcileResult {
   /** Kept candidates missed for the first time: the next complete run that misses them removes. */
   readonly marked: number;
   readonly removed: number;
-  /** Removed repositories left with no source, now marked gone. */
+  /** Removed repositories left with no source, now marked gone (never a saved one). */
   readonly gone: number;
 }
 
@@ -91,12 +104,19 @@ function withSeenRun(repo: Repo, source: CorpusSource, runId: string): Repo {
   return { ...repo, seen };
 }
 
-/** The repository without `source`; marked gone at `at` when no source is left. */
-export function withoutSource(repo: Repo, source: CorpusSource, at: IsoDateTime): Repo {
+/**
+ * The repository without `source`; marked gone at `at` when no source is left. A repository saved
+ * in the extension (FR-19) keeps a source and stays active.
+ */
+export function withoutSource(
+  repo: Repo,
+  source: CorpusSource,
+  at: IsoDateTime,
+  saved = false,
+): Repo {
   const sources =
     source === 'starred' ? { ...repo.sources, starred: false } : { ...repo.sources, owned: false };
-  // Phase 3 (FR-19): a repository saved in the extension (SavedRepo) is not marked gone either.
-  const gone = !sources.starred && !sources.owned;
+  const gone = !sources.starred && !sources.owned && !saved;
   return {
     ...repo,
     sources,
@@ -104,6 +124,11 @@ export function withoutSource(repo: Repo, source: CorpusSource, at: IsoDateTime)
     status: gone ? 'gone' : 'active',
     goneAt: gone ? at : null,
   };
+}
+
+/** The tables a reconcile transaction holds: `repos` and the tables its probes read. */
+function transactionTables(deps: ReconcileDeps): readonly Table[] {
+  return [deps.db.repos, ...(deps.userTables ?? userDataTables(deps.db))];
 }
 
 /** A failure that every later check would repeat: stop checking and keep the rest. */
@@ -185,7 +210,8 @@ interface Applied {
 
 /**
  * Writes the plan in one transaction onto the records as they are now (review M7): a record that
- * lost the source or that the run saw in the meantime is left alone.
+ * lost the source or that the run saw in the meantime is left alone. Every removal, checked or
+ * not, asks the saved probe in the same transaction, so a saved repository never turns gone.
  */
 function applyPlan(
   deps: ReconcileDeps,
@@ -195,13 +221,16 @@ function applyPlan(
 ): Promise<Applied> {
   const repos = createRepoStore(deps.db, deps.logger);
   const at = new Date(deps.clock.now()).toISOString();
-  return deps.db.transaction('rw', deps.db.repos, async () => {
+  const isSaved = deps.isSaved ?? createSavedProbe(deps.db);
+  return deps.db.transaction('rw', transactionTables(deps), async () => {
     const fresh = await repos.findByIds([...plan.remove, ...plan.mark]);
     const unseen = (id: number): readonly Repo[] => {
       const repo = fresh.get(id);
       return repo?.sources[source] === true && seenRunId(repo, source) !== runId ? [repo] : [];
     };
-    const removed = plan.remove.flatMap(unseen).map((repo) => withoutSource(repo, source, at));
+    const leaving = plan.remove.flatMap(unseen);
+    const saved = await isSaved(leaving.map((repo) => repo.id));
+    const removed = leaving.map((repo) => withoutSource(repo, source, at, saved.has(repo.id)));
     const marked = plan.mark
       .flatMap(unseen)
       .map((repo) => withSeenRun(repo, source, missedBy(runId)));
@@ -261,17 +290,23 @@ function isExpired(cutoff: number): (repo: Repo) => boolean {
 /**
  * Deletes the repositories gone for 30 days or more that have no user data; returns the count.
  * The gone records are read, probed and deleted in one read-write transaction that also holds the
- * user tables, so a note written meanwhile is never orphaned (review M7).
+ * user tables, so a note written meanwhile is never orphaned (review M7). First, in the same
+ * transaction, rows left with no source and no live save turn gone (review H1,
+ * unsourced-repos.ts); their 30 days start now.
  */
 export async function purgeGoneRepos(deps: ReconcileDeps): Promise<number> {
-  const cutoff = deps.clock.now() - GONE_RETENTION_MS;
-  const tables = [deps.db.repos, ...(deps.userTables ?? [])];
-  const doomed = await deps.db.transaction('rw', tables, async () => {
-    const expired = (await deps.db.repos.toArray()).filter(isExpired(cutoff));
+  const now = deps.clock.now();
+  const cutoff = now - GONE_RETENTION_MS;
+  const hasUserData = deps.hasUserData ?? createUserDataProbe(deps.db);
+  const isSaved = deps.isSaved ?? createSavedProbe(deps.db);
+  const at = new Date(now).toISOString();
+  const doomed = await deps.db.transaction('rw', transactionTables(deps), async () => {
+    const rows = await retireUnsourced(deps.db, await deps.db.repos.toArray(), at, isSaved);
+    const expired = rows.filter(isExpired(cutoff));
     if (expired.length === 0) {
       return [];
     }
-    const withData = await (deps.hasUserData ?? noUserData)(expired.map((repo) => repo.id));
+    const withData = await hasUserData(expired.map((repo) => repo.id));
     const ids = expired.filter((repo) => !withData.has(repo.id)).map((repo) => repo.id);
     await deps.db.repos.bulkDelete(ids);
     return ids;

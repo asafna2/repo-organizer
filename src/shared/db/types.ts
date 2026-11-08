@@ -1,6 +1,7 @@
 // Records of the IndexedDB database "repo-organizer" (PRD 3.3, 3.4). GitHub-derived data (`Repo`)
 // is written only by the sync engine, so a sync can never overwrite user data: tags, notes, links
 // and dates live in their own tables from Phase 3 on.
+import type { StickerTone } from '@/shared/ui/theme/tokens';
 
 /** ISO 8601 date-time in UTC, for example `2026-11-03T09:30:00Z`; validated with Zod. */
 export type IsoDateTime = string;
@@ -115,5 +116,155 @@ export interface SyncAccountEntry {
   readonly value: string;
 }
 
-export type MetaEntry = DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry | SyncAccountEntry;
+/**
+ * The newest SyncMeta stamp this device gave (review M4): every user data write reads it and
+ * advances it in its own transaction, so stamps stay monotonic per device across contexts and
+ * restarts, also after the clock steps back (PRD 3.3).
+ */
+export interface LastStampEntry {
+  readonly key: 'lastStamp';
+  readonly value: IsoDateTime;
+}
+
+export type MetaEntry =
+  DeviceIdEntry | SchemaInfoEntry | ObfuscationKeyEntry | SyncAccountEntry | LastStampEntry;
 export type MetaKey = MetaEntry['key'];
+
+// Phase 3: user data (PRD 3.3). Every record the user creates carries SyncMeta, so the Gist sync
+// of Phase 8 needs no migration: last-write-wins compares `(updatedAt, deviceId)` per record, and
+// a deletion is a tombstone (`deletedAt`) that takes part in it like any update.
+
+/** Sync bookkeeping of a user record (PRD 3.3, 3.7). */
+export interface SyncMeta {
+  /** Monotonic per device (shared/sync-meta/stamp.ts), even when the clock goes backwards. */
+  readonly updatedAt: IsoDateTime;
+  /** Set when the record was deleted: the record stays as a tombstone. */
+  readonly deletedAt: IsoDateTime | null;
+  readonly deviceId: string;
+}
+
+/** One of the eight sticker fills of the Catalog style (D50), stored by name, not by hex value. */
+export type TagColor = StickerTone;
+
+/** A row of `tags` (key `id`; unique index `normalized`, tombstones included). */
+export interface Tag extends SyncMeta {
+  readonly id: string;
+  /** As the user typed it: NFC, trimmed, single spaces (tags/tag-normalize.ts). */
+  readonly name: string;
+  /** `name` in lower case: what makes two tags the same tag. */
+  readonly normalized: string;
+  readonly color: TagColor | null;
+}
+
+export type RepoTagOrigin = 'manual' | 'suggested';
+
+/** A row of `repoTags` (key `[repoId+tagId]`; indexes `repoId`, `tagId`): one tag on one repo. */
+export interface RepoTag extends SyncMeta {
+  readonly repoId: number;
+  readonly tagId: string;
+  readonly origin: RepoTagOrigin;
+}
+
+/** A row of `notes` (key `repoId`): the free-text note of a repository; a tombstone has no body. */
+export interface Note extends SyncMeta {
+  readonly repoId: number;
+  readonly body: string;
+}
+
+/**
+ * A row of `links` (key `id`; sparse indexes `repoId`, `folderId`; FR-17, D39). Exactly one owner
+ * is set. The kind (Drive, AI chat, ...) is never stored: it comes from the hostname (D38).
+ */
+export interface Link extends SyncMeta {
+  readonly id: string;
+  readonly repoId: number | null;
+  readonly folderId: string | null;
+  /** Normalized by links/link-schema.ts: http or https only, at most 2,048 characters. */
+  readonly url: string;
+  /** At most 200 characters; an empty title becomes the hostname. */
+  readonly title: string;
+  /** The order within the owner; a move rewrites only the moved record (links/link-order.ts). */
+  readonly position: number;
+  readonly createdAt: IsoDateTime;
+}
+
+/** A row of `savedRepos` (key `repoId`): a repository kept in the extension without a star. */
+export interface SavedRepo extends SyncMeta {
+  readonly repoId: number;
+  // Gate G6 interim default, as on `Repo`: the refresh (T3.24) falls back to the full name.
+  readonly nodeId: string | null;
+  /** Shown before the first metadata refresh. */
+  readonly fullName: string;
+  readonly savedAt: IsoDateTime;
+  /** Set when an owner-page import saved it (P7), so undo can find it. */
+  readonly importBatchId: string | null;
+}
+
+export type ImportItemStatus = 'pending' | 'done' | 'failed' | 'skipped';
+
+export interface ImportBatchItem {
+  readonly repoId: number;
+  readonly action: 'star' | 'save';
+  readonly folderId: string | null;
+  /** `skipped`: the repository was already starred or saved. */
+  readonly status: ImportItemStatus;
+}
+
+/** A row of `importBatches` (key `id`; index `createdAt`): one owner-page import (FR-19, P7). */
+export interface ImportBatch extends SyncMeta {
+  readonly id: string;
+  readonly ownerLogin: string;
+  /** Only this device runs the pending star writes (PRD 3.7). */
+  readonly originDeviceId: string;
+  readonly createdAt: IsoDateTime;
+  /** Undo deletes these folders, but only while they are empty. */
+  readonly createdFolderIds: readonly string[];
+  readonly items: readonly ImportBatchItem[];
+  readonly undoneAt: IsoDateTime | null;
+}
+
+/** A repository that the user data of an export file refers to (PRD 3.3). */
+export interface RepoRef {
+  readonly id: number;
+  // Gate G6 interim default, as on `Repo`: the node id may be unknown.
+  readonly nodeId: string | null;
+  readonly fullName: string;
+}
+
+/**
+ * The JSON export file (FR-05, PRD 3.3), schema version 2: every user record, tombstones
+ * included, in a deterministic order. Never included: the token, settings, the undo log, the
+ * Lists outbox and GitHub metadata beyond `repoRefs`. `followUps`, `folders` and `folderItems`
+ * stay empty until Phases 5 and 4 add those records; this version refuses a file that has some.
+ */
+export interface ExportFile {
+  readonly format: 'repo-organizer-export';
+  readonly schemaVersion: 2;
+  readonly exportedAt: IsoDateTime;
+  readonly appVersion: string;
+  readonly repoRefs: readonly RepoRef[];
+  readonly tags: readonly Tag[];
+  readonly repoTags: readonly RepoTag[];
+  readonly notes: readonly Note[];
+  readonly followUps: readonly never[];
+  readonly folders: readonly never[];
+  readonly folderItems: readonly never[];
+  readonly links: readonly Link[];
+  readonly savedRepos: readonly SavedRepo[];
+  readonly importBatches: readonly ImportBatch[];
+}
+
+/** Why a backup was taken: before an import (T3.12), so undo can restore it. */
+export type BackupReason = 'import';
+
+/**
+ * A row of `backups` (key `id`; index `createdAt`): an automatic backup taken before an import,
+ * as a whole export file. The newest three are kept (PRD 3.4). Fields outside the indexes need
+ * no new schema version.
+ */
+export interface Backup {
+  readonly id: string;
+  readonly createdAt: IsoDateTime;
+  readonly reason: BackupReason;
+  readonly file: ExportFile;
+}

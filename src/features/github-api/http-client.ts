@@ -31,7 +31,7 @@ export const GITHUB_JSON = 'application/vnd.github+json';
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 const PRIMARY_FALLBACK_WAIT_MS = 60_000;
 /** GitHub's primary window is an hour; a reset further away is broken or hostile (security L2). */
-const MAX_RESET_WAIT_MS = 60 * 60_000;
+export const MAX_RESET_WAIT_MS = 60 * 60_000;
 const DEFAULT_MAX_PAGES = 1000;
 /** A stalled request must not hold the sync lock (review L3). */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
@@ -61,6 +61,8 @@ export interface GitHubClientOptions {
 }
 
 export interface RequestOptions {
+  /** GET by default; PUT only for a write that answers with a status (starring, T3.25). */
+  readonly method?: 'GET' | 'PUT';
   /** The Accept header; GitHub's JSON media type by default. */
   readonly accept?: string;
   /** Sends `If-None-Match`; a 304 answer becomes `GitHubNotModifiedError`. */
@@ -153,7 +155,8 @@ export function apiBaseForMode(mode: unknown, raw: unknown): string {
     : DEFAULT_API_BASE;
 }
 
-function configuredApiBase(): string {
+/** The API base of this build (M1); the GraphQL client uses it too, so both reach one host. */
+export function configuredApiBase(): string {
   const raw: unknown = import.meta.env.WXT_GITHUB_API_BASE;
   return apiBaseForMode(import.meta.env.MODE, raw);
 }
@@ -178,7 +181,7 @@ function resolveUrl(baseUrl: string, pathOrUrl: string): string | null {
 
 function requestInit(token: string, options: RequestOptions, signal: AbortSignal): RequestInit {
   return {
-    method: 'GET',
+    method: options.method ?? 'GET',
     headers: {
       Accept: options.accept ?? GITHUB_JSON,
       Authorization: `Bearer ${token}`,

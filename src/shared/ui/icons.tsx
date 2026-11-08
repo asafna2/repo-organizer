@@ -156,3 +156,63 @@ export function ArrowIcon(props: IconProps): ReactElement {
     </Svg>
   );
 }
+
+// Phase 3 (tags, links, saved repositories, export).
+
+/** The saved-in-the-extension mark (FR-19). */
+export function BookmarkIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.2}>
+      <path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4-6 4v-16a1 1 0 0 1 1-1z" />
+    </Svg>
+  );
+}
+
+/** A paper clip: the links of a repository (FR-17). */
+export function LinkIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.2}>
+      <path d="M20 11.5l-7.6 7.6a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8.1 8.1a1.6 1.6 0 0 1-2.3-2.3l7.4-7.4" />
+    </Svg>
+  );
+}
+
+export function EditIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />
+    </Svg>
+  );
+}
+
+export function TrashIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+    </Svg>
+  );
+}
+
+export function UpIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.2}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </Svg>
+  );
+}
+
+export function DownIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.2}>
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </Svg>
+  );
+}
+
+export function DownloadIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+    </Svg>
+  );
+}

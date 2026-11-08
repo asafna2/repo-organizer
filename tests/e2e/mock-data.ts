@@ -6,6 +6,8 @@ export interface MockDataset {
   readonly owned: number;
   /** The first `privateOwned` owned repos are private. */
   readonly privateOwned?: number;
+  /** `/user` sends the classic `public_repo` scope, so the token may star (T3.25). */
+  readonly starWrite?: boolean;
 }
 
 export const WORDS = [
@@ -101,4 +103,33 @@ export function ownedRepoJson(index: number, dataset: MockDataset) {
 export function rateLimitJson() {
   const core = { limit: 5000, remaining: 4990, reset: 1_900_000_000, used: 10, resource: 'core' };
   return { resources: { core }, rate: core };
+}
+
+/** Repositories GraphQL knows but no list returns: what the user saves by name (T3.26). */
+export const SAVABLE_REPOS = ['example-org/beacon-kept', 'example-org/harbor-kept'] as const;
+
+/** The GraphQL node of a savable repository (PRD 3.3 fields), or null for any other name. */
+export function savableNodeJson(fullName: string) {
+  const index = SAVABLE_REPOS.findIndex((name) => name.toLowerCase() === fullName.toLowerCase());
+  const name = SAVABLE_REPOS[index];
+  if (name === undefined) {
+    return null;
+  }
+  return {
+    __typename: 'Repository',
+    id: `R_e2e_kept_${String(index)}`,
+    databaseId: 300_000 + index,
+    nameWithOwner: name,
+    owner: { login: 'example-org' },
+    url: `https://github.com/${name}`,
+    description: `Saved synthetic repository ${String(index)}`,
+    repositoryTopics: { nodes: [{ topic: { name: 'synthetic' } }] },
+    primaryLanguage: { name: 'Go' },
+    stargazerCount: 5,
+    isFork: false,
+    isArchived: false,
+    isPrivate: false,
+    createdAt: '2025-01-15T08:00:00Z',
+    pushedAt: iso(NEWEST),
+  };
 }

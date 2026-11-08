@@ -3,11 +3,12 @@
 // (it continues from the checkpoint when the service worker was stopped). `ensureAlarms` runs on
 // onInstalled and onStartup, since alarms may not survive a restart (A1); a browser start also
 // runs a full sync when the last one is 12 hours old. Every sync runs under the sync lock with a
-// client built from the stored token: without a token nothing is requested. After a 401,
-// scheduled syncs wait until the user starts one (a new token, or "Sync now").
+// client built from the stored token: without a token nothing is requested. A GraphQL client on
+// the same API base, for the saved repository refresh of a full sync (T3.24), comes from the same
+// token. After a 401, scheduled syncs wait until the user starts one (a new token, "Sync now").
 import { browser } from 'wxt/browser';
-import { createTokenStore } from '@/features/auth/token-store';
-import { createGitHubClient, type GitHubClient } from '@/features/github-api/http-client';
+import type { GraphQLClient } from '@/features/github-api/graphql-client';
+import type { GitHubClient } from '@/features/github-api/http-client';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { SyncState } from '@/shared/db/types';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -37,6 +38,7 @@ import {
 } from './sync-alarms';
 import { adoptAccount, storedProfileLogin } from './sync-account';
 import { abandonUnfinished, settleLeftovers } from './sync-cancel';
+import { storedTokenClient, storedTokenGraphQLClient } from './sync-clients';
 import { createSyncLock, type LockLease, type SyncLock } from './sync-lock';
 import { createProgressReporter, type ProgressReporter, type SyncProgress } from './sync-progress';
 import { createSyncStateStore, type SyncStateStore } from './sync-state-store';
@@ -51,6 +53,7 @@ export {
   RESUME_PERIOD_MINUTES,
 } from './sync-alarms';
 export type { AlarmInfo, AlarmsApi } from './sync-alarms';
+export { storedTokenClient, storedTokenGraphQLClient } from './sync-clients';
 
 /** D16: a browser start runs a full sync when the last one is at least this old. */
 export const STARTUP_FULL_AFTER_MS = 12 * 60 * 60_000;
@@ -67,6 +70,8 @@ export interface SchedulerDeps {
   readonly newRunId?: () => string;
   /** The login of the verified profile; the stored `auth.profile` by default (review L9). */
   readonly getLogin?: () => Promise<string | null>;
+  /** The client of the saved refresh, on the REST client's base (storedTokenGraphQLClient). */
+  readonly getGraphQLClient?: (rest: GitHubClient) => Promise<GraphQLClient | null>;
 }
 
 /** `resume` continues unfinished full runs only. */
@@ -106,16 +111,11 @@ export interface SyncScheduler {
   readonly idle: () => Promise<void>;
 }
 
-/** A client with the token from storage.local, or null when none is stored or readable. */
-export async function storedTokenClient(): Promise<GitHubClient | null> {
-  const token = await createTokenStore().loadToken();
-  return token.success && token.data !== null ? createGitHubClient({ token: token.data }) : null;
-}
-
 interface Context {
   readonly db: RepoOrganizerDb;
   readonly alarms: AlarmsApi;
   readonly getClient: () => Promise<GitHubClient | null>;
+  readonly getGraphQLClient: (rest: GitHubClient) => Promise<GraphQLClient | null>;
   readonly lock: SyncLock;
   readonly clock: Clock;
   readonly log: Logger;
@@ -132,6 +132,7 @@ function toContext(deps: SchedulerDeps): Context {
     db,
     alarms: deps.alarms ?? browser.alarms,
     getClient: deps.getClient ?? storedTokenClient,
+    getGraphQLClient: deps.getGraphQLClient ?? storedTokenGraphQLClient,
     lock: deps.lock ?? createSyncLock(),
     clock: deps.clock ?? systemClock,
     log,
@@ -185,9 +186,11 @@ async function runLocked(
     last = { ...last, source, pages, items, updatedAt: iso(ctx.clock.now()) };
     await ctx.progress.report(last);
   };
+  const graphql = await ctx.getGraphQLClient(client);
   const result = await runKind(kind, {
     ...{ db: ctx.db, client, clock: ctx.clock, logger: ctx.log, signal, onPage },
     ...(ctx.newRunId === null ? {} : { newRunId: ctx.newRunId }),
+    ...(graphql === null ? {} : { graphql }),
   });
   await scheduleResume(ctx.alarms, ctx.states, result);
   await ctx.progress.report(finalProgress(last, result, ctx.clock.now()));

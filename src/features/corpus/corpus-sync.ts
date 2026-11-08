@@ -2,13 +2,16 @@
 // at a time and strictly in sequence. Each page is merged and written together with its
 // checkpoint in one Dexie transaction, so a run stopped at any point (the service worker was
 // killed, the network dropped, a rate limit) resumes from the saved `nextUrl` with the same run
-// id. Removals are marked only when a full run completes; a run that stops marks none. Callers
-// hold the sync lock (sync-lock.ts) for the whole call.
+// id. Removals are marked only when a full run completes; a run that stops marks none. When every
+// source completed without skipped items, the saved repositories, which have no GitHub list, are
+// refreshed over GraphQL (T3.24, saved-refresh.ts); a failed refresh changes nothing and the next
+// full sync tries again. Callers hold the sync lock (sync-lock.ts) for the whole call.
 //
 // Gate G5 interim default (spike not run yet): REST only, no GraphQL for the corpus.
 // Gate G6 interim default (spike not run yet): no conditional requests (no ETag on page 1), and
 // the owned list is reconciled in full on every run, without `since`.
 import { GitHubValidationError, type GitHubApiError } from '@/features/github-api/errors';
+import { refreshSavedRepos } from '@/features/saved/saved-refresh';
 import type { SyncState } from '@/shared/db/types';
 import { runIncremental } from './corpus-incremental';
 import type { CorpusSource } from './merge-repos';
@@ -150,7 +153,8 @@ async function completeFull(
   cursor: Cursor,
 ): Promise<SourceOutcome> {
   // The run saw every page: only now may the repositories it did not see lose the source.
-  await reconcileSource(run.reconcile, source, start.runId, { clean: state.skippedItems === 0 });
+  const clean = state.skippedItems === 0;
+  await reconcileSource(run.reconcile, source, start.runId, { clean });
   const newest =
     source === 'starred'
       ? laterOf(state.highWaterMark, await run.repos.newestStarredAt(start.runId))
@@ -164,7 +168,8 @@ async function completeFull(
     lastSuccessAt: at,
     lastError: null,
   });
-  return { status: 'completed', source, mode: 'full', pages: cursor.pages, items: cursor.items };
+  const { pages, items } = cursor;
+  return { status: 'completed', source, mode: 'full', pages, items, clean };
 }
 
 async function walkFull(
@@ -214,11 +219,41 @@ async function drain(run: Run): Promise<readonly SourceOutcome[]> {
   return outcomes;
 }
 
-/** Drains the unfinished runs; when every source completed, deletes expired gone repositories. */
+/** Every source of the call completed a full run without skipped items (reconcile's `clean`). */
+function isCleanRun(result: CorpusSyncResult): boolean {
+  return (
+    result.status === 'completed' &&
+    result.outcomes.every((outcome) => outcome.status === 'completed' && outcome.clean === true)
+  );
+}
+
+/**
+ * T3.24, D16: the saved repositories with the full reconcile. A failure is logged by the refresh
+ * and changes nothing; the sync stays completed, and the next full sync tries again. The run's
+ * signal stops the refresh too (review L1).
+ */
+async function refreshSaved(run: Run): Promise<void> {
+  if (run.graphql === null || isAborted(run)) {
+    return;
+  }
+  const signal = run.signal === null ? {} : { signal: run.signal };
+  await refreshSavedRepos({
+    ...{ db: run.db, client: run.graphql, clock: run.clock, logger: run.log },
+    ...signal,
+  });
+}
+
+/**
+ * Drains the unfinished runs. When every source completed, deletes expired gone repositories,
+ * and when every source was also clean, refreshes the saved repositories.
+ */
 async function drainAndPurge(run: Run): Promise<CorpusSyncResult> {
   const result = summarize(await drain(run));
   if (result.status === 'completed') {
     await purgeGoneRepos(run.reconcile);
+  }
+  if (isCleanRun(result)) {
+    await refreshSaved(run);
   }
   return result;
 }
