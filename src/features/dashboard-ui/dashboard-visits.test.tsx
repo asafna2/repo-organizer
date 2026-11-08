@@ -115,6 +115,35 @@ describe('a fresh visit of a dashboard route', () => {
     expect(details()).toBeNull();
   });
 
+  // Code review M-B: a saved second capture goes back to the first one's mark, which this tab
+  // read already, so nothing is read a third time and the library takes the history entry.
+  it('reads no capture again on Back to an earlier mark, and shows the library', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/capture?at=1');
+    const tabs = ['https://example.com/first', 'https://example.com/second'];
+    let reads = 0;
+    const answers = defaultAnswers();
+    playBackground((message) => {
+      if (message.type !== 'capture/activeTab') {
+        return answers(message);
+      }
+      reads += 1;
+      return { url: tabs[reads - 1], title: 'Research', source: 'pending', stripped: false };
+    });
+    render(<DashboardApp />);
+    expect(await screen.findByText(tabs[0] ?? '')).toBeDefined();
+    moveTo('#/capture?at=2');
+    expect(await screen.findByText(tabs[1] ?? '')).toBeDefined();
+
+    moveTo('#/capture?at=1');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: he['head.all.title'] }),
+    ).toBeDefined();
+    expect(reads).toBe(2);
+    expect(window.location.hash).toBe('#/');
+  });
+
   it('opens the closed details of #/repo/... again for a new mark, not for a filter', async () => {
     await connect();
     window.history.replaceState(null, '', '#/repo/example-org/atlas?at=1');
