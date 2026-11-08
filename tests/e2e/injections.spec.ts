@@ -8,7 +8,7 @@
 // parent the page made invisible opens no details.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
-import { buttonStyle, clickButton, pieceTexts } from './closed-shadow';
+import { buttonStyle, clickButton, pieceStyle, pieceTexts } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -201,13 +201,15 @@ test('keeps a host opaque, and opens no details under a parent the page hid', as
     host.setAttribute('style', 'opacity: 0 !important; zoom: 0.05 !important');
   });
   expect(await drawnAs(site)).toEqual(DRAWN_AS_IS);
-  // LOW-4: the page's @property rules name properties our sheet does not use this load.
-  const [color, background] = await buttonStyle(site, en['inject.panel.open'], [
-    'color',
+  // LOW-4: the page's @property rules name properties our sheet does not use this load, so the
+  // text, the surface and the lines keep their colors.
+  const transparent = 'rgba(0, 0, 0, 0)';
+  const [color] = await buttonStyle(site, en['inject.panel.open'], ['color']);
+  const [surface, line] = await pieceStyle(site, 'panel', 'ro-panel', [
     'background-color',
+    'border-top-color',
   ]);
-  expect(color).not.toBe('rgba(0, 0, 0, 0)');
-  expect(background).not.toBe('rgba(0, 0, 0, 0)');
+  expect([color, surface, line]).not.toContain(transparent);
 
   // A parent made invisible is no rule of the host: the gate reads it, refuses the click, and
   // says why (code review M1).

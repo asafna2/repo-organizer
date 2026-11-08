@@ -47,7 +47,7 @@ test('connects a token, syncs, then searches and filters the library', async ({
 
   await page.getByRole('button', { name: en['filters.clear'] }).click();
   await page.getByLabel(en['filters.language']).selectOption('Rust');
-  await page.getByLabel(en['filters.fork']).selectOption('exclude');
+  await page.getByLabel(en['filters.fork'], { exact: true }).selectOption('exclude');
   await expect(page).toHaveURL(/lang=Rust&fork=exclude/);
   const rustNoForks = repos.filter((repo) => repo.language === 'Rust' && !repo.fork);
   expect(rustNoForks.length).toBeGreaterThan(0);

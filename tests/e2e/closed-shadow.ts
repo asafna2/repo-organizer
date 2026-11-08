@@ -131,10 +131,35 @@ export async function buttonStyle(
   if (button === undefined) {
     throw new Error(`No injected button "${label}".`);
   }
+  return computedOf(page, button, properties);
+}
+
+/** The computed values of `properties` on the first element with `className` in a `kind` piece. */
+export async function pieceStyle(
+  page: Page,
+  kind: string,
+  className: string,
+  properties: readonly string[],
+): Promise<readonly string[]> {
+  const root = await documentTree(page);
+  const [element] = hostsOf(root, kind)
+    .flatMap((host) => inside(host).flatMap(allNodes))
+    .filter((node) => hasClass(node, className));
+  if (element === undefined) {
+    throw new Error(`No .${className} in an injected ${kind}.`);
+  }
+  return computedOf(page, element, properties);
+}
+
+async function computedOf(
+  page: Page,
+  node: DomNode,
+  properties: readonly string[],
+): Promise<readonly string[]> {
   const cdp = await page.context().newCDPSession(page);
   try {
     const { object } = (await cdp.send('DOM.resolveNode', {
-      backendNodeId: button.backendNodeId,
+      backendNodeId: node.backendNodeId,
     })) as { readonly object: { readonly objectId: string } };
     const { result } = (await cdp.send('Runtime.callFunctionOn', {
       objectId: object.objectId,
