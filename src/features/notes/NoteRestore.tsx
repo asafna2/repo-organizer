@@ -2,9 +2,11 @@
 // M3, PRD 3.10). The version store keeps, per repository, the body from before a run of edits made
 // on a github.com page; it is read live, so it shows as soon as one is kept. "Restore this version"
 // brings it back, and the body it replaces becomes the version (note-versions.ts restore), so the
-// same button undoes a restore. The body keeps its own direction.
+// same button undoes a restore. The body keeps its own direction. UI review L2: one restore at a
+// time (a double click does not restore and swap back), and after a restore the title says the
+// version is the text from before it.
 import { liveQuery } from 'dexie';
-import { useEffect, useId, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { NoteVersion } from '@/shared/db/types';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -62,11 +64,17 @@ export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | nu
   const { store, version } = useLiveVersion(repoId, db);
   const bodyDir = useTextDirection(version?.body ?? '');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
+  const restoring = useRef(false);
   if (version === null) {
     return outcome.kind === 'idle' ? null : <OutcomeLine outcome={outcome} />;
   }
   const restore = (): void => {
+    if (restoring.current) {
+      return;
+    }
+    restoring.current = true;
     void store.restore(repoId).then((result) => {
+      restoring.current = false;
       setOutcome(
         result.success ? { kind: 'restored' } : { kind: 'failed', key: result.error.messageKey },
       );
@@ -78,7 +86,7 @@ export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | nu
       className="flex flex-col gap-2 border-[1.5px] border-line p-3"
     >
       <h4 id={heading} className="text-[12.5px] font-extrabold tracking-[0.08em]">
-        {t('noteRestore.title')}
+        {t(outcome.kind === 'restored' ? 'noteRestore.titleRestored' : 'noteRestore.title')}
       </h4>
       <span className="text-[12.5px] text-ink2">
         {t('noteRestore.kept', { time: formatRelativeTime(version.savedAt, now, locale) ?? '' })}
