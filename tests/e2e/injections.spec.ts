@@ -4,6 +4,8 @@
 // problem is listed in Diagnostics; "Hide" removes everything at once (only "Show" stays, also
 // after a reload) and "Show" brings it back. The fixtures name other repositories, so the route
 // renames them to repositories of the mock library; a card outside the library gets no badge.
+// Security review LOW-1: the page's own CSS cannot make a host transparent, and a click under a
+// parent the page made invisible opens no details.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { clickButton, pieceTexts } from './closed-shadow';
@@ -11,6 +13,7 @@ import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
+import { recordMessageTypes } from './worker-messages';
 
 const DATASET = { starred: 3, owned: 2 };
 const COUNT = DATASET.starred + DATASET.owned;
@@ -116,4 +119,61 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await expect(hosts(site, 'badge')).toHaveCount(2);
   await expect(hosts(site, 'show')).toHaveCount(0);
   await expect.poll(texts('toolbar')).toContain('2 repos on this page');
+});
+
+/** The host's own computed opacity, filter, blend mode and zoom. */
+function drawnAs(page: Page) {
+  return hosts(page, 'panel').evaluate((host) => {
+    const style = getComputedStyle(host);
+    return [style.opacity, style.filter, style.mixBlendMode, style.zoom];
+  });
+}
+
+test('keeps a host opaque, and opens no details under a parent the page hid', async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(90_000);
+  await serveGitHub(context, pageFor);
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  const [worker] = context.serviceWorkers();
+  if (worker === undefined) {
+    throw new Error('The service worker is not running.');
+  }
+  const typesSent = await recordMessageTypes(worker);
+  const site = await context.newPage();
+  await site.goto(REPO);
+  await expect(hosts(site, 'panel')).toHaveCount(1);
+  const panelText = async () => (await pieceTexts(site, 'panel')).join(' | ');
+  await expect.poll(panelText).toContain(en['inject.panel.open']);
+
+  // The page's important rules and the host's inline important style lose to the :host pins.
+  await site.addStyleTag({
+    content:
+      '[data-repo-organizer] { opacity: 0 !important; filter: blur(8px) !important; ' +
+      'mix-blend-mode: multiply !important; }',
+  });
+  await hosts(site, 'panel').evaluate((host) => {
+    host.setAttribute('style', 'opacity: 0 !important; zoom: 0.05 !important');
+  });
+  expect(await drawnAs(site)).toEqual(['1', 'none', 'normal', '1']);
+
+  // A parent made invisible is no rule of the host: the gate reads it, and refuses the click.
+  await hosts(site, 'panel').evaluate((host) => {
+    host.parentElement?.setAttribute('style', 'filter: opacity(0)');
+  });
+  await clickButton(site, en['inject.panel.open']);
+  await site.waitForTimeout(800);
+  expect(await typesSent()).not.toContain('annotations/get');
+  expect(await panelText()).toContain(en['inject.panel.open']);
+
+  // Shown again, the same click opens the details.
+  await hosts(site, 'panel').evaluate((host) => {
+    host.parentElement?.removeAttribute('style');
+  });
+  await clickButton(site, en['inject.panel.open']);
+  await expect.poll(typesSent).toContain('annotations/get');
+  await expect.poll(panelText).toContain(en['inject.panel.close']);
 });
