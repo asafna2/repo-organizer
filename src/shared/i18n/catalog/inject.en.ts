@@ -8,4 +8,6 @@ export const injectEn = {
   'errors.inject.useDashboard': 'To delete this, open the repository in the dashboard.',
   'errors.inject.busy':
     'Too many changes from github.com in one minute. Wait a moment, or make them in the dashboard.',
+  'errors.inject.hiddenHost':
+    "Repo Organizer can't do this here: this page changes how Repo Organizer is shown. Use the dashboard instead.",
 } as const satisfies MessageCatalog;

@@ -43,7 +43,8 @@ interface HeadProps {
 function PanelHead({ panel, onHide, onError, focusHide, toggleRef }: HeadProps): ReactElement {
   const { t } = useT();
   const trusted = useTrusted();
-  const seen = useSeen();
+  // Code review M1: a refused click says why, in the panel's status line.
+  const seen = useSeen('repo-page', onError);
   const hideButton = useFocusOnMount<HTMLButtonElement>(focusHide);
   const expanded = isExpanded(panel.state);
   const toggle = (event: SyntheticEvent) => {

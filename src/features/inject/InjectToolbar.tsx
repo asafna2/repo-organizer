@@ -86,7 +86,7 @@ function useToolbarActions({ onHide, onError }: ToolbarActionsProps) {
 function ToolbarActions(props: ToolbarActionsProps): ReactElement {
   const { owner } = props;
   const { t } = useT();
-  const seen = useSeen();
+  const seen = useSeen('owner-page', props.onError);
   const { open, hide } = useToolbarActions(props);
   const hideButton = useFocusOnMount<HTMLButtonElement>(props.focusHide === true);
   return (

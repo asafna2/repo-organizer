@@ -45,6 +45,21 @@ describe('Diagnostics', () => {
     expect(list.textContent).toContain("GitHub's color mode was not found");
   });
 
+  // Code review M1: a refused click is listed with the name of the check that refused it.
+  it('lists a refused click with the property that refused it, apart by property', async () => {
+    const { store, view } = renderDiagnostics();
+    const refused = { surface: 'repo-page', reason: 'hidden-host', anchor: 'host' } as const;
+    await store.record({ ...refused, property: 'filter' });
+    await store.record({ ...refused, property: 'zoom' });
+    view();
+
+    const list = await screen.findByRole('list', { name: 'Diagnostics' });
+    expect(list.textContent).toContain('A click on Repo Organizer was refused');
+    expect(list.textContent).toContain('Checked property: filter');
+    expect(list.textContent).toContain('Checked property: zoom');
+    expect(await store.list()).toHaveLength(2);
+  });
+
   it('clears the list', async () => {
     const { store, view } = renderDiagnostics();
     await store.record({ surface: 'repo-page', reason: 'missing-anchor', anchor: 'repo-title' });

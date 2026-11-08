@@ -103,13 +103,38 @@ function isOwnerImportOpen(payload: unknown): boolean {
   );
 }
 
-const diagnosticReasonSchema = z.enum(['missing-anchor', 'missing-color-mode']);
-const diagnosticAnchorSchema = z.enum(['repo-cards', 'repo-title', 'main', 'html-color-mode']);
+/**
+ * Code review M1: why the visibility gate refused a trusted click, named by the CSS property it
+ * read (`size`: larger than the window). Diagnostics records only this name, never a value.
+ */
+export const HOST_REFUSALS = [
+  'visibility',
+  'size',
+  'opacity',
+  'filter',
+  'mask',
+  'mix-blend-mode',
+  'transform',
+  'zoom',
+  'backface-visibility',
+] as const;
+export type HostRefusal = (typeof HOST_REFUSALS)[number];
+
+const diagnosticReasonSchema = z.enum(['missing-anchor', 'missing-color-mode', 'hidden-host']);
+const diagnosticAnchorSchema = z.enum([
+  'repo-cards',
+  'repo-title',
+  'main',
+  'html-color-mode',
+  'host',
+]);
 
 export const injectDiagnosticSchema = z.strictObject({
   surface: z.enum([...INJECT_SURFACES, 'any']),
   reason: diagnosticReasonSchema,
   anchor: diagnosticAnchorSchema,
+  /** For `hidden-host` (anchor `host`): the check that refused the click (code review M1). */
+  property: z.enum(HOST_REFUSALS).optional(),
 });
 export type InjectDiagnosticReport = z.output<typeof injectDiagnosticSchema>;
 

@@ -160,18 +160,29 @@ test('keeps a host opaque, and opens no details under a parent the page hid', as
   });
   expect(await drawnAs(site)).toEqual(['1', 'none', 'normal', '1']);
 
-  // A parent made invisible is no rule of the host: the gate reads it, and refuses the click.
+  // A parent made invisible is no rule of the host: the gate reads it, refuses the click, and
+  // says why (code review M1).
   await hosts(site, 'panel').evaluate((host) => {
     host.parentElement?.setAttribute('style', 'filter: opacity(0)');
   });
   await clickButton(site, en['inject.panel.open']);
-  await site.waitForTimeout(800);
+  await expect.poll(panelText).toContain(en['errors.inject.hiddenHost']);
   expect(await typesSent()).not.toContain('annotations/get');
   expect(await panelText()).toContain(en['inject.panel.open']);
 
-  // Shown again, the same click opens the details.
+  // Code review M1: what real pages and extensions do still opens the details: a dark filter and
+  // a zoom on html, and a parent with will-change, containment, a sticky position, a little
+  // transparency and an identity transform.
   await hosts(site, 'panel').evaluate((host) => {
-    host.parentElement?.removeAttribute('style');
+    host.parentElement?.setAttribute(
+      'style',
+      'will-change: transform; contain: layout; position: sticky; top: 0; opacity: 0.95; ' +
+        'transform: translateZ(0)',
+    );
+    document.documentElement.setAttribute(
+      'style',
+      'filter: invert(1) hue-rotate(180deg); zoom: 0.9',
+    );
   });
   await clickButton(site, en['inject.panel.open']);
   await expect.poll(typesSent).toContain('annotations/get');

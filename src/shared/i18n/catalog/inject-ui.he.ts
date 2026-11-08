@@ -81,6 +81,9 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'settings.diagnostics.anchor.main': 'התוכן של הדף לא נמצא',
   'settings.diagnostics.anchor.html-color-mode':
     'מצב הצבע של GitHub לא נמצא, ולכן נעשה שימוש במצב של המערכת',
+  'settings.diagnostics.anchor.host':
+    'לחיצה על Repo Organizer נדחתה: הדף משנה את האופן שבו Repo Organizer מוצג',
+  'settings.diagnostics.property': 'המאפיין שנבדק: {property}',
   'settings.diagnostics.seen': {
     one: 'פעם אחת, לאחרונה ב-{date}',
     two: 'פעמיים, לאחרונה ב-{date}',

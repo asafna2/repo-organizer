@@ -71,7 +71,7 @@ export function servicesOf(send: SendMock, trusted = true, visible = true): Inje
   return {
     send: send as unknown as Send,
     trust: trusted ? () => true : (event) => event.isTrusted,
-    visible: () => visible,
+    refusal: () => (visible ? null : 'opacity'),
     now: () => NOW,
     timeZone: 'UTC',
     mode: createModeStore('light'),

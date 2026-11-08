@@ -12,6 +12,8 @@
 // host the page shows only while the click is dispatched (a capture listener shows it, a bubble
 // listener hides it again before the next paint). That residual is accepted (PRD 3.10).
 
+import type { HostRefusal } from '@/shared/messaging/protocol-inject';
+
 /** The opacity under which the person may not see what they click. */
 export const MIN_OPACITY = 0.9;
 
@@ -95,4 +97,9 @@ export function isHostShown(event: Event): boolean {
     return false;
   }
   return isRendered(host, view) && fitsWindow(host, view) && isDrawnAsIs(host, view);
+}
+
+/** Why the host does not count as shown, or null when it does (code review M1). */
+export function hostRefusal(event: Event): HostRefusal | null {
+  return isHostShown(event) ? null : 'visibility';
 }

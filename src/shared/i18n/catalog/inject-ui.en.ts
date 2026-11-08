@@ -81,6 +81,9 @@ export const injectUiEn = {
   'settings.diagnostics.anchor.main': 'The page content was not found',
   'settings.diagnostics.anchor.html-color-mode':
     "GitHub's color mode was not found, so the system mode is used",
+  'settings.diagnostics.anchor.host':
+    'A click on Repo Organizer was refused: the page changes how Repo Organizer is shown',
+  'settings.diagnostics.property': 'Checked property: {property}',
   'settings.diagnostics.seen': {
     one: 'Seen once, last on {date}',
     other: 'Seen {count} times, last on {date}',

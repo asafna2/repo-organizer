@@ -12,13 +12,15 @@ import {
   type SyntheticEvent,
 } from 'react';
 import { direction } from '@/shared/i18n/direction';
+import type { MessageKey } from '@/shared/i18n/en';
 import type { Locale } from '@/shared/i18n/locale';
 import { I18nProvider } from '@/shared/i18n/use-t';
+import type { HostRefusal, InjectSurface } from '@/shared/messaging/protocol-inject';
 import { sendContentMessage, type SendContent } from './content-send';
 import type { ColorMode } from './github-color-mode';
 import { MODE_ATTRIBUTE } from './inject-styles';
 import { createNoteDrafts, type NoteDrafts } from './note-drafts';
-import { isHostShown } from './visibility';
+import { hostRefusal } from './visibility';
 
 export type Send = SendContent;
 
@@ -33,8 +35,11 @@ export interface InjectServices {
   readonly send: Send;
   /** Whether the browser made the event (a person), not a page script. */
   readonly trust: (event: Event) => boolean;
-  /** Whether the person can see the piece the event came from (UI security review L-2). */
-  readonly visible: (event: Event) => boolean;
+  /**
+   * Why the person may not see the piece the event came from, or null when they can (UI security
+   * review L-2, code review M1).
+   */
+  readonly refusal: (event: Event) => HostRefusal | null;
   readonly now: () => number;
   readonly timeZone: string;
   readonly mode: ModeStore;
@@ -68,7 +73,7 @@ export function defaultServices(mode: ModeStore = createModeStore()): InjectServ
   return {
     send: sendContentMessage,
     trust: (event) => event.isTrusted,
-    visible: isHostShown,
+    refusal: hostRefusal,
     now: () => Date.now(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     mode,
@@ -86,14 +91,33 @@ export function useInjectServices(): InjectServices {
   return services;
 }
 
+/** Where a refused click shows why (code review M1): the piece's quiet status line. */
+export type OnRefused = (error: MessageKey) => void;
+
 /**
  * UI security review L-2: a trusted event on a piece the person can see. The gate of the actions
  * that disclose the repository's data or spend the token: "Show details", "Save in extension"
- * and "Add from <login>". It reads the native event while it is dispatched.
+ * and "Add from <login>". It reads the native event while it is dispatched. Code review M1: a
+ * trusted click it refuses is never silent: `onRefused` shows why in the piece, and Diagnostics
+ * gets the name of the check (a property name, never a value or a URL).
  */
-export function useSeen(): (event: SyntheticEvent) => boolean {
-  const { trust, visible } = useInjectServices();
-  return (event) => trust(event.nativeEvent) && visible(event.nativeEvent);
+export function useSeen(
+  surface: InjectSurface,
+  onRefused: OnRefused,
+): (event: SyntheticEvent) => boolean {
+  const { trust, refusal, send } = useInjectServices();
+  return (event) => {
+    if (!trust(event.nativeEvent)) {
+      return false;
+    }
+    const property = refusal(event.nativeEvent);
+    if (property === null) {
+      return true;
+    }
+    onRefused('errors.inject.hiddenHost');
+    void send('inject/diagnostic', { surface, reason: 'hidden-host', anchor: 'host', property });
+    return false;
+  };
 }
 
 /** Whether a React event came from the person: the gate of every write, spend and tab open. */

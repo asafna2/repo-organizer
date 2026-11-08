@@ -36,8 +36,8 @@ export function useRequestStatus() {
 function SaveInExtension({ fullName, onChanged }: RepoPageSavedProps): ReactElement {
   const { t } = useT();
   const { send } = useInjectServices();
-  const seen = useSeen();
   const { status, setError } = useRequestStatus();
+  const seen = useSeen('repo-page', setError);
   const save = async (event: SyntheticEvent) => {
     if (seen(event)) {
       const answer = await send('saved/add', { fullName });
