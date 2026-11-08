@@ -28,6 +28,7 @@ import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-das
 import { err, ok, type Result } from '@/shared/result';
 import { findLibraryEntries, loadDetail, loadSummaries } from './annotations';
 import { contentDashboardRoute } from './content-routes';
+import { loadLibraryState } from './library-state';
 import { detectPage } from './page-detect';
 import { isSenderRepoPage } from './sender-page';
 
@@ -136,6 +137,11 @@ export function createAnnotationHandlers(
     'annotations/get': async ({ fullName }, context) =>
       isSenderRepoPage(context.sender, fullName)
         ? ok({ annotation: await loadDetail(db, fullName) })
+        : err('errors.inject.otherPage'),
+    // Round 3, D56: membership and fork status for the closed panel, for the page's own repo.
+    'annotations/state': async ({ fullName }, context) =>
+      isSenderRepoPage(context.sender, fullName)
+        ? ok(await loadLibraryState(db, fullName))
         : err('errors.inject.otherPage'),
     'annotations/update': (change, context) => updateAnnotation(db, storeDeps, change, context),
     'tags/search': async ({ query, limit }) => {

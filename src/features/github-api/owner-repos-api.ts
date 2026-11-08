@@ -24,6 +24,8 @@ export type OwnerType = 'User' | 'Organization';
 export interface Owner {
   readonly login: string;
   readonly type: OwnerType;
+  /** Round 3, D56: `public_repos`, the "M" of an owner page's "N of M"; missing if not sent. */
+  readonly publicRepos?: number;
 }
 
 export interface OwnerReposPage {
@@ -80,6 +82,7 @@ export function createOwnerTypeCache(options: OwnerTypeCacheOptions = {}): Owner
 const ownerSchema = z.object({
   login: z.string().min(1).max(39),
   type: z.enum(['User', 'Organization']),
+  public_repos: z.number().int().nonnegative().max(10_000_000).optional(),
 });
 
 export function ownerReposPath(owner: Owner, page: number): string {
@@ -96,11 +99,12 @@ export function ownerReposPath(owner: Owner, page: number): string {
 }
 
 /**
- * The owner `login` with its type, from the cache or from `GET /users/{owner}`. Security review
- * L6: the list request is built from the login GitHub answers, so it must pass GitHub's login
- * rule and name the asked owner (ignoring case); GitHub's spelling is kept for the folder name.
+ * The owner `login` with its type (and, round 3, its public repository count), from the cache or
+ * from `GET /users/{owner}`. Security review L6: the list request is built from the login GitHub
+ * answers, so it must pass GitHub's login rule and name the asked owner (ignoring case); GitHub's
+ * spelling is kept for the folder name.
  */
-async function fetchOwner(
+export async function fetchOwner(
   client: GitHubClient,
   login: string,
   cache: OwnerTypeCache | undefined,
@@ -109,15 +113,22 @@ async function fetchOwner(
   if (cached !== undefined) {
     return ok(cached);
   }
+  if (!isGitHubLogin(login)) {
+    return err(new GitHubValidationError(['login']));
+  }
   const answer = await client.getJson(`/users/${encodeURIComponent(login)}`, ownerSchema);
   if (!answer.success) {
     return answer;
   }
-  const { login: named, type } = answer.data.data;
+  const { login: named, type, public_repos: publicRepos } = answer.data.data;
   if (!isGitHubLogin(named) || named.toLowerCase() !== login.toLowerCase()) {
     return err(new GitHubValidationError(['login']));
   }
-  const owner: Owner = { login: named, type };
+  const owner: Owner = {
+    login: named,
+    type,
+    ...(publicRepos === undefined ? {} : { publicRepos }),
+  };
   cache?.put(owner);
   return ok(owner);
 }

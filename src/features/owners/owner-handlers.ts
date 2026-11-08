@@ -6,7 +6,8 @@
 // and the answer says whether the token may star (T7.23: without Starring write every row is saved
 // only, D45). The import itself (owner/import, owner/importStatus, owner/undoImport) is answered
 // by import-handlers.ts.
-import { storedCanWriteStars } from '@/features/corpus/sync-account';
+import { storedCanWriteStars, storedProfileLogin } from '@/features/corpus/sync-account';
+import { ownerOfPageUrl } from '@/features/inject/page-detect';
 import { storedTokenClient } from '@/features/corpus/sync-clients';
 import { GitHubHttpError } from '@/features/github-api/errors';
 import type { GitHubClient } from '@/features/github-api/http-client';
@@ -18,6 +19,7 @@ import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok } from '@/shared/result';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { countOwnerLibrary, publicRepoCount } from './owner-count';
 
 export interface OwnerHandlerDeps {
   /** The shared database by default. */
@@ -58,9 +60,22 @@ export function createOwnerHandlers(
   const db = deps.db ?? getDb();
   const rest = deps.rest ?? storedTokenClient;
   const canWriteStars = deps.canWriteStars ?? storedCanWriteStars;
+  const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
   // Security review M3: the type of an owner is asked once an hour, not on every page.
   const ownerTypes = createOwnerTypeCache();
   return {
+    // Round 3, D56: "In your library: N of M", for the owner page of that login only.
+    'owner/libraryCount': async ({ login }, { sender }) => {
+      const owner = ownerOfPageUrl(sender.url, await viewerLogin());
+      if (owner === null || owner.toLowerCase() !== login.toLowerCase()) {
+        return err('errors.inject.otherPage');
+      }
+      const [inLibrary, publicRepos] = await Promise.all([
+        countOwnerLibrary(db, login),
+        rest().then((client) => publicRepoCount(client, login, ownerTypes)),
+      ]);
+      return ok({ inLibrary, publicRepos });
+    },
     // UI security review L-5: extension pages only (the protocol refuses every github.com page).
     'owner/listRepos': async ({ login, page }) => {
       const client = await rest();
