@@ -15,6 +15,14 @@ import {
 import { LOCALES } from '@/shared/i18n/locale';
 import type { MessageDefinition } from './protocol';
 
+// The content script must not reach the database schemas (content-script-closure.test.ts), so
+// these two stand here: FORK_COUNT_MAX of shared/db/schema.ts, and GitHub's login rule.
+const FORK_COUNT_MAX = 10_000_000;
+const loginSchema = z
+  .string()
+  .max(39)
+  .regex(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/iu);
+
 /** PRD 3.2: at most 200 names per `annotations/byFullNames`. */
 export const ANNOTATION_NAMES_MAX = 200;
 /** The beginning of a note that list badges show. */
@@ -87,6 +95,28 @@ export const annotationDetailSchema = annotationSummarySchema.extend({
 });
 export type AnnotationDetail = z.output<typeof annotationDetailSchema>;
 
+/** How one of the viewer's forks stands against its upstream (the user's item 17). */
+export const forkViewSchema = z.strictObject({
+  state: z.enum(['identical', 'ahead', 'behind', 'diverged']),
+  aheadBy: z.number().int().min(0).max(FORK_COUNT_MAX),
+  behindBy: z.number().int().min(0).max(FORK_COUNT_MAX),
+});
+export type ForkView = z.output<typeof forkViewSchema>;
+
+/**
+ * Round 3, D56 (the user's item 16; it reverses L-3 on the user's request): what the closed
+ * panel of a repository page shows at once. Membership and fork status only: notes, links and
+ * tags still wait for "Show details".
+ */
+export const libraryStateSchema = z.strictObject({
+  inLibrary: z.boolean(),
+  /** The repository is the viewer's own fork: how it stands. */
+  fork: forkViewSchema.nullable(),
+  /** The viewer has a fork of this repository: how that fork stands. */
+  upstreamFork: forkViewSchema.nullable(),
+});
+export type LibraryState = z.output<typeof libraryStateSchema>;
+
 /** A route an extension page may open; github.com pages get a fixed list (inject/content-routes.ts). */
 export const DASHBOARD_ROUTE = /^#\/[a-z\d/_-]{0,64}$/iu;
 /** `#/repo/` and a 39-character login, a slash and a 100-character repository name. */
@@ -150,6 +180,26 @@ export const injectMessages = {
       items: z.array(annotationSummarySchema).max(ANNOTATION_NAMES_MAX).readonly(),
     }),
     senders: CONTENT,
+  },
+  /** Round 3, D56: the closed panel's library state; only for the repository of the page. */
+  'annotations/state': {
+    request: z.strictObject({ fullName: fullNameSchema }),
+    response: libraryStateSchema,
+    senders: CONTENT,
+  },
+  /**
+   * Round 3, D56: "In your library: N of M" on another user's or organization's page, only for
+   * the owner of the sender's page. M comes from a cached GET /users/{login}, so it spends the
+   * token budget: a page cannot list owners for free.
+   */
+  'owner/libraryCount': {
+    request: z.strictObject({ login: loginSchema }),
+    response: z.strictObject({
+      inLibrary: z.number().int().min(0).max(1_000_000),
+      publicRepos: z.number().int().min(0).max(FORK_COUNT_MAX).nullable(),
+    }),
+    senders: CONTENT,
+    cost: ['token'],
   },
   /** The panel of a repository page; only for the repository of the sender's page. */
   'annotations/get': {

@@ -55,9 +55,12 @@ describe('messageDefinitions', () => {
       .map(([type]) => type)
       .toSorted();
 
+    // Round 3 (D56, the user's items 16 and 17): the library state of a repository page and the
+    // count of an owner page, without notes, links or tags.
     expect(fromContent).toEqual([
       'annotations/byFullNames',
       'annotations/get',
+      'annotations/state',
       'annotations/update',
       'dashboard/open',
       'inject/context',
@@ -67,6 +70,7 @@ describe('messageDefinitions', () => {
       'links/listByOwner',
       'links/open',
       'links/update',
+      'owner/libraryCount',
       'saved/add',
       'tags/create',
       'tags/search',
@@ -89,6 +93,7 @@ describe('messageDefinitions', () => {
     expect(costs).toEqual({
       'annotations/byFullNames': [],
       'annotations/get': [],
+      'annotations/state': [],
       'annotations/update': ['write'],
       'dashboard/open': ['open'],
       'inject/context': [],
@@ -98,6 +103,8 @@ describe('messageDefinitions', () => {
       'links/listByOwner': [],
       'links/open': ['open'],
       'links/update': ['write'],
+      // A cached GET /users/{login} at most: a page cannot list owners for free.
+      'owner/libraryCount': ['token'],
       'saved/add': ['write', 'token'],
       'tags/create': ['write'],
       'tags/search': [],

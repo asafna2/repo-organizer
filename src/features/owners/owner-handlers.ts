@@ -26,6 +26,8 @@ export interface OwnerHandlerDeps {
   readonly rest?: () => Promise<GitHubClient | null>;
   /** `auth.profile.canWriteStars`. */
   readonly canWriteStars?: () => Promise<boolean>;
+  /** The login of the stored auth.profile, or null: tells the viewer's own profile apart. */
+  readonly viewerLogin?: () => Promise<string | null>;
 }
 
 async function rowsOf(
