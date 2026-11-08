@@ -117,7 +117,8 @@ export function addDiagnostic(
   const same = (entry: InjectDiagnostic) =>
     entry.surface === report.surface &&
     entry.reason === report.reason &&
-    entry.anchor === report.anchor;
+    entry.anchor === report.anchor &&
+    entry.property === report.property;
   const previous = list.find(same);
   const next: InjectDiagnostic = {
     ...report,

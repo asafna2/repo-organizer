@@ -45,6 +45,11 @@ function DiagnosticRow({ entry }: { readonly entry: InjectDiagnostic }): ReactEl
     <li className="flex flex-col gap-0.5 border-b border-line py-3">
       <span className="font-bold">{t(`settings.diagnostics.surface.${entry.surface}`)}</span>
       <span>{t(`settings.diagnostics.anchor.${entry.anchor}`)}</span>
+      {entry.property === undefined ? null : (
+        <span className="text-sm">
+          {t('settings.diagnostics.property', { property: entry.property })}
+        </span>
+      )}
       <span className="text-sm text-ink2">
         {t('settings.diagnostics.seen', { count: entry.count, date })}
       </span>
@@ -76,7 +81,10 @@ export function Diagnostics({ store }: DiagnosticsProps): ReactElement {
         <>
           <ul aria-labelledby={titleId} className="flex flex-col">
             {list.map((entry) => (
-              <DiagnosticRow key={`${entry.surface}|${entry.anchor}`} entry={entry} />
+              <DiagnosticRow
+                key={`${entry.surface}|${entry.reason}|${entry.anchor}|${entry.property ?? ''}`}
+                entry={entry}
+              />
             ))}
           </ul>
           <button

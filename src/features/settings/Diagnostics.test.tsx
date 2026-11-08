@@ -54,9 +54,10 @@ describe('Diagnostics', () => {
     view();
 
     const list = await screen.findByRole('list', { name: 'Diagnostics' });
-    expect(list.textContent).toContain('A click on Repo Organizer was refused');
-    expect(list.textContent).toContain('Checked property: filter');
-    expect(list.textContent).toContain('Checked property: zoom');
+    const text = list.textContent.replace(/[⁨⁩]/gu, '');
+    expect(text).toContain('A click on Repo Organizer was refused');
+    expect(text).toContain('Checked property: filter');
+    expect(text).toContain('Checked property: zoom');
     expect(await store.list()).toHaveLength(2);
   });
 
