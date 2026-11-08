@@ -13,7 +13,7 @@ import { RepoPageLinks } from './RepoPageLinks';
 import { RepoPageTags } from './RepoPageTags';
 
 const FULL_NAME = 'example-org/toolkit';
-const LINK = { id: 'l-1', host: 'docs.example.test', title: 'Docs' };
+const LINK = { id: 'l-1', host: 'docs.example.test', title: 'Docs', position: 0 };
 const ANSWERS = { 'tags/search': { tags: [] } };
 
 function renderForms(trusted: boolean) {
