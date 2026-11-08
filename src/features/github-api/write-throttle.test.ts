@@ -106,6 +106,30 @@ describe('the shared write bucket', () => {
     ]);
   });
 
+  // Code review L14: maxWaitMs bounds the whole wait, even when another writer takes each slot.
+  it('defers once the waits together would pass maxWaitMs', async () => {
+    const clock = manualClock(NOW);
+    let competing = 3;
+    const { throttle } = context(clock, {
+      wait: async (ms) => {
+        clock.advance(ms);
+        if (competing > 0) {
+          competing -= 1;
+          const grants = [clock.now()];
+          await fakeBrowser.storage.local.set({
+            [WRITE_THROTTLE_KEY]: { v: 1, grants, pausedUntil: null, strikes: 0 },
+          });
+        }
+      },
+    });
+    await throttle.take();
+
+    expect(await throttle.take({ maxWaitMs: 1500 })).toEqual({
+      kind: 'deferred',
+      retryAt: NOW + 2000,
+    });
+  });
+
   it('stops waiting once the signal aborts', async () => {
     const controller = new AbortController();
     const { throttle } = context(manualClock(NOW), {
