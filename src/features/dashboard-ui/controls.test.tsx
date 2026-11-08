@@ -37,6 +37,21 @@ describe('SearchBox', () => {
 
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
   });
+
+  // Try-out 2026-11-08: the search matches tags, notes and links too (repo-view.ts searchText),
+  // and the placeholder says so, as in Main.dc.html (`searchPh`).
+  it.each([
+    ['en', ['names', 'descriptions', 'topics', 'tags', 'notes', 'links']],
+    ['he', ['בשם', 'בתיאור', 'topics', 'בתגים', 'בהערות', 'ובקישורים']],
+  ] as const)('says in %s everything it searches', (locale, words) => {
+    renderIn(locale, <SearchBox value="" onChange={vi.fn()} />);
+    const placeholder = screen.getByRole('searchbox').getAttribute('placeholder') ?? '';
+
+    words.forEach((word) => {
+      expect(placeholder).toContain(word);
+    });
+    expect(placeholder).toBe((locale === 'en' ? en : he)['search.placeholder']);
+  });
 });
 
 describe('SortMenu', () => {
