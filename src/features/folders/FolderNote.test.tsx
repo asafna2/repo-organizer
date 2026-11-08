@@ -8,7 +8,7 @@ import { NOTE_MAX_LENGTH } from '@/features/notes/note-store';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
-import { fixedClock } from '@/shared/time/clock';
+import { fixedClock, manualClock } from '@/shared/time/clock';
 import { formatClockTime } from '@/shared/time/clock-time';
 import { FOLDER_DESCRIPTION_MAX, folderRecordSchema } from './folder-schema';
 import { FolderNote } from './FolderNote';
@@ -78,6 +78,42 @@ describe('the note of a folder', () => {
     await waitFor(() => {
       expect(plain(document.querySelector('[data-note-save]')?.textContent)).toBe(said);
     });
+  });
+
+  // Code review, test gaps: a fixed clock could not show that each save says its own time.
+  it('says the time of each save, not the first one', async () => {
+    const id = await newFolder();
+    const clock = manualClock(SAVED_AT);
+    renderIn('en', <FolderNote folderId={id} delayMs={DELAY_MS} clock={clock} />);
+    await screen.findByRole('textbox', { name: en['details.note'] });
+    const said = () => plain(document.querySelector('[data-note-save]')?.textContent);
+
+    fireEvent.change(field(), { target: { value: 'First paragraph.' } });
+    await waitFor(() => {
+      expect(said()).toBe(`Saved at ${formatClockTime(SAVED_AT, 'en')}`);
+    });
+    const later = SAVED_AT + 7 * 60_000;
+    clock.set(later);
+    fireEvent.change(field(), { target: { value: 'First paragraph.\nAnd a second.' } });
+
+    await waitFor(() => {
+      expect(said()).toBe(`Saved at ${formatClockTime(later, 'en')}`);
+    });
+  });
+
+  // Code review, test gaps: the failed save of a folder note.
+  it('says why a save failed, and keeps the stored note', async () => {
+    const id = await newFolder('Kept as it was');
+    renderIn('en', <FolderNote folderId={id} delayMs={DELAY_MS} />);
+    await screen.findByRole('textbox', { name: en['details.note'] });
+
+    fireEvent.change(field(), { target: { value: 'y'.repeat(FOLDER_DESCRIPTION_MAX + 1) } });
+
+    const alert = await screen.findByRole('alert');
+    expect(plain(alert.textContent)).toContain(
+      en['errors.folders.descriptionTooLong'].split('{max}')[0] ?? '',
+    );
+    expect(await storedNote(id)).toBe('Kept as it was');
   });
 
   it('saves at once when the field loses the focus', async () => {
