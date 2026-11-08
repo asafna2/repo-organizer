@@ -4,7 +4,8 @@
 // <style>, no <link>, no web_accessible_resources). The host carries one light-DOM attribute
 // with the piece's kind and nothing else: no page key, no login (the viewer's login stays out of
 // the DOM). Mounting is idempotent by key: a key that is still in the page next to its anchor is
-// rendered again in place; a key whose host GitHub removed (a Turbo or React re-render that
+// rendered again in place (security review LOW-1: next to it, not just connected, so a host the
+// page moved into a wrapper of its own is replaced); a key whose host GitHub removed (a Turbo or React re-render that
 // swapped the card) gets a fresh host, so an SPA navigation never duplicates a badge. Hosts that
 // carry the attribute without being ours (an empty copy from a Turbo snapshot) are swept away.
 import type { ReactNode } from 'react';
@@ -38,7 +39,7 @@ export interface Mounter {
   /** Removes every piece at once ("hide", or a page without a surface). */
   readonly clear: () => void;
   readonly keys: () => readonly string[];
-  /** Whether a mounted host, or the anchor it was placed at, left the page. */
+  /** Whether a mounted host, or the anchor it was placed at, left the page or each other. */
   readonly stale: () => boolean;
 }
 
@@ -49,6 +50,7 @@ export interface MounterOptions {
 
 interface Entry extends MountedPiece {
   readonly anchor: Element;
+  readonly placement: Placement;
   readonly kind: PieceKind;
   readonly root: Root;
 }
@@ -93,11 +95,22 @@ function createEntry(spec: MountSpec, options: MounterOptions): Entry {
   const container = doc.createElement('div');
   shadow.append(container);
   place(host, spec.anchor, spec.placement);
-  return { host, shadow, anchor: spec.anchor, kind: spec.kind, root: createRoot(container) };
+  const { anchor, placement, kind } = spec;
+  return { host, shadow, anchor, placement, kind, root: createRoot(container) };
 }
 
-function isInPlace(entry: Entry, spec: MountSpec): boolean {
-  return entry.host.isConnected && entry.anchor === spec.anchor && entry.anchor.isConnected;
+/** Whether the host still sits where it was placed: right after, right before or in its anchor. */
+function isBesideAnchor({ host, anchor, placement }: Entry): boolean {
+  if (placement === 'after') {
+    return anchor.nextElementSibling === host;
+  }
+  return placement === 'before'
+    ? host.nextElementSibling === anchor
+    : host.parentElement === anchor;
+}
+
+function isInPlace(entry: Entry): boolean {
+  return entry.host.isConnected && entry.anchor.isConnected && isBesideAnchor(entry);
 }
 
 function remove(entry: Entry): void {
@@ -129,7 +142,9 @@ export function createMounter(options: MounterOptions): Mounter {
     mount: (spec, node) => {
       const known = entries.get(spec.key);
       const entry =
-        known !== undefined && isInPlace(known, spec) ? known : createEntry(spec, options);
+        known !== undefined && known.anchor === spec.anchor && isInPlace(known)
+          ? known
+          : createEntry(spec, options);
       if (known !== undefined && known !== entry) {
         remove(known);
       }
@@ -146,7 +161,6 @@ export function createMounter(options: MounterOptions): Mounter {
       sweep();
     },
     keys: () => [...entries.keys()],
-    stale: () =>
-      [...entries.values()].some((entry) => !entry.host.isConnected || !entry.anchor.isConnected),
+    stale: () => [...entries.values()].some((entry) => !isInPlace(entry)),
   };
 }
