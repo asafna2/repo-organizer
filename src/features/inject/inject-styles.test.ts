@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// T7.27 (D53): the quiet variant follows GitHub's color mode through `data-mode`, sets no font
-// (GitHub's own font reaches the shadow root by inheritance), and lays out with logical
+// T7.27 (D53): the quiet variant follows GitHub's color mode through `data-mode`, loads no font
+// (the system font, which is GitHub's on Windows and macOS), and lays out with logical
 // properties only (FR-16), so Hebrew and English share it.
 import { describe, expect, it } from 'vitest';
 import { INJECT_CSS, createInjectStyleSheet } from './inject-styles';
@@ -12,8 +12,26 @@ describe('the injected stylesheet', () => {
     expect(INJECT_CSS).toContain('color-scheme: dark');
   });
 
-  it('sets no font family: the text keeps GitHub font', () => {
-    expect(INJECT_CSS).not.toMatch(/font-family/u);
+  // Security review LOW-1: the frame inherits from the page's host, so a page could restyle the
+  // text of our buttons into another label: a @font-face that redefines GitHub's font name, a
+  // fill color, bullets for every letter, a shadow, an indent off screen or vertical writing. A
+  // generic family cannot be redefined by @font-face; on Windows and macOS system-ui is the face
+  // GitHub uses (D53, a small deviation). No font is loaded.
+  it('sets only the system font, and pins the text styles a page could pass down', () => {
+    const frame = [...INJECT_CSS.matchAll(/\.ro-frame \{([^}]*)\}/gu)]
+      .map((rule) => rule[1] ?? '')
+      .join(' ');
+    for (const pinned of [
+      'font-family: system-ui, sans-serif',
+      '-webkit-text-fill-color: currentColor',
+      '-webkit-text-security: none',
+      'text-shadow: none',
+      'text-indent: 0',
+      'writing-mode: horizontal-tb',
+    ]) {
+      expect(frame).toContain(pinned);
+    }
+    expect(INJECT_CSS.match(/font-family/gu)).toHaveLength(1);
     expect(INJECT_CSS).not.toMatch(/@font-face|@import|url\(/u);
   });
 
