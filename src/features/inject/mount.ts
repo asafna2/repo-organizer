@@ -99,14 +99,16 @@ function createEntry(spec: MountSpec, options: MounterOptions): Entry {
   return { host, shadow, anchor, placement, kind, root: createRoot(container) };
 }
 
-/** Whether the host still sits where it was placed: right after, right before or in its anchor. */
+/**
+ * Whether the host still sits where it was placed: beside its anchor (code review L2: with the
+ * anchor's parent, so an element GitHub puts between them does not make a fresh host, which would
+ * close an open panel and lose its forms), or in it. A host the page moved into a wrapper of its
+ * own has another parent (security review LOW-1).
+ */
 function isBesideAnchor({ host, anchor, placement }: Entry): boolean {
-  if (placement === 'after') {
-    return anchor.nextElementSibling === host;
-  }
-  return placement === 'before'
-    ? host.nextElementSibling === anchor
-    : host.parentElement === anchor;
+  return placement === 'prepend'
+    ? host.parentElement === anchor
+    : host.parentElement !== null && host.parentElement === anchor.parentElement;
 }
 
 function isInPlace(entry: Entry): boolean {

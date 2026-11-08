@@ -1,7 +1,8 @@
 // The end of the owner picker's list (T7.22, UI security review L-4, code review L5): "Load more"
 // while GitHub has another page within the five, and past them the line that says the list stops
 // at 500. Code review L-D: when "Load more" leaves after the last page or the cap, the focus it had
-// goes to the first new row that can be picked, or to the cap message, never to the body.
+// goes to the first new row that can be picked (L6: or the list, when none can), or to the cap
+// message, never to the body.
 import { useEffect, useRef, type ReactElement, type RefObject } from 'react';
 import { takeLostFocus } from '@/shared/hooks/use-focus-return';
 import { useT } from '@/shared/i18n/use-t';
@@ -37,7 +38,8 @@ export function useLoadMoreFocus(
     if (isCapped(listing)) {
       takeLostFocus(capRef.current);
     } else if (!canLoadMore(listing)) {
-      takeLostFocus(firstOpenBox(listRef.current, start));
+      // Code review L6: with no new row to pick, the list itself takes the focus.
+      takeLostFocus(firstOpenBox(listRef.current, start) ?? listRef.current);
     }
   }, [listing]);
   const loadMore = (): void => {

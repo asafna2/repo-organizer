@@ -48,7 +48,8 @@ function CardUserData({ repo }: { readonly repo: RepoView }): ReactElement {
       )}
       {repo.note === null ? null : (
         <p dir={noteDir} className="line-clamp-2 text-sm leading-normal">
-          <span className="font-extrabold">{t('card.note')}</span> <span>{repo.note}</span>
+          {/* Code review L4: the label keeps its own direction, so its colon stays after it. */}
+          <bdi className="font-extrabold">{t('card.note')}</bdi> <span>{repo.note}</span>
         </p>
       )}
     </>

@@ -14,7 +14,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { useTextDirection } from '@/shared/text/use-text-direction';
 import { formatRelativeTime } from '@/shared/time/relative-time';
 import { useNow } from '@/shared/time/use-now';
-import { createNoteVersionStore } from './note-versions';
+import { createNoteVersionStore, type NoteVersionStore } from './note-versions';
 
 export interface NoteRestoreProps {
   readonly repoId: number;
@@ -57,29 +57,52 @@ function OutcomeLine({ outcome }: { readonly outcome: Outcome }): ReactElement {
   );
 }
 
+/**
+ * Code review L7: what the last restore did, and the note stamp of the version it left; a version
+ * with another stamp (new edits on github.com while the pane is open) starts the title over.
+ */
+interface Result {
+  readonly outcome: Outcome;
+  readonly stamp: string | null;
+}
+
+const IDLE: Result = { outcome: { kind: 'idle' }, stamp: null };
+
+/** One restore at a time (UI review L2), and its result with the stamp it left (L7). */
+function useRestore(store: NoteVersionStore, repoId: number) {
+  const [result, setResult] = useState<Result>(IDLE);
+  const restoring = useRef(false);
+  const restore = (version: NoteVersion): void => {
+    if (restoring.current) {
+      return;
+    }
+    restoring.current = true;
+    void store.restore(repoId).then((answer) => {
+      restoring.current = false;
+      setResult(
+        answer.success
+          ? { outcome: { kind: 'restored' }, stamp: answer.data?.updatedAt ?? null }
+          : {
+              outcome: { kind: 'failed', key: answer.error.messageKey },
+              stamp: version.noteUpdatedAt,
+            },
+      );
+    });
+  };
+  return { result, restore };
+}
+
 export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | null {
   const { t, locale } = useT();
   const heading = useId();
   const now = useNow();
   const { store, version } = useLiveVersion(repoId, db);
   const bodyDir = useTextDirection(version?.body ?? '');
-  const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
-  const restoring = useRef(false);
+  const { result, restore } = useRestore(store, repoId);
   if (version === null) {
-    return outcome.kind === 'idle' ? null : <OutcomeLine outcome={outcome} />;
+    return result.outcome.kind === 'idle' ? null : <OutcomeLine outcome={result.outcome} />;
   }
-  const restore = (): void => {
-    if (restoring.current) {
-      return;
-    }
-    restoring.current = true;
-    void store.restore(repoId).then((result) => {
-      restoring.current = false;
-      setOutcome(
-        result.success ? { kind: 'restored' } : { kind: 'failed', key: result.error.messageKey },
-      );
-    });
-  };
+  const { outcome } = result.stamp === version.noteUpdatedAt ? result : IDLE;
   return (
     <section
       aria-labelledby={heading}
@@ -96,7 +119,9 @@ export function NoteRestore({ repoId, db }: NoteRestoreProps): ReactElement | nu
       </p>
       <button
         type="button"
-        onClick={restore}
+        onClick={() => {
+          restore(version);
+        }}
         className="inline-flex min-h-11 cursor-pointer items-center self-start border-2 border-frame bg-bg px-4 font-bold text-ink"
       >
         {t('noteRestore.restore')}
