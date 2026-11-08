@@ -55,5 +55,7 @@ export const tagsHe: CatalogShape<typeof tagsEn> = {
   'tags.head.kicker': 'תג',
   'tags.head.title': 'תג: {name}',
   'tags.head.unknown': 'תג שכבר לא קיים',
+  'tags.head.missing': 'התג הזה כבר לא קיים',
+  'tags.head.missingSub': 'הוא נמחק. הריפוזיטוריז שסומנו בו עדיין בספרייה.',
   'tags.head.sub': 'כל מה שסימנת בתג הזה: מסומן בכוכב, שלך או שמור בתוסף.',
 };

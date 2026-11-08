@@ -53,5 +53,7 @@ export const tagsEn = {
   'tags.head.kicker': 'Tag',
   'tags.head.title': 'Tag: {name}',
   'tags.head.unknown': 'a tag that no longer exists',
+  'tags.head.missing': 'This tag no longer exists',
+  'tags.head.missingSub': 'It was deleted. The repositories that had it are still in the library.',
   'tags.head.sub': 'Everything you gave this tag: starred, your own or saved in the extension.',
 } as const satisfies MessageCatalog;

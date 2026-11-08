@@ -46,11 +46,18 @@ describe('TagHead', () => {
     expect(screen.getByText(en['tags.head.sub'])).toBeDefined();
   });
 
-  it('says when the tag no longer exists', () => {
-    renderIn('he', <TagHead tagId="t-gone" views={VIEWS} count={0} />);
+  // Try-out round 1 report: "תג: תג שכבר לא קיים" read awkwardly. A tag that is gone gets a
+  // heading of its own, as a folder that is gone does, and a line that says what that means.
+  it.each([['he', he] as const, ['en', en] as const])(
+    'says in %s that the tag no longer exists, in a heading of its own',
+    (locale, catalog) => {
+      renderIn(locale, <TagHead tagId="t-gone" views={VIEWS} count={0} />);
 
-    expect(plain(screen.getByRole('heading', { level: 1 }).textContent)).toBe(
-      `תג: ${he['tags.head.unknown']}`,
-    );
-  });
+      expect(plain(screen.getByRole('heading', { level: 1 }).textContent)).toBe(
+        catalog['tags.head.missing'],
+      );
+      expect(screen.getByText(catalog['tags.head.missingSub'])).toBeDefined();
+      expect(screen.queryByText(catalog['tags.head.sub'])).toBeNull();
+    },
+  );
 });
