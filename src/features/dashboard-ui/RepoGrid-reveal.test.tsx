@@ -31,8 +31,21 @@ function watchScrolls(height: number) {
   return scrollTo;
 }
 
-function grid(repos: readonly RepoView[], openId: number | null) {
-  return <RepoGrid repos={repos} mode="cards" currentId={openId} onOpen={vi.fn()} now={NOW} />;
+/** The grid with `openId` open; `revealKey`: a new number for each opening from elsewhere. */
+function grid(
+  repos: readonly RepoView[],
+  openId: number | null,
+  revealKey: number | null = 1,
+  mode: 'cards' | 'compact' = 'cards',
+) {
+  return <RepoGrid {...{ repos, mode, revealKey }} currentId={openId} onOpen={vi.fn()} now={NOW} />;
+}
+
+function resizeTo(width: number): void {
+  stubElementWidth(width);
+  act(() => {
+    window.dispatchEvent(new Event('resize'));
+  });
 }
 
 beforeEach(() => {
@@ -50,24 +63,68 @@ describe('RepoGrid and the open card', () => {
     scrollTo.mockClear();
 
     rerender(grid(repos.toReversed(), repos[900]?.id ?? null));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    rerender(grid(repos.toReversed(), repos[900]?.id ?? null, 2));
+    expect(scrollTo).toHaveBeenCalled();
+  });
+
+  // Code review L1: a card the user opens is in view already; the page never moves under the
+  // pointer, even for a card the window's edge cuts.
+  it('never scrolls for a card the user opened', () => {
+    const scrollTo = watchScrolls(200_000);
+    const repos = views(1000);
+    const { rerender } = renderIn('en', grid(repos, repos[900]?.id ?? null, null));
+    rerender(grid(repos, repos[3]?.id ?? null, null));
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves a card opened from elsewhere where it is when it is in view', () => {
+    const scrollTo = watchScrolls(200_000);
+    const repos = views(1000);
+    renderIn('en', grid(repos, repos[3]?.id ?? null));
 
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
   // E2E run of 2026-11-12: the details pane that opens beside a wide list takes its room, so the
   // grid loses columns and the open card moves to a later row; the grid looks for it again.
-  it('brings the open card into view again when the columns change under it', () => {
+  it('brings the open card into view again when the columns change right after it opened', () => {
     const scrollTo = watchScrolls(400_000);
     const repos = views(1000);
     renderIn('en', grid(repos, repos[900]?.id ?? null));
     const before = Math.max(0, ...topsOf(scrollTo));
     scrollTo.mockClear();
 
-    stubElementWidth(300);
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
+    resizeTo(300);
 
     expect(Math.max(0, ...topsOf(scrollTo))).toBeGreaterThan(before * 2);
+  });
+
+  // Code review L1: a later resize, the user browsing elsewhere meanwhile, moves nothing.
+  it('never scrolls again on a later change of the columns', () => {
+    const scrollTo = watchScrolls(400_000);
+    const start = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
+    onTestFinished(() => {
+      clock.mockRestore();
+    });
+    const repos = views(1000);
+    renderIn('en', grid(repos, repos[900]?.id ?? null));
+    scrollTo.mockClear();
+
+    clock.mockReturnValue(start + 10_000);
+    resizeTo(300);
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('brings a row opened from elsewhere into view in the compact list', () => {
+    const scrollTo = watchScrolls(200_000);
+    const repos = views(1000);
+    renderIn('en', grid(repos, repos[900]?.id ?? null, 1, 'compact'));
+
+    expect(Math.max(0, ...topsOf(scrollTo))).toBeGreaterThan(52 * 500);
   });
 });
