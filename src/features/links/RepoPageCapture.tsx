@@ -5,28 +5,35 @@
 // user's feedback of 2026-11-12), and saving the page as a link to another repository is folded
 // below it, one click away. Unfolded, the link form does not pick the page's own repository, and
 // its "Save link" stays pinned below the scrolling part (capture-layout.tsx). Code review M3: the
-// background saves and opens the dashboard; the popup closes on a save (`onSaved`).
-import { useId, useState, type ReactElement } from 'react';
-import type { UserStores } from '@/features/dashboard-ui/user-stores';
+// background saves and opens the dashboard; the popup closes on a save (`onSaved`). Perf
+// (2026-11-12): the repository's view comes from its own read (RepoPageScreen), and the library
+// for the form's destinations only once the form unfolds; until it is read the form stays folded.
+import { useId, type ReactElement } from 'react';
+import { useFolderInfo } from '@/features/folders/folder-context';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import type { CapturedTab } from '@/shared/messaging/protocol-library';
 import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
 import { ChevronIcon } from '@/shared/ui/icons';
-import { CaptureNotice } from './capture-layout';
+import { CaptureNotice, readNotice } from './capture-layout';
 import { CaptureForm } from './CaptureForm';
 import type { GitHubPageRepo } from './github-page-repo';
+import type { LinkStore } from './link-store';
 import { RepoQuickSave } from './RepoQuickSave';
 import { useQuickSave } from './use-quick-save';
 
 export interface RepoPageCaptureProps {
   readonly repo: GitHubPageRepo;
   readonly tab: CapturedTab;
-  /** The library repositories (capture-targets.ts libraryReposOf). */
-  readonly library: readonly RepoView[];
-  /** No repository and no folder yet: the link form has nowhere to save. */
-  readonly empty: boolean;
-  readonly stores: Pick<UserStores, 'links'>;
+  /** The library's view of the page's repository, or null when the library does not have it. */
+  readonly entry: RepoView | null;
+  /** The library repositories (capture-targets.ts libraryReposOf), or null until read. */
+  readonly library: readonly RepoView[] | null;
+  readonly libraryFailed: boolean;
+  readonly links: LinkStore;
+  /** The link form is unfolded. */
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
   readonly onOpenDashboard: (route?: DashboardRoute) => void;
   /** After a quick save: the background opens the dashboard, and the popup closes. */
   readonly onSaved: () => void;
@@ -55,19 +62,27 @@ function LinkToggle(props: {
   );
 }
 
+/** What an unfolded form shows while it cannot show itself: the library's read, or no library. */
+function foldedNoticeOf(props: RepoPageCaptureProps, empty: boolean): ReactElement | null {
+  if (!props.expanded) {
+    return null;
+  }
+  const reading = readNotice({ failed: props.libraryFailed, loading: props.library === null });
+  return reading ?? (empty ? <CaptureNotice messageKey="capture.emptyLibrary" /> : null);
+}
+
 export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
-  const { repo, library, stores, onOpenDashboard } = props;
-  const [expanded, setExpanded] = useState(false);
+  const { repo, entry, library, links, onOpenDashboard } = props;
+  const { tree } = useFolderInfo();
   const formId = useId();
-  const folded = !expanded || props.empty;
-  const key = repo.fullName.toLowerCase();
-  const entry = library.find((view) => view.fullName.toLowerCase() === key) ?? null;
+  // No repository and no folder yet: the link form has nowhere to save.
+  const empty = library !== null && library.length === 0 && tree.roots.length === 0;
+  const folded = !props.expanded || library === null || empty;
   const quick = useQuickSave(repo.fullName, props.onSaved);
   const lead = (
     <>
       <RepoQuickSave
-        {...{ repo, entry, quick }}
-        links={stores.links}
+        {...{ repo, entry, quick, links }}
         linked={props.tab.source === 'pending'}
         onEdit={(found) => {
           onOpenDashboard(`#/repo/${found.fullName}`);
@@ -77,21 +92,19 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
         }}
       />
       <LinkToggle
-        expanded={expanded}
+        expanded={props.expanded}
         controls={folded ? undefined : formId}
-        onToggle={() => {
-          setExpanded((open) => !open);
-        }}
+        onToggle={props.onToggle}
       />
     </>
   );
   return (
     <CaptureForm
-      {...{ tab: props.tab, library, lead, onOpenDashboard, folded, formId }}
-      store={stores.links}
+      {...{ tab: props.tab, library: library ?? [], lead, onOpenDashboard, folded, formId }}
+      store={links}
       mode="popup"
       pickPageRepo={false}
-      foldedNotice={expanded ? <CaptureNotice messageKey="capture.emptyLibrary" /> : null}
+      foldedNotice={foldedNoticeOf(props, empty)}
     />
   );
 }

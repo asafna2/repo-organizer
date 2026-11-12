@@ -4,6 +4,8 @@
 // Review M2: while a sync writes page after page, a live count signals the writes and the whole
 // table is read at most once per `throttleMs`, so the views are not rebuilt for every page.
 // Review L11: a failed read is reported, so the library shows an error, not an empty list.
+// Perf (2026-11-12): `enabled` false reads nothing (the popup on a repository page reads the whole
+// library only once its link form unfolds).
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { createRepoStore, type RepoStore } from '@/features/corpus/repo-store';
@@ -17,6 +19,7 @@ export interface LiveReposOptions {
   /** Above 0, writes are read at most once per this many milliseconds (during a sync). */
   readonly throttleMs?: number;
   readonly db?: RepoOrganizerDb;
+  /** False reads nothing until it turns true (true by default). */
   readonly enabled?: boolean;
 }
 
@@ -86,10 +89,13 @@ function followThrottled(
 }
 
 export function useLiveRepos(options: LiveReposOptions = {}): LiveRepos {
-  const { refreshKey = '', throttleMs = 0, db = getDb() } = options;
+  const { refreshKey = '', throttleMs = 0, db = getDb(), enabled = true } = options;
   const [state, setState] = useState<LiveRepos>({ repos: null, failed: false });
 
   useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
     const store = createRepoStore(db);
     const sink: Sink = {
       read: (repos) => {
@@ -103,7 +109,7 @@ export function useLiveRepos(options: LiveReposOptions = {}): LiveRepos {
     return throttleMs > 0
       ? followThrottled(db, store, throttleMs, sink)
       : followEachWrite(store, sink);
-  }, [db, refreshKey, throttleMs]);
+  }, [db, refreshKey, throttleMs, enabled]);
 
   return state;
 }

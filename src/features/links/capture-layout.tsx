@@ -25,6 +25,17 @@ export function CaptureNotice(props: {
   );
 }
 
+/** The line while a capture's data is read: an alert when the read failed, else "Reading…". */
+export function readNotice(read: {
+  readonly failed: boolean;
+  readonly loading: boolean;
+}): ReactElement | null {
+  if (read.failed) {
+    return <CaptureNotice messageKey="errors.capture.readFailed" alert />;
+  }
+  return read.loading ? <CaptureNotice messageKey="capture.loading" /> : null;
+}
+
 const BODY: Readonly<Record<CaptureMode, string>> = {
   popup:
     'flex min-h-0 flex-auto flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-3.5 pb-4',

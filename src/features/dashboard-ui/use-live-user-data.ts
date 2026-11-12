@@ -7,7 +7,8 @@
 // changes are delivered at most once per `throttleMs`, and `refreshKey` reads the tables again.
 // Code review L5 (round 3): the fork statuses (GitHub-derived) have a live query of their own,
 // delivered at most once a second, so the writes of "Check now" (about one a second, outside a
-// sync) read no other table and index no user data again.
+// sync) read no other table and index no user data again. Perf (2026-11-12): `enabled` false reads
+// nothing (the popup on a repository page reads every user table only on demand).
 import { liveQuery } from 'dexie';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -29,6 +30,7 @@ export interface LiveUserDataOptions {
   /** Above 0, changes are delivered at most once per this many milliseconds (during a sync). */
   readonly throttleMs?: number;
   readonly db?: RepoOrganizerDb;
+  /** False reads nothing until it turns true (true by default). */
   readonly enabled?: boolean;
 }
 
@@ -118,9 +120,16 @@ function readForkStatus(db: RepoOrganizerDb): Promise<readonly ForkStatus[]> {
 }
 
 /** L5: the fork statuses, live and throttled, apart from the user data. */
-function useLiveForkStatus(db: RepoOrganizerDb, refreshKey: string): readonly ForkStatus[] {
+function useLiveForkStatus(
+  db: RepoOrganizerDb,
+  refreshKey: string,
+  enabled: boolean,
+): readonly ForkStatus[] {
   const [forks, setForks] = useState<readonly ForkStatus[]>([]);
   useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
     const gate = throttleLatest<readonly ForkStatus[]>(FORK_STATUS_THROTTLE_MS, setForks);
     const subscription = liveQuery(() => readForkStatus(db)).subscribe({
       next: (rows) => {
@@ -134,16 +143,19 @@ function useLiveForkStatus(db: RepoOrganizerDb, refreshKey: string): readonly Fo
       subscription.unsubscribe();
       gate.stop();
     };
-  }, [db, refreshKey]);
+  }, [db, refreshKey, enabled]);
   return forks;
 }
 
 export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData {
-  const { refreshKey = '', throttleMs = 0, db = getDb() } = options;
+  const { refreshKey = '', throttleMs = 0, db = getDb(), enabled = true } = options;
   const [state, setState] = useState<LiveUserData>(EMPTY);
-  const forks = useLiveForkStatus(db, refreshKey);
+  const forks = useLiveForkStatus(db, refreshKey, enabled);
 
   useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
     const deliver = (records: Records): void => {
       setState(toLiveUserData(records));
     };
@@ -165,7 +177,7 @@ export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData
       subscription.unsubscribe();
       gate?.stop();
     };
-  }, [db, refreshKey, throttleMs]);
+  }, [db, refreshKey, throttleMs, enabled]);
 
   // Before the first read nothing is shown, whatever the fork statuses say.
   return useMemo(
