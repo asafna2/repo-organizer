@@ -241,4 +241,12 @@ describe('the panel of a repository page (D59)', () => {
     );
     expect(declarationsOf('.ro-panel-body > .ro-summary')).toContain('flex: none');
   });
+
+  // M4, found by the E2E check at 400px: a long fork status beside a summary takes at most half
+  // of the line, so it is the one cut (with an ellipsis), never the note flag.
+  it('gives the state at most half of a line it shares with a summary', () => {
+    expect(declarationsOf('.ro-info:has(> .ro-summary) > .ro-state')).toContain(
+      'max-inline-size: 50%',
+    );
+  });
 });
