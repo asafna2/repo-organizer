@@ -58,6 +58,7 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
     <>
       <RepoQuickSave
         {...{ repo, entry, quick }}
+        linked={props.tab.source === 'pending'}
         onEdit={(found) => {
           onOpenDashboard(`#/repo/${found.fullName}`);
         }}

@@ -14,6 +14,8 @@ import type { QuickSave } from './use-quick-save';
 
 export interface RepoQuickSaveProps {
   readonly repo: GitHubPageRepo;
+  /** Code review L3: the repository of a link right-clicked for the context menu, not the page. */
+  readonly linked: boolean;
   /** The library's entry of the repository, or null when the library does not have it. */
   readonly entry: RepoView | null;
   readonly quick: QuickSave;
@@ -102,7 +104,7 @@ export function RepoQuickSave(props: RepoQuickSaveProps): ReactElement {
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-2.5 border-2 border-frame p-3">
       <h2 id={heading} className="text-[12.5px] font-extrabold tracking-[0.08em]">
-        {t('popup.repo.title')}
+        {t(props.linked ? 'popup.repo.titleLinked' : 'popup.repo.title')}
       </h2>
       <bdi dir="ltr" className="block font-mono [overflow-wrap:anywhere] rtl:text-end">
         <span className="text-[13px] text-ink2">{owner}</span>
