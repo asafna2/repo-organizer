@@ -6,7 +6,12 @@
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { libraryStateOf, servicesOf, type SendMock } from '../../../tests/support/inject-ui';
-import { CONTEXT_RETRY_DELAYS_MS, createInjectionApp, type InjectionApp } from './injection-app';
+import {
+  CONTEXT_ASK_TIMEOUT_MS,
+  CONTEXT_RETRY_DELAYS_MS,
+  createInjectionApp,
+  type InjectionApp,
+} from './injection-app';
 import { HOST_ATTRIBUTE } from './mount';
 import type { GitHubPage } from './page-detect';
 
@@ -84,6 +89,35 @@ describe('createInjectionApp asks for its context again', () => {
     expect(app).not.toBeNull();
     expect(contextCalls(send)).toBe(3);
     expect(waits()).toEqual(CONTEXT_RETRY_DELAYS_MS.slice(0, 2));
+  });
+
+  // Code review L3: an ask whose answer never comes (a hung message port) is given up after its
+  // own deadline, and asked again like a failed one.
+  it('asks again when an ask gets no answer at all', async () => {
+    let asked = 0;
+    const send: SendMock = vi.fn((type: string) => {
+      asked += type === 'inject/context' ? 1 : 0;
+      return type === 'inject/context' && asked === 1
+        ? new Promise<never>(() => undefined)
+        : Promise.resolve({ success: true, data: type === 'inject/context' ? CONTEXT : STATE });
+    });
+    let deadlines: readonly number[] = [];
+
+    const app = await createInjectionApp({
+      services: servicesOf(send),
+      document,
+      watchColorMode: () => () => undefined,
+      wait: noWait().wait,
+      deadline: (ms) => {
+        deadlines = [...deadlines, ms];
+        return Promise.resolve();
+      },
+    });
+
+    expect(app).not.toBeNull();
+    expect(contextCalls(send)).toBe(2);
+    expect(deadlines[0]).toBe(CONTEXT_ASK_TIMEOUT_MS);
+    expect(CONTEXT_ASK_TIMEOUT_MS).toBeGreaterThanOrEqual(2000);
   });
 
   it('gives up after a bounded number of tries of about ten seconds in all', async () => {

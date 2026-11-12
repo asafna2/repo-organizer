@@ -39,12 +39,16 @@ export interface InjectionAppDeps {
   ) => () => void;
   /** Waits between two asks for the context; a timer by default. */
   readonly wait?: (ms: number) => Promise<void>;
+  /** Ends an ask for the context that got no answer (code review L3); a timer by default. */
+  readonly deadline?: (ms: number) => Promise<void>;
 }
 
 export { REPORT_AFTER_MS } from './page-watch';
 
 /** The waits before each new ask for the context: five asks over about ten seconds. */
 export const CONTEXT_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 3000, 4000];
+/** How long one ask for the context may go unanswered (code review L3). */
+export const CONTEXT_ASK_TIMEOUT_MS = 5000;
 
 function timer(ms: number): Promise<void> {
   return new Promise((resolve) => {
