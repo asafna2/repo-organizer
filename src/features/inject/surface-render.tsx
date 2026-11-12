@@ -15,7 +15,13 @@ import type { MountSpec, Mounter } from './mount';
 import { pageKeyOf, type GitHubPage } from './page-detect';
 import { RepoPagePanel } from './RepoPagePanel';
 import { ReposTabBadges, shownOnReposTab } from './ReposTabBadges';
-import { findListSlot, findMainContent, findRepoCards, findRepoPanelSlot } from './selectors';
+import {
+  findListSlot,
+  findMainContent,
+  findRepoCards,
+  findRepoPanelSlot,
+  isKept,
+} from './selectors';
 import { StarsTabBadges, shownOnStarsTab } from './StarsTabBadges';
 
 export type InjectContext = ResponseData<'inject/context'>;
@@ -91,17 +97,30 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
 }
 
 /**
- * The panel of a repository page. The page asks for no summary of the repository here (security
- * review LOW-3): since D56 (round 3) the closed panel says only the library state, which it asks
- * for itself (`annotations/state`); notes, links and tags wait for "Show details".
+ * Code review M3: where the panel `key` goes: where it is mounted while that anchor is in the page
+ * and drawn, so a render after an edit never rebuilds it (open details and forms survive) when
+ * another copy of the title became the drawn one; else where the title is now.
+ */
+function panelSlot(scope: RenderScope, key: string, fullName: string): Slot | null {
+  const mounted = scope.mounter.slotOf(key);
+  return mounted !== null && isKept(mounted.anchor)
+    ? mounted
+    : findRepoPanelSlot(scope.document, fullName);
+}
+
+/**
+ * The panel of a repository page. The page asks for no badge summary of the repository here
+ * (security review LOW-3): the panel asks for its own library state (`annotations/state`, D56),
+ * whose summary since D59 is what its head draws: at most four folders and tags, a count and
+ * whether there is a note. The note and the links wait for "Show details".
  */
 function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
-  const slot = findRepoPanelSlot(scope.document, page.fullName);
+  const key = `panel:${page.fullName.toLowerCase()}`;
+  const slot = panelSlot(scope, key, page.fullName);
   if (slot === null) {
     missing(scope, 'repo-page', 'repo-title');
     return;
   }
-  const key = `panel:${page.fullName.toLowerCase()}`;
   const panel = (
     <RepoPagePanel
       fullName={page.fullName}

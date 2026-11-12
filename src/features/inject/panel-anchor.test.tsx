@@ -126,7 +126,8 @@ describe('the anchor of a mounted panel', () => {
     const [headerLink, rootLink] = Array.from(doc.querySelectorAll('a'));
     drawn(headerLink ?? null, false);
     drawn(rootLink ?? null, true);
-    await render(app, 'refresh');
+    // New content at the same URL renders again through the same slot as an edit's refresh.
+    await render(app, 'content');
 
     expect(panelHost(doc)).toBe(host);
     expect(shadow?.querySelector('textarea')).toBe(field);

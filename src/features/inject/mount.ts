@@ -41,6 +41,8 @@ export interface Mounter {
   readonly keys: () => readonly string[];
   /** Whether a mounted host, or the anchor it was placed at, left the page or each other. */
   readonly stale: () => boolean;
+  /** Where the piece `key` was placed, or null when it is not mounted (code review M3). */
+  readonly slotOf: (key: string) => Pick<MountSpec, 'anchor' | 'placement'> | null;
 }
 
 export interface MounterOptions {
@@ -164,5 +166,9 @@ export function createMounter(options: MounterOptions): Mounter {
     },
     keys: () => [...entries.keys()],
     stale: () => [...entries.values()].some((entry) => !isInPlace(entry)),
+    slotOf: (key) => {
+      const entry = entries.get(key);
+      return entry === undefined ? null : { anchor: entry.anchor, placement: entry.placement };
+    },
   };
 }

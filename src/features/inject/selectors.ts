@@ -10,17 +10,32 @@ const HEADINGS = 'h1, h2, h3, h4';
 /** GitHub's title component of a repository page; an attribute match finds a duplicated id too. */
 const TITLE_COMPONENT = '[id="repo-title-component"]';
 
-/** Hidden by the page: under a `hidden` element, or not drawn as Chromium tells. */
+/**
+ * Hidden by the page: under a `hidden` element, or not drawn as Chromium tells, `visibility` and
+ * opacity included (code review L1; both spellings of the options, as visibility.ts asks).
+ */
 function isHidden(element: Element): boolean {
   return (
     element.closest('[hidden]') !== null ||
-    (typeof element.checkVisibility === 'function' && !element.checkVisibility())
+    (typeof element.checkVisibility === 'function' &&
+      !element.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+        checkOpacity: true,
+        checkVisibilityCSS: true,
+      }))
   );
 }
 
+/** Larger than the single pixel of a copy kept for screen readers only (code review L1). */
 function hasSize(element: Element): boolean {
   const { width, height } = element.getBoundingClientRect();
-  return width > 0 && height > 0;
+  return width > 1 && height > 1;
+}
+
+/** Code review M3: an anchor that is still in the page and that the page does not hide. */
+export function isKept(anchor: Element): boolean {
+  return anchor.isConnected && !isHidden(anchor);
 }
 
 /**
@@ -150,14 +165,48 @@ export function findPanelSlot(title: Element): PanelSlot {
   return { anchor, placement: 'after' };
 }
 
+function sameText(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.toLowerCase();
+}
+
+/** The owner a title component names: its avatar's text, or a link to an owner page; or null. */
+function ownerNamed(component: Element): string | null {
+  const avatar = component.querySelector('img[alt]')?.getAttribute('alt');
+  if (avatar !== undefined && avatar !== null && avatar.trim() !== '') {
+    return avatar.trim().replace(/^@/u, '');
+  }
+  const link = Array.from(component.querySelectorAll('a[href]')).find((anchor) =>
+    /^\/[^/?#]+\/?$/u.test(anchor.getAttribute('href') ?? ''),
+  );
+  return link === undefined ? null : (link.getAttribute('href') ?? '').replaceAll('/', '');
+}
+
+/**
+ * Security review R5-L2: whether GitHub's title component names the repository `fullName`: its
+ * microdata name (by its title or text) is the repository's name, and the owner it names, when it
+ * names one, is the repository's owner; both in any case.
+ */
+function namesRepo(component: Element, fullName: string): boolean {
+  const [owner = '', name = ''] = fullName.split('/');
+  const names = Array.from(component.querySelectorAll('[itemprop~="name"]'));
+  const named = names.some(
+    (element) =>
+      sameText(element.getAttribute('title') ?? '', name) || sameText(element.textContent, name),
+  );
+  const ownerOf = ownerNamed(component);
+  return named && (ownerOf === null || sameText(ownerOf, owner));
+}
+
 /**
  * Where the panel of the repository page of `fullName` goes, and the "Show" button of a hidden
  * one: by the title link, else by GitHub's title component, whose name need not be a link (the
- * try-out of 2026-11-12: nothing showed on the user's logged-in page). Of every copy the first
- * the page draws; null with neither.
+ * try-out of 2026-11-12: nothing showed on the user's logged-in page) but which must name the
+ * repository (R5-L2). Of every copy the first the page draws; null with neither.
  */
 export function findRepoPanelSlot(root: ParentNode, fullName: string): PanelSlot | null {
-  const components = Array.from(root.querySelectorAll(TITLE_COMPONENT));
+  const components = Array.from(root.querySelectorAll(TITLE_COMPONENT)).filter((component) =>
+    namesRepo(component, fullName),
+  );
   const title = firstDrawn<Element>([...titleLinks(root, fullName), ...components]);
   return title === null ? null : findPanelSlot(title);
 }
