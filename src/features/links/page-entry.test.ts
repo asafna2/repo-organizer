@@ -58,7 +58,10 @@ async function seed(db: RepoOrganizerDb): Promise<void> {
   await db.savedRepos.bulkPut([savedOf(4, 'example-org/delta')]);
 }
 
-/** The views the whole library gives, as the popup built them before. */
+/**
+ * The views the whole library gives, as the popup built them before, without the GitHub Lists and
+ * the fork statuses, which the page entry does not read (code review P-L2: the popup shows neither).
+ */
 async function libraryOf(db: RepoOrganizerDb) {
   const data = indexUserData({
     tags: await db.tags.toArray(),

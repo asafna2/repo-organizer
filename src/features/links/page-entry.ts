@@ -3,7 +3,10 @@
 // the library has (active, and starred, owned or saved in the extension, as capture-targets.ts
 // libraryReposOf keeps them), that repository's own user data, and every folder for the tree. Its
 // view is built as the library builds it (search/repo-view.ts), so it is the same view, at a cost
-// that does not grow with the library. One read transaction, so a write never splits it.
+// that does not grow with the library, with one exception (code review P-L2): the GitHub Lists and
+// the fork status are not read, so its `listIds` is always empty and its `forkStatus` null. The
+// popup shows neither; do not draw them from this view. One read transaction, so a write never
+// splits it.
 import { buildFolderTree, type FolderTree } from '@/features/folders/folder-tree';
 import {
   indexUserData,
@@ -16,7 +19,10 @@ import type { Folder, Repo, SavedRepo, Tag } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 
 export interface PageEntry {
-  /** The library's view of the page's repository, or null when the library does not have it. */
+  /**
+   * The library's view of the page's repository, or null when the library does not have it.
+   * Without its GitHub Lists (`listIds` empty) and its fork status (`forkStatus` null).
+   */
   readonly entry: RepoView | null;
   /** The live folder tree: the names of the repository's folders, and the link form's. */
   readonly tree: FolderTree;
