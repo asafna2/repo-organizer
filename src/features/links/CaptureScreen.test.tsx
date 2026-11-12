@@ -58,6 +58,18 @@ describe('CaptureScreen', () => {
     expect(readTab).toHaveBeenCalledOnce();
   });
 
+  // Code review P-M2: `#/capture` always needs the whole library, so it reads it while the tab
+  // comes, as it did before the popup read only what a page needs.
+  it('reads the library at once on #/capture, while the tab comes', async () => {
+    const readAll = vi.spyOn(getDb().repos, 'toArray');
+    renderScreen({ mode: 'page', readTab: () => new Promise<never>(() => undefined) });
+
+    await vi.waitFor(() => {
+      expect(readAll).toHaveBeenCalled();
+    });
+    expect(screen.getByText(en['capture.loading'])).toBeTruthy();
+  });
+
   it('says why the active tab cannot be saved in the popup', async () => {
     renderScreen({ readTab: failing('errors.capture.scheme') });
 

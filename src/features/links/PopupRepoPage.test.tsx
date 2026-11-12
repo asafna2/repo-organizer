@@ -213,6 +213,22 @@ describe('the popup on a repository page', () => {
     expect(readAll.mock.calls.length).toBe(reads);
   });
 
+  // Measured on a release build: a repository page whose late answer lands while that read runs
+  // waits for it (10,000 repositories: 83 to 188 ms). The usual late answer (a service worker that
+  // starts as the popup loads) lands soon after the popup drew: within a grace, nothing is read.
+  it('reads no library for a repository page whose late answer comes within a grace', async () => {
+    const readAll = vi.spyOn(getDb().repos, 'toArray');
+    const tab = later(tabAt('https://github.com/example-org/atlas'));
+    renderPopupWith(tab.read, () => undefined);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+    tab.land();
+    await repoSection();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+
+    expect(readAll).not.toHaveBeenCalled();
+  });
+
   it('says to connect a token first, and opens the token settings', async () => {
     answerQuickSave({
       status: 'failed',
