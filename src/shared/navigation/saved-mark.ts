@@ -30,6 +30,19 @@ export function savedMarkOf(hash: string): SavedMark | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * Code review M1: the hash without the mark, its other parameters (the visit mark too) kept in
+ * order. The details read the mark once; a reload, a restored session or Back then finds none.
+ */
 export function withoutSavedMark(hash: string): string {
-  return hash;
+  const start = hash.indexOf('?');
+  if (start === -1) {
+    return hash;
+  }
+  const params = [...new URLSearchParams(hash.slice(start + 1))];
+  if (!params.some(([key]) => key === SAVED_PARAM)) {
+    return hash;
+  }
+  const rest = new URLSearchParams(params.filter(([key]) => key !== SAVED_PARAM)).toString();
+  return rest === '' ? hash.slice(0, start) : `${hash.slice(0, start)}?${rest}`;
 }

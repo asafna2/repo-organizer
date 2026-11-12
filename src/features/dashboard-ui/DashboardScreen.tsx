@@ -255,20 +255,24 @@ function useViews(sync: SyncStatusState, userData: RepoUserData) {
 
 /**
  * The repository route opens its repository once per visit (use-repo-route.ts); with the "just
- * saved" mark of the popup's quick save, the details say so (try-out 2026-11-12). The key of the
- * route's wait for a repository saved a moment ago is one per visit of such a route.
+ * saved" mark of the popup's quick save, the details say so (try-out 2026-11-12). Code review
+ * M1: the mark is read once, then taken off the route, so a reload or Back does not repeat it.
+ * The key of the route's wait for a repository saved a moment ago is one per visit of such a route.
  */
 function useRouteOpen(
   route: LibraryRouteState,
   views: readonly RepoView[] | null,
   openRepo: ReturnType<typeof useOpenRepo>['openRepo'],
 ) {
-  const { saved, visit, page } = route;
+  const { saved, visit, page, consumeSaved } = route;
   const open = useCallback(
     (id: number) => {
       openRepo(id, saved);
+      if (saved !== null) {
+        consumeSaved();
+      }
     },
-    [openRepo, saved],
+    [openRepo, saved, consumeSaved],
   );
   const missing = useRepoRoute(page, views, open, visit);
   const waitKey = saved === null || page.kind !== 'repo' ? null : `${page.fullName}?${visit ?? ''}`;

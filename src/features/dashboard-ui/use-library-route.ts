@@ -17,7 +17,7 @@ import { useHashState, type HashStateApi } from './use-hash-state';
 
 export interface LibraryRouteState extends Pick<
   HashStateApi,
-  'query' | 'setQuery' | 'navigate' | 'visit' | 'saved'
+  'query' | 'setQuery' | 'navigate' | 'visit' | 'saved' | 'consumeSaved'
 > {
   readonly page: LibraryPage;
   /** The query the list shows: the hash's, with the route's folder. */
@@ -57,7 +57,7 @@ function organized(page: LibraryPage, filters: RepoFilters): boolean {
 }
 
 export function useLibraryRoute(): LibraryRouteState {
-  const { route, query, visit, saved, setQuery, navigate, go } = useHashState();
+  const { route, query, visit, saved, setQuery, navigate, go, consumeSaved } = useHashState();
   const page = useMemo(() => libraryPageOf(route), [route]);
   const folderId = page.kind === 'folder' ? page.id : null;
   const effective = useMemo(
@@ -71,7 +71,7 @@ export function useLibraryRoute(): LibraryRouteState {
   const fresh = withScope(withoutViews(query.filters), 'all');
   const unsortedOnly = { ...DEFAULT_QUERY.filters, unsorted: true };
   return {
-    ...{ page, query, visit, saved, effective, setQuery, navigate },
+    ...{ page, query, visit, saved, consumeSaved, effective, setQuery, navigate },
     scope: organized(page, query.filters) ? null : scopeOf(query.filters),
     selectScope: (scope) => {
       library(withScope(withoutViews(query.filters), scope));
