@@ -1,8 +1,9 @@
 // Round 3, D56 (the user's items 16 and 17; it reverses L-3 on the user's request): the closed
 // panel of a repository page says at once whether the repository is in the library, and how the
 // viewer's fork stands (on the fork's page, and "You have a fork" on its upstream's). The line has
-// a fixed place and one line of height, so the panel's box is the same whatever it says. Notes,
-// links and tags still wait for "Show details".
+// a fixed place and one line of height, so the panel's box is the same whatever it says. D59: the
+// head also draws a summary (at most four folders and tags, a count, the note flag;
+// panel-head.test.tsx); the note itself and the links still wait for "Show details".
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
