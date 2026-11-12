@@ -202,6 +202,23 @@ describe('the head of a repository outside the library', () => {
   });
 });
 
+describe('the details that could not be read', () => {
+  it('say why under the head, and keep the toggle to close them', async () => {
+    panelWith(ORGANIZED, fakeSend({ 'annotations/state': ORGANIZED }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show details' }));
+
+    const error = await vi.waitFor(() => {
+      const found = document.querySelector('.ro-panel-body > .ro-error');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(plain(error?.textContent)).not.toBe('');
+    expect(screen.queryByRole('textbox', { name: 'Note on this repo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy();
+  });
+});
+
 describe('the head while the state is unknown', () => {
   it('keeps Show details and Hide, so a refused state never locks the details away', () => {
     panelWith(ORGANIZED, fakeSend({}));
