@@ -96,7 +96,25 @@ describe('the head of a repository in the library', () => {
     const summary = head().querySelector('.ro-summary');
     expect(summary?.getAttribute('role')).toBe('group');
     expect(summary?.getAttribute('aria-label')).toBe('Folders and tags');
-    expect(plain(summary?.textContent)).toBe('Folder: Researchself-hostedHas a note');
+    expect(plain(summary?.textContent)).toBe('Has a noteFolder: Researchself-hosted');
+  });
+
+  // Code review M4: the row is cut at its end, so the note flag comes first and "+N" sits outside
+  // the names that may be cut; both stay whole whatever the width.
+  it('keeps the note flag first and "+N" out of the names that may be cut', async () => {
+    panelWith(
+      libraryStateOf({ summary: { ...(ORGANIZED.summary ?? summaryStateOf()), moreCount: 3 } }),
+    );
+
+    const summary = await vi.waitFor(() => {
+      const found = head().querySelector('.ro-summary');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(summary?.firstElementChild?.classList.contains('ro-note-flag')).toBe(true);
+    expect(summary?.querySelector('.ro-summary-items')?.childElementCount).toBe(2);
+    expect(summary?.querySelector('.ro-summary-items .ro-more')).toBeNull();
+    expect(summary?.lastElementChild?.classList.contains('ro-more')).toBe(true);
   });
 
   // Security review R5-M1: the answer names only the items the head draws; "+N" counts the rest
@@ -221,7 +239,9 @@ describe('the head of a repository outside the library', () => {
 });
 
 describe('the details that could not be read', () => {
-  it('say why under the head, and keep the toggle to close them', async () => {
+  // Code review L8: the toggle of details that could not be read closes them (it said "Show
+  // details" and read them again); showing them again asks once more.
+  it('say why under the head, with a toggle that closes them', async () => {
     panelWith(ORGANIZED, fakeSend({ 'annotations/state': ORGANIZED }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Show details' }));
@@ -233,7 +253,8 @@ describe('the details that could not be read', () => {
     });
     expect(plain(error?.textContent)).not.toBe('');
     expect(screen.queryByRole('textbox', { name: 'Note on this repo' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'Hide details' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 });
 
