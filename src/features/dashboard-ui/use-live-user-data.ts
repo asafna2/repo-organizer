@@ -29,6 +29,7 @@ export interface LiveUserDataOptions {
   /** Above 0, changes are delivered at most once per this many milliseconds (during a sync). */
   readonly throttleMs?: number;
   readonly db?: RepoOrganizerDb;
+  readonly enabled?: boolean;
 }
 
 export interface LiveUserData {

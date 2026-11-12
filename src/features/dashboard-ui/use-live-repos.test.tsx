@@ -52,6 +52,26 @@ describe('useLiveRepos', () => {
     expect(reads.mock.calls.length - before).toBeLessThanOrEqual(2);
   });
 
+  // Perf (2026-11-12): the popup on a repository page reads the whole library only on demand.
+  it('reads nothing while disabled, and the stored repositories once enabled', async () => {
+    const db = testDb();
+    await createRepoStore(db).putMany([storedRepo(1)]);
+    const reads = vi.spyOn(db.repos, 'toArray');
+    const { result, rerender } = renderHook(
+      ({ enabled }: { readonly enabled: boolean }) => useLiveRepos({ db, enabled }),
+      { initialProps: { enabled: false } },
+    );
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(result.current.repos).toBeNull();
+    expect(reads).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    await waitFor(() => {
+      expect(ids(result.current.repos)).toEqual([1]);
+    });
+  });
+
   // Review L11: a broken database is not an empty library.
   it('reports a read that failed instead of an empty list', async () => {
     const db = testDb();

@@ -17,6 +17,7 @@ export interface LiveReposOptions {
   /** Above 0, writes are read at most once per this many milliseconds (during a sync). */
   readonly throttleMs?: number;
   readonly db?: RepoOrganizerDb;
+  readonly enabled?: boolean;
 }
 
 export interface LiveRepos {

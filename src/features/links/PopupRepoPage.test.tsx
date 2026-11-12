@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../tests/fixtures/corpus';
@@ -112,6 +112,22 @@ describe('the popup on a repository page', () => {
     // Code review L7: the toggle names the part it unfolded.
     const controlled = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
     expect(controlled?.contains(atlas)).toBe(true);
+  });
+
+  // Perf (2026-11-12, the user's report of a slow popup): on a repository page the popup reads
+  // that repository alone; the whole library, for the link form's destinations, only on unfolding.
+  it('reads only its repository, and the whole library once the link form unfolds', async () => {
+    const readAll = vi.spyOn(getDb().repos, 'toArray');
+    renderPopup('https://github.com/example-org/atlas');
+    const section = await repoSection();
+    expect(within(section).getByText(he['popup.repo.inLibrary'])).toBeDefined();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(readAll).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: he['popup.repo.linkToggle'] }));
+
+    expect(await screen.findByRole('checkbox', { name: 'example-org/atlas' })).toBeDefined();
+    expect(readAll).toHaveBeenCalled();
   });
 
   it('says to connect a token first, and opens the token settings', async () => {
