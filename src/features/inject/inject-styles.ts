@@ -130,6 +130,7 @@ const PIECES = `
   display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-inline-size: 0; overflow: hidden;
 }
 .ro-info > .ro-state { flex: 0 1 auto; }
+.ro-info:has(> .ro-summary) > .ro-state { max-inline-size: 50%; }
 .ro-summary {
   display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 6px;
   min-inline-size: 0; overflow: hidden;
