@@ -14,11 +14,16 @@ const VISIT = /^\d{1,16}$/u;
 
 /**
  * The route with a fresh visit mark, the moment `now`. A route with parameters already (the
- * "just saved" mark of saved-mark.ts) takes it after them.
+ * "just saved" mark of saved-mark.ts) takes it after them; code review L6: a mark it has, even a
+ * broken one, takes the new value in its place, so a route never carries two.
  */
 export function freshRoute(route: DashboardRoute, now: number): DashboardRoute {
-  const joint = route.includes('?') ? '&' : '?';
-  return `${route}${joint}${VISIT_PARAM}=${String(Math.trunc(now))}`;
+  const start = route.indexOf('?');
+  const path = start === -1 ? route : route.slice(0, start);
+  // A new list of this route's parameters: `set` replaces the first mark and drops any other.
+  const params = new URLSearchParams(start === -1 ? '' : route.slice(start + 1));
+  params.set(VISIT_PARAM, String(Math.trunc(now)));
+  return `${path}?${params.toString()}` as DashboardRoute;
 }
 
 /**
