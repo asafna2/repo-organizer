@@ -15,25 +15,36 @@ export interface OpenIntent {
   readonly notice?: SavedMark | null;
   /** Whether the details take the focus; yes by default. */
   readonly focus?: boolean;
+  /**
+   * Code review L1: an opening from elsewhere (the route, a save) brings its card into view; one
+   * by the user (a click, Enter) is in view already and moves nothing. No by default.
+   */
+  readonly reveal?: boolean;
 }
 
 interface OpenState {
   readonly id: number;
   readonly notice: SavedMark | null;
   readonly focus: boolean;
+  /** A new number for each opening that brings its card into view, else null. */
+  readonly reveal: number | null;
 }
 
 export function useOpenRepo(views: readonly RepoView[] | null) {
   const [state, setState] = useState<OpenState | null>(null);
   const listArea = useRef<HTMLElement>(null);
+  const reveals = useRef(0);
   const open = state === null ? null : (views?.find((view) => view.id === state.id) ?? null);
   const openRepo = useCallback((id: number, intent: OpenIntent = {}) => {
-    setState({ id, notice: intent.notice ?? null, focus: intent.focus ?? true });
+    reveals.current += intent.reveal === true ? 1 : 0;
+    const reveal = intent.reveal === true ? reveals.current : null;
+    setState({ id, notice: intent.notice ?? null, focus: intent.focus ?? true, reveal });
   }, []);
   const close = useCallback(() => {
     listArea.current?.querySelector<HTMLElement>(TAB_ORDER_ITEM)?.focus();
     setState(null);
   }, []);
   const notice = open === null ? null : (state?.notice ?? null);
-  return { open, notice, focus: state?.focus ?? true, openRepo, close, listArea };
+  const focus = state?.focus ?? true;
+  return { open, notice, focus, revealKey: state?.reveal ?? null, openRepo, close, listArea };
 }

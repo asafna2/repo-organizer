@@ -20,6 +20,14 @@ function topsOf(scrollTo: ReturnType<typeof vi.fn>): readonly number[] {
   return scrollTo.mock.calls.map(([options]) => (options as { top: number }).top);
 }
 
+/**
+ * The scrolls that move the page from its top, where every test starts: the virtualizer's own
+ * scroll to its first offset (0) as it mounts moves nothing.
+ */
+function movesOf(scrollTo: ReturnType<typeof vi.fn>): readonly number[] {
+  return topsOf(scrollTo).filter((top) => top !== 0);
+}
+
 /** A window scroll spy, on a page as tall as `height` (jsdom lays nothing out). */
 function watchScrolls(height: number) {
   const scrollTo = vi.fn();
@@ -63,10 +71,10 @@ describe('RepoGrid and the open card', () => {
     scrollTo.mockClear();
 
     rerender(grid(repos.toReversed(), repos[900]?.id ?? null));
-    expect(scrollTo).not.toHaveBeenCalled();
+    expect(movesOf(scrollTo)).toEqual([]);
 
     rerender(grid(repos.toReversed(), repos[900]?.id ?? null, 2));
-    expect(scrollTo).toHaveBeenCalled();
+    expect(movesOf(scrollTo).length).toBeGreaterThan(0);
   });
 
   // Code review L1: a card the user opens is in view already; the page never moves under the
@@ -77,7 +85,7 @@ describe('RepoGrid and the open card', () => {
     const { rerender } = renderIn('en', grid(repos, repos[900]?.id ?? null, null));
     rerender(grid(repos, repos[3]?.id ?? null, null));
 
-    expect(scrollTo).not.toHaveBeenCalled();
+    expect(movesOf(scrollTo)).toEqual([]);
   });
 
   it('leaves a card opened from elsewhere where it is when it is in view', () => {
@@ -85,7 +93,7 @@ describe('RepoGrid and the open card', () => {
     const repos = views(1000);
     renderIn('en', grid(repos, repos[3]?.id ?? null));
 
-    expect(scrollTo).not.toHaveBeenCalled();
+    expect(movesOf(scrollTo)).toEqual([]);
   });
 
   // E2E run of 2026-11-12: the details pane that opens beside a wide list takes its room, so the
@@ -117,7 +125,7 @@ describe('RepoGrid and the open card', () => {
     clock.mockReturnValue(start + 10_000);
     resizeTo(300);
 
-    expect(scrollTo).not.toHaveBeenCalled();
+    expect(movesOf(scrollTo)).toEqual([]);
   });
 
   it('brings a row opened from elsewhere into view in the compact list', () => {

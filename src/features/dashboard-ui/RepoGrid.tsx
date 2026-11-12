@@ -107,7 +107,7 @@ function listKeyHandler(
 }
 
 function CardGrid(props: RepoGridProps): ReactElement {
-  const { repos, currentId, onOpen, now, resetKey = '', selection } = props;
+  const { repos, currentId, onOpen, now, resetKey = '', selection, revealKey = null } = props;
   const { t } = useT();
   const listRef = useRef<HTMLUListElement>(null);
   const { width, offset } = useListGeometry(listRef);
@@ -122,7 +122,7 @@ function CardGrid(props: RepoGridProps): ReactElement {
   const onKeyDown = listKeyHandler(props, nav, (next) => {
     virtualizer.scrollToIndex(Math.floor(next / columns));
   });
-  useRevealOpen({ virtualizer, repos, openId: currentId, columns, measured: width > 0 });
+  useRevealOpen({ virtualizer, repos, openId: currentId, revealKey, columns, measured: width > 0 });
 
   return (
     <ul

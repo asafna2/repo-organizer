@@ -31,6 +31,8 @@ export interface LibraryPaneProps {
   readonly listMode: ListMode;
   readonly onListModeChange: (mode: ListMode) => void;
   readonly openId: number | null;
+  /** A new number for each opening from elsewhere, which brings its card into view (L1). */
+  readonly revealKey?: number | null;
   readonly onOpen: (id: number) => void;
   readonly now: number;
   readonly banner: ReactNode;
@@ -88,6 +90,7 @@ function Results({ onClear, selection, ...props }: ResultsProps) {
       repos={shown}
       mode={props.listMode}
       currentId={props.openId}
+      revealKey={props.revealKey ?? null}
       onOpen={props.onOpen}
       now={props.now}
       resetKey={viewKeyOf(props)}

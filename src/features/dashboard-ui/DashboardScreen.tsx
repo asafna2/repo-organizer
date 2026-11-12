@@ -276,7 +276,7 @@ function useRouteOpen(
   const { saved, visit, page, consumeSaved } = route;
   const open = useCallback(
     (id: number) => {
-      openRepo(id, { notice: saved });
+      openRepo(id, { notice: saved, reveal: true });
       if (saved !== null) {
         consumeSaved();
       }
@@ -295,13 +295,13 @@ function useRouteOpen(
 function useSavedOpenings(openRepo: ReturnType<typeof useOpenRepo>['openRepo']) {
   const fromSidebar = useCallback(
     (id: number, notice: SavedMark, focus: boolean) => {
-      openRepo(id, { notice, focus });
+      openRepo(id, { notice, focus, reveal: true });
     },
     [openRepo],
   );
   const fromPane = useCallback(
     (id: number, notice: SavedMark) => {
-      openRepo(id, { notice });
+      openRepo(id, { notice, reveal: true });
     },
     [openRepo],
   );
@@ -316,7 +316,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { effective, query, setQuery } = route;
   const shown = useShown(views, effective, now);
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
-  const { open, notice, focus, openRepo, close, listArea } = useOpenRepo(views);
+  const { open, notice, focus, revealKey, openRepo, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
   const { missing, waitKey } = useRouteOpen(route, views, openRepo);
   const saves = useSavedOpenings(openRepo);
@@ -330,7 +330,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const pane = {
     ...{ views, shown, facets, query, setQuery, now },
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
-    ...{ openId: open?.id ?? null, onOpen: openRepo, readFailed: failed },
+    ...{ openId: open?.id ?? null, revealKey, onOpen: openRepo, readFailed: failed },
     listsKnown: userData.listsKnown,
     forksKnown: userData.forksKnown,
     banner: <Banners {...props} />,

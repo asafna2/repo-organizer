@@ -112,8 +112,12 @@ function ListHeader({ withSelect }: { readonly withSelect: boolean }): ReactElem
   );
 }
 
-/** The virtual rows and the keyboard movement between them; the row in the tab order stays. */
-function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
+/**
+ * The virtual rows and the keyboard movement between them; the row in the tab order stays. The
+ * open row comes into view for an opening from elsewhere (use-reveal-open.ts).
+ */
+function useCompactRows(props: RepoGridProps) {
+  const { repos, resetKey = '', currentId, revealKey = null } = props;
   const listRef = useRef<HTMLUListElement>(null);
   const { width, offset } = useListGeometry(listRef);
   const nav = useGridNavigation({
@@ -127,14 +131,15 @@ function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
     ...{ count: repos.length, rowSize: ROW_HEIGHT, overscan: ROW_OVERSCAN },
     ...{ offset, keepRow: nav.focusIndex },
   });
-  return { listRef, width, offset, nav, virtualizer };
+  const measured = width > 0;
+  useRevealOpen({ virtualizer, repos, openId: currentId, revealKey, columns: 1, measured });
+  return { listRef, offset, nav, virtualizer };
 }
 
 export function CompactList(props: RepoGridProps): ReactElement {
-  const { repos, currentId, onOpen, now, resetKey = '', selection } = props;
+  const { repos, currentId, onOpen, now, selection } = props;
   const { t } = useT();
-  const { listRef, width, offset, nav, virtualizer } = useCompactRows(repos, resetKey);
-  useRevealOpen({ virtualizer, repos, openId: currentId, columns: 1, measured: width > 0 });
+  const { listRef, offset, nav, virtualizer } = useCompactRows(props);
 
   return (
     <div className="border-[1.5px] border-card-border">
