@@ -146,6 +146,12 @@ export interface PanelSlot {
   readonly placement: 'before' | 'after';
 }
 
+/** Where the toolbar of a list page goes, and the "Show" button of a hidden one: before the list. */
+export function findToolbarSlot(cards: readonly RepoCard[]): PanelSlot | null {
+  const list = findListSlot(cards);
+  return list === null ? null : { anchor: list, placement: 'before' };
+}
+
 /**
  * Where the panel of a repository page goes. Code review M3: never inside GitHub's React root (a
  * host there breaks its hydration, and the subtree may be rendered again), so before the

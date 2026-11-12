@@ -1,0 +1,126 @@
+// Try-out 2026-11-12, logged in: on the user's logged-in repository page nothing of the extension
+// showed, nor the toolbar of the logged-in stars tab. Both pieces were in the page, beside a box in
+// a flex row of GitHub's logged-in layouts, where an item takes the size of its content and the
+// size container of a piece's frame gives it none: no width at all. These pages are synthetic
+// models of those layouts of 2026-11 (no React root element around the title, whose header sits in
+// a wrapping flex row; the starred list in a flex row), with the layout styles inline so a real
+// layout engine draws them. Each piece takes the width of the box it goes before and keeps its
+// fixed height (D56), and the panel's head lines up with the title, as on the anonymous page.
+import type { Locator, Page } from '@playwright/test';
+import { en } from '../../src/shared/i18n/en';
+import { pieceBox, pieceTexts } from './closed-shadow';
+import { expect, test } from './fixtures';
+import { serveGitHub } from './github-pages';
+import { startMockGitHub, type MockGitHub } from './mock-github-server';
+import { connectMockToken, waitForRepos } from './onboarding';
+
+const DATASET = { starred: 3, owned: 2 };
+const COUNT = DATASET.starred + DATASET.owned;
+const REPO = 'https://github.com/example-org/atlas-00000';
+const STARS = 'https://github.com/example-user?tab=stars';
+const WIDE = { width: 1280, height: 800 };
+
+let github: MockGitHub | null = null;
+
+test.beforeAll(async () => {
+  github = await startMockGitHub(DATASET);
+});
+
+test.afterAll(async () => {
+  await github?.close();
+});
+
+function githubPage(body: string): string {
+  return (
+    '<!doctype html><html lang="en" data-color-mode="light" data-light-theme="light" ' +
+    'data-dark-theme="dark"><head><meta name="user-login" content="example-user">' +
+    `<title>GitHub</title></head><body style="margin: 0">${body}</body></html>`
+  );
+}
+
+const TITLE_ROW =
+  '<div style="padding: 16px 0; border-bottom: 1px solid #d0d7de">' +
+  '<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px">' +
+  '<div id="repo-title-component"><div style="display: flex; align-items: center">' +
+  '<div itemprop="name" title="atlas-00000"><strong>' +
+  '<a href="/example-org/atlas-00000">atlas-00000</a></strong></div><span>Public</span>' +
+  '</div></div></div></div>';
+
+/** The logged-in repository page: the header, 32px in at its sides, in a wrapping flex row. */
+const REPO_PAGE = githubPage(
+  '<main id="ui-service-main-content"><div id="layout" style="max-width: 1280px; margin: 0 auto">' +
+    '<div id="row" style="display: flex; flex-wrap: wrap">' +
+    '<header style="width: 100%; padding: 0 32px; box-sizing: border-box">' +
+    `${TITLE_ROW}</header>` +
+    '<div style="flex: 1 1 100%; padding: 16px 32px"><p>README</p></div></div></div></main>',
+);
+
+function card(fullName: string): string {
+  return `<div><h3><a href="/${fullName}">${fullName}</a></h3><p>A repository.</p></div>`;
+}
+
+/** The logged-in stars tab: the starred list in a flex row, inside a turbo-frame. */
+const STARS_TAB = githubPage(
+  '<main><div style="max-width: 1280px; margin: 0 auto; padding: 0 32px">' +
+    '<turbo-frame id="user-starred-repos" style="display: block">' +
+    '<div id="row" style="display: flex"><div style="width: 100%">' +
+    `${card('example-org/atlas-00000')}${card('example-org/beacon-00001')}</div></div>` +
+    '</turbo-frame></div></main>',
+);
+
+function pageFor(url: URL): string | null {
+  if (url.pathname === '/example-org/atlas-00000') {
+    return REPO_PAGE;
+  }
+  return url.pathname === '/example-user' && url.searchParams.get('tab') === 'stars'
+    ? STARS_TAB
+    : null;
+}
+
+async function boxOf(locator: Locator): Promise<{ readonly x: number; readonly width: number }> {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error('The element has no box.');
+  }
+  return { x: Math.round(box.x), width: Math.round(box.width) };
+}
+
+async function heightOf(site: Page, kind: string): Promise<number> {
+  const box = await site.locator(`[data-repo-organizer="${kind}"]`).boundingBox();
+  return Math.round(box?.height ?? 0);
+}
+
+test('draws the panel and the stars toolbar in the flex rows of the logged-in layouts', async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  await serveGitHub(context, pageFor);
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  const site = await context.newPage();
+  await site.setViewportSize(WIDE);
+  const texts = (kind: string) => async () => (await pieceTexts(site, kind)).join(' | ');
+
+  // The repository page: the panel goes before the row, as wide as the layout, 56px closed.
+  await site.goto(REPO);
+  const panel = site.locator('[data-repo-organizer="panel"]');
+  await expect(panel).toHaveCount(1);
+  await expect.poll(texts('panel')).toContain(en['inject.state.inLibrary']);
+  const layout = await boxOf(site.locator('#layout'));
+  expect(await boxOf(panel)).toEqual(layout);
+  expect(await heightOf(site, 'panel')).toBe(56);
+  // Its head starts where the title does: GitHub's 32px at the sides, `ro-page`'s own.
+  const head = await pieceBox(site, 'panel', 'ro-panel-head');
+  const title = await boxOf(site.locator('#repo-title-component'));
+  expect(Math.round(head.left)).toBe(title.x);
+
+  // The stars tab: the toolbar goes before the row, as wide as the frame, 54px high.
+  await site.goto(STARS);
+  const toolbar = site.locator('[data-repo-organizer="toolbar"]');
+  await expect(toolbar).toHaveCount(1);
+  await expect.poll(texts('toolbar')).toContain('2 repos on this page');
+  expect(await boxOf(toolbar)).toEqual(await boxOf(site.locator('#user-starred-repos')));
+  expect(await heightOf(site, 'toolbar')).toBe(54);
+});
