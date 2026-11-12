@@ -49,4 +49,14 @@ describe('useGrace', () => {
     rerender({ current: null });
     expect(result.current).toBe(false);
   });
+
+  // Code review L11: a page that goes away leaves no timer behind.
+  it('stops its timer when it goes away', () => {
+    const { unmount } = renderGrace('a');
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
