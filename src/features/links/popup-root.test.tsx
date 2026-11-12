@@ -1,4 +1,3 @@
-import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '@/shared/i18n/en';
@@ -30,14 +29,15 @@ describe('popupRootOptions', () => {
     }
     const log = createLogger({ dev: false });
     const report = vi.fn();
+    // React's act() rethrows a render error at its end; the popup runs outside act, as here.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
     const root = createRoot(container, popupRootOptions({ logger: log, report }));
 
-    await act(async () => {
-      root.render(<Broken />);
-      await Promise.resolve();
-    });
+    root.render(<Broken />);
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe(en['popup.loadFailed']);
+    await vi.waitFor(() => {
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(en['popup.loadFailed']);
+    });
     expect(container.children).toHaveLength(1);
     expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
     expect(log.entries()).toEqual([

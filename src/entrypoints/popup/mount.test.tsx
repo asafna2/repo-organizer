@@ -1,4 +1,3 @@
-import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '@/shared/i18n/en';
 import { trackEarly } from '@/shared/messaging/early-request';
@@ -30,14 +29,15 @@ describe('mountPopup', () => {
   it('says so in the page when the popup fails while it draws, and tells the browser', async () => {
     const report = vi.fn();
     vi.stubGlobal('reportError', report);
+    // React's act() rethrows a render error at its end; the popup runs outside act, as here.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
 
-    await act(async () => {
-      mountPopup(noAnswer());
-      await Promise.resolve();
+    mountPopup(noAnswer());
+
+    await vi.waitFor(() => {
+      const alert = document.querySelector('#root [role="alert"]');
+      expect(alert?.textContent).toBe(en['popup.loadFailed']);
     });
-
-    const alert = document.querySelector('#root [role="alert"]');
-    expect(alert?.textContent).toBe(en['popup.loadFailed']);
     expect(report).toHaveBeenCalledOnce();
   });
 
