@@ -11,6 +11,8 @@
 // are marked and cannot be picked), since the bar on github.com never says it (UI review L-3).
 // Code review L-D (PickerMoreRows.tsx): when "Load more" leaves after the last page or the cap, the
 // focus it had goes to the first new row that can be picked, or to the cap message.
+// The user's question (2026-11-12): when a top-level folder of the owner's name exists, the folder
+// choice names it as the existing folder the import fills (D47), not a new one.
 import { useId, useLayoutEffect, useRef, type ReactElement } from 'react';
 import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import { useT } from '@/shared/i18n/use-t';
@@ -36,6 +38,8 @@ export interface OwnerPickerProps {
   readonly choices: ImportChoices;
   readonly onChoicesChange: (choices: ImportChoices) => void;
   readonly showHidden: boolean;
+  /** A live top-level folder of the owner's name exists: the import fills it (D47). */
+  readonly ownerFolderExists: boolean;
   readonly onShowHiddenChange: (show: boolean) => void;
   readonly onPreview: (shown: readonly OwnerRepoRow[]) => void;
   /** Reads the next page of the owner's repositories. */
@@ -150,7 +154,11 @@ function ModeRow(props: OwnerPickerProps): ReactElement {
             }}
             className={CHECK}
           />
-          <span>{t('ownerImport.folder', { login: props.login })}</span>
+          <span>
+            {t(props.ownerFolderExists ? 'ownerImport.folderExisting' : 'ownerImport.folder', {
+              login: props.login,
+            })}
+          </span>
         </label>
       </div>
       {canWriteStars ? null : <NoStarWriteNote onChangeToken={props.onChangeToken} />}

@@ -63,6 +63,8 @@ export const importPreviewSchema = z.strictObject({
   }),
   /** The folders the import creates: the owner's, unless a top-level one has that name. */
   createFolders: z.array(z.string().min(1).max(FOLDER_NAME_MAX)).max(1).readonly(),
+  /** The owner's folder when a live top-level one of that name is reused instead (D47). */
+  reuseFolder: z.string().min(1).max(FOLDER_NAME_MAX).nullable(),
   canWriteStars: z.boolean(),
   /** When the last star could start within the shared budget (PRD 3.8); null without stars. */
   estimatedDoneAt: isoDateTimeSchema.nullable(),

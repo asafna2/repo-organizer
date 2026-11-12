@@ -3,9 +3,11 @@
 // button on github.com only opens this route). The login is checked before anything is asked.
 // An earlier import of this owner that is not undone shows first, with its progress and undo.
 // Then the picker; "Preview" asks `owner/import` with nothing written; "Import" starts the batch,
-// whose progress and undo follow.
+// whose progress and undo follow. The picker's folder choice says whether the owner's folder is
+// new or the existing one the import fills (D47), read live from the database.
 import { useEffect, useState, type ReactElement } from 'react';
 import { isGitHubLogin } from '@/features/inject/page-detect';
+import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
@@ -20,12 +22,15 @@ import { EMPTY_CHOICES, importItemsOf } from './import-choices';
 import { ImportPreview } from './ImportPreview';
 import { ImportProgress } from './ImportProgress';
 import { OwnerPicker } from './OwnerPicker';
+import { useOwnerFolderExists } from './use-owner-folder';
 import { useOwnerListing } from './use-owner-listing';
 
 export interface OwnerImportRouteProps {
   readonly login: string;
   /** Goes to a dashboard route (the token step, to change a token without Starring write). */
   readonly onNavigate: (route: string) => void;
+  /** The shared database by default (the owner's folder is read from it). */
+  readonly db?: RepoOrganizerDb;
 }
 
 type Step =
@@ -128,12 +133,13 @@ function PreviewStep(props: {
   );
 }
 
-function ImportFlow({ login, onNavigate }: OwnerImportRouteProps): ReactElement {
+function ImportFlow({ login, onNavigate, db }: OwnerImportRouteProps): ReactElement {
   const now = useNow();
   const [reload, setReload] = useState(0);
   const { listing, loadMore } = useOwnerListing(login, reload);
   const [choices, setChoices] = useState(EMPTY_CHOICES);
   const [showHidden, setShowHidden] = useState(false);
+  const ownerFolderExists = useOwnerFolderExists(login, db);
   const flow = useImportFlow(login);
   const { step } = flow;
   const again = (): void => {
@@ -163,7 +169,7 @@ function ImportFlow({ login, onNavigate }: OwnerImportRouteProps): ReactElement 
   return (
     <>
       <OwnerPicker
-        {...{ login, listing, choices, showHidden, busy: flow.busy }}
+        {...{ login, listing, choices, showHidden, ownerFolderExists, busy: flow.busy }}
         onChoicesChange={setChoices}
         onShowHiddenChange={setShowHidden}
         onPreview={preview}
