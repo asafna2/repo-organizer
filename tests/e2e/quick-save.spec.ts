@@ -92,10 +92,14 @@ test('saves the repo of a github page from the popup and opens its details at on
   expect((await dialog.boundingBox())?.height).toBeLessThanOrEqual(600);
   await popup.screenshot({ path: test.info().outputPath('popup-repo-page.png') });
 
+  // Code review M3: the background saves and opens the dashboard; the popup closes itself.
   await section.getByRole('button', { name: en['popup.repo.save'] }).click();
 
-  await expect(page).toHaveURL(new RegExp(`#/repo/${KEPT}\\?saved=new&at=\\d+$`, 'u'));
   await expectOpenDetails(page, KEPT);
+  // Code review M1: the details read the "just saved" mark once and take it off the route, so a
+  // reload or Back does not repeat the notice; the visit mark stays.
+  await expect(page).toHaveURL(new RegExp(`#/repo/${KEPT}\\?at=\\d+$`, 'u'));
+  expect(page.url()).not.toContain('saved=');
   await page.screenshot({ path: test.info().outputPath('drawer-light.png') });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: test.info().outputPath('drawer-dark.png') });
@@ -143,4 +147,6 @@ test('opens the details on its own after a save from the sidebar', async ({
 
   await expect(form.getByRole('status')).toContainText(HARBOR);
   await expectOpenDetails(page, HARBOR);
+  // Code review M2: the details opened on their own; the user may go on typing the next name.
+  await expect(field).toBeFocused();
 });
