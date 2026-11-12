@@ -4,6 +4,8 @@ import { folderFixture } from '../../../tests/fixtures/folders';
 import { playBackground } from '../../../tests/support/background';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { plain, renderIn } from '../../../tests/support/ui';
+import { testStoreDeps } from '../../../tests/support/user-data';
+import { createFolderStore } from '@/features/folders/folder-store';
 import { logger } from '@/shared/logger';
 import { OwnerImportRoute } from './OwnerImportRoute';
 
@@ -11,12 +13,20 @@ import { OwnerImportRoute } from './OwnerImportRoute';
 // warning?" An owner import fills a live top-level folder of the owner's name instead of making a
 // second one (D47; the key the plan compares: case and spaces aside), and the picker's folder
 // choice says so, read live from the database: a folder made or deleted meanwhile shows at once.
+// Code review L5: a later read that fails keeps the last answer, and the warning says why. L6:
+// the choice is busy (aria-busy) until the first read, so a test waits for that read.
 
 const LOGIN = 'example-team';
 const NEW = `Put them in a new folder named ${LOGIN}`;
 const EXISTING = `Put them in your existing folder ${LOGIN}`;
+const WARNING = 'The folders could not be read for the owner import.';
 
 const testDb = setupTestDb();
+
+/** What IndexedDB rejects with when a read fails. */
+class UnknownError extends Error {
+  override name = 'UnknownError';
+}
 
 const ROW = {
   id: 1,
@@ -43,8 +53,17 @@ function renderRoute(db = testDb()): void {
   renderIn('en', <OwnerImportRoute login={LOGIN} onNavigate={vi.fn()} db={db} />);
 }
 
-const folderBox = (label: string) =>
-  screen.findByRole<HTMLInputElement>('checkbox', { name: (name) => plain(name) === label });
+/** The folder choice named `label`, once the folders were read: no longer busy. */
+async function folderBox(label: string): Promise<HTMLInputElement> {
+  const box = await screen.findByRole<HTMLInputElement>('checkbox', {
+    name: (name) => plain(name) === label,
+    busy: false,
+  });
+  expect(box.getAttribute('aria-busy')).toBe('false');
+  return box;
+}
+
+const quietWarn = () => vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
 describe('OwnerImportRoute, the folder named after the owner', () => {
   it('offers the existing folder when a live top-level folder has that name', async () => {
@@ -71,22 +90,40 @@ describe('OwnerImportRoute, the folder named after the owner', () => {
     });
     expect(await folderBox(EXISTING)).toBeTruthy();
 
+    // The app deletes a folder as a tombstone (D42), never by removing the row.
+    const folders = createFolderStore(db, testStoreDeps(db, 'folder'));
     await act(async () => {
-      await db.folders.delete('mine');
+      expect((await folders.remove('mine')).success).toBe(true);
     });
     expect(await folderBox(NEW)).toBeTruthy();
   });
 
-  it('offers a new folder, and logs a warning, when the folders cannot be read', async () => {
+  it('offers a new folder, and says why, when the first read fails', async () => {
     const db = testDb();
     await db.folders.bulkPut([folderFixture('mine', { name: LOGIN })]);
-    vi.spyOn(db.folders, 'toArray').mockRejectedValue(new Error('The database is broken.'));
-    const warn = vi.spyOn(logger, 'warn');
+    vi.spyOn(db.folders, 'toArray').mockRejectedValue(new UnknownError('The read failed.'));
+    const warn = quietWarn();
     renderRoute(db);
 
     expect(await folderBox(NEW)).toBeTruthy();
-    await waitFor(() => {
-      expect(warn).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(WARNING, { reason: 'UnknownError' });
+  });
+
+  it('keeps the existing folder when a later read fails, and says why', async () => {
+    const db = testDb();
+    await db.folders.bulkPut([folderFixture('mine', { name: LOGIN })]);
+    const warn = quietWarn();
+    renderRoute(db);
+    expect(await folderBox(EXISTING)).toBeTruthy();
+
+    vi.spyOn(db.folders, 'toArray').mockRejectedValue(new UnknownError('The read failed.'));
+    await act(async () => {
+      await db.folders.put(folderFixture('work'));
     });
+    await waitFor(() => {
+      expect(warn).toHaveBeenCalledExactlyOnceWith(WARNING, { reason: 'UnknownError' });
+    });
+
+    expect(await folderBox(EXISTING)).toBeTruthy();
   });
 });
