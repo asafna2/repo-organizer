@@ -59,7 +59,8 @@ export function DashboardFooter(): ReactElement {
   const { t } = useT();
   const { version } = browser.runtime.getManifest();
   return (
-    <footer className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-7 py-4 text-[13px] text-ink2">
+    // Code review L9: one line is exactly --ro-footer-h tall, which the details column leaves free.
+    <footer className="flex min-h-(--ro-footer-h) flex-wrap items-center gap-x-6 gap-y-1 border-t border-line px-7 py-2 text-[13px] text-ink2">
       <p>{t('app.privacy')}</p>
       <p className="ms-auto">{t('app.version', { version })}</p>
     </footer>
