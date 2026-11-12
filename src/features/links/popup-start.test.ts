@@ -63,10 +63,11 @@ describe('startPopup', () => {
     async (lang, says) => {
       page(lang);
       const log = createLogger({ dev: false });
+      const report = vi.fn();
       const loadMain = failing(new TypeError('Failed to fetch dynamically imported module'));
 
       await expect(
-        startPopup({ ask: () => Promise.resolve(ANSWER), loadMain, logger: log }),
+        startPopup({ ask: () => Promise.resolve(ANSWER), loadMain, logger: log, report }),
       ).resolves.toBeUndefined();
 
       const root = document.getElementById('root');
@@ -74,10 +75,40 @@ describe('startPopup', () => {
       const alert = root?.querySelector('[role="alert"]');
       expect(alert?.textContent).toBe(says);
       expect(log.entries()).toEqual([
-        expect.objectContaining({ level: 'error', context: { error: 'TypeError' } }),
+        expect.objectContaining({
+          level: 'error',
+          context: { error: 'TypeError', message: 'Failed to fetch dynamically imported module' },
+        }),
       ]);
     },
   );
+
+  // Code review P2-L2: a production build keeps no log after the popup closes, so the failure goes
+  // to the browser too (the Errors list of chrome://extensions, with its stack); the log keeps the
+  // error's name and its message, without the query or the fragment of an address in it.
+  it('hands the failure to the browser, and logs its message without an address query', async () => {
+    const log = createLogger({ dev: false });
+    const report = vi.fn();
+    const error = new TypeError(
+      'Failed to fetch dynamically imported module: ' +
+        'chrome-extension://abcdef/chunks/mount-1a2b.js?v=3&access=secret#part (see https://example.com/x?y=1)',
+    );
+
+    await startPopup({
+      ask: () => Promise.resolve(ANSWER),
+      loadMain: failing(error),
+      logger: log,
+      report,
+    });
+
+    expect(report).toHaveBeenCalledExactlyOnceWith(error);
+    expect(log.entries()[0]?.context).toEqual({
+      error: 'TypeError',
+      message:
+        'Failed to fetch dynamically imported module: ' +
+        'chrome-extension://abcdef/chunks/mount-1a2b.js (see https://example.com/x',
+    });
+  });
 
   it('says so in the page when the main part throws as it starts, without #root', async () => {
     page('he', false);
@@ -85,27 +116,34 @@ describe('startPopup', () => {
       throw new Error('The popup page has no #root element.');
     };
     const log = createLogger({ dev: false });
+    const report = vi.fn();
 
     await startPopup({
       ask: () => Promise.resolve(ANSWER),
       loadMain: () => Promise.resolve({ mountPopup }),
       logger: log,
+      report,
     });
 
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(he['popup.loadFailed']);
     expect(log.entries()).toHaveLength(1);
+    expect(report).toHaveBeenCalledOnce();
   });
 
-  it('speaks the default language when the page names another', async () => {
+  it('speaks the default language when the page names another, and logs a thrown non-error', async () => {
     page('fr');
+    const log = createLogger({ dev: false });
 
     await startPopup({
       ask: () => Promise.resolve(ANSWER),
-      loadMain: failing(new Error('broken')),
-      logger: createLogger({ dev: false }),
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- not an Error.
+      loadMain: () => Promise.reject('broken'),
+      logger: log,
+      report: vi.fn(),
     });
 
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(he['popup.loadFailed']);
+    expect(log.entries()[0]?.context).toEqual({ error: 'string', message: '' });
   });
 });
 

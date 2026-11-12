@@ -6,6 +6,7 @@
 // script carries (popup-boot catalogs: the app's catalogs come with the main part), instead of the
 // text-free skeleton forever; the failure is logged by the error's name, and nothing is left to
 // reject. The DOM is written with text nodes only.
+import type { RootOptions } from 'react-dom/client';
 import { popupBootEn } from '@/shared/i18n/catalog/popup-boot.en';
 import { popupBootHe } from '@/shared/i18n/catalog/popup-boot.he';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/shared/i18n/locale';
@@ -16,12 +17,20 @@ export interface PopupMain {
   readonly mountPopup: (tab: EarlyRequest) => void;
 }
 
-export interface PopupStartDeps {
+export interface PopupFailureDeps {
+  readonly logger?: Logger;
+  readonly report?: (error: unknown) => void;
+}
+
+export interface PopupStartDeps extends PopupFailureDeps {
   /** Sends the ask for the tab (`capture/activeTab`), raw. */
   readonly ask: () => Promise<EarlyAnswer>;
   /** Loads the popup's main part (a dynamic import in the entrypoint). */
   readonly loadMain: () => Promise<PopupMain>;
-  readonly logger?: Logger;
+}
+
+export function popupRootOptions(deps: PopupFailureDeps = {}): RootOptions {
+  return Object.keys(deps).length < 0 ? { identifierPrefix: 'popup' } : {};
 }
 
 const LOAD_FAILED: Readonly<Record<Locale, string>> = {
