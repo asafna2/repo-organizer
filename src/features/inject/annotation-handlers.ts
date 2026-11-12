@@ -22,7 +22,7 @@ import type {
   SenderInfo,
   SenderKind,
 } from '@/shared/messaging/protocol';
-import type { ContentBudget } from '@/shared/messaging/content-budget';
+import { createContentBudget, type ContentBudget } from '@/shared/messaging/content-budget';
 import { DASHBOARD_ROUTE, TAG_SEARCH_MAX } from '@/shared/messaging/protocol-inject';
 import type { HandlerContext, MessageHandlers } from '@/shared/messaging/router';
 import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
@@ -64,12 +64,24 @@ async function searchTags(tags: TagStore, query: string, limit: number): Promise
 
 /**
  * The viewer's own stars or repositories tab. Security review LOW-3: a repository page asks for no
- * summary (its closed panel shows only the library state, `annotations/state`, since D56 of round
- * 3; notes, links and tags wait for "Show details"), so it gets none.
+ * badge summary. Its closed panel has the library state (`annotations/state`, D56), whose summary
+ * since D59 is what the head draws: at most four folders and tags, a count and the note flag,
+ * never the note or the links, which wait for "Show details".
  */
 function mayReadSummaries(sender: SenderInfo, viewerLogin: string | null): boolean {
   const page = detectPage(sender.url ?? '', viewerLogin);
   return page.kind === 'stars-tab' || page.kind === 'repos-tab';
+}
+
+/**
+ * Security review R5-M1: whether a library state may carry the summary of `fullName`: a tab gets
+ * it for at most 5 distinct repositories a minute (a repeat is free), then membership only.
+ */
+function mayName(names: ContentBudget, { sender }: HandlerContext, fullName: string): boolean {
+  const tabId = sender.tab?.id;
+  return (
+    tabId !== undefined && names.admit({ tabId, costs: ['names'], key: fullName.toLowerCase() })
+  );
 }
 
 async function updateAnnotation(
@@ -133,6 +145,7 @@ export function createAnnotationHandlers(
   const storeDeps = deps.storeDeps ?? {};
   const open = deps.openDashboard ?? openDashboard;
   const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
+  const names = deps.names ?? createContentBudget();
   return {
     'annotations/byFullNames': async ({ fullNames }, { sender }) =>
       mayReadSummaries(sender, await viewerLogin())
@@ -145,7 +158,7 @@ export function createAnnotationHandlers(
     // Round 3, D56: membership and fork status for the closed panel, for the page's own repo.
     'annotations/state': async ({ fullName }, context) =>
       isSenderRepoPage(context.sender, fullName)
-        ? ok(await loadLibraryState(db, fullName))
+        ? ok(await loadLibraryState(db, fullName, () => mayName(names, context, fullName)))
         : err('errors.inject.otherPage'),
     'annotations/update': (change, context) => updateAnnotation(db, storeDeps, change, context),
     'tags/search': async ({ query, limit }) => {

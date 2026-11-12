@@ -110,7 +110,7 @@ export type ForkView = z.output<typeof forkViewSchema>;
  */
 export const SUMMARY_ITEMS_MAX = 4;
 /** The largest count of the folders and tags past the drawn ones. */
-const SUMMARY_MORE_MAX = 1000;
+export const SUMMARY_MORE_MAX = 1000;
 
 /** A folder (by its own name) or a tag of the repository of the page (D59). */
 export const summaryItemSchema = z.discriminatedUnion('kind', [

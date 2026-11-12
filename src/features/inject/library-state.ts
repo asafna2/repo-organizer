@@ -3,12 +3,23 @@
 // (annotations.ts `findLibraryEntries`: an active starred or owned row, or a live save), and the
 // fork status of the user's item 17: the repository's own, when it is one of the viewer's forks,
 // and the one of the viewer's fork of it, found by the upstream's name (`parentKey`). Only a
-// status GitHub could compare counts, and only for a fork the viewer still owns. D59: the summary
-// of a repository in the library (stub until the summary is built).
+// status GitHub could compare counts, and only for a fork the viewer still owns. D59 (try-out
+// 2026-11-12, the user's choice): for a repository in the library also the summary its head
+// draws, when `mayName` allows it (security review R5-M1, a tab's budget of names): its first
+// live folders (by their own names) and tags, how many more there are, never which, and whether
+// it has a note. The note itself and the links still wait for "Show details" (annotations/get).
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { ForkStatus, Repo } from '@/shared/db/types';
-import type { ForkView, LibraryState } from '@/shared/messaging/protocol-inject';
-import { findLibraryEntries } from './annotations';
+import type { Folder, ForkStatus, Repo } from '@/shared/db/types';
+import {
+  SUMMARY_ITEMS_MAX,
+  SUMMARY_MORE_MAX,
+  type ForkView,
+  type LibraryState,
+  type LibrarySummary,
+  type SummaryItem,
+} from '@/shared/messaging/protocol-inject';
+import { isLive } from '@/shared/sync-meta/sync-meta';
+import { findLibraryEntries, tagsByRepo } from './annotations';
 
 function isOwnFork(row: Repo | null | undefined): row is Repo {
   return (
@@ -30,20 +41,62 @@ async function upstreamForkOf(db: RepoOrganizerDb, fullName: string): Promise<Fo
   return viewOf(own);
 }
 
-/** The library state of the repository `fullName` (see the file comment). */
+/** The live folders that hold repository `repoId` through a live membership, by name. */
+async function foldersOf(db: RepoOrganizerDb, repoId: number): Promise<readonly SummaryItem[]> {
+  const items = await db.folderItems.where('repoId').equals(repoId).filter(isLive).toArray();
+  const folders = await db.folders.bulkGet(items.map((item) => item.folderId));
+  return folders
+    .filter((folder): folder is Folder => folder !== undefined && isLive(folder))
+    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .map((folder) => ({ kind: 'folder', id: folder.id, name: folder.name }));
+}
+
+/** D59, R5-M1: what the head of repository `repoId` of the library draws, and nothing more. */
+async function summaryOf(db: RepoOrganizerDb, repoId: number): Promise<LibrarySummary> {
+  const [folders, tags, note] = await Promise.all([
+    foldersOf(db, repoId),
+    tagsByRepo(db, [repoId]),
+    db.notes.get(repoId),
+  ]);
+  const tagItems = (tags.get(repoId) ?? []).map((tag): SummaryItem => ({ kind: 'tag', ...tag }));
+  const items = [...folders, ...tagItems];
+  return {
+    items: items.slice(0, SUMMARY_ITEMS_MAX),
+    moreCount: Math.min(Math.max(items.length - SUMMARY_ITEMS_MAX, 0), SUMMARY_MORE_MAX),
+    hasNote: note !== undefined && isLive(note) && note.body.trim() !== '',
+  };
+}
+
+function stateTables(db: RepoOrganizerDb) {
+  return [
+    db.repos,
+    db.savedRepos,
+    db.forkStatus,
+    db.folderItems,
+    db.folders,
+    db.repoTags,
+    db.tags,
+    db.notes,
+  ];
+}
+
+/**
+ * The library state of the repository `fullName` (see the file comment). `mayName` is asked only
+ * for a repository in the library, so a tab spends its budget of names on those alone.
+ */
 export function loadLibraryState(
   db: RepoOrganizerDb,
   fullName: string,
-  withSummary = true,
+  mayName: () => boolean = () => true,
 ): Promise<LibraryState> {
-  return db.transaction('r', [db.repos, db.savedRepos, db.forkStatus], async () => {
+  return db.transaction('r', stateTables(db), async () => {
     const [entry] = await findLibraryEntries(db, [fullName]);
     const ownFork = entry !== undefined && isOwnFork(entry.row);
     return {
       inLibrary: entry !== undefined,
       fork: ownFork ? viewOf(await db.forkStatus.get(entry.repoId)) : null,
       upstreamFork: await upstreamForkOf(db, fullName),
-      summary: withSummary ? null : null,
+      summary: entry !== undefined && mayName() ? await summaryOf(db, entry.repoId) : null,
     };
   });
 }

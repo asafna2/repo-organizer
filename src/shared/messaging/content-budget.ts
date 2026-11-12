@@ -77,7 +77,7 @@ interface Spent extends ContentSpend {
   readonly at: number;
 }
 
-/** The costs counted one by one; `lookup` and `state` count distinct names only. */
+/** The costs counted one by one; `lookup`, `state` and `names` count distinct names only. */
 const COUNT_LIMIT_OF: Readonly<Partial<Record<ContentCost, keyof ContentBudgetLimits>>> = {
   write: 'writes',
   token: 'tokenReads',
@@ -85,7 +85,7 @@ const COUNT_LIMIT_OF: Readonly<Partial<Record<ContentCost, keyof ContentBudgetLi
   report: 'reports',
 };
 
-const NAMED_ONLY: readonly ContentCost[] = ['lookup', 'state'];
+const NAMED_ONLY: readonly ContentCost[] = ['lookup', 'state', 'names'];
 
 function countOf(spent: readonly Spent[], cost: ContentCost): number {
   return spent.filter((entry) => entry.costs.includes(cost)).length;
@@ -125,7 +125,8 @@ function fits(recent: readonly Spent[], spend: ContentSpend, limits: ContentBudg
     !tooManyKeys(ofTab, spend, 'write', limits.repos) &&
     !tooManyKeys(ofTab, spend, 'lookup', limits.lookupOwners) &&
     !tooManyKeys(recent, spend, 'lookup', limits.lookupOwnersAllTabs) &&
-    !tooManyKeys(ofTab, spend, 'state', limits.stateRepos)
+    !tooManyKeys(ofTab, spend, 'state', limits.stateRepos) &&
+    !tooManyKeys(ofTab, spend, 'names', limits.nameRepos)
   );
 }
 
