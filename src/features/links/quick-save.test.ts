@@ -21,10 +21,10 @@ describe('quickSaveFailureOf', () => {
   it('sends a missing or refused token to the token settings, and the rest to a message', () => {
     expect(quickSaveFailureOf({ messageKey: 'errors.saved.noToken' }).kind).toBe('token');
     expect(quickSaveFailureOf({ messageKey: 'errors.github.auth' }).kind).toBe('token');
-    expect(quickSaveFailureOf({ messageKey: 'errors.saved.network' })).toEqual({
-      kind: 'other',
-      failure: { messageKey: 'errors.saved.network' },
-    });
+    // Code review M3: flat, as the answer of `saved/quickSave` carries it.
+    expect(
+      quickSaveFailureOf({ messageKey: 'errors.saved.notFound', params: { name: 'a/b' } }),
+    ).toEqual({ kind: 'other', messageKey: 'errors.saved.notFound', params: { name: 'a/b' } });
   });
 });
 
@@ -40,7 +40,7 @@ describe('quickSaveRepo', () => {
 
     expect(result).toEqual({
       success: false,
-      error: { kind: 'other', failure: { messageKey: 'errors.userData.storage' } },
+      error: { kind: 'other', messageKey: 'errors.userData.storage' },
     });
   });
 
@@ -55,6 +55,6 @@ describe('quickSaveRepo', () => {
       'example-org/atlas',
     );
 
-    expect(result.success ? null : result.error.failure.messageKey).toBe('errors.userData.storage');
+    expect(result.success ? null : result.error.messageKey).toBe('errors.userData.storage');
   });
 });

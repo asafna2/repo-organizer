@@ -1,20 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../tests/fixtures/corpus';
-import { repoGraph, repoNodeJson } from '../../../tests/fixtures/repo-nodes';
-import { GRAPHQL_URL, repoGraphHandler } from '../../../tests/msw/handlers/github-graphql';
-import { TEST_API, rateLimitHeaders } from '../../../tests/msw/handlers/github-rest';
-import { server } from '../../../tests/msw/server';
-import { TEST_TOKEN } from '../../../tests/support/github-client';
+import { playBackground, type SeenMessage } from '../../../tests/support/background';
 import { plain } from '../../../tests/support/ui';
-import { parseToken } from '@/features/auth/token-schema';
-import { createTokenStore } from '@/features/auth/token-store';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
-import type { CapturedTab } from '@/shared/messaging/protocol-library';
+import type { CapturedTab, QuickSaveAnswer } from '@/shared/messaging/protocol-library';
 import { ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
 
@@ -22,17 +15,11 @@ import { PopupApp } from './PopupApp';
 // saves it in the library (no question about a destination), then the dashboard opens at its
 // details and the popup closes; one already in the library offers "Edit" there instead. Saving
 // the page as a link stays one click away, folded, and does not pick the page's own repository.
+// Code review M3: the save runs in the background (`saved/quickSave`), which outlives the popup
+// and opens the dashboard itself; the popup only asks, closes on a save, and says why not.
 
 function tabAt(url: string): CapturedTab {
   return { url, title: 'A repository', source: 'tab', stripped: false };
-}
-
-async function connect(): Promise<void> {
-  const token = parseToken(TEST_TOKEN);
-  if (!token.success) {
-    throw new Error('The test token does not parse.');
-  }
-  await createTokenStore().saveToken(token.data);
 }
 
 function renderPopup(url: string) {
@@ -48,37 +35,49 @@ function renderPopup(url: string) {
   return { openDashboard, close };
 }
 
+/** The background answers `saved/quickSave` with `answer` (data, or an error key). */
+function answerQuickSave(answer: QuickSaveAnswer | `errors.${string}`) {
+  return playBackground((message: SeenMessage) =>
+    message.type === 'saved/quickSave' ? answer : {},
+  );
+}
+
 const repoSection = () => screen.findByRole('region', { name: he['popup.repo.title'] });
+
+async function clickSave() {
+  const section = await repoSection();
+  fireEvent.click(within(section).getByRole('button', { name: he['popup.repo.save'] }));
+  return section;
+}
 
 beforeEach(async () => {
   fakeBrowser.reset();
-  vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);
   const db = getDb();
   await Promise.all([db.repos.clear(), db.savedRepos.clear(), db.folders.clear()]);
   await createRepoStore(db).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);
   document.head.replaceChildren(document.createElement('title'));
 });
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
 describe('the popup on a repository page', () => {
-  it('saves a repository that is not in the library in one click, then opens it', async () => {
-    await connect();
-    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+  it('asks the background to save a repository in one click, then closes', async () => {
+    const seen = answerQuickSave({ status: 'saved', repoId: 7, fullName: 'example-org/saved-7' });
     const { openDashboard, close } = renderPopup('https://github.com/example-org/saved-7/pulls');
 
     const section = await repoSection();
     expect(plain(section.textContent)).toContain('example-org/saved-7');
-    expect(within(section).getByText(he['popup.repo.notInLibrary'])).toBeDefined();
-    fireEvent.click(within(section).getByRole('button', { name: he['popup.repo.save'] }));
+    expect(within(section).getByRole('status').textContent).toBe(he['popup.repo.notInLibrary']);
+    await clickSave();
 
     await waitFor(() => {
       expect(close).toHaveBeenCalledOnce();
     });
-    expect(openDashboard).toHaveBeenCalledExactlyOnceWith('#/repo/example-org/saved-7?saved=new');
-    expect(await getDb().savedRepos.get(7)).toMatchObject({ fullName: 'example-org/saved-7' });
+    expect(seen).toHaveBeenCalledWith({
+      type: 'saved/quickSave',
+      payload: { fullName: 'example-org/saved-7' },
+    });
+    // The background opens the dashboard: the popup may be gone by then.
+    expect(openDashboard).not.toHaveBeenCalled();
+    expect(within(section).getByRole('status').textContent).toBe(he['popup.repo.opening']);
   });
 
   it('offers to edit a repository the library has, at its details', async () => {
@@ -113,10 +112,12 @@ describe('the popup on a repository page', () => {
   });
 
   it('says to connect a token first, and opens the token settings', async () => {
+    answerQuickSave({
+      status: 'failed',
+      failure: { kind: 'token', messageKey: 'errors.saved.noToken' },
+    });
     const { openDashboard, close } = renderPopup('https://github.com/example-org/saved-7');
-    const section = await repoSection();
-
-    fireEvent.click(within(section).getByRole('button', { name: he['popup.repo.save'] }));
+    const section = await clickSave();
 
     expect(plain((await within(section).findByRole('alert')).textContent)).toBe(
       he['errors.saved.noToken'],
@@ -128,52 +129,36 @@ describe('the popup on a repository page', () => {
     expect(openDashboard).toHaveBeenCalledExactlyOnceWith('#/onboarding/token');
   });
 
-  it('says when GitHub has no such repository, and saves nothing', async () => {
-    await connect();
-    server.use(repoGraphHandler(repoGraph([])));
-    const { close } = renderPopup('https://github.com/example-org/nothing');
-    const section = await repoSection();
-
-    fireEvent.click(within(section).getByRole('button', { name: he['popup.repo.save'] }));
-
-    expect(plain((await within(section).findByRole('alert')).textContent)).toBe(
-      he['errors.saved.notFound'].replace('{name}', 'example-org/nothing'),
-    );
-    expect(close).not.toHaveBeenCalled();
-    expect(await getDb().savedRepos.count()).toBe(0);
-  });
-
-  it('says when the request limit was reached, and when to try again', async () => {
-    await connect();
-    server.use(
-      http.post(GRAPHQL_URL, () =>
-        HttpResponse.json(
-          { message: 'API rate limit exceeded' },
-          { status: 403, headers: rateLimitHeaders(0, 1_900_000_000) },
-        ),
-      ),
-    );
-    renderPopup('https://github.com/example-org/saved-7');
-    const section = await repoSection();
-
-    fireEvent.click(within(section).getByRole('button', { name: he['popup.repo.save'] }));
+  it('says what went wrong, with the time it needs, and stays open', async () => {
+    answerQuickSave({
+      status: 'failed',
+      failure: {
+        kind: 'other',
+        messageKey: 'errors.saved.rateLimit',
+        retryAt: Date.parse('2026-11-12T11:30:00Z'),
+      },
+    });
+    const { close } = renderPopup('https://github.com/example-org/saved-7');
+    const section = await clickSave();
 
     const alert = plain((await within(section).findByRole('alert')).textContent);
     expect(alert).toContain(he['errors.saved.rateLimit'].split('{time}')[0] ?? '');
     expect(alert).not.toContain('{time}');
+    expect(close).not.toHaveBeenCalled();
+    expect(
+      within(section).queryByRole('button', { name: he['popup.repo.tokenSettings'] }),
+    ).toBeNull();
   });
 
-  it('says when GitHub cannot be reached', async () => {
-    await connect();
-    server.use(http.post(GRAPHQL_URL, () => HttpResponse.error()));
-    renderPopup('https://github.com/example-org/saved-7');
-    const section = await repoSection();
-
-    fireEvent.click(within(section).getByRole('button', { name: he['popup.repo.save'] }));
+  it('says so when the background does not answer', async () => {
+    answerQuickSave('errors.messaging.unavailable');
+    const { close } = renderPopup('https://github.com/example-org/saved-7');
+    const section = await clickSave();
 
     expect(plain((await within(section).findByRole('alert')).textContent)).toBe(
-      he['errors.saved.network'],
+      he['errors.messaging.unavailable'],
     );
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('offers the quick save with an empty library too', async () => {

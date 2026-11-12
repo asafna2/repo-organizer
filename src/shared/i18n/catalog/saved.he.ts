@@ -37,4 +37,5 @@ export const savedHe: CatalogShape<typeof savedEn> = {
     'הפרטים של הריפו עוד לא בספרייה. הוא יופיע אחרי הסנכרון הבא של הריפוזיטוריז.',
   'errors.saved.writesBusy':
     'הכתיבות של התוסף ל-GitHub מושהות כרגע או הגיעו למגבלה. אפשר לנסות שוב אחרי {time}.',
+  'errors.saved.tooFast': 'יותר מדי שמירות בזמן קצר. אפשר לנסות שוב בעוד דקה.',
 };
