@@ -34,15 +34,15 @@ function readAnswer(answer: unknown, data: z.ZodType): MessageResponse<unknown> 
 }
 
 /**
- * The checked answer of an ask sent early and raw (early-request.ts, perf 2026-11-12): the same
- * response schema and error keys as sendMessage; an answer not delivered is an unavailable
- * background.
+ * The checked answer of an ask sent early and raw (early-request.ts, perf 2026-11-12) that has
+ * come: the same response schema and error keys as sendMessage; an answer not delivered is an
+ * unavailable background. Code review P-M2: synchronous, for an answer that came before the page
+ * drew.
  */
-export async function answerOfEarly<T extends MessageType>(
+export function checkEarly<T extends MessageType>(
   type: T,
-  early: Promise<EarlyAnswer>,
-): Promise<MessageResponse<ResponseData<T>>> {
-  const sent = await early;
+  sent: EarlyAnswer,
+): MessageResponse<ResponseData<T>> {
   if (!sent.delivered) {
     return err('errors.messaging.unavailable');
   }
@@ -51,13 +51,12 @@ export async function answerOfEarly<T extends MessageType>(
   return readAnswer(sent.answer, definition.response) as MessageResponse<ResponseData<T>>;
 }
 
-export function checkEarly<T extends MessageType>(
+/** checkEarly, once the early ask's answer has come. */
+export async function answerOfEarly<T extends MessageType>(
   type: T,
-  sent: EarlyAnswer,
-): MessageResponse<ResponseData<T>> {
-  return err(
-    type.length < 0 || sent.delivered ? 'errors.messaging.failed' : 'errors.messaging.unavailable',
-  );
+  early: Promise<EarlyAnswer>,
+): Promise<MessageResponse<ResponseData<T>>> {
+  return checkEarly(type, await early);
 }
 
 export async function sendMessage<T extends MessageType>(

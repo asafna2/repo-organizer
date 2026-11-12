@@ -10,7 +10,10 @@
 // second one below it). Perf (2026-11-12, the user's report of a slow popup): on a repository page
 // the popup reads that repository alone (RepoPageScreen); the whole library, for the link form's
 // destinations, only once the form unfolds. Which read a page needs is known from its tab, which
-// the popup asked for before it loaded (popup/main.tsx), so nothing is read before that answer.
+// the popup asked for before it loaded (popup/main.tsx): an answer that came by then is the first
+// state, and nothing more is read. Code review P-M2: while a late answer is still coming (a stopped
+// service worker), the whole library is read meanwhile, so another page waits for one of the two,
+// not both; a late answer that names a repository page stops that read.
 import { useMemo, useState, type ReactElement } from 'react';
 import { uiSyncMeta } from '@/features/dashboard-ui/ui-sync-meta';
 import { FolderInfoProvider } from '@/features/folders/folder-context';
@@ -112,7 +115,8 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   // Try-out 2026-11-12 (D58): in the popup, a repository page leads with that repository.
   const pageRepo =
     props.mode === 'popup' && tab.kind === 'ready' ? githubRepoOf(tab.tab.url) : null;
-  const full = useCaptureLibrary(db, tab.kind === 'ready' && (pageRepo === null || linkFormOpen));
+  const needed = tab.kind === 'ready' && (pageRepo === null || linkFormOpen);
+  const full = useCaptureLibrary(db, tab.kind === 'loading' || needed);
   // Perf (2026-11-12): the one store a capture writes, without loading every other one.
   const links = useMemo(() => createLinkStore(db, { meta: uiSyncMeta(db) }), [db]);
   if (tab.kind !== 'ready') {
