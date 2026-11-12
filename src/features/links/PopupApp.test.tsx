@@ -81,6 +81,26 @@ describe('PopupApp', () => {
     expect(screen.getByRole('button', { name: en['capture.openDashboard'] })).toBeTruthy();
   });
 
+  // Code review P-L1: on a first open without a mirrored language, a text-free frame stays until
+  // the settings come, never an empty popup (React empties #root on its first render).
+  it('keeps a text-free frame on a first open while the settings are read', () => {
+    const never = new Promise<Record<string, unknown>>(() => undefined);
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockReturnValue(never as never);
+    const { container } = render(
+      <PopupApp
+        readTab={() => new Promise<never>(() => undefined)}
+        openDashboard={vi.fn(() => Promise.resolve())}
+        close={vi.fn()}
+      />,
+    );
+
+    const frame = container.firstElementChild;
+    expect(frame?.getAttribute('aria-hidden')).toBe('true');
+    expect(frame?.className).toContain('w-[400px]');
+    expect(frame?.textContent).toBe('');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('speaks Hebrew by default', async () => {
     renderPopup();
 

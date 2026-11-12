@@ -209,6 +209,10 @@ describe('openableLinkUrl', () => {
     'example.com/doc',
     'not a link',
     '',
+    // Code review P-L4: a user name or a password could make the text lie about the host.
+    'https://user:pw@example.com/',
+    'https://github.com@evil.example/',
+    'http://user@example.com/doc',
   ])('keeps %s as text', (url) => {
     expect(openableLinkUrl(url)).toBeNull();
   });
