@@ -3,25 +3,13 @@
 // stored settings load: the popup draws its frame at once, and theme-boot.js (an external script
 // in <head>, since MV3 forbids inline scripts) sets `lang` and `dir` before the first paint. The
 // settings store writes it whenever it reads, saves or sees the stored language. Storage access can
-// throw (blocked site data), so every access is guarded; without a mirror a page waits as before.
+// throw (blocked site data), so every access is guarded (page-storage.ts); without a mirror a page
+// waits as before.
+import { pageStorage, type MirrorStorage } from '@/shared/page-storage';
 import { direction } from './direction';
 import { isLocale, type Locale } from './locale';
 
 export const LOCALE_MIRROR_KEY = 'ro.locale';
-
-/** The part of `localStorage` the mirror uses. */
-export interface MirrorStorage {
-  readonly getItem: (key: string) => string | null;
-  readonly setItem: (key: string, value: string) => void;
-}
-
-function pageStorage(): MirrorStorage | null {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 export function writeLocaleMirror(
   locale: Locale,

@@ -2,25 +2,12 @@
 // to localStorage, and src/entrypoints/theme-boot.ts (an external script in <head>, since MV3
 // forbids inline scripts) calls bootTheme before the first paint. Without a mirror, data-theme
 // stays unset and theme.css follows the system, which is what the default setting resolves to.
-// Storage access can throw (blocked site data), so every access is guarded.
+// Storage access can throw (blocked site data), so every access is guarded (page-storage.ts).
+import { pageStorage, type MirrorStorage } from '@/shared/page-storage';
 import { applyTheme, isThemeSetting, PREFERS_DARK_QUERY, resolveTheme } from './theme';
 import type { ThemeSetting } from './theme';
 
 export const THEME_MIRROR_KEY = 'ro.theme';
-
-/** The part of `localStorage` the mirror uses. */
-export interface MirrorStorage {
-  readonly getItem: (key: string) => string | null;
-  readonly setItem: (key: string, value: string) => void;
-}
-
-function pageStorage(): MirrorStorage | null {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 function systemPrefersDark(): boolean {
   const host = globalThis as Partial<Pick<typeof globalThis, 'matchMedia'>>;
