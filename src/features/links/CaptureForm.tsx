@@ -11,6 +11,7 @@ import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import type { CapturedTab } from '@/shared/messaging/protocol-library';
 import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
+import { CaptureBody, CaptureColumn, CaptureFooter, type CaptureMode } from './capture-layout';
 import type { SavedTarget } from './capture-save';
 import { pageRepoIdOf } from './capture-targets';
 import { CaptureSaved, Refusals, type RefusedGroup } from './CaptureSaved';
@@ -25,7 +26,7 @@ export interface CaptureFormProps {
   readonly library: readonly RepoView[];
   readonly store: LinkStore;
   /** `page`: the dashboard route `#/capture`, which finishes after a save (T7.18). */
-  readonly mode: 'popup' | 'page';
+  readonly mode: CaptureMode;
   readonly onOpenDashboard: (route?: DashboardRoute) => void;
   /** The page: called once every destination took the link. */
   readonly onDone?: () => void;
@@ -82,6 +83,7 @@ function usePicks(tab: CapturedTab, library: readonly RepoView[]) {
 }
 
 function Footer(props: {
+  readonly mode: CaptureMode;
   readonly count: number;
   readonly busy: boolean;
   readonly onSave: () => void;
@@ -89,7 +91,7 @@ function Footer(props: {
   const { t } = useT();
   const enabled = props.count > 0 && !props.busy;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
+    <CaptureFooter mode={props.mode}>
       <span className="flex-auto text-[13px] text-ink2">
         {props.count === 0 ? t('capture.pickedNone') : t('capture.picked', { count: props.count })}
       </span>
@@ -105,7 +107,7 @@ function Footer(props: {
       >
         {t(props.busy ? 'capture.saving' : 'capture.save')}
       </button>
-    </div>
+    </CaptureFooter>
   );
 }
 
@@ -181,31 +183,40 @@ export function CaptureForm(props: CaptureFormProps): ReactElement {
   const { phase } = flow;
   if (phase.kind === 'saved') {
     return (
-      <SavedView {...{ phase, name }} onUndo={flow.undo} onOpenDashboard={props.onOpenDashboard} />
+      <CaptureBody mode={props.mode}>
+        <SavedView
+          {...{ phase, name }}
+          onUndo={flow.undo}
+          onOpenDashboard={props.onOpenDashboard}
+        />
+      </CaptureBody>
     );
   }
   const targets = targetsOf(picks, library, tree);
   return (
-    <div className="flex flex-col gap-4">
-      <CaptureTabCard tab={tab} title={title} onTitleChange={setTitle} />
-      <section className="flex flex-col gap-2">
-        <h2 className="text-[12.5px] font-extrabold tracking-[0.08em]">{t('capture.saveTo')}</h2>
-        <CaptureTargets
-          {...{ library, query, onQueryChange: setQuery }}
-          pickedRepos={picks.repos}
-          onToggleRepo={picks.toggleRepo}
-          pickedFolders={picks.folders}
-          onToggleFolder={picks.toggleFolder}
-        />
-      </section>
-      <PhaseNotice phase={phase} name={name} />
+    <CaptureColumn mode={props.mode}>
+      <CaptureBody mode={props.mode}>
+        <CaptureTabCard tab={tab} title={title} onTitleChange={setTitle} />
+        <section className="flex flex-col gap-2">
+          <h2 className="text-[12.5px] font-extrabold tracking-[0.08em]">{t('capture.saveTo')}</h2>
+          <CaptureTargets
+            {...{ library, query, onQueryChange: setQuery }}
+            pickedRepos={picks.repos}
+            onToggleRepo={picks.toggleRepo}
+            pickedFolders={picks.folders}
+            onToggleFolder={picks.toggleFolder}
+          />
+        </section>
+        <PhaseNotice phase={phase} name={name} />
+      </CaptureBody>
       <Footer
+        mode={props.mode}
         count={targets.length}
         busy={phase.kind === 'saving'}
         onSave={() => {
           flow.save({ url: tab.url, title }, targets);
         }}
       />
-    </div>
+    </CaptureColumn>
   );
 }

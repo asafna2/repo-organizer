@@ -18,12 +18,13 @@ import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
+import { CaptureBody, type CaptureMode } from './capture-layout';
 import { libraryReposOf } from './capture-targets';
 import { CaptureForm } from './CaptureForm';
 import { useCapturedTab, type ReadCapturedTab } from './use-captured-tab';
 
 export interface CaptureScreenProps {
-  readonly mode: 'popup' | 'page';
+  readonly mode: CaptureMode;
   readonly onOpenDashboard: (route?: DashboardRoute) => void;
   /** `#/capture`: called after a save that every destination took. */
   readonly onDone?: () => void;
@@ -63,13 +64,14 @@ function useCaptureLibrary(db: RepoOrganizerDb) {
   return { library: read ? library : null, folders, failed: failed || live.failed };
 }
 
-export function CaptureScreen(props: CaptureScreenProps): ReactElement {
-  const db = props.db ?? getDb();
-  const tab = useCapturedTab(props.readTab);
-  const { library, folders, failed } = useCaptureLibrary(db);
-  const store = useMemo(() => createUserStores(db).links, [db]);
+/** Why there is no form to show yet, or null when the form can show. */
+function waitingNotice(
+  mode: CaptureMode,
+  tab: ReturnType<typeof useCapturedTab>,
+  state: { readonly failed: boolean; readonly loading: boolean },
+): ReactElement | null {
   if (tab.kind === 'failed') {
-    if (props.mode === 'page' && NOTHING_PENDING.has(tab.messageKey)) {
+    if (mode === 'page' && NOTHING_PENDING.has(tab.messageKey)) {
       return <Notice messageKey="capture.nothing" />;
     }
     return tab.messageKey === 'errors.capture.noTab' ? (
@@ -78,14 +80,27 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
       <Notice messageKey={tab.messageKey} alert />
     );
   }
-  if (failed) {
+  if (state.failed) {
     return <Notice messageKey="errors.capture.readFailed" alert />;
   }
-  if (tab.kind === 'loading' || library === null) {
-    return <Notice messageKey="capture.loading" />;
+  return tab.kind === 'loading' || state.loading ? <Notice messageKey="capture.loading" /> : null;
+}
+
+export function CaptureScreen(props: CaptureScreenProps): ReactElement {
+  const db = props.db ?? getDb();
+  const tab = useCapturedTab(props.readTab);
+  const { library, folders, failed } = useCaptureLibrary(db);
+  const store = useMemo(() => createUserStores(db).links, [db]);
+  const waiting = waitingNotice(props.mode, tab, { failed, loading: library === null });
+  if (waiting !== null || tab.kind !== 'ready' || library === null) {
+    return <CaptureBody mode={props.mode}>{waiting}</CaptureBody>;
   }
   if (library.length === 0 && folders.tree.roots.length === 0) {
-    return <Notice messageKey="capture.emptyLibrary" />;
+    return (
+      <CaptureBody mode={props.mode}>
+        <Notice messageKey="capture.emptyLibrary" />
+      </CaptureBody>
+    );
   }
   return (
     <FolderInfoProvider value={folders}>
