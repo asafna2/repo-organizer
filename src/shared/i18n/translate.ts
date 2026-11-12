@@ -17,6 +17,11 @@ const PLACEHOLDER = /\{(\w+)\}/g;
 const ISOLATE_START = '⁨';
 const ISOLATE_END = '⁩';
 
+/** `text` isolated from the text around it, as every string parameter of a message is. */
+export function isolate(text: string): string {
+  return `${ISOLATE_START}${text}${ISOLATE_END}`;
+}
+
 function selectForm(forms: PluralForms, rules: Intl.PluralRules, count: unknown): string {
   return typeof count === 'number' ? (forms[rules.select(count)] ?? forms.other) : forms.other;
 }
@@ -35,9 +40,7 @@ function interpolate(
     if (value === undefined) {
       return placeholder;
     }
-    return typeof value === 'number'
-      ? numbers.format(value)
-      : `${ISOLATE_START}${value}${ISOLATE_END}`;
+    return typeof value === 'number' ? numbers.format(value) : isolate(value);
   });
 }
 

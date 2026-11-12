@@ -67,8 +67,14 @@ export function normalizeLinkUrl(input: string): Result<string, LinkUrlIssue> {
   return url.href.length > LINK_URL_MAX ? err('too-long') : ok(url.href);
 }
 
+/**
+ * The address a stored link may open (the user's feedback, 2026-11-12: the popup shows the links
+ * as stored): its parsed `href` when the scheme is http or https, else null, and the link stays
+ * text. Unlike normalizeLinkUrl it adds nothing, so a bare `example.com` stays text too.
+ */
 export function openableLinkUrl(url: string): string | null {
-  return url === '' ? null : null;
+  const parsed = parseUrl(url);
+  return parsed !== null && ALLOWED_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
 }
 
 /** The hostname of a URL (what search and the kind use), never its path or query; '' if none. */

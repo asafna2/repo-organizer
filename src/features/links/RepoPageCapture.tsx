@@ -1,9 +1,10 @@
 // Try-out 2026-11-12 (D58): the popup on a repository page of github.com. The user's report: it
 // asked at once where to save, while often the wish is to save the repository and edit it later,
 // and there was no save button in sight. So the repository comes first ("This repo", with a
-// one-click save or "Edit"), and saving the page as a link to another repository is folded below
-// it, one click away. Unfolded, the link form does not pick the page's own repository, and its
-// "Save link" stays pinned below the scrolling part (capture-layout.tsx). Code review M3: the
+// one-click save, or "Edit" and its read-only "Notes and links" once the library has it: the
+// user's feedback of 2026-11-12), and saving the page as a link to another repository is folded
+// below it, one click away. Unfolded, the link form does not pick the page's own repository, and
+// its "Save link" stays pinned below the scrolling part (capture-layout.tsx). Code review M3: the
 // background saves and opens the dashboard; the popup closes on a save (`onSaved`).
 import { useId, useState, type ReactElement } from 'react';
 import type { UserStores } from '@/features/dashboard-ui/user-stores';
@@ -66,6 +67,7 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
     <>
       <RepoQuickSave
         {...{ repo, entry, quick }}
+        links={stores.links}
         linked={props.tab.source === 'pending'}
         onEdit={(found) => {
           onOpenDashboard(`#/repo/${found.fullName}`);
