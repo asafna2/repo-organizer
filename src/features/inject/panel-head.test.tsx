@@ -1,0 +1,223 @@
+// D59 (try-out 2026-11-12, the user's choice): the head of a repository page's panel says at once
+// what the library holds. In the library: the state chip, the folders and the tags in one row (at
+// most four, then "+N"), "Has a note", "Edit in dashboard", "Show details" and Hide; the note
+// itself waits for the click (D56). Outside the library: "Not in your library", "Save in
+// extension" (behind the visibility gate) and Hide, with no details; once saved, the head turns
+// to the library's and the details open at once. While the state is unknown, the head keeps the
+// details toggle, so a refused or late state never locks the details away.
+import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  fakeSend,
+  libraryStateOf,
+  plain,
+  renderInFrame,
+  summaryOf,
+  type SendMock,
+} from '../../../tests/support/inject-ui';
+import type { LibraryState } from '@/shared/messaging/protocol-inject';
+import { RepoPagePanel } from './RepoPagePanel';
+import { INLINE_ITEMS_MAX, SHOW_SUMMARY_INLINE } from './RepoHeadSummary';
+
+const FULL_NAME = 'example-org/toolkit';
+const NOTE = 'A private note that waits for the click.';
+const ORGANIZED = libraryStateOf({
+  folders: [{ id: 'f1', name: 'Research' }],
+  tags: [{ id: 't1', name: 'self-hosted', color: 'mint' }],
+  hasNote: true,
+});
+const DETAIL = { ...summaryOf({ tags: ORGANIZED.tags }), note: NOTE };
+
+function panelWith(state: LibraryState, send?: SendMock, trusted = true) {
+  const sender =
+    send ??
+    fakeSend({
+      'annotations/state': state,
+      'annotations/get': { annotation: DETAIL },
+      'links/listByOwner': { links: [] },
+      'dashboard/open': { opened: true },
+    });
+  const onChanged = vi.fn();
+  renderInFrame(<RepoPagePanel fullName={FULL_NAME} onHide={vi.fn()} onChanged={onChanged} />, {
+    send: sender,
+    trusted,
+  });
+  return { send: sender, onChanged };
+}
+
+function head(): HTMLElement {
+  const element = document.querySelector<HTMLElement>('.ro-panel-head');
+  if (element === null) {
+    throw new Error('The panel has no head.');
+  }
+  return element;
+}
+
+function headButtons(): readonly string[] {
+  return within(head())
+    .getAllByRole('button')
+    .map((button) => plain(button.textContent));
+}
+
+function typesSent(send: SendMock): readonly string[] {
+  return send.mock.calls.map(([type]) => type);
+}
+
+describe('the head of a repository in the library', () => {
+  it('shows the state chip, the folders, the tags and that there is a note, at once', async () => {
+    const { send } = panelWith(ORGANIZED);
+
+    await vi.waitFor(() => {
+      expect(plain(head().textContent)).toContain('Research');
+    });
+    const text = plain(head().textContent);
+    expect(text).toContain('In your library');
+    expect(text).toContain('self-hosted');
+    expect(text).toContain('Has a note');
+    expect(document.body.textContent).not.toContain(NOTE);
+    expect(headButtons()).toEqual(['Edit in dashboard', 'Show details', '']);
+    expect(typesSent(send)).toEqual(['annotations/state']);
+  });
+
+  it('draws the state as the active chip, and the folders and tags in one summary', async () => {
+    panelWith(ORGANIZED);
+
+    const chip = await vi.waitFor(() => {
+      const found = head().querySelector("[data-state='active']");
+      expect(found).not.toBeNull();
+      return found;
+    });
+    expect(plain(chip?.textContent)).toBe('In your library');
+    const summary = head().querySelector('.ro-summary');
+    expect(summary?.getAttribute('role')).toBe('group');
+    expect(summary?.getAttribute('aria-label')).toBe('Folders and tags');
+    expect(plain(summary?.textContent)).toBe('Folder: Researchself-hostedHas a note');
+    expect(SHOW_SUMMARY_INLINE).toBe(true);
+  });
+
+  it('shows at most a few folders and tags, and says how many more', async () => {
+    const tags = ['a', 'b', 'c', 'd', 'e'].map((name) => ({ id: name, name, color: null }));
+    panelWith(libraryStateOf({ folders: [{ id: 'f1', name: 'Research' }], tags }));
+
+    const more = await screen.findByText('+2');
+    expect(INLINE_ITEMS_MAX).toBe(4);
+    expect(head().querySelectorAll('.ro-summary .ro-tag')).toHaveLength(3);
+    expect(plain(more.getAttribute('aria-label'))).toBe('2 more: d, e');
+    expect(plain(more.getAttribute('title'))).toBe('d, e');
+  });
+
+  it('opens the repository in the dashboard from Edit in dashboard, on a trusted click only', async () => {
+    const trusted = panelWith(ORGANIZED);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit in dashboard' }));
+    expect(trusted.send).toHaveBeenCalledWith('dashboard/open', { route: `#/repo/${FULL_NAME}` });
+  });
+
+  it('ignores a synthetic click on Edit in dashboard', async () => {
+    const { send } = panelWith(ORGANIZED, undefined, false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit in dashboard' }));
+    await Promise.resolve();
+    expect(typesSent(send)).not.toContain('dashboard/open');
+  });
+
+  it('shows the note only after Show details', async () => {
+    panelWith(ORGANIZED);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show details' }));
+
+    const field = await screen.findByRole('textbox', { name: 'Note on this repo' });
+    expect(field).toHaveProperty('value', NOTE);
+    expect(screen.getAllByRole('button', { name: 'Edit in dashboard' })).toHaveLength(1);
+  });
+
+  it('asks for the state again after a change in the details', async () => {
+    const send = fakeSend({
+      'annotations/state': ORGANIZED,
+      'annotations/get': { annotation: DETAIL },
+      'links/listByOwner': { links: [] },
+      'annotations/update': { annotation: { ...DETAIL, note: 'Changed' } },
+    });
+    panelWith(ORGANIZED, send);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show details' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Note on this repo' }), {
+      target: { value: 'Changed' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await vi.waitFor(() => {
+      expect(typesSent(send).filter((type) => type === 'annotations/state')).toHaveLength(2);
+    });
+  });
+});
+
+/** A background where the repository is outside the library until `saved/add`. */
+function savingBackground(): SendMock {
+  let saved = false;
+  return vi.fn((type: string) => {
+    saved = saved || type === 'saved/add';
+    const answers: Readonly<Record<string, unknown>> = {
+      'annotations/state': libraryStateOf({ inLibrary: saved }),
+      'annotations/get': { annotation: saved ? DETAIL : null },
+      'links/listByOwner': { links: [] },
+      'saved/add': { status: 'saved', repoId: 10 },
+    };
+    return Promise.resolve({ success: true, data: answers[type] });
+  });
+}
+
+describe('the head of a repository outside the library', () => {
+  it('says so and offers Save in extension, with no details to show', async () => {
+    const { send } = panelWith(libraryStateOf({ inLibrary: false }));
+
+    await vi.waitFor(() => {
+      expect(headButtons()).toEqual(['Save in extension', '']);
+    });
+    expect(plain(head().textContent)).toContain('Not in your library');
+    expect(head().querySelector('.ro-summary')).toBeNull();
+    expect(typesSent(send)).toEqual(['annotations/state']);
+  });
+
+  it('saves from the head, then turns to the library head with the details open', async () => {
+    const send = savingBackground();
+    const { onChanged } = panelWith(libraryStateOf({ inLibrary: false }), send);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save in extension' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Note on this repo' })).toBeTruthy();
+    expect(send).toHaveBeenCalledWith('saved/add', { fullName: FULL_NAME });
+    expect(onChanged).toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(headButtons()).toEqual(['Edit in dashboard', 'Hide details', '']);
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide details' }));
+  });
+
+  it('ignores a synthetic click on Save in extension', async () => {
+    const send = savingBackground();
+    panelWith(libraryStateOf({ inLibrary: false }), send, false);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Save in extension' }));
+    await Promise.resolve();
+
+    expect(typesSent(send)).not.toContain('saved/add');
+  });
+});
+
+describe('the head while the state is unknown', () => {
+  it('keeps Show details and Hide, so a refused state never locks the details away', () => {
+    panelWith(ORGANIZED, fakeSend({}));
+
+    expect(headButtons()).toEqual(['Show details', '']);
+    expect(head().querySelector('.ro-summary')).toBeNull();
+  });
+
+  it('takes no room under the head for an empty status line', () => {
+    panelWith(ORGANIZED, fakeSend({}));
+    const panel = document.querySelector('.ro-panel');
+
+    expect(Array.from(panel?.children ?? [], (child) => child.className)).toEqual([
+      'ro-panel-head',
+      'ro-status ro-error',
+    ]);
+    expect(panel?.querySelector('.ro-status')?.textContent).toBe('');
+  });
+});

@@ -97,8 +97,8 @@ describe('the closed panel of a repository page', () => {
       return Promise.resolve({ success: true, data: answers[type] });
     });
     renderPanel(libraryStateOf({ inLibrary: false, fork: null, upstreamFork: null }), send);
-    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
 
+    // D59: Save in extension sits in the head of a repository outside the library.
     fireEvent.click(await screen.findByRole('button', { name: 'Save in extension' }));
 
     await vi.waitFor(() => {

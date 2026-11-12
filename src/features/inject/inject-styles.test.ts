@@ -160,3 +160,61 @@ describe('the injected stylesheet', () => {
     expect(narrow).toMatch(/\.ro-label \{[^}]*text-overflow: ellipsis/u);
   });
 });
+
+/** The declarations of every rule of exactly `selector` (outside and inside at-rules). */
+function declarationsOf(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  return [...INJECT_CSS.matchAll(new RegExp(`(?:^|[\\n}])\\s*${escaped} \\{([^}]*)\\}`, 'gu'))]
+    .map((match) => match[1] ?? '')
+    .join(' ');
+}
+
+// Try-out 2026-11-12: the closed panel drew an empty band under its head (a 74px host for a 38px
+// head): the panel's gap and bottom padding around an empty status line. The closed panel is its
+// head alone; the details and a status that says something bring their own room. The panel and
+// the Show button of a repository page line up with GitHub's content: 1280px at most, centered,
+// 16px at the sides and 32px from a width of 1012px, like GitHub's container.
+describe('the panel of a repository page (D59)', () => {
+  it('gives the closed panel its head alone, with no band under it', () => {
+    const panel = declarationsOf('.ro-panel');
+
+    expect(panel).toContain('flex-direction: column');
+    expect(panel).not.toMatch(/gap|padding/u);
+    expect(declarationsOf('.ro-panel-head')).not.toContain('border-block-end');
+    expect(declarationsOf('.ro-panel-body')).toMatch(/padding: 10px;[^}]*gap: 8px/u);
+    expect(declarationsOf('.ro-panel-body')).toContain('border-block-start: 1px solid');
+    expect(declarationsOf('.ro-status:not(:empty)')).toContain('padding-block: 4px');
+  });
+
+  it('lines the panel and the Show button up with the width of GitHub content', () => {
+    const page = declarationsOf('.ro-page');
+
+    expect(page).toContain('max-inline-size: 1280px');
+    expect(page).toContain('margin-inline: auto');
+    expect(page).toContain('padding-inline: 16px');
+    expect(INJECT_CSS).toMatch(
+      /@container \(min-width: 1012px\) \{\s*\.ro-page \{ padding-inline: 32px; \}\s*\}/u,
+    );
+    expect(declarationsOf(":host([data-repo-organizer='show']) .ro-frame")).toContain(
+      'container-type: inline-size',
+    );
+  });
+
+  it('draws the state of a repository in the library as the active chip, ink on the highlight', () => {
+    const chip = declarationsOf(".ro-state-part[data-state='active']");
+
+    expect(chip).toContain('background: var(--ro-hl)');
+    expect(chip).toContain('color: var(--ro-hl-ink)');
+    expect(chip).toContain('block-size: 20px');
+  });
+
+  it('has a primary button, and keeps the summary of the head on one cut line', () => {
+    expect(declarationsOf(".ro-btn[data-variant='primary']")).toMatch(
+      /background: var\(--ro-ink\);[^}]*color: var\(--ro-surf\)/u,
+    );
+    const summary = declarationsOf('.ro-summary');
+    expect(summary).toContain('flex-wrap: nowrap');
+    expect(summary).toContain('overflow: hidden');
+    expect(summary).toContain('min-inline-size: 0');
+  });
+});
