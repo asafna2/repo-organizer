@@ -12,7 +12,7 @@
 // destinations, only once the form unfolds. Which read a page needs is known from its tab, which
 // the popup asked for before it loaded (popup/main.tsx), so nothing is read before that answer.
 import { useMemo, useState, type ReactElement } from 'react';
-import { createUserStores } from '@/features/dashboard-ui/user-stores';
+import { uiSyncMeta } from '@/features/dashboard-ui/ui-sync-meta';
 import { FolderInfoProvider } from '@/features/folders/folder-context';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -20,7 +20,7 @@ import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
 import { CaptureBody, CaptureNotice, readNotice, type CaptureMode } from './capture-layout';
 import { CaptureForm } from './CaptureForm';
 import { githubRepoOf } from './github-page-repo';
-import type { LinkStore } from './link-store';
+import { createLinkStore, type LinkStore } from './link-store';
 import { RepoPageScreen } from './RepoPageScreen';
 import { useCaptureLibrary, type CaptureLibrary } from './use-capture-library';
 import { useCapturedTab, type CapturedTabState, type ReadCapturedTab } from './use-captured-tab';
@@ -106,7 +106,8 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   const pageRepo =
     props.mode === 'popup' && tab.kind === 'ready' ? githubRepoOf(tab.tab.url) : null;
   const full = useCaptureLibrary(db, tab.kind === 'ready' && (pageRepo === null || linkFormOpen));
-  const links = useMemo(() => createUserStores(db).links, [db]);
+  // Perf (2026-11-12): the one store a capture writes, without loading every other one.
+  const links = useMemo(() => createLinkStore(db, { meta: uiSyncMeta(db) }), [db]);
   if (tab.kind !== 'ready') {
     return <CaptureBody mode={props.mode}>{tabNotice(props.mode, tab)}</CaptureBody>;
   }
