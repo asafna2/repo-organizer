@@ -304,6 +304,38 @@ describe('RepoGrid in card mode (D52)', () => {
 
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  // E2E run of 2026-11-12: the details pane that opens beside a wide list takes its room, so the
+  // grid loses columns and the open card moves to a later row; the grid looks for it again.
+  it('brings the open card into view again when the columns change under it', () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(400_000);
+    onTestFinished(() => {
+      height.mockRestore();
+    });
+    const repos = views(1000);
+    renderIn(
+      'en',
+      <RepoGrid
+        repos={repos}
+        mode="cards"
+        currentId={repos[900]?.id ?? null}
+        onOpen={vi.fn()}
+        now={NOW}
+      />,
+    );
+    const tops = () => scrollTo.mock.calls.map(([options]) => (options as { top: number }).top);
+    const before = Math.max(0, ...tops());
+    scrollTo.mockClear();
+
+    stubElementWidth(300);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    expect(Math.max(0, ...tops())).toBeGreaterThan(before * 2);
+  });
 });
 
 describe('RepoGrid in compact mode (D52)', () => {
