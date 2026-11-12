@@ -5,7 +5,7 @@
 // it, one click away. Unfolded, the link form does not pick the page's own repository, and its
 // "Save link" stays pinned below the scrolling part (capture-layout.tsx). Code review M3: the
 // background saves and opens the dashboard; the popup closes on a save (`onSaved`).
-import { useState, type ReactElement } from 'react';
+import { useId, useState, type ReactElement } from 'react';
 import type { UserStores } from '@/features/dashboard-ui/user-stores';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -33,12 +33,18 @@ export interface RepoPageCaptureProps {
 
 const TOKEN_ROUTE: DashboardRoute = '#/onboarding/token';
 
-function LinkToggle(props: { readonly expanded: boolean; readonly onToggle: () => void }) {
+/** Code review L7: `controls` names the part it unfolded, once that part is there. */
+function LinkToggle(props: {
+  readonly expanded: boolean;
+  readonly controls: string | undefined;
+  readonly onToggle: () => void;
+}) {
   const { t } = useT();
   return (
     <button
       type="button"
       aria-expanded={props.expanded}
+      aria-controls={props.controls}
       onClick={props.onToggle}
       className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 border-b border-line text-start text-[13.5px] font-bold"
     >
@@ -51,6 +57,8 @@ function LinkToggle(props: { readonly expanded: boolean; readonly onToggle: () =
 export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
   const { repo, library, stores, onOpenDashboard } = props;
   const [expanded, setExpanded] = useState(false);
+  const formId = useId();
+  const folded = !expanded || props.empty;
   const key = repo.fullName.toLowerCase();
   const entry = library.find((view) => view.fullName.toLowerCase() === key) ?? null;
   const quick = useQuickSave(repo.fullName, props.onSaved);
@@ -68,6 +76,7 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
       />
       <LinkToggle
         expanded={expanded}
+        controls={folded ? undefined : formId}
         onToggle={() => {
           setExpanded((open) => !open);
         }}
@@ -76,11 +85,10 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
   );
   return (
     <CaptureForm
-      {...{ tab: props.tab, library, lead, onOpenDashboard }}
+      {...{ tab: props.tab, library, lead, onOpenDashboard, folded, formId }}
       store={stores.links}
       mode="popup"
       pickPageRepo={false}
-      folded={!expanded || props.empty}
       foldedNotice={expanded ? <CaptureNotice messageKey="capture.emptyLibrary" /> : null}
     />
   );

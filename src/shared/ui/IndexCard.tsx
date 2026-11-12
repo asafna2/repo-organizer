@@ -66,7 +66,10 @@ export function IndexCard({
 }: IndexCardProps): ReactElement {
   const headingId = useId();
   const Heading = HEADINGS[headingLevel];
-  const frame = active ? 'border-[3px] border-frame' : 'border-[1.5px] border-card-border';
+  // Code review L8: the active frame doubles outside the border, so the fixed card keeps its room.
+  const frame = active
+    ? 'border-[1.5px] border-frame outline-[1.5px] outline-frame'
+    : 'border-[1.5px] border-card-border';
 
   return (
     <Root

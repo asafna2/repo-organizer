@@ -110,17 +110,27 @@ function ActiveStrip({ repo, onClose }: Pick<RepoDetailsProps, 'repo' | 'onClose
   );
 }
 
-/** Try-out 2026-11-12: the first line of the details of a repository that was just saved. */
-function SavedNotice({ id, notice }: { readonly id: string; readonly notice: SavedMark }) {
+/**
+ * Try-out 2026-11-12: the first line of the details of a repository that was just saved. Code
+ * review L7: the live region is there with the details, empty and hidden without a notice, so a
+ * notice that comes to details already open is announced (only its text changes).
+ */
+function SavedNotice({ id, notice }: { readonly id: string; readonly notice: SavedMark | null }) {
   const { t } = useT();
   return (
     <p
       id={id}
       role="status"
-      className="flex items-center gap-2 border-2 border-frame bg-card px-3 py-2 font-bold"
+      className={
+        notice === null
+          ? 'sr-only'
+          : 'flex items-center gap-2 border-2 border-frame bg-card px-3 py-2 font-bold'
+      }
     >
-      <CheckIcon className="size-[18px] flex-none" />
-      <span>{t(notice === 'new' ? 'details.justSaved' : 'details.inLibrary')}</span>
+      {notice === null ? null : <CheckIcon className="size-[18px] flex-none" />}
+      {notice === null ? null : (
+        <span>{t(notice === 'new' ? 'details.justSaved' : 'details.inLibrary')}</span>
+      )}
     </p>
   );
 }
@@ -247,12 +257,12 @@ export function RepoDetails(props: RepoDetailsProps): ReactElement {
       <div className={FRAME}>
         <ActiveStrip repo={repo} onClose={onClose} />
         <div className={CONTENT}>
-          {notice === null ? null : <SavedNotice id={noticeId} notice={notice} />}
+          <SavedNotice id={noticeId} notice={notice} />
           <div className="flex flex-wrap items-center gap-1.5">
             <SourceIcons repo={repo} />
             <RepoFlags repo={repo} />
           </div>
-          <Title {...{ repo, focus }} describedBy={notice === null ? undefined : noticeId} />
+          <Title {...{ repo, focus }} describedBy={noticeId} />
           <Summary repo={repo} now={now} />
           <UserDataSections repo={repo} />
           <div className={SECTION}>

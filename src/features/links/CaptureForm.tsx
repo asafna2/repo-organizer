@@ -46,6 +46,8 @@ export interface CaptureFormProps {
    */
   readonly folded?: boolean;
   readonly foldedNotice?: ReactNode;
+  /** Code review L7: the id of the form's own part, which the lead's toggle names. */
+  readonly formId?: string;
 }
 
 const FINISH_DELAY_MS = 1200;
@@ -202,18 +204,25 @@ function Destinations(props: {
   );
 }
 
-export function CaptureForm(props: CaptureFormProps): ReactElement {
+/** The form's state: the link's name, the picked destinations and the flow of the save. */
+function useCaptureForm(props: CaptureFormProps) {
   const { tree } = useFolderInfo();
-  const { tab, library, mode, lead } = props;
+  const { tab, library } = props;
   const [title, setTitle] = useState(tab.title);
   const picks = usePicks(tab, library, props.pickPageRepo ?? true);
   const flow = useCaptureFlow({
     store: props.store,
-    page: mode === 'page',
+    page: props.mode === 'page',
     finishDelayMs: props.finishDelayMs ?? FINISH_DELAY_MS,
     ...(props.onDone === undefined ? {} : { onDone: props.onDone }),
   });
   const name = (owner: LinkOwner): string => nameOf(owner, library, tree);
+  return { tree, title, setTitle, picks, flow, name };
+}
+
+export function CaptureForm(props: CaptureFormProps): ReactElement {
+  const { tab, library, mode, lead } = props;
+  const { tree, title, setTitle, picks, flow, name } = useCaptureForm(props);
   const { phase } = flow;
   // The column and the body always come first, so the lead keeps its place (and its focus).
   if (props.folded === true || phase.kind === 'saved') {
@@ -239,9 +248,11 @@ export function CaptureForm(props: CaptureFormProps): ReactElement {
     <CaptureColumn mode={mode}>
       <CaptureBody mode={mode}>
         {lead}
-        <CaptureTabCard tab={tab} title={title} onTitleChange={setTitle} />
-        <Destinations library={library} picks={picks} />
-        <PhaseNotice phase={phase} name={name} />
+        <div id={props.formId} className="flex flex-col gap-4">
+          <CaptureTabCard tab={tab} title={title} onTitleChange={setTitle} />
+          <Destinations library={library} picks={picks} />
+          <PhaseNotice phase={phase} name={name} />
+        </div>
       </CaptureBody>
       <Footer
         {...{ mode, count: targets.length, busy: phase.kind === 'saving' }}
