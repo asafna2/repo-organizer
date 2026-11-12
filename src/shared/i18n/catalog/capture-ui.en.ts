@@ -44,9 +44,10 @@ export const captureUiEn = {
   'capture.nothing':
     'Nothing waits to be saved. Right-click a page or a link and choose "Save as a link to a repository…", or click the extension icon on the tab to save.',
   'errors.capture.readFailed': 'The library could not be read. Close this and try again.',
-  // T7.22 (FR-19): the owner import in the dashboard.
   // Try-out 2026-11-12 (D58): the popup on a repository page saves that repository in one click.
   'popup.repo.title': 'This repo',
+  // Code review L3: a link right-clicked for the context menu, not the page itself.
+  'popup.repo.titleLinked': 'The linked repo',
   'popup.repo.notInLibrary': 'Not in your library yet',
   'popup.repo.inLibrary': 'In your library',
   'popup.repo.save': 'Save to library',
@@ -55,6 +56,7 @@ export const captureUiEn = {
   'popup.repo.edit': 'Edit',
   'popup.repo.tokenSettings': 'Open the token settings',
   'popup.repo.linkToggle': 'Save this page as a link to another repo',
+  // T7.22 (FR-19): the owner import in the dashboard.
   'ownerImport.kicker': 'Import from GitHub',
   'ownerImport.title': 'Add repos from {login}',
   'ownerImport.lede':

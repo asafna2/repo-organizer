@@ -169,6 +169,26 @@ describe('the popup on a repository page', () => {
     fireEvent.click(screen.getByRole('button', { name: he['popup.repo.linkToggle'] }));
     expect(await screen.findByText(he['capture.emptyLibrary'])).toBeDefined();
   });
+
+  // Code review L3: a capture left by the context menu is a link the user right-clicked, not the
+  // page: its repository is "the linked repo", with the same one-click save.
+  it('calls the repository of a right-clicked link the linked repo', async () => {
+    const pending: CapturedTab = {
+      ...tabAt('https://github.com/example-org/saved-7'),
+      source: 'pending',
+    };
+    render(
+      <PopupApp
+        readTab={() => Promise.resolve(ok(pending))}
+        openDashboard={vi.fn(() => Promise.resolve())}
+        close={vi.fn()}
+      />,
+    );
+
+    const section = await screen.findByRole('region', { name: he['popup.repo.titleLinked'] });
+    expect(within(section).getByRole('button', { name: he['popup.repo.save'] })).toBeDefined();
+    expect(screen.queryByRole('region', { name: he['popup.repo.title'] })).toBeNull();
+  });
 });
 
 describe('the popup elsewhere', () => {

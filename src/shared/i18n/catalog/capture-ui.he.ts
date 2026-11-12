@@ -41,6 +41,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
     'אין כרגע מה לשמור. בקליק ימני על דף או על קישור אפשר לבחור "שמירה כקישור לריפו…", או ללחוץ על סמל התוסף בטאב שרוצים לשמור.',
   'errors.capture.readFailed': 'לא הצלחנו לקרוא את הספרייה. אפשר לסגור ולנסות שוב.',
   'popup.repo.title': 'הריפו הזה',
+  'popup.repo.titleLinked': 'הריפו בקישור',
   'popup.repo.notInLibrary': 'עוד לא בספרייה',
   'popup.repo.inLibrary': 'בספרייה',
   'popup.repo.save': 'שמירה בספרייה',

@@ -84,7 +84,9 @@ test('saves the repo of a github page from the popup and opens its details at on
   const popup = await context.newPage();
   await popup.goto(extensionPage(extensionId, '/popup.html'));
   const dialog = popup.getByRole('dialog', { name: en['capture.dialog'] });
-  const section = dialog.getByRole('region', { name: en['popup.repo.title'] });
+  // Code review L3: the spec reaches the popup through a capture of the context menu, which is
+  // a link the user right-clicked: "the linked repo" (the active tab's would be "this repo").
+  const section = dialog.getByRole('region', { name: en['popup.repo.titleLinked'] });
   await expect(section).toContainText(KEPT);
   await expect(section.getByText(en['popup.repo.notInLibrary'])).toBeVisible();
   expect((await dialog.boundingBox())?.height).toBeLessThanOrEqual(600);
