@@ -231,4 +231,27 @@ describe('the popup on a repository of the library', () => {
     expect(await within(shown).findByText(he['popup.repo.noLinks'])).toBeDefined();
     expect(within(shown).queryByRole('link')).toBeNull();
   });
+
+  // Code review P-L8: whatever got such an address stored (an old export, a hand-edited file),
+  // a script address or one with credentials stays text in the popup, never a link.
+  it('keeps a stored javascript: address and one with credentials as text', async () => {
+    await organize({
+      links: [
+        { url: 'javascript:alert(1)', title: 'Script' },
+        { url: 'https://github.com@evil.example/', title: 'Credentials' },
+      ],
+    });
+    renderPopup();
+    const { toggle, panel } = await notesToggle();
+    fireEvent.click(toggle);
+
+    const shown = panel();
+    if (shown === null) {
+      throw new Error('The toggle names no part.');
+    }
+    expect(await within(shown).findByText('Script')).toBeDefined();
+    expect(within(shown).getByText('javascript:alert(1)').closest('a')).toBeNull();
+    expect(within(shown).getByText('Credentials').closest('a')).toBeNull();
+    expect(within(shown).queryByRole('link')).toBeNull();
+  });
 });

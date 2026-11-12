@@ -131,4 +131,38 @@ describe('useSettings', () => {
     });
     expect(result.current.ready).toBe(true);
   });
+
+  // Code review P-L8: a stale mirror (the language was changed where no page saw it) gives way to
+  // the stored settings, and is written again; a mirror that is not a language is not used.
+  it('corrects a stale mirrored language from the stored settings, and mirrors it again', async () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'en');
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'he' } });
+
+    const { result } = renderHook(() => useSettings());
+
+    expect(result.current.settings.locale).toBe('en');
+    expect(result.current.primed).toBe(true);
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings.locale).toBe('he');
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+  });
+
+  it.each(['fr', '__proto__', '<b>en</b>', ''])(
+    'does not use a mirror of %j, and waits for the stored settings',
+    async (value) => {
+      localStorage.setItem(LOCALE_MIRROR_KEY, value);
+      await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+
+      const { result } = renderHook(() => useSettings());
+
+      expect(result.current.primed).toBe(false);
+      expect(result.current.settings.locale).toBe(DEFAULT_SETTINGS.locale);
+      await waitFor(() => {
+        expect(result.current.primed).toBe(true);
+      });
+      expect(result.current.settings.locale).toBe('en');
+    },
+  );
 });

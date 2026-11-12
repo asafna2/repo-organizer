@@ -3,7 +3,7 @@
 // localStorage like the theme, so an extension page knows it before the stored settings load: the
 // popup draws its frame at once, and theme-boot.js lays the page out in the right direction
 // before the first paint.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   LOCALE_MIRROR_KEY,
   bootLocale,
@@ -84,5 +84,25 @@ describe('the locale mirror', () => {
     bootLocale(root, memoryStorage());
 
     expect([root.getAttribute('lang'), root.getAttribute('dir')]).toEqual(['he', 'rtl']);
+  });
+
+  // Code review P-L8: reaching localStorage at all can throw (blocked site data: SecurityError).
+  it('never throws when the page refuses localStorage itself', () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'en');
+    const refused = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access is denied for this document.', 'SecurityError');
+    });
+    const root = document.documentElement;
+    try {
+      expect(readLocaleMirror()).toBeNull();
+      expect(() => {
+        writeLocaleMirror('en');
+      }).not.toThrow();
+      bootLocale(root);
+
+      expect([root.getAttribute('lang'), root.getAttribute('dir')]).toEqual(['he', 'rtl']);
+    } finally {
+      refused.mockRestore();
+    }
   });
 });
