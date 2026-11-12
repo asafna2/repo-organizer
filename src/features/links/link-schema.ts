@@ -70,11 +70,16 @@ export function normalizeLinkUrl(input: string): Result<string, LinkUrlIssue> {
 /**
  * The address a stored link may open (the user's feedback, 2026-11-12: the popup shows the links
  * as stored): its parsed `href` when the scheme is http or https, else null, and the link stays
- * text. Unlike normalizeLinkUrl it adds nothing, so a bare `example.com` stays text too.
+ * text. Unlike normalizeLinkUrl it adds nothing, so a bare `example.com` stays text too. Code
+ * review P-L4: nor may it carry a user name or a password, which could make its text lie about its
+ * host (`https://github.com@evil.example/`), as the store refuses them.
  */
 export function openableLinkUrl(url: string): string | null {
   const parsed = parseUrl(url);
-  return parsed !== null && ALLOWED_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
+  if (parsed === null || parsed.username !== '' || parsed.password !== '') {
+    return null;
+  }
+  return ALLOWED_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
 }
 
 /** The hostname of a URL (what search and the kind use), never its path or query; '' if none. */

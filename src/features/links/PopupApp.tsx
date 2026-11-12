@@ -4,7 +4,8 @@
 // dashboard brings an open dashboard tab to the front or opens one, then closes the popup.
 // Perf (2026-11-12, the user's report of a slow popup): it draws as soon as the language is known,
 // from its mirror at once (use-settings.ts), so the frame and a quiet "Reading the tab…" show
-// while the tab and the library come; only a first start without a mirror waits for the settings.
+// while the tab and the library come; only a first start without a mirror waits for the settings,
+// with a text-free frame meanwhile (code review P-L1, PopupSkeleton.tsx).
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { useSettings } from '@/features/settings/use-settings';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
@@ -13,6 +14,7 @@ import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-das
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { CaptureScreen } from './CaptureScreen';
+import { PopupSkeleton } from './PopupSkeleton';
 import type { ReadCapturedTab } from './use-captured-tab';
 
 export interface PopupAppProps {
@@ -60,12 +62,12 @@ function PopupFrame(props: {
   );
 }
 
-export function PopupApp(props: PopupAppProps): ReactElement | null {
+export function PopupApp(props: PopupAppProps): ReactElement {
   const { settings, primed } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
   if (!primed) {
-    return null;
+    return <PopupSkeleton />;
   }
   const open = props.openDashboard ?? openDashboard;
   const close =
