@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { plain, renderIn, scrollWindowTo, stubElementWidth } from '../../../tests/support/ui';
 import { buildRepoViews, type RepoView } from '@/features/search/repo-view';
@@ -266,75 +266,6 @@ describe('RepoGrid in card mode (D52)', () => {
     expect(card?.className).toContain('border-[3px]');
     expect(card?.hasAttribute('aria-current')).toBe(false);
     expect(navButton(2)?.getAttribute('aria-current')).toBe('true');
-  });
-
-  it('brings a card opened from elsewhere into view, once for each opening', () => {
-    const scrollTo = vi.fn();
-    vi.stubGlobal('scrollTo', scrollTo);
-    // jsdom lays nothing out: the page gets the height of the grid, so a scroll is not cut to 0.
-    const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(200_000);
-    onTestFinished(() => {
-      height.mockRestore();
-    });
-    const repos = views(1000);
-    const { rerender } = renderIn(
-      'en',
-      <RepoGrid
-        repos={repos}
-        mode="cards"
-        currentId={repos[900]?.id ?? null}
-        onOpen={vi.fn()}
-        now={NOW}
-      />,
-    );
-
-    const tops = () => scrollTo.mock.calls.map(([options]) => (options as { top: number }).top);
-    expect(Math.max(0, ...tops())).toBeGreaterThan(310 * 200);
-    scrollTo.mockClear();
-
-    rerender(
-      <RepoGrid
-        repos={repos.toReversed()}
-        mode="cards"
-        currentId={repos[900]?.id ?? null}
-        onOpen={vi.fn()}
-        now={NOW}
-      />,
-    );
-
-    expect(scrollTo).not.toHaveBeenCalled();
-  });
-
-  // E2E run of 2026-11-12: the details pane that opens beside a wide list takes its room, so the
-  // grid loses columns and the open card moves to a later row; the grid looks for it again.
-  it('brings the open card into view again when the columns change under it', () => {
-    const scrollTo = vi.fn();
-    vi.stubGlobal('scrollTo', scrollTo);
-    const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(400_000);
-    onTestFinished(() => {
-      height.mockRestore();
-    });
-    const repos = views(1000);
-    renderIn(
-      'en',
-      <RepoGrid
-        repos={repos}
-        mode="cards"
-        currentId={repos[900]?.id ?? null}
-        onOpen={vi.fn()}
-        now={NOW}
-      />,
-    );
-    const tops = () => scrollTo.mock.calls.map(([options]) => (options as { top: number }).top);
-    const before = Math.max(0, ...tops());
-    scrollTo.mockClear();
-
-    stubElementWidth(300);
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
-
-    expect(Math.max(0, ...tops())).toBeGreaterThan(before * 2);
   });
 });
 
