@@ -158,8 +158,8 @@ export function PanelHead(props: PanelHeadProps): ReactElement {
       <span className="ro-strong ro-nowrap ro-brand">{t('inject.brand')}</span>
       <span className="ro-info">
         <LibraryStateLine state={state} />
-        {SHOW_SUMMARY_INLINE && state?.inLibrary === true ? (
-          <RepoHeadSummary state={state} />
+        {SHOW_SUMMARY_INLINE && state !== null && state.summary !== null ? (
+          <RepoHeadSummary summary={state.summary} />
         ) : null}
       </span>
       <span className="ro-actions">

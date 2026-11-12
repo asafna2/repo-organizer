@@ -9,7 +9,11 @@ import {
 } from '../../src/features/inject/inject-services';
 import { createNoteDrafts } from '../../src/features/inject/note-drafts';
 import type { Locale } from '../../src/shared/i18n/locale';
-import type { AnnotationSummary, LibraryState } from '../../src/shared/messaging/protocol-inject';
+import type {
+  AnnotationSummary,
+  LibraryState,
+  LibrarySummary,
+} from '../../src/shared/messaging/protocol-inject';
 
 // Shared helpers for the injected UI (Phase 7 UI half): a summary of a repository of the library,
 // and a render inside the injected frame with fake services. Testing Library's events are not
@@ -41,15 +45,22 @@ export function summaryOf(overrides: Partial<AnnotationSummary> = {}): Annotatio
   };
 }
 
-/** The library state of a repository in the library with nothing on it, with `overrides`. */
+/** The summary of a repository in the library with nothing on it, with `overrides` (D59). */
+export function summaryStateOf(overrides: Partial<LibrarySummary> = {}): LibrarySummary {
+  return { items: [], moreCount: 0, hasNote: false, ...overrides };
+}
+
+/**
+ * The library state of a repository in the library with nothing on it, with `overrides`; outside
+ * the library (`inLibrary: false`) it has no summary unless the overrides give one.
+ */
 export function libraryStateOf(overrides: Partial<LibraryState> = {}): LibraryState {
+  const inLibrary = overrides.inLibrary ?? true;
   return {
-    inLibrary: true,
+    inLibrary,
     fork: null,
     upstreamFork: null,
-    folders: [],
-    tags: [],
-    hasNote: false,
+    summary: inLibrary ? summaryStateOf() : null,
     ...overrides,
   };
 }

@@ -1,8 +1,9 @@
 // The Phase 7 messages of the github.com content script (PRD 3.2): annotations of repositories,
 // the tag vocabulary, opening the dashboard, and the injection's own context, per-page hide and
-// diagnostics (UI security review L-5: no folder tree, since no injected surface lists folders). Every payload is a strict object with size limits; answers carry
-// only what the injected UI shows: link counts but never link URLs or titles (T7.15), a note
-// preview on list pages, the full note only for the repository of the page.
+// diagnostics (UI security review L-5: no folder tree; D59: the panel's head names at most four
+// folders and tags of the page's repository). Every payload is a strict object with size limits;
+// answers carry only what the injected UI shows: link counts but never link URLs or titles
+// (T7.15), a note preview on list pages, the full note only for the repository of the page.
 import { z } from 'zod';
 import {
   USER_DATA_LIMITS,
@@ -103,24 +104,48 @@ export const forkViewSchema = z.strictObject({
 });
 export type ForkView = z.output<typeof forkViewSchema>;
 
-/** FOLDER_NAME_MAX of features/folders/folder-name.ts, which the content script must not reach. */
-const FOLDER_NAME_MAX = 100;
-/** At most this many folders of one repository go to its page. */
-export const FOLDERS_PER_REPO_MAX = 50;
+/**
+ * D59, security review R5-M1: the closed head draws at most this many folders and tags, and the
+ * answer carries no more than it draws.
+ */
+export const SUMMARY_ITEMS_MAX = 4;
+/** The largest count of the folders and tags past the drawn ones. */
+const SUMMARY_MORE_MAX = 1000;
 
-/** A folder of the repository of the page, by its own name (D59). */
-export const folderChipSchema = z.strictObject({
-  id: recordIdSchema,
-  name: z.string().min(1).max(FOLDER_NAME_MAX),
+/** A folder (by its own name) or a tag of the repository of the page (D59). */
+export const summaryItemSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('folder'),
+    id: recordIdSchema,
+    name: z.string().min(1).max(USER_DATA_LIMITS.folderName),
+  }),
+  z.strictObject({
+    kind: z.literal('tag'),
+    id: recordIdSchema,
+    name: z.string().min(1).max(USER_DATA_LIMITS.tagName),
+    color: tagColorSchema.nullable(),
+  }),
+]);
+export type SummaryItem = z.output<typeof summaryItemSchema>;
+
+/**
+ * D59 (try-out 2026-11-12, the user's choice): what the closed head draws of a repository in the
+ * library. R5-M1: only what it draws: the first folders and tags, how many more there are (never
+ * their names), and whether there is a note (never the note).
+ */
+export const librarySummarySchema = z.strictObject({
+  items: z.array(summaryItemSchema).max(SUMMARY_ITEMS_MAX).readonly(),
+  moreCount: z.number().int().min(0).max(SUMMARY_MORE_MAX),
+  hasNote: z.boolean(),
 });
-export type FolderChip = z.output<typeof folderChipSchema>;
+export type LibrarySummary = z.output<typeof librarySummarySchema>;
 
 /**
  * Round 3, D56 (the user's item 16; it reverses L-3 on the user's request): what the closed
- * panel of a repository page shows at once: membership and fork status. D59 (try-out 2026-11-12,
- * the user's choice): also the folders and the tags of a repository in the library, and whether
- * it has a note (empty and false outside it). The note itself and the links still wait for "Show
- * details".
+ * panel of a repository page shows at once: membership and fork status. D59: and the summary of a
+ * repository in the library; null outside it, and (R5-M1) past the tab's budget of names, so a
+ * tab learns the names of at most 5 repositories a minute. The note and the links still wait for
+ * "Show details".
  */
 export const libraryStateSchema = z.strictObject({
   inLibrary: z.boolean(),
@@ -128,9 +153,7 @@ export const libraryStateSchema = z.strictObject({
   fork: forkViewSchema.nullable(),
   /** The viewer has a fork of this repository: how that fork stands. */
   upstreamFork: forkViewSchema.nullable(),
-  folders: z.array(folderChipSchema).max(FOLDERS_PER_REPO_MAX).readonly(),
-  tags: z.array(tagChipSchema).max(TAGS_PER_REPO_MAX).readonly(),
-  hasNote: z.boolean(),
+  summary: librarySummarySchema.nullable(),
 });
 export type LibraryState = z.output<typeof libraryStateSchema>;
 
@@ -200,7 +223,9 @@ export const injectMessages = {
   },
   /**
    * Round 3, D56: the closed panel's library state; only for the repository of the page. Security
-   * review LOW-2 (round 3): free, but a tab names at most 20 repositories a minute with it.
+   * review LOW-2 (round 3): free, but a tab names at most 20 repositories a minute with it. D59,
+   * R5-M1: the answer carries the summary (names, tags, the note flag) for at most 5 of them; past
+   * that it carries membership and fork status only (annotation-handlers.ts).
    */
   'annotations/state': {
     request: z.strictObject({ fullName: fullNameSchema }),

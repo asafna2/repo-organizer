@@ -38,7 +38,7 @@ export const injectUiEn = {
   'inject.summary.label': 'Folders and tags',
   'inject.summary.folder': 'Folder:',
   'inject.summary.more': '+{count}',
-  'inject.summary.moreLabel': '{count} more: {names}',
+  'inject.summary.moreLabel': { one: 'one more', other: '{count} more' },
   'inject.summary.hasNote': 'Has a note',
   'inject.saved.add': 'Save in extension',
   'inject.saved.remove': 'Remove from the extension in the dashboard',

@@ -6,7 +6,9 @@
 // diagnostic reports. Round 3: the owner bar's automatic lookups (`lookup`, security review
 // LOW-1) name at most 5 distinct owners per tab and 15 across all tabs, apart from the token's
 // budget, and `annotations/state` (`state`, LOW-2) names at most 20 distinct repositories per tab;
-// a repeat of a name already counted is free and is not kept. Reads cost nothing. A refused
+// D59 (R5-M1): of those, at most 5 a minute get the folders, tags and note flag (`names`, spent by
+// the handler, which answers membership only past it); a repeat of a name already counted is free
+// and is not kept. Reads cost nothing. A refused
 // message spends nothing, so a flood cannot lock a tab out for longer than a minute. The budget
 // lives in the memory of the worker: a worker that stopped (after 30 seconds without events)
 // starts with a fresh minute, which at most doubles the bound, and never needs a storage area that
@@ -35,6 +37,8 @@ export interface ContentBudgetLimits {
   readonly lookupOwnersAllTabs: number;
   /** LOW-2: distinct repositories `annotations/state` names per tab and minute. */
   readonly stateRepos: number;
+  /** R5-M1: distinct repositories whose state carries their names, per tab and minute. */
+  readonly nameRepos: number;
 }
 
 export const CONTENT_BUDGET_LIMITS: ContentBudgetLimits = {
@@ -47,6 +51,7 @@ export const CONTENT_BUDGET_LIMITS: ContentBudgetLimits = {
   lookupOwners: 5,
   lookupOwnersAllTabs: 15,
   stateRepos: 20,
+  nameRepos: 5,
 };
 
 export const CONTENT_BUDGET_WINDOW_MS = 60_000;

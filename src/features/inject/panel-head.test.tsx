@@ -13,20 +13,25 @@ import {
   plain,
   renderInFrame,
   summaryOf,
+  summaryStateOf,
   type SendMock,
 } from '../../../tests/support/inject-ui';
 import type { LibraryState } from '@/shared/messaging/protocol-inject';
 import { RepoPagePanel } from './RepoPagePanel';
-import { INLINE_ITEMS_MAX, SHOW_SUMMARY_INLINE } from './RepoHeadSummary';
 
 const FULL_NAME = 'example-org/toolkit';
 const NOTE = 'A private note that waits for the click.';
+const SELF_HOSTED = { id: 't1', name: 'self-hosted', color: 'mint' } as const;
 const ORGANIZED = libraryStateOf({
-  folders: [{ id: 'f1', name: 'Research' }],
-  tags: [{ id: 't1', name: 'self-hosted', color: 'mint' }],
-  hasNote: true,
+  summary: summaryStateOf({
+    items: [
+      { kind: 'folder', id: 'f1', name: 'Research' },
+      { kind: 'tag', ...SELF_HOSTED },
+    ],
+    hasNote: true,
+  }),
 });
-const DETAIL = { ...summaryOf({ tags: ORGANIZED.tags }), note: NOTE };
+const DETAIL = { ...summaryOf({ tags: [SELF_HOSTED] }), note: NOTE };
 
 function panelWith(state: LibraryState, send?: SendMock, trusted = true) {
   const sender =
@@ -92,18 +97,31 @@ describe('the head of a repository in the library', () => {
     expect(summary?.getAttribute('role')).toBe('group');
     expect(summary?.getAttribute('aria-label')).toBe('Folders and tags');
     expect(plain(summary?.textContent)).toBe('Folder: Researchself-hostedHas a note');
-    expect(SHOW_SUMMARY_INLINE).toBe(true);
   });
 
-  it('shows at most a few folders and tags, and says how many more', async () => {
-    const tags = ['a', 'b', 'c', 'd', 'e'].map((name) => ({ id: name, name, color: null }));
-    panelWith(libraryStateOf({ folders: [{ id: 'f1', name: 'Research' }], tags }));
+  // Security review R5-M1: the answer names only the items the head draws; "+N" counts the rest
+  // and names none of them, not even in a tooltip.
+  it('shows the items of the answer and says how many more, without naming them', async () => {
+    const tags = ['a', 'b', 'c'].map((name) => ({
+      kind: 'tag' as const,
+      id: name,
+      name,
+      color: null,
+    }));
+    panelWith(
+      libraryStateOf({
+        summary: summaryStateOf({
+          items: [{ kind: 'folder', id: 'f1', name: 'Research' }, ...tags],
+          moreCount: 2,
+        }),
+      }),
+    );
 
     const more = await screen.findByText('+2');
-    expect(INLINE_ITEMS_MAX).toBe(4);
     expect(head().querySelectorAll('.ro-summary .ro-tag')).toHaveLength(3);
-    expect(plain(more.getAttribute('aria-label'))).toBe('2 more: d, e');
-    expect(plain(more.getAttribute('title'))).toBe('d, e');
+    expect(more.getAttribute('aria-hidden')).toBe('true');
+    expect(plain(more.parentElement?.textContent)).toBe('+22 more');
+    expect(head().querySelector('[title]')).toBeNull();
   });
 
   it('opens the repository in the dashboard from Edit in dashboard, on a trusted click only', async () => {

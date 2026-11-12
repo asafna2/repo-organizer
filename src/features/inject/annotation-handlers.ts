@@ -22,6 +22,7 @@ import type {
   SenderInfo,
   SenderKind,
 } from '@/shared/messaging/protocol';
+import type { ContentBudget } from '@/shared/messaging/content-budget';
 import { DASHBOARD_ROUTE, TAG_SEARCH_MAX } from '@/shared/messaging/protocol-inject';
 import type { HandlerContext, MessageHandlers } from '@/shared/messaging/router';
 import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-dashboard';
@@ -39,6 +40,8 @@ export interface AnnotationHandlerDeps {
   readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
   /** The login of the stored auth.profile, or null. */
   readonly viewerLogin?: () => Promise<string | null>;
+  /** R5-M1: the bucket of the library states that carry names; a fresh one by default. */
+  readonly names?: ContentBudget;
 }
 
 type Defs = MessageDefinitions;

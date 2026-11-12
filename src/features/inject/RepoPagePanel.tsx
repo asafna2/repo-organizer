@@ -103,8 +103,8 @@ function contentOf(
       return (
         <>
           {/* D59: the switch back behind the click shows the same summary here. */}
-          {!SHOW_SUMMARY_INLINE && state?.inLibrary === true ? (
-            <RepoHeadSummary state={state} />
+          {!SHOW_SUMMARY_INLINE && state !== null && state.summary !== null ? (
+            <RepoHeadSummary summary={state.summary} />
           ) : null}
           <PanelBody
             fullName={fullName}
