@@ -1,14 +1,22 @@
-// Try-out 2026-11-12 (D58): the state of the popup's quick save. A save that worked opens the
-// repository's details in the dashboard (and the popup closes); one that failed says why.
+// Try-out 2026-11-12 (D58): the state of the popup's quick save. Code review M3: the background
+// saves and opens the dashboard (`saved/quickSave`), since Chrome closes the popup as soon as it
+// loses the focus; the popup asks, closes itself on a save, and says why not otherwise. L5: a
+// request that throws ends as a failure too, never as a popup that stays busy.
 import { useState } from 'react';
-import type { SaveByNameDeps } from '@/features/saved/save-by-name';
-import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
-import { quickSaveRepo, savedRouteOf, type QuickSaveFailure } from './quick-save';
+import type { MessageKey } from '@/shared/i18n/en';
+import { sendMessage } from '@/shared/messaging/client';
+import type { MessageResponse } from '@/shared/messaging/protocol';
+import type { QuickSaveAnswer, QuickSaveFailure } from '@/shared/messaging/protocol-library';
+
+export type SendQuickSave = (fullName: string) => Promise<MessageResponse<QuickSaveAnswer>>;
+
+export const sendQuickSave: SendQuickSave = (fullName) =>
+  sendMessage('saved/quickSave', { fullName });
 
 export type QuickSaveState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'busy' }
-  /** Saved: the dashboard opens and the popup closes. */
+  /** Saved: the background opens the dashboard, and the popup closes. */
   | { readonly kind: 'saved' }
   | { readonly kind: 'failed'; readonly failure: QuickSaveFailure };
 
@@ -17,22 +25,38 @@ export interface QuickSave {
   readonly save: () => void;
 }
 
+function failure(messageKey: MessageKey): QuickSaveState {
+  return { kind: 'failed', failure: { kind: 'other', messageKey } };
+}
+
+function stateOf(answer: MessageResponse<QuickSaveAnswer>): QuickSaveState {
+  if (!answer.success) {
+    return failure(answer.error);
+  }
+  return answer.data.status === 'failed'
+    ? { kind: 'failed', failure: answer.data.failure }
+    : { kind: 'saved' };
+}
+
 export function useQuickSave(
-  deps: SaveByNameDeps,
   fullName: string,
-  onSaved: (route: DashboardRoute) => void,
+  onSaved: () => void,
+  send: SendQuickSave = sendQuickSave,
 ): QuickSave {
   const [state, setState] = useState<QuickSaveState>({ kind: 'idle' });
   const save = (): void => {
     setState({ kind: 'busy' });
-    void quickSaveRepo(deps, fullName).then((result) => {
-      if (result.success) {
-        setState({ kind: 'saved' });
-        onSaved(savedRouteOf(result.data));
-      } else {
-        setState({ kind: 'failed', failure: result.error });
-      }
-    });
+    void send(fullName)
+      .then((answer) => {
+        const next = stateOf(answer);
+        setState(next);
+        if (next.kind === 'saved') {
+          onSaved();
+        }
+      })
+      .catch(() => {
+        setState(failure('errors.messaging.failed'));
+      });
   };
   return { state, save };
 }

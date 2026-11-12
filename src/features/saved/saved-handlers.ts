@@ -23,7 +23,8 @@ export interface SavedHandlerDeps {
   readonly graphql?: () => Promise<GraphQLClient | null>;
 }
 
-async function storedGraphQLClient(): Promise<GraphQLClient | null> {
+/** The GraphQL client of the stored token, or null without one (the popup's quick save too). */
+export async function storedGraphQLClient(): Promise<GraphQLClient | null> {
   const rest = await storedTokenClient();
   return rest === null ? null : storedTokenGraphQLClient(rest);
 }

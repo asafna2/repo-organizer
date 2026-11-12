@@ -29,9 +29,15 @@ export interface CaptureScreenProps {
   readonly onOpenDashboard: (route?: DashboardRoute) => void;
   /** `#/capture`: called after a save that every destination took. */
   readonly onDone?: () => void;
+  /** The popup: closes it, after a quick save the background finishes (code review M3). */
+  readonly onClose?: () => void;
   /** `capture/activeTab` by default. */
   readonly readTab?: ReadCapturedTab;
   readonly db?: RepoOrganizerDb;
+}
+
+function stayOpen(): void {
+  // The `#/capture` page has no quick save: nothing closes.
 }
 
 /** On `#/capture` the active tab is the dashboard: no scheme to blame, nothing is pending. */
@@ -107,7 +113,11 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
           {...(props.onDone === undefined ? {} : { onDone: props.onDone })}
         />
       ) : (
-        <RepoPageCapture {...shared} repo={pageRepo} empty={empty} stores={stores} />
+        <RepoPageCapture
+          {...shared}
+          {...{ repo: pageRepo, empty, stores }}
+          onSaved={props.onClose ?? stayOpen}
+        />
       )}
     </FolderInfoProvider>
   );

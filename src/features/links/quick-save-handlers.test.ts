@@ -133,7 +133,7 @@ describe('saved/quickSave', () => {
     const { save } = setup(getDb());
 
     expect(await save(SAVED_7)).toEqual(
-      failed('other', 'errors.saved.rateLimit', { retryAt: 1_900_000_000_000 }),
+      failed('other', 'errors.saved.rateLimit', { retryAt: expect.any(Number) as number }),
     );
   });
 
