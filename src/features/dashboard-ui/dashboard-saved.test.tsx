@@ -1,0 +1,162 @@
+// Try-out 2026-11-12 (D58): a repository saved from the popup or from the sidebar's "Save a
+// repository" opens in the details at once, and the details say that it was just saved (or that
+// the library had it already). The details stand out: a strip in the active state names them.
+// A repository saved from the popup may reach this tab a moment after the route does, so the
+// route waits for it instead of calling it missing.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { repoGraph, repoNodeJson } from '../../../tests/fixtures/repo-nodes';
+import { repoGraphHandler } from '../../../tests/msw/handlers/github-graphql';
+import { TEST_API } from '../../../tests/msw/handlers/github-rest';
+import { server } from '../../../tests/msw/server';
+import { defaultAnswers, playBackground } from '../../../tests/support/background';
+import { TEST_TOKEN } from '../../../tests/support/github-client';
+import { plain, stubElementWidth } from '../../../tests/support/ui';
+import { parseToken } from '@/features/auth/token-schema';
+import { createTokenStore } from '@/features/auth/token-store';
+import { createRepoStore } from '@/features/corpus/repo-store';
+import { getDb } from '@/shared/db/db';
+import { he } from '@/shared/i18n/he';
+import { DashboardApp } from './DashboardApp';
+
+async function connect(): Promise<void> {
+  const token = parseToken(TEST_TOKEN);
+  if (!token.success) {
+    throw new Error('The test token does not parse.');
+  }
+  await createTokenStore().saveToken(token.data);
+  await createRepoStore(getDb()).putMany([
+    storedRepo(1, { fullName: 'example-org/catalog' }),
+    storedRepo(2, { fullName: 'example-org/atlas' }),
+  ]);
+}
+
+function details() {
+  return screen.findByRole('complementary', { name: he['details.label'] });
+}
+
+function cardButton(fullName: string): HTMLElement {
+  const label = he['card.open'].replace('{name}', fullName);
+  return screen.getByRole('button', { name: (name) => plain(name) === label });
+}
+
+function submitSidebar(value: string): void {
+  const field = screen.getByRole('textbox', { name: he['saved.add.label'] });
+  fireEvent.change(field, { target: { value } });
+  fireEvent.submit(field);
+}
+
+beforeEach(async () => {
+  stubElementWidth(1000);
+  vi.stubGlobal('scrollTo', vi.fn());
+  vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);
+  server.use(
+    http.get(`${TEST_API}/rate_limit`, () =>
+      HttpResponse.json({ resources: { core: { limit: 5000, remaining: 5000, reset: 1 } } }),
+    ),
+  );
+  window.history.replaceState(null, '', '#');
+  localStorage.clear();
+  sessionStorage.clear();
+  await Promise.all([getDb().repos.clear(), getDb().savedRepos.clear()]);
+  vi.spyOn(fakeBrowser.runtime, 'getManifest').mockReturnValue({
+    manifest_version: 3,
+    name: 'Repo Organizer for GitHub',
+    version: '0.1.0',
+  });
+  playBackground(defaultAnswers());
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('a repository saved from the popup', () => {
+  it('opens with the just-saved line under a strip in the active state', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?saved=new&at=1');
+    render(<DashboardApp />);
+
+    const pane = await details();
+    expect(within(pane).getByText(he['details.justSaved'])).toBeDefined();
+    const strip = pane.querySelector('[data-state="active"]');
+    expect(strip?.getAttribute('data-hl')).toBe('active');
+    expect(plain(strip?.textContent)).toContain(he['details.strip']);
+    expect(plain(strip?.textContent)).toContain('example-org/atlas');
+    expect(
+      within(strip as HTMLElement).getByRole('button', { name: he['details.close'] }),
+    ).toBeDefined();
+
+    fireEvent.click(cardButton('example-org/catalog'));
+
+    await waitFor(() => {
+      expect(within(pane).queryByText(he['details.justSaved'])).toBeNull();
+    });
+    expect(plain(pane.querySelector('[data-state="active"]')?.textContent)).toContain(
+      'example-org/catalog',
+    );
+  });
+
+  it('says when the library had the repository already', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?saved=exists&at=1');
+    render(<DashboardApp />);
+
+    expect(within(await details()).getByText(he['details.inLibrary'])).toBeDefined();
+  });
+
+  it('waits for a repository saved a moment ago instead of calling it missing', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/fresh?saved=new&at=1');
+    render(<DashboardApp />);
+
+    const waiting = he['repoRoute.loading'].replace('{name}', 'example-org/fresh');
+    await screen.findByText((_text, element) => plain(element?.textContent) === waiting);
+    const missing = he['repoRoute.missing'].replace('{name}', 'example-org/fresh');
+    expect(screen.queryByRole('heading', { name: (name) => plain(name) === missing })).toBeNull();
+
+    await act(async () => {
+      await createRepoStore(getDb()).putMany([storedRepo(3, { fullName: 'example-org/fresh' })]);
+    });
+
+    expect(within(await details()).getByText(he['details.justSaved'])).toBeDefined();
+  });
+});
+
+describe('a repository saved from the sidebar', () => {
+  it('opens its details at once, says it was just saved, and keeps the sidebar text', async () => {
+    await connect();
+    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+    render(<DashboardApp />);
+    await screen.findByRole('textbox', { name: he['saved.add.label'] });
+
+    submitSidebar('example-org/saved-7');
+
+    const pane = await details();
+    expect(within(pane).getByText(he['details.justSaved'])).toBeDefined();
+    expect(plain(pane.querySelector('[data-state="active"]')?.textContent)).toContain(
+      'example-org/saved-7',
+    );
+    const form = screen.getByRole('form', { name: he['saved.add.title'] });
+    expect(plain(within(form).getByRole('status').textContent)).toBe(
+      he['saved.add.done'].replace('{name}', 'example-org/saved-7'),
+    );
+  });
+
+  it('opens a repository the library had already, and says so', async () => {
+    await connect();
+    render(<DashboardApp />);
+    await screen.findByRole('textbox', { name: he['saved.add.label'] });
+
+    submitSidebar('example-org/atlas');
+
+    const pane = await details();
+    expect(within(pane).getByText(he['details.inLibrary'])).toBeDefined();
+    expect(plain(pane.querySelector('[data-state="active"]')?.textContent)).toContain(
+      'example-org/atlas',
+    );
+  });
+});

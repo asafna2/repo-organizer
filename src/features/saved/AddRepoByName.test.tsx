@@ -83,10 +83,15 @@ describe('AddRepoByName', () => {
     });
     expect(log.bodies()).toHaveLength(1);
     expect(log.bodies()[0]?.variables).toEqual({ o0: 'example-org', n0: 'saved-7' });
+    // Try-out 2026-11-12: the details open at once, told that the repository was just saved.
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledExactlyOnceWith(7, 'new');
+    });
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
     await waitFor(() => {
-      expect(onShow).toHaveBeenCalledWith(7);
+      expect(onShow).toHaveBeenCalledTimes(2);
     });
+    expect(onShow).toHaveBeenLastCalledWith(7, 'new');
   });
 
   it('reads a GitHub link to any page of the repository', async () => {
@@ -132,9 +137,12 @@ describe('AddRepoByName', () => {
     submit('Example-User/Repo-1');
 
     await saysStatus('example-user/repo-1 is already in your library.');
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledExactlyOnceWith(1, 'exists');
+    });
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
     await waitFor(() => {
-      expect(onShow).toHaveBeenCalledWith(1);
+      expect(onShow).toHaveBeenCalledTimes(2);
     });
     expect(log.bodies()).toEqual([]);
     await waitFor(async () => {
@@ -173,6 +181,9 @@ describe('AddRepoByName', () => {
     const onShow = renderForm();
     submit('example-org/saved-7');
     await saysStatus('example-org/saved-7 was saved in the extension.');
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledOnce();
+    });
     await getDb().repos.delete(7);
 
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
@@ -180,7 +191,21 @@ describe('AddRepoByName', () => {
     expect(plain((await screen.findByText(en['saved.add.notListed'])).textContent)).toBe(
       en['saved.add.notListed'],
     );
+    expect(onShow).toHaveBeenCalledOnce();
+  });
+
+  // Try-out 2026-11-12: the details open on their own after a save, through the same check.
+  it('opens nothing on its own when the saved repository has no row, and explains', async () => {
+    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+    const put = vi.spyOn(getDb().repos, 'bulkPut').mockRejectedValue(new Error('quota'));
+    const onShow = renderForm();
+    submit('example-org/saved-7');
+
+    expect(plain((await screen.findByText(en['saved.add.notListed'])).textContent)).toBe(
+      en['saved.add.notListed'],
+    );
     expect(onShow).not.toHaveBeenCalled();
+    put.mockRestore();
   });
 
   it('works in Hebrew, with the name typed left to right', () => {

@@ -75,6 +75,11 @@ export const dashboardEn = {
   'empty.loading': 'Loading your repositories…',
   'details.label': 'Selected repo details',
   'details.close': 'Close the details',
+  // Try-out 2026-11-12: the strip in the active state at the top of the open details.
+  'details.strip': 'Repo details',
+  // Try-out 2026-11-12: a repository saved from the popup or the sidebar opens with this line.
+  'details.justSaved': 'Saved in your library just now',
+  'details.inLibrary': 'Already in your library',
   'details.language': 'Language',
   'details.stars': 'Stars',
   'details.starred': 'Starred',
