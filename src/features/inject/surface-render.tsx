@@ -145,16 +145,22 @@ function hiddenSlot(scope: RenderScope, page: GitHubPage): Slot | null {
   return main === null ? null : { anchor: main, placement: 'prepend' };
 }
 
-/** Everything injected leaves at once; only the small "Show" button stays (design note 5). */
+/**
+ * Everything injected leaves at once; only the small "Show" button stays (design note 5). On a
+ * repository page it lines up with GitHub's content like the panel (try-out 2026-11-12: at the
+ * edge of a wide window it was easy to miss).
+ */
 export function renderHidden(scope: RenderScope, page: GitHubPage): void {
   scope.mounter.clear();
   const slot = hiddenSlot(scope, page);
-  if (slot !== null) {
-    scope.mounter.mount(
-      { key: 'show', kind: 'show', ...slot },
-      framed(scope, <InjectShowButton onShow={scope.onShow} focus={scope.focus === 'show'} />),
-    );
+  if (slot === null) {
+    return;
   }
+  const button = <InjectShowButton onShow={scope.onShow} focus={scope.focus === 'show'} />;
+  scope.mounter.mount(
+    { key: 'show', kind: 'show', ...slot },
+    framed(scope, page.kind === 'repo-page' ? <div className="ro-page">{button}</div> : button),
+  );
 }
 
 /** Renders `page` under the switches of `context`. */

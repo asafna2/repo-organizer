@@ -5,7 +5,7 @@
 // from GitHub's title component.
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { servicesOf, type SendMock } from '../../../tests/support/inject-ui';
+import { libraryStateOf, servicesOf, type SendMock } from '../../../tests/support/inject-ui';
 import { CONTEXT_RETRY_DELAYS_MS, createInjectionApp, type InjectionApp } from './injection-app';
 import { HOST_ATTRIBUTE } from './mount';
 import type { GitHubPage } from './page-detect';
@@ -17,7 +17,7 @@ const CONTEXT = {
   surfaces: { 'stars-tab': true, 'repos-tab': true, 'repo-page': true, 'owner-page': true },
   hiddenHere: false,
 };
-const STATE = { inLibrary: true, fork: null, upstreamFork: null };
+const STATE = libraryStateOf();
 const PAGE: GitHubPage = {
   kind: 'repo-page',
   owner: 'example-org',

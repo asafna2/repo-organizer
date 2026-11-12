@@ -9,8 +9,10 @@
 // mode. The sheet reaches each closed shadow root through adoptedStyleSheets only (security
 // review L8: no <style>, no <link>).
 // Layout uses logical properties only (FR-16), so the same rules serve Hebrew and English. The
-// highlight (D50) paints one state here, due today, through the same state selector as states.css;
-// highlight-scope.test.ts holds this file to it.
+// highlight (D50) paints two states here, through the same state selectors as states.css: due
+// today, and (D59) the active chip of a repository in the library; highlight-scope.test.ts holds
+// this file to them. The panel and the Show button of a repository page sit in `ro-page`, the
+// width of GitHub's content (1280px at most, 16px at the sides, 32px from a width of 1012px).
 import { HIGHLIGHT, STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
 
 /** The attribute on a piece's frame that picks the palette. */
@@ -105,11 +107,18 @@ const PIECES = `
   display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 10px; margin-block: 8px;
   padding-inline: 8px 0; block-size: 38px; overflow: hidden;
 }
-.ro-panel { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; padding: 0 10px 10px; }
+.ro-page { max-inline-size: 1280px; margin-inline: auto; padding-inline: 16px; }
+.ro-panel { display: flex; flex-direction: column; margin-block: 8px; }
 .ro-panel-head {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px; margin-inline: -10px;
-  padding-inline: 10px 0; border-block-end: 1px solid var(--ro-line); block-size: 38px;
-  overflow: hidden;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px;
+  padding-inline: 10px 0; block-size: 38px; overflow: hidden;
+}
+.ro-panel-body {
+  display: flex; flex-direction: column; padding: 10px; gap: 8px;
+  border-block-start: 1px solid var(--ro-line);
+}
+.ro-status:not(:empty) {
+  padding-block: 4px; padding-inline: 10px; border-block-start: 1px solid var(--ro-line);
 }
 .ro-toolbar .ro-btn, .ro-panel-head .ro-btn, .ro-toolbar .ro-mark { flex: none; }
 .ro-actions { display: flex; flex: none; align-items: center; gap: inherit; }
@@ -117,6 +126,17 @@ const PIECES = `
   flex: 1 1 0; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ro-state-part + .ro-state-part::before { content: '\\00B7'; padding-inline: 4px; }
+.ro-info {
+  display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-inline-size: 0; overflow: hidden;
+}
+.ro-info > .ro-state { flex: 0 1 auto; }
+.ro-summary {
+  display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-inline-size: 0; overflow: hidden;
+}
+.ro-summary > * { flex: none; max-inline-size: 16em; overflow: hidden; }
+.ro-summary bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-more { color: var(--ro-muted); font-weight: 700; white-space: nowrap; }
 .ro-section { display: flex; flex-direction: column; gap: 4px; }
 .ro-section-title {
   display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px;
@@ -138,6 +158,11 @@ const PIECES = `
 .ro-due[data-due='today'] {
   border-color: var(--ro-hl-ink); background: var(--ro-hl); color: var(--ro-hl-ink);
 }
+.ro-state-part[data-state='active'] {
+  display: inline-flex; align-items: center; gap: 4px; block-size: 20px; padding-inline: 6px;
+  border: 1px solid var(--ro-hl-ink); border-radius: 2px; background: var(--ro-hl);
+  color: var(--ro-hl-ink); font-weight: 700; vertical-align: middle;
+}
 .ro-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--ro-muted); white-space: nowrap; }
 `;
 
@@ -146,6 +171,9 @@ const CONTROLS = `
   font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-block-size: 28px; padding-block: 0; padding-inline: 8px; border: 1px solid var(--ro-line);
   border-radius: 2px; background: var(--ro-surf); color: var(--ro-ink); cursor: pointer;
+}
+.ro-btn[data-variant='primary'] {
+  background: var(--ro-ink); color: var(--ro-surf); border-color: var(--ro-ink); font-weight: 700;
 }
 .ro-btn[data-variant='dashed'] { border-style: dashed; border-color: var(--ro-dash); }
 .ro-btn[data-variant='plain'] { border-color: transparent; background: transparent; }
@@ -193,6 +221,10 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
 const NARROW = `
 :host([data-repo-organizer='panel']) .ro-frame,
 :host([data-repo-organizer='toolbar']) .ro-frame { container-type: inline-size; }
+:host([data-repo-organizer='show']) .ro-frame { container-type: inline-size; }
+@container (min-width: 1012px) {
+  .ro-page { padding-inline: 32px; }
+}
 @container (max-width: 640px) {
   .ro-toolbar, .ro-panel-head { flex-wrap: wrap; align-content: center; block-size: 76px; }
   .ro-actions { flex: 1 1 100%; justify-content: flex-end; min-inline-size: 0; }

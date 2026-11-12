@@ -33,20 +33,33 @@ export function useRequestStatus() {
   return { status, setError };
 }
 
-function SaveInExtension({ fullName, onChanged }: RepoPageSavedProps): ReactElement {
-  const { t } = useT();
+/**
+ * "Save in extension" (`saved/add`, which spends the token): from a trusted click on a piece in
+ * sight only (UI security review L-2); `onError` says why it was refused or failed. D59: the head
+ * of the panel of a repository outside the library uses it too.
+ */
+export function useSaveInExtension(
+  fullName: string,
+  onSaved: () => void,
+  onError: (error: MessageKey | null) => void,
+): (event: SyntheticEvent) => Promise<void> {
   const { send } = useInjectServices();
-  const { status, setError } = useRequestStatus();
-  const seen = useSeen('repo-page', setError);
-  const save = async (event: SyntheticEvent) => {
+  const seen = useSeen('repo-page', onError);
+  return async (event) => {
     if (seen(event)) {
       const answer = await send('saved/add', { fullName });
-      setError(answer.success ? null : answer.error);
+      onError(answer.success ? null : answer.error);
       if (answer.success) {
-        onChanged();
+        onSaved();
       }
     }
   };
+}
+
+function SaveInExtension({ fullName, onChanged }: RepoPageSavedProps): ReactElement {
+  const { t } = useT();
+  const { status, setError } = useRequestStatus();
+  const save = useSaveInExtension(fullName, onChanged, setError);
   return (
     <div className="ro-line">
       <span className="ro-muted">{t('inject.panel.notInLibrary')}</span>
