@@ -141,3 +141,78 @@ describe('findRepoPanelSlot with copies of the title', () => {
     expect(findRepoPanelSlot(page, FULL_NAME)?.anchor.tagName).toBe('REACT-APP');
   });
 });
+
+// Security review R5-L2: a title component anchors the panel only when it names the repository of
+// the URL: by its microdata name (its title, or its text) and, when it names an owner (an avatar
+// or an owner link), by that owner too, in any case.
+describe('findRepoPanelSlot and the repository the title component names', () => {
+  function component(name: string, owner = ''): string {
+    const avatar = owner === '' ? '' : `<img data-component="Avatar" alt="${owner}" src="">`;
+    return (
+      `<div id="repo-title-component"><div class="d-flex">${avatar}` +
+      `<div itemprop="name" title="${name}"><strong>${name}</strong></div></div></div>`
+    );
+  }
+
+  it('takes a component that names the repository, in any case', () => {
+    const page = pageOf(`<main>${repoContent(component('ToolKit', 'Example-Org'))}</main>`);
+
+    expect(findRepoPanelSlot(page, FULL_NAME)?.anchor.tagName).toBe('REACT-APP');
+  });
+
+  it('leaves a component that names another repository', () => {
+    const page = pageOf(`<main>${repoContent(component('other-repo', 'example-org'))}</main>`);
+
+    expect(findRepoPanelSlot(page, FULL_NAME)).toBeNull();
+  });
+
+  it('leaves a component whose avatar names another owner', () => {
+    const page = pageOf(`<main>${repoContent(component('toolkit', 'someone-else'))}</main>`);
+
+    expect(findRepoPanelSlot(page, FULL_NAME)).toBeNull();
+  });
+
+  it('takes the component that names the repository when another comes first', () => {
+    const page = pageOf(
+      `<main><header>${component('stale-repo')}</header>${repoContent(component('toolkit'))}</main>`,
+    );
+
+    expect(findRepoPanelSlot(page, FULL_NAME)?.anchor.tagName).toBe('REACT-APP');
+  });
+});
+
+// Code review L1: a copy hidden by `visibility` or by its opacity, or a 1px copy for screen
+// readers, is not drawn either.
+describe('firstDrawn and the copies a page hides with styles', () => {
+  /** A copy Chromium draws unless asked about `visibility` and opacity. */
+  function hiddenByStyle(element: Element | null): void {
+    if (element === null) {
+      throw new Error('No element to hide.');
+    }
+    // eslint-disable-next-line functional/immutable-data -- jsdom has no checkVisibility to spy on.
+    Object.defineProperty(element, 'checkVisibility', {
+      value: (options?: { readonly visibilityProperty?: boolean }) =>
+        options?.visibilityProperty !== true,
+    });
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 24));
+  }
+
+  it('skips a copy hidden by visibility or opacity', () => {
+    const page = pageOf(`<main><header>${NAMED_LINK}</header>${repoContent(NAMED_LINK)}</main>`);
+    const [first, second] = Array.from(page.querySelectorAll('a'));
+    hiddenByStyle(first ?? null);
+    drawn(second, true);
+
+    expect(findRepoTitle(page, FULL_NAME)).toBe(second);
+  });
+
+  it('skips a copy of a single pixel', () => {
+    const page = pageOf(`<main><header>${NAMED_LINK}</header>${repoContent(NAMED_LINK)}</main>`);
+    const [first, second] = Array.from(page.querySelectorAll('a'));
+    drawn(first, true);
+    vi.spyOn(first as Element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1, 1));
+    drawn(second, true);
+
+    expect(findRepoTitle(page, FULL_NAME)).toBe(second);
+  });
+});
