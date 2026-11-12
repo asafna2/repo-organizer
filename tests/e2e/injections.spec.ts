@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator } from '../../src/shared/i18n/translate';
-import { buttonStyle, clickButton, pieceStyle, pieceTexts } from './closed-shadow';
+import { buttonStyle, clickButton, partTexts, pieceStyle, pieceTexts } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -99,7 +99,9 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
   await site.goto(REPO);
   await expect(hosts(site, 'panel')).toHaveCount(1);
   await expect.poll(texts('panel')).toContain(en['inject.panel.open']);
-  await expect.poll(texts('panel')).toContain(en['inject.state.inLibrary']);
+  // Code review P-L3: the state's part exactly, not a search in the whole text.
+  const state = () => partTexts(site, 'panel', 'ro-state-part');
+  await expect.poll(state).toEqual([en['inject.state.inLibrary']]);
 
   // The user's item 17: the own fork's page says how it stands, and its upstream's page that the
   // user has a fork of it (the check runs after the first full sync).
@@ -109,8 +111,7 @@ test('shows the injected ui on the three surfaces, lists a missing anchor, and h
     await expect.poll(texts('panel'), { timeout: 3000 }).toContain(behind);
   }).toPass({ timeout: 30_000 });
   await site.goto(`https://github.com${UPSTREAM_PATH}`);
-  await expect.poll(texts('panel')).toContain(en['inject.state.notInLibrary']);
-  await expect.poll(texts('panel')).toContain(`You have a fork: ${behind}`);
+  await expect.poll(state).toEqual([en['inject.state.notInLibrary'], `You have a fork: ${behind}`]);
 
   // DOM drift: no anchor, so the page stays as it was, and Diagnostics lists the problem.
   await site.goto(DRIFT);
@@ -277,5 +278,5 @@ test('shows a tag of the library in the closed head, and Save in extension outsi
     await expect.poll(panelText, { timeout: 3000 }).toContain('e2e-head');
   }).toPass({ timeout: 20_000 });
   expect(await panelText()).not.toContain(en['inject.panel.close']);
-  expect(await panelText()).toContain(en['inject.state.inLibrary']);
+  expect(await partTexts(site, 'panel', 'ro-state-part')).toEqual([en['inject.state.inLibrary']]);
 });

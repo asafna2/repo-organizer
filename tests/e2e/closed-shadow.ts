@@ -65,6 +65,23 @@ export async function pieceTexts(page: Page, kind: string): Promise<readonly str
   return hostsOf(root, kind).map((host) => textOf(host).replace(/[⁨⁩]/gu, ''));
 }
 
+/**
+ * The text of each element of class `className` inside the pieces of `kind`, in page order, so a
+ * spec can match a part exactly. Code review P-L3: in Hebrew "not saved with you" holds "saved
+ * with you", so a part of the state line cannot be told by a search in the whole text.
+ */
+export async function partTexts(
+  page: Page,
+  kind: string,
+  className: string,
+): Promise<readonly string[]> {
+  const root = await documentTree(page);
+  return hostsOf(root, kind)
+    .flatMap((host) => inside(host).flatMap(allNodes))
+    .filter((node) => hasClass(node, className))
+    .map((node) => textOf(node).replace(/[⁨⁩]/gu, '').trim());
+}
+
 export interface PieceFrame {
   readonly lang: string | null;
   readonly dir: string | null;

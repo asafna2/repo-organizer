@@ -8,7 +8,7 @@
 // fixed height (D56), and the panel's head lines up with the title, as on the anonymous page.
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
-import { pieceBox, pieceTexts } from './closed-shadow';
+import { partTexts, pieceBox, pieceTexts } from './closed-shadow';
 import { expect, test } from './fixtures';
 import { serveGitHub } from './github-pages';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
@@ -107,7 +107,10 @@ test('draws the panel and the stars toolbar in the flex rows of the logged-in la
   await site.goto(REPO);
   const panel = site.locator('[data-repo-organizer="panel"]');
   await expect(panel).toHaveCount(1);
-  await expect.poll(texts('panel')).toContain(en['inject.state.inLibrary']);
+  // Code review P-L3: the state's part exactly, not a search in the whole text.
+  await expect
+    .poll(() => partTexts(site, 'panel', 'ro-state-part'))
+    .toEqual([en['inject.state.inLibrary']]);
   const layout = await boxOf(site.locator('#layout'));
   expect(await boxOf(panel)).toEqual(layout);
   expect(await heightOf(site, 'panel')).toBe(56);

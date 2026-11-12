@@ -12,7 +12,7 @@
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator, type Translate } from '../../src/shared/i18n/translate';
-import { buttonBox, pieceBox, pieceTexts, type InnerBox } from './closed-shadow';
+import { buttonBox, partTexts, pieceBox, pieceTexts, type InnerBox } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { TEAM_OWNER } from './mock-data';
@@ -77,8 +77,13 @@ function pageFor(url: URL): string | null {
 interface Visit {
   readonly url: string;
   readonly kind: 'panel' | 'toolbar';
-  /** What the piece says once every answer came. */
+  /** What the piece says once every answer came, somewhere in its text. */
   readonly says: readonly string[];
+  /**
+   * Code review P-L3: the parts of its state line, each exactly. In Hebrew "not saved with you"
+   * holds "saved with you", so a search in the whole text cannot tell them apart.
+   */
+  readonly state?: readonly string[];
   /** D59: the parts of the head's summary that must stay whole (code review M4). */
   readonly whole?: readonly string[];
 }
@@ -97,23 +102,27 @@ function visits(translate: Translate): {
   const behind = t('fork.behind', { count: 2 });
   const [inLibrary, hasNote] = [t('inject.state.inLibrary'), t('inject.summary.hasNote')];
   const more = t('inject.summary.more', { count: 2 });
+  const yourFork = t('inject.state.yourFork', { status: behind });
   const panels: readonly Visit[] = [
     {
       url: `${GITHUB}${REPO_PATH}`,
       kind: 'panel',
-      says: [inLibrary, hasNote, more],
+      says: [hasNote, more],
+      state: [inLibrary],
       whole: ['ro-note-flag', 'ro-more'],
     },
     {
       url: `${GITHUB}${FORK_PATH}`,
       kind: 'panel',
-      says: [inLibrary, behind, hasNote],
+      says: [hasNote],
+      state: [inLibrary, behind],
       whole: ['ro-note-flag'],
     },
     {
       url: `${GITHUB}${UPSTREAM_PATH}`,
       kind: 'panel',
-      says: [t('inject.state.notInLibrary'), t('inject.state.yourFork', { status: behind })],
+      says: [],
+      state: [t('inject.state.notInLibrary'), yourFork],
     },
   ];
   const bars: readonly Visit[] = [
@@ -144,6 +153,9 @@ async function sizeOf(site: Page, visit: Visit): Promise<Size> {
   const text = async () => (await pieceTexts(site, visit.kind)).join(' | ');
   for (const part of visit.says) {
     await expect.poll(text).toContain(part);
+  }
+  if (visit.state !== undefined) {
+    await expect.poll(() => partTexts(site, visit.kind, 'ro-state-part')).toEqual(visit.state);
   }
   return hostSize(site, visit.kind);
 }
@@ -205,14 +217,16 @@ async function expectNarrowRow(site: Page, visit: Visit): Promise<void> {
 async function refusedSizes(probe: Page, translate: Translate): Promise<readonly Size[]> {
   const t = plainly(translate);
   const text = async () => (await pieceTexts(probe, 'panel')).join(' | ');
+  // Code review P-L3: the state's parts exactly, not a search in the whole text.
+  const state = () => partTexts(probe, 'panel', 'ro-state-part');
   for (const index of Array.from({ length: 20 }, (_, at) => at)) {
     await probe.goto(`${GITHUB}/example-org/probe-${String(index).padStart(2, '0')}`);
-    await expect.poll(text).toContain(t('inject.state.notInLibrary'));
+    await expect.poll(state).toEqual([t('inject.state.notInLibrary')]);
   }
   await probe.goto(`${GITHUB}/example-org/probe-20`);
   await expect.poll(text).toContain(t('inject.panel.open'));
   await probe.waitForTimeout(1500);
-  expect(await text()).not.toContain(t('inject.state.notInLibrary'));
+  expect(await state()).toEqual([]);
   const wide = await hostSize(probe, 'panel');
   await probe.setViewportSize(NARROW);
   return [wide, await hostSize(probe, 'panel')];
@@ -243,8 +257,8 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
   }
   await expect(async () => {
     await site.goto(forkVisit.url);
-    const text = async () => (await pieceTexts(site, 'panel')).join(' | ');
-    await expect.poll(text, { timeout: 3000 }).toContain(forkVisit.says[1] ?? '');
+    const parts = () => partTexts(site, 'panel', 'ro-state-part');
+    await expect.poll(parts, { timeout: 3000 }).toEqual(forkVisit.state);
   }).toPass({ timeout: 30_000 });
 
   // LOW-12: one size for the three states of the panel, and for both owner bars.
