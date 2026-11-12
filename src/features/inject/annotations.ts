@@ -71,7 +71,8 @@ function chipOf(tag: Tag): TagChip {
   return { id: tag.id, name: tag.name, color: tag.color };
 }
 
-async function tagsByRepo(
+/** The live tags of each repository of `ids`, by normalized name, at most TAGS_PER_REPO_MAX. */
+export async function tagsByRepo(
   db: RepoOrganizerDb,
   ids: readonly number[],
 ): Promise<ReadonlyMap<number, readonly TagChip[]>> {
