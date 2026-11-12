@@ -55,6 +55,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
   'popup.repo.notesLinks': 'הערות וקישורים',
   'popup.repo.noNote': 'אין עדיין הערה',
   'popup.repo.noLinks': 'אין עדיין קישורים',
+  'popup.repo.readingLinks': 'קוראים את הקישורים…',
   'popup.repo.tokenSettings': 'פתיחת הגדרות הטוקן',
   'popup.repo.linkToggle': 'שמירת הדף כקישור אצל ריפו אחר',
   'ownerImport.kicker': 'ייבוא מ-GitHub',

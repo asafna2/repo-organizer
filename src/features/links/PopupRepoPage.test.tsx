@@ -146,6 +146,26 @@ describe('the popup on a repository page', () => {
     expect(controlled?.contains(atlas)).toBe(true);
   });
 
+  // Code review P-L7: the library is read once the form unfolds; meanwhile the toggle already names
+  // the part it unfolded, which says politely that it is being read.
+  it('names the part it unfolds at once, which says the library is being read', async () => {
+    renderPopup('https://github.com/example-org/atlas');
+    await repoSection();
+    const toggle = screen.getByRole('button', { name: he['popup.repo.linkToggle'] });
+
+    fireEvent.click(toggle);
+
+    const controlled = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    if (controlled === null) {
+      throw new Error('The toggle names no part.');
+    }
+    expect(within(controlled).getByRole('status').textContent).toBe(he['capture.loading']);
+    expect(await within(controlled).findByRole('checkbox', { name: 'example-org/atlas' })).toBe(
+      screen.getByRole('checkbox', { name: 'example-org/atlas' }),
+    );
+    expect(document.getElementById(toggle.getAttribute('aria-controls') ?? '')).toBe(controlled);
+  });
+
   // Perf (2026-11-12, the user's report of a slow popup): on a repository page the popup reads
   // that repository alone; the whole library, for the link form's destinations, only on unfolding.
   // The tab's answer had come before the popup drew (the usual case): it starts from it.

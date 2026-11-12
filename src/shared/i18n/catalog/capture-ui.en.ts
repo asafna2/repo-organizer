@@ -64,6 +64,8 @@ export const captureUiEn = {
   'popup.repo.notesLinks': 'Notes and links',
   'popup.repo.noNote': 'No note yet',
   'popup.repo.noLinks': 'No links yet',
+  // Code review P-L5: the links part while they are read.
+  'popup.repo.readingLinks': 'Reading the links…',
   'popup.repo.tokenSettings': 'Open the token settings',
   'popup.repo.linkToggle': 'Save this page as a link to another repo',
   // T7.22 (FR-19): the owner import in the dashboard.
