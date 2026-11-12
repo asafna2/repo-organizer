@@ -17,6 +17,14 @@ describe('freshRoute', () => {
       '#/repo/example-org/atlas?saved=new&at=7',
     );
   });
+
+  // Code review L6: a mark that is not one (and so reads as none) is replaced, never doubled.
+  it('replaces a broken mark instead of adding a second one', () => {
+    expect(freshRoute('#/repo/example-org/atlas?at=abc', 7)).toBe('#/repo/example-org/atlas?at=7');
+    expect(freshRoute('#/repo/example-org/atlas?at=&saved=new', 7)).toBe(
+      '#/repo/example-org/atlas?at=7&saved=new',
+    );
+  });
 });
 
 describe('visitOf', () => {
