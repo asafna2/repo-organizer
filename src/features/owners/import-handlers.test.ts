@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { folderFixture } from '../../../tests/fixtures/folders';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { testClient } from '../../../tests/support/github-client';
 import {
@@ -96,6 +97,7 @@ describe('owner/import', () => {
         preview: {
           counts: { star: 1, save: 2, skipped: 0, downgraded: 0 },
           createFolders: ['example-org'],
+          reuseFolder: null,
           canWriteStars: true,
           estimatedDoneAt: iso(now),
         },
@@ -105,6 +107,26 @@ describe('owner/import', () => {
     expect(owner.lists()[0]).toMatch(/^\/orgs\/example-org\/repos\?type=public&/);
     expect(await live(testDb())).toEqual(NOTHING);
     expect(harness.requests()).toEqual([]);
+  });
+
+  // The user's question (2026-11-12): a top-level folder of the owner's name is filled, not
+  // doubled (D47), and the preview names it as the existing folder instead of a new one.
+  it('previews the existing top-level folder of the owner name as reused, creating none', async () => {
+    serveOwner('example-org', 'Organization', 2);
+    await testDb().folders.put(folderFixture('mine', { name: 'Example-Org' }));
+    const { router } = setup();
+
+    const answer = await ask(router, DASHBOARD_SENDER, 'owner/import', {
+      login: 'example-org',
+      mode: 'preview',
+      items: [{ id: 1, action: 'save', target: OWNER }],
+    });
+
+    expect(answer).toMatchObject({
+      success: true,
+      data: { preview: { createFolders: [], reuseFolder: 'example-org' }, status: null },
+    });
+    expect(await live(testDb())).toEqual({ ...NOTHING, folders: 1 });
   });
 
   it('imports the repositories of a user, then undo leaves no new star, save or folder', async () => {

@@ -2,13 +2,14 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
+import type { Locale } from '@/shared/i18n/locale';
 import type { ImportPreviewView } from '@/shared/messaging/protocol-owners';
 import { ImportPreview, type ImportPreviewProps } from './ImportPreview';
 
 // T7.22, T7.23 (FR-19, OrgImport.dc.html "Before saving", PRD 3.8): the preview of an owner import
 // says, before anything is written, how many will be starred and saved, how many are already in
-// the library or saved instead of starred, which folder is created, and when the last star should
-// be written in the shared budget. Only the lines with something to say are shown.
+// the library or saved instead of starred, which folder is created or reused, and when the last
+// star should be written in the shared budget. Only the lines with something to say are shown.
 
 const NOW = Date.parse('2026-11-04T10:00:00Z');
 
@@ -16,13 +17,14 @@ function preview(fields: Partial<ImportPreviewView> = {}): ImportPreviewView {
   return {
     counts: { star: 0, save: 0, skipped: 0, downgraded: 0 },
     createFolders: [],
+    reuseFolder: null,
     canWriteStars: true,
     estimatedDoneAt: null,
     ...fields,
   };
 }
 
-function renderPreview(fields: Partial<ImportPreviewProps> = {}) {
+function renderPreview(fields: Partial<ImportPreviewProps> = {}, locale: Locale = 'en') {
   const props: ImportPreviewProps = {
     preview: preview(),
     count: 1,
@@ -32,7 +34,7 @@ function renderPreview(fields: Partial<ImportPreviewProps> = {}) {
     onBack: vi.fn(),
     ...fields,
   };
-  renderIn('en', <ImportPreview {...props} />);
+  renderIn(locale, <ImportPreview {...props} />);
   return props;
 }
 
@@ -71,6 +73,36 @@ describe('ImportPreview', () => {
       '2 repos will be saved only in the extension.',
       en['ownerImport.preview.noFolder'],
     ]);
+  });
+
+  // The user's question (2026-11-12): a top-level folder of the owner's name is reused, never
+  // doubled (D47), and the preview says so instead of "No folder is created".
+  it('says the repos are added to the existing folder of that name', () => {
+    renderPreview({
+      preview: preview({
+        counts: { star: 0, save: 2, skipped: 0, downgraded: 0 },
+        reuseFolder: 'example-team',
+      }),
+    });
+
+    expect(lines()).toEqual([
+      '2 repos will be saved only in the extension.',
+      'They are added to your existing folder: example-team.',
+    ]);
+  });
+
+  it('says it in Hebrew too', () => {
+    renderPreview(
+      {
+        preview: preview({
+          counts: { star: 0, save: 1, skipped: 0, downgraded: 0 },
+          reuseFolder: 'example-team',
+        }),
+      },
+      'he',
+    );
+
+    expect(lines()).toContain('הם יתווספו לתיקייה הקיימת: example-team.');
   });
 
   it('confirms, or goes back to the choice', () => {
