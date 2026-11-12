@@ -195,6 +195,20 @@ describe('a repository saved from the sidebar', () => {
     );
   });
 
+  // Code review M2: the details open beside a user who may be typing the next name.
+  it('leaves the focus in the field when the details open on their own', async () => {
+    await connect();
+    render(<DashboardApp />);
+    const field = await screen.findByRole('textbox', { name: he['saved.add.label'] });
+    field.focus();
+
+    submitSidebar('example-org/atlas');
+
+    expect(within(await details()).getByText(he['details.inLibrary'])).toBeDefined();
+    await act(() => Promise.resolve());
+    expect(document.activeElement).toBe(field);
+  });
+
   it('opens a repository the library had already, and says so', async () => {
     await connect();
     render(<DashboardApp />);

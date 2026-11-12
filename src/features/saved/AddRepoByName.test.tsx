@@ -30,26 +30,49 @@ async function saysStatus(text: string): Promise<void> {
   });
 }
 
-function renderForm(
-  onShow = vi.fn(),
-  locale: 'en' | 'he' = 'en',
-  graphql: GitHubAccess['graphql'] = () => Promise.resolve(testGraphQLClient()),
-  formStores: UserStores = stores,
+function formUi(
+  onShow: ReturnType<typeof vi.fn>,
+  graphql: GitHubAccess['graphql'],
+  formStores: UserStores,
+  openId: number | null = null,
 ) {
   const github = {
     rest: () => Promise.resolve(testClient()),
     write: () => Promise.resolve(testClient()),
     graphql,
   };
-  renderIn(
-    locale,
+  return (
     <LibraryServicesProvider
       value={{ stores: formStores, vocabulary: [], canWriteStars: false, github }}
     >
-      <AddRepoByName onShow={onShow} />
-    </LibraryServicesProvider>,
+      <AddRepoByName onShow={onShow} openId={openId} />
+    </LibraryServicesProvider>
   );
+}
+
+function renderForm(
+  onShow = vi.fn(),
+  locale: 'en' | 'he' = 'en',
+  graphql: GitHubAccess['graphql'] = () => Promise.resolve(testGraphQLClient()),
+  formStores: UserStores = stores,
+) {
+  renderIn(locale, formUi(onShow, graphql, formStores));
   return onShow;
+}
+
+/** A GraphQL client that comes only once `release` is called: the save waits meanwhile. */
+function gatedGraphQL() {
+  const gate = Promise.withResolvers<undefined>();
+  const graphql = async () => {
+    await gate.promise;
+    return testGraphQLClient();
+  };
+  return {
+    graphql,
+    release: () => {
+      gate.resolve(undefined);
+    },
+  };
 }
 
 function submit(value: string, label: string = en['saved.add.label']): void {
@@ -84,14 +107,60 @@ describe('AddRepoByName', () => {
     expect(log.bodies()).toHaveLength(1);
     expect(log.bodies()[0]?.variables).toEqual({ o0: 'example-org', n0: 'saved-7' });
     // Try-out 2026-11-12: the details open at once, told that the repository was just saved.
+    // Code review M2: without taking the focus; "Show it" opens them with the focus.
     await waitFor(() => {
-      expect(onShow).toHaveBeenCalledExactlyOnceWith(7, 'new');
+      expect(onShow).toHaveBeenCalledExactlyOnceWith(7, 'new', false);
     });
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
     await waitFor(() => {
       expect(onShow).toHaveBeenCalledTimes(2);
     });
-    expect(onShow).toHaveBeenLastCalledWith(7, 'new');
+    expect(onShow).toHaveBeenLastCalledWith(7, 'new', true);
+  });
+
+  // Code review M2: a name typed while the save ran is the user's next one, never wiped.
+  it('keeps what was typed while the save ran', async () => {
+    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+    const { graphql, release } = gatedGraphQL();
+    renderForm(vi.fn(), 'en', graphql);
+    submit('example-org/saved-7');
+    const field = screen.getByRole('textbox', { name: en['saved.add.label'] });
+    fireEvent.change(field, { target: { value: 'example-org/next-one' } });
+
+    release();
+
+    await saysStatus('example-org/saved-7 was saved in the extension.');
+    expect((field as HTMLInputElement).value).toBe('example-org/next-one');
+  });
+
+  it('clears the name it saved', async () => {
+    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+    renderForm();
+    submit('example-org/saved-7');
+
+    await saysStatus('example-org/saved-7 was saved in the extension.');
+    expect(
+      screen.getByRole<HTMLInputElement>('textbox', { name: en['saved.add.label'] }).value,
+    ).toBe('');
+  });
+
+  // Code review M2: a repository the user opened while the save ran stays open; "Show it" waits.
+  it('does not replace a repository opened while the save ran', async () => {
+    server.use(repoGraphHandler(repoGraph([repoNodeJson(7)])));
+    const { graphql, release } = gatedGraphQL();
+    const onShow = vi.fn();
+    const view = renderIn('en', formUi(onShow, graphql, stores, null));
+    submit('example-org/saved-7');
+    view.rerender(formUi(onShow, graphql, stores, 42));
+
+    release();
+
+    await saysStatus('example-org/saved-7 was saved in the extension.');
+    expect(onShow).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
+    await waitFor(() => {
+      expect(onShow).toHaveBeenCalledExactlyOnceWith(7, 'new', true);
+    });
   });
 
   it('reads a GitHub link to any page of the repository', async () => {
@@ -138,12 +207,13 @@ describe('AddRepoByName', () => {
 
     await saysStatus('example-user/repo-1 is already in your library.');
     await waitFor(() => {
-      expect(onShow).toHaveBeenCalledExactlyOnceWith(1, 'exists');
+      expect(onShow).toHaveBeenCalledExactlyOnceWith(1, 'exists', false);
     });
     fireEvent.click(screen.getByRole('button', { name: en['saved.add.show'] }));
     await waitFor(() => {
       expect(onShow).toHaveBeenCalledTimes(2);
     });
+    expect(onShow).toHaveBeenLastCalledWith(1, 'exists', true);
     expect(log.bodies()).toEqual([]);
     await waitFor(async () => {
       expect(await stores.saved.listLive()).toEqual([]);

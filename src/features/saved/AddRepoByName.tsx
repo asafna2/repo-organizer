@@ -24,6 +24,8 @@ export interface AddRepoByNameProps {
    * (`exists`). Try-out 2026-11-12: called on its own after the save, and by "Show it".
    */
   readonly onShow: (repoId: number, notice: SavedMark) => void;
+  /** The repository open in the details, or null. */
+  readonly openId?: number | null;
 }
 
 // A zero base width: the field takes only the room the sidebar has, so its default width (about
