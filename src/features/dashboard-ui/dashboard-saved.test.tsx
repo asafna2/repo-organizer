@@ -153,6 +153,28 @@ describe('a repository saved from the popup', () => {
     expect(within(await details()).getByText(he['details.inLibrary'])).toBeDefined();
   });
 
+  // Code review L7: the notice's live region is on the page as soon as the details are, and only
+  // its text changes, so a screen reader hears a notice that comes to details already open.
+  it('says a notice in a live region that was there before it', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?at=1');
+    render(<DashboardApp />);
+    const title = within(await details()).getByRole('heading', { level: 2 });
+    const region = document.getElementById(title.getAttribute('aria-describedby') ?? '');
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.textContent).toBe('');
+
+    act(() => {
+      window.history.pushState(null, '', '#/repo/example-org/atlas?saved=exists&at=2');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+
+    await waitFor(() => {
+      expect(region?.textContent).toBe(he['details.inLibrary']);
+    });
+    expect(region?.isConnected).toBe(true);
+  });
+
   it('waits for a repository saved a moment ago instead of calling it missing', async () => {
     await connect();
     window.history.replaceState(null, '', '#/repo/example-org/fresh?saved=new&at=1');

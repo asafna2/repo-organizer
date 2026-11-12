@@ -263,7 +263,9 @@ describe('RepoGrid in card mode (D52)', () => {
     const [card] = active;
     expect(card?.textContent).toContain('repo-3');
     expect(card?.querySelector('[data-hl="active"]')).not.toBeNull();
-    expect(card?.className).toContain('border-[3px]');
+    // Code review L8: the frame is doubled outside the border, so the fixed card keeps its room.
+    expect(card?.className).toContain('border-[1.5px]');
+    expect(card?.className).toContain('outline-[1.5px]');
     expect(card?.hasAttribute('aria-current')).toBe(false);
     expect(navButton(2)?.getAttribute('aria-current')).toBe('true');
   });

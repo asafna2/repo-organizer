@@ -109,6 +109,9 @@ describe('the popup on a repository page', () => {
     const save = screen.getByRole('button', { name: he['capture.save'] });
     const dialog = screen.getByRole('dialog', { name: he['capture.dialog'] });
     expect(dialog.querySelector('.overflow-y-auto')?.contains(save)).toBe(false);
+    // Code review L7: the toggle names the part it unfolded.
+    const controlled = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    expect(controlled?.contains(atlas)).toBe(true);
   });
 
   it('says to connect a token first, and opens the token settings', async () => {
