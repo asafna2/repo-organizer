@@ -29,3 +29,7 @@ export function savedMarkOf(hash: string): SavedMark | null {
   const parsed = savedMarkSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
+
+export function withoutSavedMark(hash: string): string {
+  return hash;
+}

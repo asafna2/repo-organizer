@@ -3,7 +3,27 @@
 // stored: a filter typed on the route drops it, as it drops the visit mark.
 import { describe, expect, it } from 'vitest';
 import { parseHash } from '@/features/search/query-state';
-import { savedMarkOf, savedRepoRoute } from './saved-mark';
+import { savedMarkOf, savedRepoRoute, withoutSavedMark } from './saved-mark';
+
+// Code review M1: the details read the mark once; the hash then loses it and keeps the rest.
+describe('withoutSavedMark', () => {
+  it('takes the mark off a hash and keeps its other parameters in order', () => {
+    expect(withoutSavedMark('#/repo/example-org/atlas?saved=new&at=12')).toBe(
+      '#/repo/example-org/atlas?at=12',
+    );
+    expect(withoutSavedMark('#/repo/example-org/atlas?q=maps&saved=exists&at=12')).toBe(
+      '#/repo/example-org/atlas?q=maps&at=12',
+    );
+    expect(withoutSavedMark('#/repo/example-org/atlas?saved=new')).toBe('#/repo/example-org/atlas');
+  });
+
+  it('leaves a hash without the mark as it is', () => {
+    expect(withoutSavedMark('#/repo/example-org/atlas?at=12')).toBe(
+      '#/repo/example-org/atlas?at=12',
+    );
+    expect(withoutSavedMark('#/due')).toBe('#/due');
+  });
+});
 
 describe('savedRepoRoute', () => {
   it('is the repository route with the mark of a new save or of one already there', () => {

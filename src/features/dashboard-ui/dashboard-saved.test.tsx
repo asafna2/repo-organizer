@@ -100,6 +100,51 @@ describe('a repository saved from the popup', () => {
     );
   });
 
+  // Code review M1: the mark is read once. Once the details opened, the route loses it (the visit
+  // mark stays), so a reload, a restored session or Back opens them without "just saved".
+  it('takes the mark off the route once the details opened, so a reload does not repeat it', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?saved=new&at=1');
+    const first = render(<DashboardApp />);
+    expect(within(await details()).getByText(he['details.justSaved'])).toBeDefined();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/repo/example-org/atlas?at=1');
+    });
+    first.unmount();
+
+    render(<DashboardApp />);
+
+    const pane = await details();
+    expect(plain(pane.querySelector('[data-state="active"]')?.textContent)).toContain(
+      'example-org/atlas',
+    );
+    expect(within(pane).queryByText(he['details.justSaved'])).toBeNull();
+  });
+
+  it('opens the details without the notice on Back to the route', async () => {
+    await connect();
+    window.history.replaceState(null, '', '#/repo/example-org/atlas?saved=new&at=1');
+    render(<DashboardApp />);
+    await details();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/repo/example-org/atlas?at=1');
+    });
+
+    act(() => {
+      window.history.pushState(null, '', '#/due');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    act(() => {
+      window.history.back();
+    });
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/repo/example-org/atlas?at=1');
+    });
+    const pane = await details();
+    expect(within(pane).queryByText(he['details.justSaved'])).toBeNull();
+  });
+
   it('says when the library had the repository already', async () => {
     await connect();
     window.history.replaceState(null, '', '#/repo/example-org/atlas?saved=exists&at=1');
