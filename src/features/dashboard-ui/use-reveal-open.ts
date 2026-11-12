@@ -2,7 +2,9 @@
 // repository route of the popup's quick save) may sit far down the virtual list, outside the DOM.
 // Its card or row scrolls to the middle of the window once for each opening; one already in view
 // stays where it is, and a list that changes order later (a sync) does not move the page again.
-// It waits for the list's measured width, since the grid's columns (and so the row) follow it.
+// It waits for the list's measured width, since the grid's columns (and so the row) follow it,
+// and looks again when the columns change: the details pane that opens beside a wide list takes
+// its room, so the open card moves to another row (found in the E2E run of 2026-11-12).
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -24,16 +26,18 @@ export function useRevealOpen(options: RevealOptions): void {
     [repos, openId],
   );
   const row = index < 0 || !measured ? null : Math.floor(index / Math.max(1, columns));
-  const revealed = useRef<number | null>(null);
+  /** The opening and the column count the open item was last brought into view for. */
+  const revealed = useRef<{ readonly id: number; readonly columns: number } | null>(null);
   useEffect(() => {
+    const last = revealed.current;
     if (openId === null) {
       revealed.current = null;
-    } else if (row !== null && revealed.current !== openId) {
-      revealed.current = openId;
+    } else if (row !== null && (last?.id !== openId || last.columns !== columns)) {
+      revealed.current = { id: openId, columns };
       const align = virtualizer.getOffsetForIndex(row, 'auto')?.[1] ?? 'auto';
       if (align !== 'auto') {
         virtualizer.scrollToIndex(row, { align: 'center' });
       }
     }
-  }, [virtualizer, row, openId]);
+  }, [virtualizer, row, openId, columns]);
 }
