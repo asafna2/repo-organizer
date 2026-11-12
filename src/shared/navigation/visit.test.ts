@@ -10,6 +10,13 @@ describe('freshRoute', () => {
     expect(freshRoute('#/capture', NOW)).toBe(`#/capture?at=${String(NOW)}`);
     expect(freshRoute('#/repo/example-org/next.js', 7)).toBe('#/repo/example-org/next.js?at=7');
   });
+
+  // Try-out 2026-11-12: the popup's quick save opens the repository with a "just saved" mark.
+  it('joins a route that has parameters already with "&"', () => {
+    expect(freshRoute('#/repo/example-org/atlas?saved=new', 7)).toBe(
+      '#/repo/example-org/atlas?saved=new&at=7',
+    );
+  });
 });
 
 describe('visitOf', () => {
