@@ -67,6 +67,10 @@ export function normalizeLinkUrl(input: string): Result<string, LinkUrlIssue> {
   return url.href.length > LINK_URL_MAX ? err('too-long') : ok(url.href);
 }
 
+export function openableLinkUrl(url: string): string | null {
+  return url === '' ? null : null;
+}
+
 /** The hostname of a URL (what search and the kind use), never its path or query; '' if none. */
 export function linkHost(url: string): string {
   return parseUrl(url)?.hostname ?? '';

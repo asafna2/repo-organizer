@@ -11,10 +11,13 @@ import { watchHosts } from './backup';
 import { expect, extensionPage, test } from './fixtures';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
+import { seedOrganized } from './seed-user-data';
 
 const DATASET = { starred: 3, owned: 1 };
 const COUNT = DATASET.starred + DATASET.owned;
 const KEPT = 'example-org/beacon-kept';
+// The mock's newest star: in the library once the first sync ran.
+const ATLAS = 'example-org/atlas-00000';
 const HARBOR = 'example-org/harbor-kept';
 const HIGHLIGHT = 'rgb(212, 255, 63)';
 
@@ -88,7 +91,7 @@ test('saves the repo of a github page from the popup and opens its details at on
   // a link the user right-clicked: "the linked repo" (the active tab's would be "this repo").
   const section = dialog.getByRole('region', { name: en['popup.repo.titleLinked'] });
   await expect(section).toContainText(KEPT);
-  await expect(section.getByText(en['popup.repo.notInLibrary'])).toBeVisible();
+  await expect(section.getByText(en['popup.repo.notInLibraryLinked'])).toBeVisible();
   expect((await dialog.boundingBox())?.height).toBeLessThanOrEqual(600);
   await popup.screenshot({ path: test.info().outputPath('popup-repo-page.png') });
 
@@ -130,6 +133,61 @@ test('keeps the link form one click away on a repo page, its save button in view
   await expect(save).toBeInViewport();
   expect((await dialog.boundingBox())?.height).toBeLessThanOrEqual(600);
   await popup.screenshot({ path: test.info().outputPath('popup-link-form.png') });
+});
+
+// The user's feedback (2026-11-12): a repository of the library says so in full, with its folders
+// and tags on a quiet line, and "Notes and links" beside "Edit" unfolds its note and links in the
+// popup, read from the extension's database, within the 600px and with the link form's save in view.
+test('shows a repo of the library as saved, with its folders, tags, note and links', async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(90_000);
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  const [worker] = context.serviceWorkers();
+  if (worker === undefined) {
+    throw new Error('The service worker is not running.');
+  }
+  await seedOrganized(worker, {
+    fullName: ATLAS,
+    folders: ['Research'],
+    tags: ['agents', 'self-hosted'],
+    note: 'Why it was saved.\nWhat to check next.',
+    links: [
+      { url: 'https://example.com/design', title: 'Design doc' },
+      { url: 'https://example.com/research/chat', title: 'Research chat' },
+    ],
+  });
+  await leaveCapture(worker, `https://github.com/${ATLAS}`);
+
+  const popup = await context.newPage();
+  await popup.goto(extensionPage(extensionId, '/popup.html'));
+  const dialog = popup.getByRole('dialog', { name: en['capture.dialog'] });
+  const section = dialog.getByRole('region', { name: en['popup.repo.titleLinked'] });
+  await expect(section.getByText(en['popup.repo.inLibraryLinked'])).toBeVisible();
+  await expect(section.locator('p[title]')).toHaveText(
+    'Folder: Research Tags: agents, self-hosted',
+  );
+  const toggle = section.getByRole('button', { name: en['popup.repo.notesLinks'] });
+  await toggle.click();
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).toBeFocused();
+  const panel = popup.locator(`[id="${(await toggle.getAttribute('aria-controls')) ?? ''}"]`);
+  await expect(panel.locator('p[dir]')).toHaveText('Why it was saved.\nWhat to check next.');
+  const design = panel.getByRole('link', { name: /Design doc/u });
+  await expect(design).toHaveAttribute('href', 'https://example.com/design');
+  await expect(design).toHaveAttribute('target', '_blank');
+  await expect(design).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(panel.getByRole('link')).toHaveCount(2);
+  expect((await dialog.boundingBox())?.height).toBeLessThanOrEqual(600);
+  await popup.screenshot({ path: test.info().outputPath('popup-notes-links.png') });
+
+  await dialog.getByRole('button', { name: en['popup.repo.linkToggle'] }).click();
+  await expect(dialog.getByRole('button', { name: en['capture.save'] })).toBeInViewport();
+  expect((await dialog.boundingBox())?.height).toBeLessThanOrEqual(600);
 });
 
 test('opens the details on its own after a save from the sidebar', async ({

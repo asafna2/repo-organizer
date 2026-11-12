@@ -1,19 +1,27 @@
-// The folders, tags and note of a repository of the mock library, written straight into the
+// The folders, tags, note and links of a repository of the mock library, written straight into the
 // extension's database from its service worker, as the dashboard would have saved them, so a spec
-// can measure the panel's head with a full summary (D59, security review R5-L4). Tag names must
-// differ between calls: the tags table keeps their lower case unique.
+// can measure the panel's head with a full summary (D59, security review R5-L4) or open the popup's
+// read-only note and links. Tag names must differ between calls: the tags table keeps their lower
+// case unique.
 import type { Worker } from '@playwright/test';
+
+export interface SeededLink {
+  readonly url: string;
+  readonly title: string;
+}
 
 export interface Organized {
   readonly fullName: string;
   readonly folders: readonly string[];
   readonly tags: readonly string[];
   readonly note: string | null;
+  /** The repository's links, in this order. */
+  readonly links?: readonly SeededLink[];
 }
 
 /** Writes `organized` for its repository; throws when the repository is not in the database. */
 export async function seedOrganized(worker: Worker, organized: Organized): Promise<void> {
-  const result = await worker.evaluate(async ({ fullName, folders, tags, note }) => {
+  const result = await worker.evaluate(async ({ fullName, folders, tags, note, links }) => {
     const settled = (request: IDBRequest | IDBTransaction, done: string) =>
       new Promise<unknown>((resolve, reject) => {
         request.addEventListener(done, () => {
@@ -32,7 +40,7 @@ export async function seedOrganized(worker: Worker, organized: Organized): Promi
     }
     const stamp = new Date().toISOString();
     const meta = { updatedAt: stamp, deletedAt: null, deviceId: 'device-e2e' };
-    const stores = ['folders', 'folderItems', 'tags', 'repoTags', 'notes'];
+    const stores = ['folders', 'folderItems', 'tags', 'repoTags', 'notes', 'links'];
     const write = db.transaction(stores, 'readwrite');
     folders.forEach((name, index) => {
       const id = `e2e-folder-${String(row.id)}-${String(index)}`;
@@ -49,6 +57,12 @@ export async function seedOrganized(worker: Worker, organized: Organized): Promi
     if (note !== null) {
       write.objectStore('notes').put({ repoId: row.id, body: note, ...meta });
     }
+    (links ?? []).forEach(({ url, title }, index) => {
+      const id = `e2e-link-${String(row.id)}-${String(index)}`;
+      const owner = { id, repoId: row.id, folderId: null };
+      const place = { position: 1024 * (index + 1), createdAt: stamp };
+      write.objectStore('links').put({ ...owner, url, title, ...place, ...meta });
+    });
     await settled(write, 'complete');
     db.close();
     return 'seeded';

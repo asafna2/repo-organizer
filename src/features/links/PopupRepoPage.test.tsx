@@ -190,6 +190,10 @@ describe('the popup on a repository page', () => {
 
     const section = await screen.findByRole('region', { name: he['popup.repo.titleLinked'] });
     expect(within(section).getByRole('button', { name: he['popup.repo.save'] })).toBeDefined();
+    // The user's feedback (2026-11-12): the state says it in full, about the linked repo.
+    expect(within(section).getByRole('status').textContent).toBe(
+      he['popup.repo.notInLibraryLinked'],
+    );
     expect(screen.queryByRole('region', { name: he['popup.repo.title'] })).toBeNull();
   });
 });

@@ -61,6 +61,27 @@ describe('the closed panel of a repository page', () => {
     });
   });
 
+  // The user's feedback (2026-11-12): the popup says "saved with you", and so does this chip.
+  it.each([
+    [true, 'שמור אצלך'],
+    [false, 'לא שמור אצלך'],
+  ])(
+    'says in Hebrew whether it is saved with you (in the library: %s)',
+    async (inLibrary, says) => {
+      const send = fakeSend({
+        'annotations/state': libraryStateOf({ inLibrary, fork: null, upstreamFork: null }),
+      });
+      renderInFrame(<RepoPagePanel fullName={FULL_NAME} onHide={vi.fn()} onChanged={vi.fn()} />, {
+        send,
+        locale: 'he',
+      });
+
+      await vi.waitFor(() => {
+        expect(stateLine()).toBe(says);
+      });
+    },
+  );
+
   it('says how the viewer’s fork stands, on the fork and on its upstream', async () => {
     renderPanel(libraryStateOf({ inLibrary: true, fork: BEHIND, upstreamFork: null }));
     await vi.waitFor(() => {

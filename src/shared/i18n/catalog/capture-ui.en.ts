@@ -48,12 +48,22 @@ export const captureUiEn = {
   'popup.repo.title': 'This repo',
   // Code review L3: a link right-clicked for the context menu, not the page itself.
   'popup.repo.titleLinked': 'The linked repo',
-  'popup.repo.notInLibrary': 'Not in your library yet',
-  'popup.repo.inLibrary': 'In your library',
+  // The user's feedback (2026-11-12): "In your library" alone was not clear; the state says it all.
+  'popup.repo.notInLibrary': 'This repo is not in your library yet',
+  'popup.repo.notInLibraryLinked': 'The linked repo is not in your library yet',
+  'popup.repo.inLibrary': 'This repo is already in your library',
+  'popup.repo.inLibraryLinked': 'The linked repo is already in your library',
+  // The quiet line below it: the folders and the tags of the repo.
+  'popup.repo.summaryFolders': { one: 'Folder:', other: 'Folders:' },
+  'popup.repo.summaryTags': { one: 'Tag:', other: 'Tags:' },
   'popup.repo.save': 'Save to library',
   'popup.repo.saving': 'Saving…',
   'popup.repo.opening': 'Saved. Opening it in the dashboard…',
   'popup.repo.edit': 'Edit',
+  // The user's feedback (2026-11-12): the note and the links of the repo, read-only in the popup.
+  'popup.repo.notesLinks': 'Notes and links',
+  'popup.repo.noNote': 'No note yet',
+  'popup.repo.noLinks': 'No links yet',
   'popup.repo.tokenSettings': 'Open the token settings',
   'popup.repo.linkToggle': 'Save this page as a link to another repo',
   // T7.22 (FR-19): the owner import in the dashboard.

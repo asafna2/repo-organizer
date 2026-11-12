@@ -8,6 +8,7 @@ import {
   linkRecordSchema,
   normalizeLinkTitle,
   normalizeLinkUrl,
+  openableLinkUrl,
 } from './link-schema';
 
 const refused = (issue: string) => ({ success: false, error: issue });
@@ -183,5 +184,32 @@ describe('linkRecordSchema', () => {
       title: 'Spec draft',
     });
     expect(linkRecordSchema.safeParse({ ...record, title: '‮\u0000' }).success).toBe(false);
+  });
+});
+
+// The user's feedback (2026-11-12): the popup shows a repository's links as they are stored, so
+// only an http or https address becomes a link there; anything else stays text. Nothing is added:
+// a bare `example.com` is not blessed with a scheme here.
+describe('openableLinkUrl', () => {
+  it.each([
+    ['https://example.com/doc?q=1#part', 'https://example.com/doc?q=1#part'],
+    ['http://example.com', 'http://example.com/'],
+    ['HTTPS://Example.COM/Path', 'https://example.com/Path'],
+  ])('opens %s as %s', (url, href) => {
+    expect(openableLinkUrl(url)).toBe(href);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'data:text/html,<p>hi</p>',
+    'ftp://example.com/file',
+    'chrome://settings',
+    'file:///C:/notes.txt',
+    'example.com/doc',
+    'not a link',
+    '',
+  ])('keeps %s as text', (url) => {
+    expect(openableLinkUrl(url)).toBeNull();
   });
 });
