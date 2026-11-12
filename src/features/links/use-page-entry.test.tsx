@@ -31,6 +31,34 @@ describe('usePageEntry', () => {
     expect(result.current.failed).toBe(false);
   });
 
+  // Code review P-L8 (a): a save made in the dashboard while the popup is open shows at once,
+  // whether a row of the name comes in (in another case) or a save of a row with no star.
+  it('follows a repository that comes into the library while it is open', async () => {
+    const db = testDb();
+    const noSource = { sources: { starred: false, owned: false }, starredAt: null };
+    await createRepoStore(db).putMany([
+      storedRepo(3, { fullName: 'example-org/kept', ...noSource }),
+    ]);
+    const atlas = renderHook(() => usePageEntry(db, 'example-org/atlas'));
+    const kept = renderHook(() => usePageEntry(db, 'example-org/kept'));
+    await waitFor(() => {
+      expect(atlas.result.current.page).not.toBeNull();
+      expect(kept.result.current.page).not.toBeNull();
+    });
+    expect(atlas.result.current.page?.entry).toBeNull();
+    expect(kept.result.current.page?.entry).toBeNull();
+
+    await createRepoStore(db).putMany([storedRepo(2, { fullName: 'Example-Org/Atlas' })]);
+    const savedAt = META.updatedAt;
+    const saved = { repoId: 3, nodeId: null, fullName: 'example-org/kept', importBatchId: null };
+    await db.savedRepos.put({ ...saved, savedAt, ...META });
+
+    await waitFor(() => {
+      expect(atlas.result.current.page?.entry?.id).toBe(2);
+      expect(kept.result.current.page?.entry?.sources.saved).toBe(true);
+    });
+  });
+
   it('reports a read that failed', async () => {
     const broken = {
       ...{ repos: {}, savedRepos: {}, tags: {}, repoTags: {}, notes: {}, links: {} },
