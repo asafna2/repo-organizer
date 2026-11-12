@@ -4,9 +4,18 @@
 // fresh visit mark (code review M5: a dashboard tab already there reads the new capture). A
 // forbidden URL is never saved, and nothing opens. The user's Errors page (2026-11-12): two
 // registrations at once made the second create fail with an error nobody read, so registrations
-// go one at a time and each create's error is read in its callback and logged as a warning.
-import { describe, expect, it, vi } from 'vitest';
+// go one at a time and each create's error is read in its callback and logged as a warning. Code
+// review L4: a create the browser never answers counts as failed after 5 seconds, and a callback
+// that throws counts as failed at once, so the registrations after them still run.
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import {
+  browserLikeMenus,
+  fakeMenus,
+  listening,
+  type BrowserLikeMenus,
+} from '../../../tests/support/menus';
+import type { Locale } from '@/shared/i18n/locale';
 import { logger } from '@/shared/logger';
 import { fixedClock } from '@/shared/time/clock';
 import { CAPTURE_PENDING_KEY } from './capture';
@@ -15,100 +24,56 @@ import {
   handleMenuClick,
   listenForSaveLinkMenu,
   registerSaveLinkMenu,
-  type ListeningMenusApi,
-  type MenuClickInfo,
+  type LastErrorReader,
   type MenusApi,
 } from './context-menu';
 
-function fakeMenus() {
-  let seen: readonly string[] = [];
-  const menus: MenusApi = {
-    removeAll: vi.fn(() => {
-      seen = [...seen, 'removeAll'];
-      return Promise.resolve();
-    }),
-    create: vi.fn((properties: { readonly id: string }, onCreated?: () => void) => {
-      seen = [...seen, `create:${properties.id}`];
-      onCreated?.();
-    }),
-  };
-  return { menus, calls: () => seen };
-}
-
-const later = () =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
-
-/**
- * Menus that act like Chrome's: each call is applied when it arrives and answered a moment later,
- * an id is taken once, and a refused create shows in lastError only while its callback runs. A
- * refusal nobody read there, or sent without a callback, is what Chrome logs as "Unchecked
- * runtime.lastError". `refuseAll` refuses every create.
- */
-function browserLikeMenus(refuseAll = false) {
-  let items: readonly string[] = [];
-  let calls: readonly string[] = [];
-  let unchecked: readonly string[] = [];
-  let answered = 0;
-  let shown: { readonly message: string } | undefined;
-  let reads = 0;
-  const answer = async (refusal: string | null, onCreated: (() => void) | undefined) => {
-    await later();
-    shown = refusal === null ? undefined : { message: refusal };
-    const before = reads;
-    onCreated?.();
-    unchecked = refusal !== null && reads === before ? [...unchecked, refusal] : unchecked;
-    shown = undefined;
-    answered += 1;
-  };
-  const refusalOf = (id: string): string | null => {
-    if (refuseAll) {
-      return 'Menus are not available.';
-    }
-    return items.includes(id) ? `Cannot create item with duplicate id ${id}` : null;
-  };
-  const menus: MenusApi = {
-    removeAll: vi.fn(() => {
-      calls = [...calls, 'removeAll'];
-      items = [];
-      return later();
-    }),
-    create: vi.fn((properties: { readonly id: string }, onCreated?: () => void) => {
-      calls = [...calls, `create:${properties.id}`];
-      const refusal = refusalOf(properties.id);
-      items = refusal === null ? [...items, properties.id] : items;
-      void answer(refusal, onCreated);
-    }),
-  };
-  const lastError = () => {
-    reads += 1;
-    return shown;
-  };
-  return {
-    ...{ menus, lastError, items: () => items, calls: () => calls },
-    ...{ answered: () => answered, unchecked: () => unchecked },
-  };
-}
+const WARNING = 'The save-as-link menu could not be created.';
+const CREATE = `create:${SAVE_LINK_MENU_ID}`;
+const english = (): Promise<Locale> => Promise.resolve('en');
+const noError: LastErrorReader = () => undefined;
 
 /** Security review M2: the pending capture lives in storage.session. */
 async function pending(): Promise<unknown> {
   return (await fakeBrowser.storage.session.get(CAPTURE_PENDING_KEY))[CAPTURE_PENDING_KEY];
 }
 
+/** Listens with `menus` and `lastError`, in English; answers the quiet spy of the warnings. */
+function listenQuietly(menus: MenusApi, lastError: LastErrorReader, locale = english) {
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  const { menus: withClicks } = listening(menus);
+  listenForSaveLinkMenu({ menus: withClicks, locale, openDashboard: vi.fn(), lastError });
+  return warn;
+}
+
+/** onInstalled and onStartup at the same start, as after a browser update. */
+async function installAndStart(): Promise<void> {
+  await Promise.all([
+    fakeBrowser.runtime.onInstalled.trigger({ reason: 'chrome_update' }),
+    fakeBrowser.runtime.onStartup.trigger(),
+  ]);
+}
+
+/** `fail` on the first call, `then` on every later one. */
+function failingFirst<A extends readonly unknown[], R>(
+  fail: (...args: A) => R,
+  then: (...args: A) => R,
+): (...args: A) => R {
+  let calls = 0;
+  return (...args) => {
+    calls += 1;
+    return calls === 1 ? fail(...args) : then(...args);
+  };
+}
+
 describe('registerSaveLinkMenu', () => {
   it('removes every item, then creates one for pages and links in the given language', async () => {
     const { menus, calls } = fakeMenus();
 
-    await registerSaveLinkMenu(menus, 'he');
-    await registerSaveLinkMenu(menus, 'en');
+    await registerSaveLinkMenu(menus, 'he', noError);
+    await registerSaveLinkMenu(menus, 'en', noError);
 
-    expect(calls()).toEqual([
-      'removeAll',
-      `create:${SAVE_LINK_MENU_ID}`,
-      'removeAll',
-      `create:${SAVE_LINK_MENU_ID}`,
-    ]);
+    expect(calls()).toEqual(['removeAll', CREATE, 'removeAll', CREATE]);
     expect(menus.create).toHaveBeenNthCalledWith(
       1,
       { id: SAVE_LINK_MENU_ID, title: 'שמירה כקישור לריפו…', contexts: ['page', 'link'] },
@@ -133,7 +98,7 @@ describe('registerSaveLinkMenu', () => {
   });
 
   it('rejects with the refusal, read in the callback, when the browser does not create it', async () => {
-    const fake = browserLikeMenus(true);
+    const fake = browserLikeMenus({ refuseAll: true });
 
     await expect(registerSaveLinkMenu(fake.menus, 'en', fake.lastError)).rejects.toThrow(
       'Menus are not available.',
@@ -141,20 +106,6 @@ describe('registerSaveLinkMenu', () => {
     expect(fake.unchecked()).toEqual([]);
   });
 });
-
-/** `menus` with an onClicked that keeps its listener, so a test can click the item. */
-function listening(menus: MenusApi) {
-  let clicked: ((info: MenuClickInfo, tab?: { readonly title?: string }) => void) | null = null;
-  const withClicks: ListeningMenusApi = {
-    ...menus,
-    onClicked: {
-      addListener: (listener) => {
-        clicked = listener;
-      },
-    },
-  };
-  return { menus: withClicks, click: () => clicked };
-}
 
 describe('listenForSaveLinkMenu', () => {
   function listeningMenus() {
@@ -164,7 +115,7 @@ describe('listenForSaveLinkMenu', () => {
 
   it('registers the item on install and on startup, in the stored language', async () => {
     const { menus, calls } = listeningMenus();
-    listenForSaveLinkMenu({ menus, locale: () => Promise.resolve('en'), openDashboard: vi.fn() });
+    listenForSaveLinkMenu({ menus, locale: english, openDashboard: vi.fn(), lastError: noError });
 
     await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
     await fakeBrowser.runtime.onStartup.trigger();
@@ -195,50 +146,40 @@ describe('listenForSaveLinkMenu', () => {
   // was refused, and nothing read the refusal.
   it('leaves one item, with no error, when install and startup register at once', async () => {
     const fake = browserLikeMenus();
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const { menus } = listening(fake.menus);
-    const locale = () => Promise.resolve('en' as const);
-    listenForSaveLinkMenu({ menus, locale, openDashboard: vi.fn(), lastError: fake.lastError });
+    const warn = listenQuietly(fake.menus, fake.lastError);
 
-    await Promise.all([
-      fakeBrowser.runtime.onInstalled.trigger({ reason: 'chrome_update' }),
-      fakeBrowser.runtime.onStartup.trigger(),
-    ]);
+    await installAndStart();
     await vi.waitFor(() => {
       expect(fake.answered()).toBe(2);
     });
 
-    const create = `create:${SAVE_LINK_MENU_ID}`;
-    expect(fake.calls()).toEqual(['removeAll', create, 'removeAll', create]);
+    expect(fake.calls()).toEqual(['removeAll', CREATE, 'removeAll', CREATE]);
     expect([fake.items(), fake.unchecked()]).toEqual([[SAVE_LINK_MENU_ID], []]);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('logs a refused create as a warning through the logger, never on the console', async () => {
-    const fake = browserLikeMenus(true);
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const consoleSpies = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')];
-    const { menus } = listening(fake.menus);
-    const locale = () => Promise.resolve('en' as const);
-    listenForSaveLinkMenu({ menus, locale, openDashboard: vi.fn(), lastError: fake.lastError });
+  // Code review L6d: the browser reports a refusal nobody read; the fake keeps those as unchecked.
+  it('reads a refused create, leaving nothing unchecked, and logs it once as a warning', async () => {
+    const fake = browserLikeMenus({ refuseAll: true });
+    const warn = listenQuietly(fake.menus, fake.lastError);
 
     await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
     await vi.waitFor(() => {
-      expect(warn).toHaveBeenCalledWith('The save-as-link menu could not be created.', {
-        reason: 'Menus are not available.',
-      });
+      expect(warn).toHaveBeenCalled();
     });
 
-    expect(fake.unchecked()).toEqual([]);
-    expect(consoleSpies.map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(WARNING, { reason: 'Menus are not available.' });
+    expect([fake.answered(), fake.unchecked(), fake.uncaught(), fake.items()]).toEqual([
+      1,
+      [],
+      [],
+      [],
+    ]);
   });
 
   it('goes on registering after a refused create', async () => {
-    const fake = browserLikeMenus(true);
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const { menus } = listening(fake.menus);
-    const locale = () => Promise.resolve('en' as const);
-    listenForSaveLinkMenu({ menus, locale, openDashboard: vi.fn(), lastError: fake.lastError });
+    const fake = browserLikeMenus({ refuseAll: true });
+    listenQuietly(fake.menus, fake.lastError);
 
     await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
     await fakeBrowser.runtime.onStartup.trigger();
@@ -248,6 +189,142 @@ describe('listenForSaveLinkMenu', () => {
     });
     expect(fake.unchecked()).toEqual([]);
   });
+});
+
+interface Wiring {
+  readonly menus: MenusApi;
+  readonly lastError: LastErrorReader;
+  readonly locale: () => Promise<Locale>;
+}
+
+const wired = (fake: BrowserLikeMenus): Wiring => ({
+  menus: fake.menus,
+  lastError: fake.lastError,
+  locale: english,
+});
+
+/** A first registration that fails at each step, and the calls the fake sees in all. */
+const FIRST_FAILURES: readonly {
+  readonly what: string;
+  readonly reason: string;
+  readonly calls: readonly string[];
+  readonly wire: (fake: BrowserLikeMenus) => Wiring;
+}[] = [
+  {
+    what: 'the stored language cannot be read',
+    reason: 'The settings could not be read.',
+    calls: ['removeAll', CREATE],
+    wire: (fake) => ({
+      ...wired(fake),
+      locale: failingFirst(
+        () => Promise.reject(new Error('The settings could not be read.')),
+        english,
+      ),
+    }),
+  },
+  {
+    what: 'removeAll is refused',
+    reason: 'The menus could not be cleared.',
+    calls: ['removeAll', CREATE],
+    wire: (fake) => {
+      const refused: MenusApi['removeAll'] = () =>
+        Promise.reject(new Error('The menus could not be cleared.'));
+      const removeAll = failingFirst(refused, fake.menus.removeAll);
+      return { ...wired(fake), menus: { ...fake.menus, removeAll } };
+    },
+  },
+  {
+    what: 'create throws at once',
+    reason: 'Invalid value for argument 1.',
+    calls: ['removeAll', 'removeAll', CREATE],
+    wire: (fake) => {
+      const thrown: MenusApi['create'] = () => {
+        throw new Error('Invalid value for argument 1.');
+      };
+      const create = failingFirst(thrown, fake.menus.create);
+      return { ...wired(fake), menus: { ...fake.menus, create } };
+    },
+  },
+  {
+    what: 'the refusal has no message',
+    reason: 'The menu item was not created.',
+    calls: ['removeAll', CREATE, 'removeAll', CREATE],
+    wire: (fake) => {
+      const bare: LastErrorReader = () => ({});
+      return { ...wired(fake), lastError: failingFirst(bare, fake.lastError) };
+    },
+  },
+];
+
+// Code review L4: every registration settles, whatever the browser does, so the next one runs.
+describe('the registration chain', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('counts a create the browser never answers as failed after 5 seconds, and goes on', async () => {
+    vi.useFakeTimers();
+    const fake = browserLikeMenus({ loseFirstAnswer: true });
+    const warn = listenQuietly(fake.menus, fake.lastError);
+
+    await installAndStart();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect([fake.calls(), warn.mock.calls]).toEqual([['removeAll', CREATE], []]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(WARNING, {
+      reason: 'The browser did not answer within 5000 ms.',
+    });
+    expect(fake.calls()).toEqual(['removeAll', CREATE, 'removeAll', CREATE]);
+    expect([fake.items(), fake.answered(), fake.uncaught()]).toEqual([[SAVE_LINK_MENU_ID], 1, []]);
+  });
+
+  it('counts a callback that throws as failed, and goes on', async () => {
+    const fake = browserLikeMenus();
+    const thrown = () => {
+      throw new Error('Extension context invalidated.');
+    };
+    const warn = listenQuietly(fake.menus, failingFirst(thrown, fake.lastError));
+
+    await installAndStart();
+    await vi.waitFor(() => {
+      expect(fake.answered()).toBe(2);
+    });
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(WARNING, {
+      reason: 'Extension context invalidated.',
+    });
+    expect(fake.calls()).toEqual(['removeAll', CREATE, 'removeAll', CREATE]);
+    expect([fake.items(), fake.unchecked(), fake.uncaught()]).toEqual([
+      [SAVE_LINK_MENU_ID],
+      [],
+      [],
+    ]);
+  });
+
+  it.each(FIRST_FAILURES)(
+    'logs a first registration that fails when $what, and goes on',
+    async ({ reason, calls, wire }) => {
+      const fake = browserLikeMenus();
+      const { menus, lastError, locale } = wire(fake);
+      const warn = listenQuietly(menus, lastError, locale);
+
+      await installAndStart();
+      await vi.waitFor(() => {
+        expect(fake.calls()).toEqual(calls);
+        expect(fake.answered()).toBe(calls.filter((call) => call === CREATE).length);
+      });
+
+      expect(warn).toHaveBeenCalledExactlyOnceWith(WARNING, { reason });
+      expect([fake.items(), fake.unchecked(), fake.uncaught()]).toEqual([
+        [SAVE_LINK_MENU_ID],
+        [],
+        [],
+      ]);
+    },
+  );
 });
 
 describe('handleMenuClick', () => {
