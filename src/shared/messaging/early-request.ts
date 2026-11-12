@@ -15,11 +15,16 @@ const NOT_DELIVERED: EarlyAnswer = { delivered: false };
 /** An early ask: its answer to come, and that answer at once once it has come. */
 export interface EarlyRequest {
   readonly answer: Promise<EarlyAnswer>;
+  /** The answer once it came, so a page that starts later need not wait a turn for it. */
   readonly settled: () => EarlyAnswer | undefined;
 }
 
 export function trackEarly(answer: Promise<EarlyAnswer>): EarlyRequest {
-  return { answer, settled: () => undefined };
+  let landed: EarlyAnswer | undefined;
+  void answer.then((value) => {
+    landed = value;
+  });
+  return { answer, settled: () => landed };
 }
 
 export function sendEarly<T extends MessageType>(
