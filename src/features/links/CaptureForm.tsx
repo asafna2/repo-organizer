@@ -1,10 +1,11 @@
 // The tab capture form (T7.17, T7.18, FR-17, Capture.dc.html), shared by the popup and the
 // dashboard route `#/capture`. It saves the captured tab, whose address came from the background
 // (`capture/activeTab`), as one link per picked destination: library repositories and folders.
-// The repository of a captured github.com page of the library is picked at once. Nothing is
-// written before "Save link". The popup then offers undo and the dashboard (at the one saved
-// repository or folder); the `#/capture` page finishes on its own (T7.18).
-import { useState, type ReactElement } from 'react';
+// The repository of a captured github.com page of the library is picked at once (try-out
+// 2026-11-12: except in the popup on that repository's own page, where the quick save owns it).
+// Nothing is written before "Save link". The popup then offers undo and the dashboard (at the one
+// saved repository or folder); the `#/capture` page finishes on its own (T7.18).
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useFolderInfo } from '@/features/folders/folder-context';
 import { flattenTree, type FolderTree } from '@/features/folders/folder-tree';
 import type { RepoView } from '@/features/search/repo-view';
@@ -32,6 +33,19 @@ export interface CaptureFormProps {
   readonly onDone?: () => void;
   /** How long the page shows its status before it finishes. */
   readonly finishDelayMs?: number;
+  /**
+   * Try-out 2026-11-12: picks the repository of a captured github.com page at once (the default).
+   * The popup on that repository's own page leaves it out: its quick save owns the repository.
+   */
+  readonly pickPageRepo?: boolean;
+  /** Try-out 2026-11-12: what comes first in the scrolling part (the popup's "This repo"). */
+  readonly lead?: ReactNode;
+  /**
+   * Try-out 2026-11-12: only the lead shows, with `foldedNotice` below it (the popup's folded
+   * link form). The parts stay in place, so unfolding keeps the focus on the lead's toggle.
+   */
+  readonly folded?: boolean;
+  readonly foldedNotice?: ReactNode;
 }
 
 const FINISH_DELAY_MS = 1200;
@@ -65,9 +79,9 @@ function routeOf(saved: readonly SavedTarget[], name: (owner: LinkOwner) => stri
     : (`#/folders/${owner.folderId}` as const);
 }
 
-function usePicks(tab: CapturedTab, library: readonly RepoView[]) {
+function usePicks(tab: CapturedTab, library: readonly RepoView[], pickPageRepo: boolean) {
   const [repos, setRepos] = useState<ReadonlySet<number>>(() => {
-    const pageRepo = pageRepoIdOf(tab.url, library);
+    const pageRepo = pickPageRepo ? pageRepoIdOf(tab.url, library) : null;
     return new Set(pageRepo === null ? [] : [pageRepo]);
   });
   const [folders, setFolders] = useState<readonly string[]>([]);
@@ -166,53 +180,71 @@ function PhaseNotice(props: {
   );
 }
 
-export function CaptureForm(props: CaptureFormProps): ReactElement {
+/** Where to save: the library's repositories (searched) and the folders. */
+function Destinations(props: {
+  readonly library: readonly RepoView[];
+  readonly picks: ReturnType<typeof usePicks>;
+}): ReactElement {
   const { t } = useT();
-  const { tree } = useFolderInfo();
-  const { tab, library } = props;
-  const [title, setTitle] = useState(tab.title);
   const [query, setQuery] = useState('');
-  const picks = usePicks(tab, library);
+  const { library, picks } = props;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-[12.5px] font-extrabold tracking-[0.08em]">{t('capture.saveTo')}</h2>
+      <CaptureTargets
+        {...{ library, query, onQueryChange: setQuery }}
+        pickedRepos={picks.repos}
+        onToggleRepo={picks.toggleRepo}
+        pickedFolders={picks.folders}
+        onToggleFolder={picks.toggleFolder}
+      />
+    </section>
+  );
+}
+
+export function CaptureForm(props: CaptureFormProps): ReactElement {
+  const { tree } = useFolderInfo();
+  const { tab, library, mode, lead } = props;
+  const [title, setTitle] = useState(tab.title);
+  const picks = usePicks(tab, library, props.pickPageRepo ?? true);
   const flow = useCaptureFlow({
     store: props.store,
-    page: props.mode === 'page',
+    page: mode === 'page',
     finishDelayMs: props.finishDelayMs ?? FINISH_DELAY_MS,
     ...(props.onDone === undefined ? {} : { onDone: props.onDone }),
   });
   const name = (owner: LinkOwner): string => nameOf(owner, library, tree);
   const { phase } = flow;
-  if (phase.kind === 'saved') {
+  // The column and the body always come first, so the lead keeps its place (and its focus).
+  if (props.folded === true || phase.kind === 'saved') {
     return (
-      <CaptureBody mode={props.mode}>
-        <SavedView
-          {...{ phase, name }}
-          onUndo={flow.undo}
-          onOpenDashboard={props.onOpenDashboard}
-        />
-      </CaptureBody>
+      <CaptureColumn mode={mode}>
+        <CaptureBody mode={mode}>
+          {lead}
+          {phase.kind === 'saved' ? (
+            <SavedView
+              {...{ phase, name }}
+              onUndo={flow.undo}
+              onOpenDashboard={props.onOpenDashboard}
+            />
+          ) : (
+            props.foldedNotice
+          )}
+        </CaptureBody>
+      </CaptureColumn>
     );
   }
   const targets = targetsOf(picks, library, tree);
   return (
-    <CaptureColumn mode={props.mode}>
-      <CaptureBody mode={props.mode}>
+    <CaptureColumn mode={mode}>
+      <CaptureBody mode={mode}>
+        {lead}
         <CaptureTabCard tab={tab} title={title} onTitleChange={setTitle} />
-        <section className="flex flex-col gap-2">
-          <h2 className="text-[12.5px] font-extrabold tracking-[0.08em]">{t('capture.saveTo')}</h2>
-          <CaptureTargets
-            {...{ library, query, onQueryChange: setQuery }}
-            pickedRepos={picks.repos}
-            onToggleRepo={picks.toggleRepo}
-            pickedFolders={picks.folders}
-            onToggleFolder={picks.toggleFolder}
-          />
-        </section>
+        <Destinations library={library} picks={picks} />
         <PhaseNotice phase={phase} name={name} />
       </CaptureBody>
       <Footer
-        mode={props.mode}
-        count={targets.length}
-        busy={phase.kind === 'saving'}
+        {...{ mode, count: targets.length, busy: phase.kind === 'saving' }}
         onSave={() => {
           flow.save({ url: tab.url, title }, targets);
         }}

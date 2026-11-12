@@ -4,8 +4,26 @@
 // scrolls, and a pinned footer below it keeps the main action in view. The `#/capture` page
 // scrolls the window instead, so there the parts simply stack.
 import type { ReactElement, ReactNode } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useT } from '@/shared/i18n/use-t';
 
 export type CaptureMode = 'popup' | 'page';
+
+/** A line in place of the form: why there is nothing to save yet, quietly or as an alert. */
+export function CaptureNotice(props: {
+  readonly messageKey: MessageKey;
+  readonly alert?: boolean;
+}): ReactElement {
+  const { t } = useT();
+  return (
+    <p
+      role={props.alert === true ? 'alert' : undefined}
+      className={props.alert === true ? 'text-sm font-bold text-danger' : 'text-sm text-ink2'}
+    >
+      {t(props.messageKey)}
+    </p>
+  );
+}
 
 const BODY: Readonly<Record<CaptureMode, string>> = {
   popup:

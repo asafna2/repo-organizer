@@ -16,11 +16,12 @@ import { FolderInfoProvider, folderInfoOf } from '@/features/folders/folder-cont
 import { EMPTY_USER_DATA, buildRepoViews } from '@/features/search/repo-view';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
-import { useT } from '@/shared/i18n/use-t';
 import type { DashboardRoute } from '@/shared/navigation/open-dashboard';
-import { CaptureBody, type CaptureMode } from './capture-layout';
+import { CaptureBody, CaptureNotice, type CaptureMode } from './capture-layout';
 import { libraryReposOf } from './capture-targets';
 import { CaptureForm } from './CaptureForm';
+import { githubRepoOf } from './github-page-repo';
+import { RepoPageCapture } from './RepoPageCapture';
 import { useCapturedTab, type ReadCapturedTab } from './use-captured-tab';
 
 export interface CaptureScreenProps {
@@ -39,18 +40,6 @@ const NOTHING_PENDING: ReadonlySet<MessageKey> = new Set([
   'errors.capture.noTab',
   'errors.capture.invalid',
 ]);
-
-function Notice(props: { readonly messageKey: MessageKey; readonly alert?: boolean }) {
-  const { t } = useT();
-  return (
-    <p
-      role={props.alert === true ? 'alert' : undefined}
-      className={props.alert === true ? 'text-sm font-bold text-danger' : 'text-sm text-ink2'}
-    >
-      {t(props.messageKey)}
-    </p>
-  );
-}
 
 function useCaptureLibrary(db: RepoOrganizerDb) {
   const { repos, failed } = useLiveRepos({ db });
@@ -72,46 +61,54 @@ function waitingNotice(
 ): ReactElement | null {
   if (tab.kind === 'failed') {
     if (mode === 'page' && NOTHING_PENDING.has(tab.messageKey)) {
-      return <Notice messageKey="capture.nothing" />;
+      return <CaptureNotice messageKey="capture.nothing" />;
     }
     return tab.messageKey === 'errors.capture.noTab' ? (
-      <Notice messageKey="capture.unsavable" />
+      <CaptureNotice messageKey="capture.unsavable" />
     ) : (
-      <Notice messageKey={tab.messageKey} alert />
+      <CaptureNotice messageKey={tab.messageKey} alert />
     );
   }
   if (state.failed) {
-    return <Notice messageKey="errors.capture.readFailed" alert />;
+    return <CaptureNotice messageKey="errors.capture.readFailed" alert />;
   }
-  return tab.kind === 'loading' || state.loading ? <Notice messageKey="capture.loading" /> : null;
+  return tab.kind === 'loading' || state.loading ? (
+    <CaptureNotice messageKey="capture.loading" />
+  ) : null;
 }
 
 export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   const db = props.db ?? getDb();
   const tab = useCapturedTab(props.readTab);
   const { library, folders, failed } = useCaptureLibrary(db);
-  const store = useMemo(() => createUserStores(db).links, [db]);
+  const stores = useMemo(() => createUserStores(db), [db]);
   const waiting = waitingNotice(props.mode, tab, { failed, loading: library === null });
   if (waiting !== null || tab.kind !== 'ready' || library === null) {
     return <CaptureBody mode={props.mode}>{waiting}</CaptureBody>;
   }
-  if (library.length === 0 && folders.tree.roots.length === 0) {
+  const empty = library.length === 0 && folders.tree.roots.length === 0;
+  // Try-out 2026-11-12 (D58): in the popup, a repository page leads with that repository.
+  const pageRepo = props.mode === 'popup' ? githubRepoOf(tab.tab.url) : null;
+  if (pageRepo === null && empty) {
     return (
       <CaptureBody mode={props.mode}>
-        <Notice messageKey="capture.emptyLibrary" />
+        <CaptureNotice messageKey="capture.emptyLibrary" />
       </CaptureBody>
     );
   }
+  const shared = { tab: tab.tab, library, onOpenDashboard: props.onOpenDashboard };
   return (
     <FolderInfoProvider value={folders}>
-      <CaptureForm
-        tab={tab.tab}
-        library={library}
-        store={store}
-        mode={props.mode}
-        onOpenDashboard={props.onOpenDashboard}
-        {...(props.onDone === undefined ? {} : { onDone: props.onDone })}
-      />
+      {pageRepo === null ? (
+        <CaptureForm
+          {...shared}
+          store={stores.links}
+          mode={props.mode}
+          {...(props.onDone === undefined ? {} : { onDone: props.onDone })}
+        />
+      ) : (
+        <RepoPageCapture {...shared} repo={pageRepo} empty={empty} stores={stores} />
+      )}
     </FolderInfoProvider>
   );
 }
