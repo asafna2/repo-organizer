@@ -26,8 +26,10 @@ export type SenderKind = 'extension-page' | 'github-content';
  * a moved dashboard, or a diagnostic report. Reads cost nothing. Round 3: an owner looked up as
  * the owner bar mounts (`lookup`, security review LOW-1: a bucket apart from the token's) and the
  * library state of a repository (`state`, LOW-2): both count distinct names, and a repeat is free.
+ * D59 (R5-M1): a library state that carries the folders, tags and note flag of its repository
+ * (`names`) counts distinct repositories in a tighter bucket of its own, spent by the handler.
  */
-export type ContentCost = 'write' | 'token' | 'open' | 'report' | 'lookup' | 'state';
+export type ContentCost = 'write' | 'token' | 'open' | 'report' | 'lookup' | 'state' | 'names';
 
 export interface MessageDefinition {
   /** The payload; use strict objects and size limits (PRD 3.2). */

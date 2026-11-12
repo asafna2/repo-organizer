@@ -160,3 +160,93 @@ describe('the injected stylesheet', () => {
     expect(narrow).toMatch(/\.ro-label \{[^}]*text-overflow: ellipsis/u);
   });
 });
+
+/** The declarations of every rule of exactly `selector` (outside and inside at-rules). */
+function declarationsOf(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  return [...INJECT_CSS.matchAll(new RegExp(`(?:^|[\\n}])\\s*${escaped} \\{([^}]*)\\}`, 'gu'))]
+    .map((match) => match[1] ?? '')
+    .join(' ');
+}
+
+// Try-out 2026-11-12: the closed panel drew an empty band under its head (a 74px host for a 38px
+// head): the panel's gap and bottom padding around an empty status line. The closed panel is its
+// head alone; the details and a status that says something bring their own room. The panel and
+// the Show button of a repository page line up with GitHub's content: 1280px at most, centered,
+// 16px at the sides and 32px from a width of 1012px, like GitHub's container.
+describe('the panel of a repository page (D59)', () => {
+  it('gives the closed panel its head alone, with no band under it', () => {
+    const panel = declarationsOf('.ro-panel');
+
+    expect(panel).toContain('flex-direction: column');
+    expect(panel).not.toMatch(/gap|padding/u);
+    expect(declarationsOf('.ro-panel-head')).not.toContain('border-block-end');
+    expect(declarationsOf('.ro-panel-body')).toMatch(/padding: 10px;[^}]*gap: 8px/u);
+    expect(declarationsOf('.ro-panel-body')).toContain('border-block-start: 1px solid');
+    expect(declarationsOf('.ro-status:not(:empty)')).toContain('padding-block: 4px');
+  });
+
+  it('lines the panel and the Show button up with the width of GitHub content', () => {
+    const page = declarationsOf('.ro-page');
+
+    expect(page).toContain('max-inline-size: 1280px');
+    expect(page).toContain('margin-inline: auto');
+    expect(page).toContain('padding-inline: 16px');
+    // Code review L6: GitHub steps its sides with the viewport (a media query), so the panel does
+    // too, and the Show button's frame stays no container (it may sit in a narrow inline block).
+    expect(INJECT_CSS).toMatch(
+      /@media \(min-width: 1012px\) \{\s*\.ro-page \{ padding-inline: 32px; \}\s*\}/u,
+    );
+    expect(INJECT_CSS).not.toContain('@container (min-width: 1012px)');
+    expect(INJECT_CSS).not.toContain(":host([data-repo-organizer='show'])");
+  });
+
+  it('draws the state of a repository in the library as the active chip, ink on the highlight', () => {
+    const chip = declarationsOf(".ro-state-part[data-state='active']");
+
+    expect(chip).toContain('background: var(--ro-hl)');
+    expect(chip).toContain('color: var(--ro-hl-ink)');
+    expect(chip).toContain('block-size: 20px');
+  });
+
+  it('has a primary button, and keeps the summary of the head on one cut line', () => {
+    expect(declarationsOf(".ro-btn[data-variant='primary']")).toMatch(
+      /background: var\(--ro-ink\);[^}]*color: var\(--ro-surf\)/u,
+    );
+    const summary = declarationsOf('.ro-summary');
+    expect(summary).toContain('flex-wrap: nowrap');
+    expect(summary).toContain('overflow: hidden');
+    expect(summary).toContain('min-inline-size: 0');
+  });
+
+  // Code review H1: the focus ring of the head's buttons is drawn inside them, in the focus color;
+  // on the primary button's ink it would vanish (about 1.2:1), so there it takes the surface color.
+  it('draws the focus ring of the primary button in the surface color', () => {
+    const focus = declarationsOf(".ro-btn[data-variant='primary']:focus-visible");
+
+    expect(focus).toContain('outline-color: var(--ro-surf)');
+    expect(focus).not.toContain('var(--ro-ink)');
+  });
+
+  // Code review M4 and L5: the names may be cut at the end of their own row, never the note flag
+  // or "+N"; a summary shown in the details (the switch off) keeps its height there.
+  it('cuts only the names of the summary, and keeps it whole in the details', () => {
+    const names = declarationsOf('.ro-summary-items');
+
+    expect(names).toContain('flex: 0 1 auto');
+    expect(names).toContain('min-inline-size: 0');
+    expect(names).toContain('overflow: hidden');
+    expect(declarationsOf('.ro-summary > .ro-note-flag, .ro-summary > .ro-more')).toContain(
+      'flex: none',
+    );
+    expect(declarationsOf('.ro-panel-body > .ro-summary')).toContain('flex: none');
+  });
+
+  // M4, found by the E2E check at 400px: a long fork status beside a summary takes at most half
+  // of the line, so it is the one cut (with an ellipsis), never the note flag.
+  it('gives the state at most half of a line it shares with a summary', () => {
+    expect(declarationsOf('.ro-info:has(> .ro-summary) > .ro-state')).toContain(
+      'max-inline-size: 50%',
+    );
+  });
+});

@@ -1,11 +1,18 @@
 // Round 3, D56 (the user's items 16 and 17; it reverses L-3 on the user's request): the closed
 // panel of a repository page says at once whether the repository is in the library, and how the
 // viewer's fork stands (on the fork's page, and "You have a fork" on its upstream's). The line has
-// a fixed place and one line of height, so the panel's box is the same whatever it says. Notes,
-// links and tags still wait for "Show details".
+// a fixed place and one line of height, so the panel's box is the same whatever it says. D59: the
+// head also draws a summary (at most four folders and tags, a count, the note flag;
+// panel-head.test.tsx); the note itself and the links still wait for "Show details".
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeSend, plain, renderInFrame, type SendMock } from '../../../tests/support/inject-ui';
+import {
+  fakeSend,
+  libraryStateOf,
+  plain,
+  renderInFrame,
+  type SendMock,
+} from '../../../tests/support/inject-ui';
 import type { LibraryState } from '@/shared/messaging/protocol-inject';
 import { RepoPagePanel } from './RepoPagePanel';
 
@@ -35,7 +42,7 @@ function typesSent(send: SendMock): readonly string[] {
 
 describe('the closed panel of a repository page', () => {
   it('says at once that the repository is in the library, and asks for no details', async () => {
-    const send = renderPanel({ inLibrary: true, fork: null, upstreamFork: null });
+    const send = renderPanel(libraryStateOf({ inLibrary: true, fork: null, upstreamFork: null }));
 
     await vi.waitFor(() => {
       expect(stateLine()).toBe('In your library');
@@ -47,7 +54,7 @@ describe('the closed panel of a repository page', () => {
   });
 
   it('says that a repository is not in the library', async () => {
-    renderPanel({ inLibrary: false, fork: null, upstreamFork: null });
+    renderPanel(libraryStateOf({ inLibrary: false, fork: null, upstreamFork: null }));
 
     await vi.waitFor(() => {
       expect(stateLine()).toBe('Not in your library');
@@ -55,14 +62,14 @@ describe('the closed panel of a repository page', () => {
   });
 
   it('says how the viewer’s fork stands, on the fork and on its upstream', async () => {
-    renderPanel({ inLibrary: true, fork: BEHIND, upstreamFork: null });
+    renderPanel(libraryStateOf({ inLibrary: true, fork: BEHIND, upstreamFork: null }));
     await vi.waitFor(() => {
       expect(stateLine()).toBe('In your library | Behind by 3 commits');
     });
   });
 
   it('says that the viewer has a fork of the upstream, and how it stands', async () => {
-    renderPanel({ inLibrary: false, fork: null, upstreamFork: BEHIND });
+    renderPanel(libraryStateOf({ inLibrary: false, fork: null, upstreamFork: BEHIND }));
     await vi.waitFor(() => {
       expect(stateLine()).toBe('Not in your library | You have a fork: Behind by 3 commits');
     });
@@ -70,7 +77,7 @@ describe('the closed panel of a repository page', () => {
 
   it('keeps the line in its place, empty, until the answer comes', () => {
     renderPanel(
-      { inLibrary: true, fork: null, upstreamFork: null },
+      libraryStateOf({ inLibrary: true, fork: null, upstreamFork: null }),
       vi.fn(() => new Promise<never>(() => undefined)),
     );
 
@@ -83,16 +90,16 @@ describe('the closed panel of a repository page', () => {
     const send: SendMock = vi.fn((type: string) => {
       saved = saved || type === 'saved/add';
       const answers: Readonly<Record<string, unknown>> = {
-        'annotations/state': { inLibrary: saved, fork: null, upstreamFork: null },
+        'annotations/state': libraryStateOf({ inLibrary: saved, fork: null, upstreamFork: null }),
         'annotations/get': { annotation: null },
         'links/listByOwner': { links: [] },
         'saved/add': { status: 'saved', repoId: 10 },
       };
       return Promise.resolve({ success: true, data: answers[type] });
     });
-    renderPanel({ inLibrary: false, fork: null, upstreamFork: null }, send);
-    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    renderPanel(libraryStateOf({ inLibrary: false, fork: null, upstreamFork: null }), send);
 
+    // D59: Save in extension sits in the head of a repository outside the library.
     fireEvent.click(await screen.findByRole('button', { name: 'Save in extension' }));
 
     await vi.waitFor(() => {

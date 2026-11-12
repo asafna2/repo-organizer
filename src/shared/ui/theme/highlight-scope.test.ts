@@ -117,8 +117,13 @@ describe('the highlight scope', () => {
     expect(paintsOutsideStates(css)).toEqual([]);
   });
 
-  it('paints the injected UI only through the due-today state', () => {
-    expect(selectorsUsing(INJECT_CSS, 'var(--ro-hl')).toEqual([".ro-due[data-due='today']"]);
+  // D59 (try-out 2026-11-12): the panel of a repository page marks "In your library" as the
+  // active state, ink on the highlight.
+  it('paints the injected UI only through the due-today and active states', () => {
+    expect(selectorsUsing(INJECT_CSS, 'var(--ro-hl')).toEqual([
+      ".ro-due[data-due='today']",
+      ".ro-state-part[data-state='active']",
+    ]);
     expect(paintsOutsideStates(INJECT_CSS)).toEqual([]);
   });
 });

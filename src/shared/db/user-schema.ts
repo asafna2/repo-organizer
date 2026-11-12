@@ -10,6 +10,8 @@ import type { ImportBatch, Note, RepoTag, SavedRepo, SyncMeta, Tag } from './typ
 /** Limits of PRD 3.2, 3.3 and 3.10, in UTF-16 code units (what `maxLength` and Zod count). */
 export const USER_DATA_LIMITS = {
   tagName: TAG_NAME_LIMIT,
+  /** The longest folder name (FR-18): folders/folder-name.ts and the content messages share it. */
+  folderName: 100,
   noteBody: 20_000,
   linkUrl: 2048,
   linkTitle: 200,

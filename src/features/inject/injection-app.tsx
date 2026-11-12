@@ -1,6 +1,7 @@
 // The content script's controller (T7.08, T7.09, T7.27, PRD 3.1, 3.10). It asks the background for
-// `inject/context` (the token's login, the language, the switches of this page) at start and on
-// every navigation, then renders the surface of the page (surface-render.tsx). A navigation asks
+// `inject/context` (the token's login, the language, the switches of this page) at start, a few
+// times with a growing wait when nothing answers (try-out 2026-11-12), and on every navigation,
+// then renders the surface of the page (surface-render.tsx). A navigation asks
 // for the summaries again (code review M2); new content at the same URL renders again with what
 // the page already has (H1), and a missing anchor is reported once per page, only when it is still
 // missing on the recheck (page-watch.ts). It follows GitHub's color mode (D53). "Hide" sends the
@@ -36,9 +37,60 @@ export interface InjectionAppDeps {
     onMode: (mode: ColorMode) => void,
     deps: ColorModeWatchDeps,
   ) => () => void;
+  /** Waits between two asks for the context; a timer by default. */
+  readonly wait?: (ms: number) => Promise<void>;
+  /** Ends an ask for the context that got no answer (code review L3); a timer by default. */
+  readonly deadline?: (ms: number) => Promise<void>;
 }
 
 export { REPORT_AFTER_MS } from './page-watch';
+
+/** The waits before each new ask for the context: five asks over about ten seconds. */
+export const CONTEXT_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 3000, 4000];
+/** How long one ask for the context may go unanswered (code review L3). */
+export const CONTEXT_ASK_TIMEOUT_MS = 5000;
+
+function timer(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+type Wait = (ms: number) => Promise<void>;
+
+/** One ask for the context, given up as unanswered at its deadline (code review L3). */
+function askOnce(
+  services: InjectServices,
+  deadline: Wait,
+): Promise<MessageResponse<InjectContext>> {
+  const unanswered = deadline(CONTEXT_ASK_TIMEOUT_MS).then((): MessageResponse<InjectContext> => ({
+    success: false,
+    error: 'errors.messaging.unavailable',
+  }));
+  return Promise.race([services.send('inject/context', {}), unanswered]);
+}
+
+/**
+ * Try-out 2026-11-12: the first context, asked again after each wait of `delays` (a service worker
+ * that is still starting, or one the browser just woke, may answer nothing), then null for good.
+ */
+async function askContext(
+  services: InjectServices,
+  waits: { readonly wait: Wait; readonly deadline: Wait },
+  delays: readonly number[],
+): Promise<InjectContext | null> {
+  const answer = await askOnce(services, waits.deadline);
+  if (answer.success) {
+    return answer.data;
+  }
+  const [delay, ...rest] = delays;
+  if (delay === undefined) {
+    logger.warn('The background did not answer the injection context.');
+    return null;
+  }
+  await waits.wait(delay);
+  return askContext(services, waits, rest);
+}
 
 export interface InjectionApp {
   /** One handler per surface, for `startInjection` (inject-router.ts). */
@@ -76,6 +128,8 @@ interface Parts {
   readonly mounter: Mounter;
   readonly client: AnnotationsClient;
   readonly report: Report;
+  /** Ends an unanswered ask for the context (code review L3). */
+  readonly deadline: Wait;
 }
 
 /**
@@ -182,7 +236,7 @@ function createContextSource(parts: Parts, first: InjectContext) {
       if (kind === 'content') {
         return asking ?? Promise.resolve({ success: true, data: known });
       }
-      const answer = parts.services.send('inject/context', {});
+      const answer = askOnce(parts.services, parts.deadline);
       const done = () => {
         asking = asking === answer ? null : asking;
       };
@@ -275,21 +329,14 @@ function createController(parts: Parts, first: InjectContext) {
   };
 }
 
-/** Starts the injected UI of this tab; null when the background does not answer. */
-export async function createInjectionApp(
-  deps: InjectionAppDeps = {},
-): Promise<InjectionApp | null> {
-  const services = deps.services ?? defaultServices();
-  const first = await services.send('inject/context', {});
-  if (!first.success) {
-    return null;
-  }
+/** What every render of the tab shares, from `deps` or the real ones. */
+function partsOf(deps: InjectionAppDeps, services: InjectServices, deadline: Wait): Parts {
   const doc = deps.document ?? document;
-  const report = createReporter(services, doc);
-  const parts: Parts = {
+  return {
     services,
     doc,
-    report,
+    deadline,
+    report: createReporter(services, doc),
     mounter: deps.mounter ?? createMounter({ sheet: createInjectStyleSheet(), document: doc }),
     client:
       deps.client ??
@@ -297,14 +344,33 @@ export async function createInjectionApp(
         send: (fullNames) => services.send('annotations/byFullNames', { fullNames }),
       }),
   };
-  const controller = createController(parts, first.data);
+}
+
+/** Starts the injected UI of this tab; null when the background does not answer at all. */
+export async function createInjectionApp(
+  deps: InjectionAppDeps = {},
+): Promise<InjectionApp | null> {
+  const services = deps.services ?? defaultServices();
+  const deadline = deps.deadline ?? timer;
+  const first = await askContext(
+    services,
+    { wait: deps.wait ?? timer, deadline },
+    CONTEXT_RETRY_DELAYS_MS,
+  );
+  if (first === null) {
+    return null;
+  }
+  const parts = partsOf(deps, services, deadline);
+  const controller = createController(parts, first);
   const stopMode = (deps.watchColorMode ?? watchGitHubColorMode)(
     (mode) => {
       services.mode.set(mode);
     },
     {
-      root: doc.documentElement,
-      onMissing: () => report('any', 'html-color-mode', 'missing-color-mode'),
+      root: parts.doc.documentElement,
+      onMissing: () => {
+        parts.report('any', 'html-color-mode', 'missing-color-mode');
+      },
     },
   );
   return {

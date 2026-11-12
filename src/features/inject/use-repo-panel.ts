@@ -1,8 +1,9 @@
-// The state of the panel of a repository page (T7.08, PRD 3.10). The whole note and the link list
-// are asked for only when the person opens the panel (a trusted event, checked by the caller),
-// never on navigation alone. UI security review L-3: until then the panel knows nothing about the
-// repository, not even whether the library has it; an opened panel of a repository outside the
-// library is `missing` (it offers "Save in extension").
+// The state of the details of a repository page's panel (T7.08, PRD 3.10). The whole note and the
+// link list are asked for only when the person opens them (a trusted event on a host in sight,
+// checked by the caller), never on navigation alone. The head knows the library state at once
+// (D56) and draws a summary (D59: at most four folders and tags, a count and the note flag), but
+// never the note or the links; opened details of a repository outside the library are `missing`
+// (they offer "Save in extension").
 import { useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { MessageResponse, ResponseData } from '@/shared/messaging/protocol';
@@ -30,9 +31,12 @@ export interface RepoPanel {
   readonly setLinks: (links: readonly LinkView[]) => void;
 }
 
-/** Whether the panel shows more than its head: what "Show details" opened. */
+/**
+ * Whether the panel shows more than its head: what "Show details" opened, also when it could not
+ * be read (code review L8: the toggle then closes it, and opening it again asks once more).
+ */
 export function isExpanded(state: PanelState): boolean {
-  return state.phase === 'loading' || state.phase === 'open' || state.phase === 'missing';
+  return state.phase !== 'closed';
 }
 
 type Answer<T extends 'annotations/get' | 'links/listByOwner'> = MessageResponse<ResponseData<T>>;

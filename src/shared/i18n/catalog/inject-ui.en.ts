@@ -34,6 +34,12 @@ export const injectUiEn = {
   'inject.panel.loading': 'Loading…',
   'inject.panel.edit': 'Edit in dashboard',
   'inject.panel.notInLibrary': "This repo isn't in your library.",
+  // D59 (try-out 2026-11-12): the folders and tags in the panel's head.
+  'inject.summary.label': 'Folders and tags',
+  'inject.summary.folder': 'Folder:',
+  'inject.summary.more': '+{count}',
+  'inject.summary.moreLabel': { one: 'one more', other: '{count} more' },
+  'inject.summary.hasNote': 'Has a note',
   'inject.saved.add': 'Save in extension',
   'inject.saved.remove': 'Remove from the extension in the dashboard',
   'inject.tags.title': 'Tags',

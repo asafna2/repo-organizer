@@ -5,9 +5,11 @@
 // after a reload) and "Show" brings it back. The fixtures name other repositories, so the route
 // renames them to repositories of the mock library; a card outside the library gets no badge.
 // Security review LOW-1: the page's own CSS cannot make a host transparent, and a click under a
-// parent the page made invisible opens no details.
+// parent the page made invisible opens no details. D59 (try-out 2026-11-12): the closed head says
+// at once what the library holds, a tag added in the details included.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
+import { createTranslator } from '../../src/shared/i18n/translate';
 import { buttonStyle, clickButton, pieceStyle, pieceTexts } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
@@ -238,4 +240,42 @@ test('keeps a host opaque, and opens no details under a parent the page hid', as
   await clickButton(site, en['inject.panel.open']);
   await expect.poll(typesSent).toContain('annotations/get');
   await expect.poll(panelText).toContain(en['inject.panel.close']);
+});
+
+// D59 (try-out 2026-11-12, the user's choice): outside the library the head offers "Save in
+// extension" and no details; in it, "Edit in dashboard", and its tags at once, on a fresh load.
+test('shows a tag of the library in the closed head, and Save in extension outside it', async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(90_000);
+  await serveGitHub(context, pageFor);
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  const site = await context.newPage();
+  const panelText = async () => (await pieceTexts(site, 'panel')).join(' | ');
+
+  await site.goto(`https://github.com${UPSTREAM_PATH}`);
+  await expect.poll(panelText).toContain(en['inject.saved.add']);
+  expect(await panelText()).not.toContain(en['inject.panel.open']);
+
+  await site.goto(REPO);
+  await expect.poll(panelText).toContain(en['inject.panel.edit']);
+  await clickButton(site, en['inject.panel.open']);
+  await expect.poll(panelText).toContain(en['inject.tags.title']);
+  await clickButton(site, en['inject.tags.addLabel']);
+  await site.keyboard.type('e2e-head');
+  const create = createTranslator('en')('inject.tags.create', { name: 'e2e-head' });
+  await expect(async () => {
+    await clickButton(site, create);
+  }).toPass({ timeout: 10_000 });
+
+  // A fresh load: the closed head shows the new tag before any click.
+  await expect(async () => {
+    await site.reload();
+    await expect.poll(panelText, { timeout: 3000 }).toContain('e2e-head');
+  }).toPass({ timeout: 20_000 });
+  expect(await panelText()).not.toContain(en['inject.panel.close']);
+  expect(await panelText()).toContain(en['inject.state.inLibrary']);
 });
