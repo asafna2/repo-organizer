@@ -32,6 +32,11 @@ export interface RepoDetailsProps {
    * (`exists`): the details say so first.
    */
   readonly notice?: SavedMark | null;
+  /**
+   * Code review M2: whether the name takes the focus when a repository opens (yes by default);
+   * not when the details open on their own beside a user typing in the sidebar.
+   */
+  readonly focus?: boolean;
 }
 
 // A drawer at the inline end below 1150px (the sidebar, 520px of list and 360px of pane), and a
@@ -121,20 +126,25 @@ function SavedNotice({ id, notice }: { readonly id: string; readonly notice: Sav
 }
 
 /**
- * The name, focused whenever another repo opens, so the pane is announced and in reach. A notice
- * of a save describes it, so it is heard with the name.
+ * The name, focused whenever another repo opens, so the pane is announced and in reach (code
+ * review M2: unless the opening asks not to). A notice of a save describes it, so it is heard
+ * with the name.
  */
 function Title({
   repo,
   describedBy,
+  focus,
 }: {
   readonly repo: RepoView;
   readonly describedBy: string | undefined;
+  readonly focus: boolean;
 }): ReactElement {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    ref.current?.focus({ preventScroll: true });
-  }, [repo.id]);
+    if (focus) {
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, [repo.id, focus]);
   return (
     <h2 ref={ref} tabIndex={-1} aria-describedby={describedBy} className="font-normal">
       <bdi dir="ltr" className="block font-mono [overflow-wrap:anywhere] rtl:text-end">
@@ -219,7 +229,8 @@ function Summary({ repo, now }: Pick<RepoDetailsProps, 'repo' | 'now'>): ReactEl
   );
 }
 
-export function RepoDetails({ repo, now, onClose, notice = null }: RepoDetailsProps): ReactElement {
+export function RepoDetails(props: RepoDetailsProps): ReactElement {
+  const { repo, now, onClose, notice = null, focus = true } = props;
   const { t } = useT();
   const noticeId = useId();
   return (
@@ -241,7 +252,7 @@ export function RepoDetails({ repo, now, onClose, notice = null }: RepoDetailsPr
             <SourceIcons repo={repo} />
             <RepoFlags repo={repo} />
           </div>
-          <Title repo={repo} describedBy={notice === null ? undefined : noticeId} />
+          <Title {...{ repo, focus }} describedBy={notice === null ? undefined : noticeId} />
           <Summary repo={repo} now={now} />
           <UserDataSections repo={repo} />
           <div className={SECTION}>

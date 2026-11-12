@@ -17,13 +17,16 @@ export interface SidePaneProps {
   readonly open: RepoView | null;
   /** What the open details say first: the repository was just saved. */
   readonly notice: SavedMark | null;
+  /** Whether the open details take the focus (code review M2). */
+  readonly focus: boolean;
   /** The route's repository when the library does not have it, else null. */
   readonly missing: string | null;
   /** A key for each visit of a route with the "just saved" mark, else null. */
   readonly waitKey: string | null;
   readonly now: number;
   readonly onClose: () => void;
-  readonly onOpen: (id: number, notice?: SavedMark | null) => void;
+  /** Opens the route's repository once "Save in extension" saved it. */
+  readonly onOpen: (id: number, notice: SavedMark) => void;
 }
 
 const PANE =
@@ -47,8 +50,7 @@ export function SidePane(props: SidePaneProps): ReactElement | null {
     return (
       <RepoDetails
         repo={props.open}
-        notice={props.notice}
-        now={props.now}
+        {...{ notice: props.notice, focus: props.focus, now: props.now }}
         onClose={props.onClose}
       />
     );

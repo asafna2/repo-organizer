@@ -14,7 +14,7 @@ import { createUserStores, type UserStores } from '@/features/dashboard-ui/user-
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
-import { AddRepoByName } from './AddRepoByName';
+import { AddRepoByName, type AddRepoByNameProps } from './AddRepoByName';
 
 // T3.26, FR-19: a repository is saved in the extension by owner/name or its GitHub link. Input
 // that is not a repository on github.com is refused by Zod and nothing is asked; an existing
@@ -31,7 +31,7 @@ async function saysStatus(text: string): Promise<void> {
 }
 
 function formUi(
-  onShow: ReturnType<typeof vi.fn>,
+  onShow: AddRepoByNameProps['onShow'],
   graphql: GitHubAccess['graphql'],
   formStores: UserStores,
   openId: number | null = null,

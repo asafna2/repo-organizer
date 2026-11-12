@@ -187,7 +187,9 @@ function Sidebar(props: {
   readonly route: LibraryRouteState;
   readonly views: readonly RepoView[] | null;
   readonly now: number;
-  readonly onShowRepo: (id: number, notice: SavedMark) => void;
+  readonly onShowRepo: (id: number, notice: SavedMark, focus: boolean) => void;
+  /** The repository open in the details: a sidebar save does not replace one opened meanwhile. */
+  readonly openId: number | null;
 }): ReactElement {
   const { route, views } = props;
   const counts = useMemo(() => scopeCounts(views ?? []), [views]);
@@ -216,7 +218,7 @@ function Sidebar(props: {
         onSelect={route.selectTag}
         onClear={route.clearTags}
       />
-      <AddRepoByName onShow={props.onShowRepo} />
+      <AddRepoByName onShow={props.onShowRepo} openId={props.openId} />
     </LibraryNav>
   );
 }
@@ -243,8 +245,15 @@ function TriageRoute(props: {
   );
 }
 
-/** The stored repositories as views with the user data, rebuilt once per change of either. */
+/**
+ * The stored repositories as views with the user data, rebuilt once per change of either.
+ * Opening the dashboard asks for an incremental sync (D16).
+ */
 function useViews(sync: SyncStatusState, userData: RepoUserData) {
+  const { start } = sync;
+  useEffect(() => {
+    start('incremental');
+  }, [start]);
   const { repos, failed } = useLiveRepos(liveOptionsOf(sync));
   const views = useMemo(
     () => (repos === null ? null : buildRepoViews(repos, userData)),
@@ -267,7 +276,7 @@ function useRouteOpen(
   const { saved, visit, page, consumeSaved } = route;
   const open = useCallback(
     (id: number) => {
-      openRepo(id, saved);
+      openRepo(id, { notice: saved });
       if (saved !== null) {
         consumeSaved();
       }
@@ -279,22 +288,38 @@ function useRouteOpen(
   return { missing, waitKey };
 }
 
+/**
+ * The openings of a saved repository from the sidebar (code review M2: on its own after the save,
+ * without the focus) and from the route's "Save in extension", each with its notice.
+ */
+function useSavedOpenings(openRepo: ReturnType<typeof useOpenRepo>['openRepo']) {
+  const fromSidebar = useCallback(
+    (id: number, notice: SavedMark, focus: boolean) => {
+      openRepo(id, { notice, focus });
+    },
+    [openRepo],
+  );
+  const fromPane = useCallback(
+    (id: number, notice: SavedMark) => {
+      openRepo(id, { notice });
+    },
+    [openRepo],
+  );
+  return { fromSidebar, fromPane };
+}
+
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
-  const { start } = sync;
   const userData = props.userData ?? EMPTY_USER_DATA;
   const { views, failed } = useViews(sync, userData);
   const route = useLibraryRoute();
   const { effective, query, setQuery } = route;
   const shown = useShown(views, effective, now);
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
-  const { open, notice, openRepo, close, listArea } = useOpenRepo(views);
+  const { open, notice, focus, openRepo, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
   const { missing, waitKey } = useRouteOpen(route, views, openRepo);
-
-  useEffect(() => {
-    start('incremental');
-  }, [start]);
+  const saves = useSavedOpenings(openRepo);
 
   if (route.page.kind === 'triage') {
     const back = (): void => {
@@ -313,7 +338,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   return (
     <FolderInfoProvider value={folderInfo}>
       <div className="flex flex-auto flex-wrap items-stretch">
-        <Sidebar route={route} views={views} now={now} onShowRepo={openRepo} />
+        <Sidebar {...{ route, views, now, openId: pane.openId }} onShowRepo={saves.fromSidebar} />
         <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
           <MainColumn
             route={route}
@@ -322,7 +347,8 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
             folderInfo={folderInfo}
           />
           <SidePane
-            {...{ open, notice, missing, waitKey, now, onClose: close, onOpen: openRepo }}
+            {...{ open, notice, focus, missing, waitKey, now, onClose: close }}
+            onOpen={saves.fromPane}
           />
         </main>
       </div>
