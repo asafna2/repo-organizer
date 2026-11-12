@@ -12,6 +12,16 @@ export type EarlyAnswer =
 
 const NOT_DELIVERED: EarlyAnswer = { delivered: false };
 
+/** An early ask: its answer to come, and that answer at once once it has come. */
+export interface EarlyRequest {
+  readonly answer: Promise<EarlyAnswer>;
+  readonly settled: () => EarlyAnswer | undefined;
+}
+
+export function trackEarly(answer: Promise<EarlyAnswer>): EarlyRequest {
+  return { answer, settled: () => undefined };
+}
+
 export function sendEarly<T extends MessageType>(
   type: T,
   payload: RequestPayload<T>,
