@@ -33,13 +33,22 @@ function readAnswer(answer: unknown, data: z.ZodType): MessageResponse<unknown> 
   return err(known ?? 'errors.messaging.failed');
 }
 
-export function answerOfEarly<T extends MessageType>(
+/**
+ * The checked answer of an ask sent early and raw (early-request.ts, perf 2026-11-12): the same
+ * response schema and error keys as sendMessage; an answer not delivered is an unavailable
+ * background.
+ */
+export async function answerOfEarly<T extends MessageType>(
   type: T,
   early: Promise<EarlyAnswer>,
 ): Promise<MessageResponse<ResponseData<T>>> {
-  return early.then(() =>
-    err(type.length < 0 ? 'errors.messaging.failed' : 'errors.messaging.unavailable'),
-  );
+  const sent = await early;
+  if (!sent.delivered) {
+    return err('errors.messaging.unavailable');
+  }
+  const definition: MessageDefinition = messageDefinitions[type];
+  // Safe as in sendMessage: the data was parsed by this type's response schema (TS #30581).
+  return readAnswer(sent.answer, definition.response) as MessageResponse<ResponseData<T>>;
 }
 
 export async function sendMessage<T extends MessageType>(

@@ -2,6 +2,9 @@
 // with the brand, "Open dashboard" and the capture of the current tab. It follows the language
 // and the theme of the settings (D51), as the dashboard does, and syncs nothing. Opening the
 // dashboard brings an open dashboard tab to the front or opens one, then closes the popup.
+// Perf (2026-11-12, the user's report of a slow popup): it draws as soon as the language is known,
+// from its mirror at once (use-settings.ts), so the frame and a quiet "Reading the tab…" show
+// while the tab and the library come; only a first start without a mirror waits for the settings.
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { useSettings } from '@/features/settings/use-settings';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
@@ -58,10 +61,10 @@ function PopupFrame(props: {
 }
 
 export function PopupApp(props: PopupAppProps): ReactElement | null {
-  const { settings, ready } = useSettings();
+  const { settings, primed } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
-  if (!ready) {
+  if (!primed) {
     return null;
   }
   const open = props.openDashboard ?? openDashboard;

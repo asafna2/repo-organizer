@@ -1,11 +1,27 @@
+// Perf (2026-11-12, the user's report of a slow popup, often with an inactive service worker): a
+// page may ask the background before the protocol's schemas load (they come with the page's main
+// script), so a stopped service worker starts while the page still loads. The payload is a constant
+// its caller vouches for (the background checks it as it checks any other), and the answer is
+// checked later by client.ts answerOfEarly with the protocol's response schema. The promise never
+// rejects: no listener, or a send that throws, is an answer that was not delivered.
+import { browser } from 'wxt/browser';
 import type { MessageType, RequestPayload } from './protocol';
 
 export type EarlyAnswer =
   { readonly delivered: true; readonly answer: unknown } | { readonly delivered: false };
 
+const NOT_DELIVERED: EarlyAnswer = { delivered: false };
+
 export function sendEarly<T extends MessageType>(
   type: T,
   payload: RequestPayload<T>,
 ): Promise<EarlyAnswer> {
-  return Promise.resolve({ delivered: false, ...(type.length < 0 ? { payload } : {}) });
+  try {
+    return browser.runtime.sendMessage({ type, payload }).then(
+      (answer: unknown): EarlyAnswer => ({ delivered: true, answer }),
+      () => NOT_DELIVERED,
+    );
+  } catch {
+    return Promise.resolve(NOT_DELIVERED);
+  }
 }
