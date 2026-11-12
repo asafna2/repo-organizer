@@ -91,6 +91,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
     'הטוקן הזה לא יכול לסמן בכוכב, ולכן כל הריפוזיטוריז יישמרו בתוסף בלבד.',
   'ownerImport.permissions': 'החלפת הטוקן',
   'ownerImport.folder': 'להכניס אותם לתיקייה חדשה בשם {login}',
+  'ownerImport.folderExisting': 'להכניס אותם לתיקייה הקיימת {login}',
   'ownerImport.list': 'הריפוזיטוריז של {login}',
   'ownerImport.fork': 'fork',
   'ownerImport.archived': 'ארכיון',
@@ -129,6 +130,7 @@ export const captureUiHe: CatalogShape<typeof captureUiEn> = {
     other: '{count} ריפוזיטוריז יישמרו במקום לקבל כוכב: הטוקן הזה לא יכול לסמן בכוכב.',
   },
   'ownerImport.preview.folder': 'תיווצר תיקייה חדשה: {name}.',
+  'ownerImport.preview.reuseFolder': 'הם יתווספו לתיקייה הקיימת: {name}.',
   'ownerImport.preview.noFolder': 'לא תיווצר תיקייה.',
   'ownerImport.preview.estimate': 'הכוכב האחרון צפוי להיכתב {time}.',
   'ownerImport.confirm': {

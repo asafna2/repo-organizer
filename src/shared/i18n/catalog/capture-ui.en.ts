@@ -95,6 +95,8 @@ export const captureUiEn = {
     'This token cannot star repositories, so every repo is saved in the extension only.',
   'ownerImport.permissions': 'Change the token',
   'ownerImport.folder': 'Put them in a new folder named {login}',
+  // The user's question (2026-11-12): a top-level folder of that name is reused, never doubled.
+  'ownerImport.folderExisting': 'Put them in your existing folder {login}',
   'ownerImport.list': 'Repositories of {login}',
   'ownerImport.fork': 'fork',
   'ownerImport.archived': 'archived',
@@ -129,6 +131,7 @@ export const captureUiEn = {
     other: '{count} are saved instead of starred: this token cannot star.',
   },
   'ownerImport.preview.folder': 'A new folder is created: {name}.',
+  'ownerImport.preview.reuseFolder': 'They are added to your existing folder: {name}.',
   'ownerImport.preview.noFolder': 'No folder is created.',
   'ownerImport.preview.estimate': 'The last star should be written {time}.',
   'ownerImport.confirm': {

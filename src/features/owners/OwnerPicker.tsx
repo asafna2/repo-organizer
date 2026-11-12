@@ -11,6 +11,9 @@
 // are marked and cannot be picked), since the bar on github.com never says it (UI review L-3).
 // Code review L-D (PickerMoreRows.tsx): when "Load more" leaves after the last page or the cap, the
 // focus it had goes to the first new row that can be picked, or to the cap message.
+// The user's question (2026-11-12): when a top-level folder of the owner's name exists, the folder
+// choice names it as the existing folder the import fills (D47), not a new one; until the folders
+// are read, the choice is busy (aria-busy), since its name may still change (code review L6).
 import { useId, useLayoutEffect, useRef, type ReactElement } from 'react';
 import type { OwnerRepoRow } from '@/shared/messaging/protocol-owners';
 import { useT } from '@/shared/i18n/use-t';
@@ -36,6 +39,8 @@ export interface OwnerPickerProps {
   readonly choices: ImportChoices;
   readonly onChoicesChange: (choices: ImportChoices) => void;
   readonly showHidden: boolean;
+  /** A live top-level folder of the owner's name exists: the import fills it (D47). Null: unread. */
+  readonly ownerFolderExists: boolean | null;
   readonly onShowHiddenChange: (show: boolean) => void;
   readonly onPreview: (shown: readonly OwnerRepoRow[]) => void;
   /** Reads the next page of the owner's repositories. */
@@ -116,6 +121,27 @@ function ModeButton(props: {
   );
 }
 
+/** The folder named after the owner: a new one, or the existing one the import fills (D47). */
+function OwnerFolderChoice(props: OwnerPickerProps): ReactElement {
+  const { t } = useT();
+  const { choices, onChoicesChange, ownerFolderExists } = props;
+  const label = ownerFolderExists === true ? 'ownerImport.folderExisting' : 'ownerImport.folder';
+  return (
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
+      <input
+        type="checkbox"
+        checked={choices.ownerFolder}
+        aria-busy={ownerFolderExists === null}
+        onChange={(event) => {
+          onChoicesChange({ ...choices, ownerFolder: event.target.checked });
+        }}
+        className={CHECK}
+      />
+      <span>{t(label, { login: props.login })}</span>
+    </label>
+  );
+}
+
 function ModeRow(props: OwnerPickerProps): ReactElement {
   const { t } = useT();
   const { choices, onChoicesChange } = props;
@@ -141,17 +167,7 @@ function ModeRow(props: OwnerPickerProps): ReactElement {
             onPick={pick('star')}
           />
         </div>
-        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            checked={choices.ownerFolder}
-            onChange={(event) => {
-              onChoicesChange({ ...choices, ownerFolder: event.target.checked });
-            }}
-            className={CHECK}
-          />
-          <span>{t('ownerImport.folder', { login: props.login })}</span>
-        </label>
+        <OwnerFolderChoice {...props} />
       </div>
       {canWriteStars ? null : <NoStarWriteNote onChangeToken={props.onChangeToken} />}
     </div>

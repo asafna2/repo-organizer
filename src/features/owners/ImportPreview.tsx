@@ -1,8 +1,10 @@
 // The preview of an owner import (T7.22, T7.23, FR-19, OrgImport.dc.html "Before saving"): what
 // `owner/import` in preview mode answered, with nothing written yet: how many will be starred,
 // how many saved, how many are already in the library or saved instead of starred, which folder
-// is created, and when the last star should be written within the shared budget (PRD 3.8).
+// is created, or which existing one they are added to (D47), and when the last star should be
+// written within the shared budget (PRD 3.8).
 import type { ReactElement } from 'react';
+import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
 import type { ImportPreviewView } from '@/shared/messaging/protocol-owners';
 import { formatRelativeTime } from '@/shared/time/relative-time';
@@ -19,10 +21,20 @@ export interface ImportPreviewProps {
 
 const BUTTON = 'inline-flex min-h-11 cursor-pointer items-center border-2 px-4 font-bold';
 
+/** Where the repositories go: a new folder, the existing one of that name (D47), or none. */
+function folderLine(preview: ImportPreviewView, t: Translate): string {
+  const [created] = preview.createFolders;
+  if (created !== undefined) {
+    return t('ownerImport.preview.folder', { name: created });
+  }
+  return preview.reuseFolder === null
+    ? t('ownerImport.preview.noFolder')
+    : t('ownerImport.preview.reuseFolder', { name: preview.reuseFolder });
+}
+
 function Lines({ preview, now }: Pick<ImportPreviewProps, 'preview' | 'now'>): ReactElement {
   const { t, locale } = useT();
   const { counts } = preview;
-  const [folder] = preview.createFolders;
   const lines = [
     counts.star > 0 ? t('ownerImport.preview.star', { count: counts.star }) : null,
     counts.save > 0 ? t('ownerImport.preview.save', { count: counts.save }) : null,
@@ -30,9 +42,7 @@ function Lines({ preview, now }: Pick<ImportPreviewProps, 'preview' | 'now'>): R
     counts.downgraded > 0
       ? t('ownerImport.preview.downgraded', { count: counts.downgraded })
       : null,
-    folder === undefined
-      ? t('ownerImport.preview.noFolder')
-      : t('ownerImport.preview.folder', { name: folder }),
+    folderLine(preview, t),
     preview.estimatedDoneAt === null
       ? null
       : t('ownerImport.preview.estimate', {

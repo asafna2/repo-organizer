@@ -3,8 +3,9 @@
 // example-team" (a trusted click, closed-shadow.ts) opens the dashboard's import route; forks and
 // archived repositories are hidden with their count; one row is starred and the rest saved into a
 // new folder named after the owner; the preview writes nothing; the import runs to done (one
-// PUT); the route opened again shows that import with its undo; and after the undo there is no
-// new star in the mock, no new save, and the folder the import created is gone.
+// PUT); the route opened again shows that import with its undo, and its picker offers the folder
+// the import made as the existing one (D47, the user's question of 2026-11-12); and after the
+// undo there is no new star in the mock, no new save, and the folder the import created is gone.
 import type { BrowserContext, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator } from '../../src/shared/i18n/translate';
@@ -180,8 +181,14 @@ test('imports from an organization page through the preview, and the undo cleans
   });
 
   // The route opened again shows the import that is not undone, with its undo, which asks first
-  // (data loss found in the user's testing, 2026-11-08).
+  // (data loss found in the user's testing, 2026-11-08). Its picker reads the folder the import
+  // made from the database and offers it as the existing folder, never a second new one.
   await dashboard.goto(extensionPage(extensionId, `/dashboard.html${ROUTE}`));
+  await expect(
+    dashboard.getByRole('checkbox', {
+      name: t('ownerImport.folderExisting', { login: TEAM_OWNER }),
+    }),
+  ).toBeChecked();
   await dashboard.getByRole('button', { name: en['ownerImport.undoAsk'], exact: true }).click();
   await dashboard.getByRole('button', { name: en['ownerImport.undo'], exact: true }).click();
   await expect(dashboard.getByRole('status').filter({ hasText: /Starred: /u })).toContainText(

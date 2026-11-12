@@ -34,6 +34,7 @@ const ROWS = [
 const PREVIEW: ImportPreviewView = {
   counts: { star: 1, save: 1, skipped: 0, downgraded: 0 },
   createFolders: [LOGIN],
+  reuseFolder: null,
   canWriteStars: true,
   estimatedDoneAt: null,
 };

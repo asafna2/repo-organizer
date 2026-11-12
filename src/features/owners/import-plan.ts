@@ -60,10 +60,12 @@ export interface ImportPlan {
   readonly ownerFolder: OwnerFolderPlan | null;
 }
 
-/** What the preview shows: how many get starred, saved and skipped, and the folders created. */
+/** What the preview shows: how many get starred, saved and skipped, and the folder they go to. */
 export interface ImportPreview {
   readonly counts: ImportCounts;
   readonly createFolders: readonly string[];
+  /** The owner's folder when a live top-level one of that name is reused (D47); else null. */
+  readonly reuseFolder: string | null;
 }
 
 export interface PlanInput {
@@ -105,14 +107,24 @@ function planItem(input: PlanInput, choice: ImportChoice, repo: GitHubRepoFields
   return { repo, action, folder: folderOf(choice.target), status: 'pending', downgraded };
 }
 
+/**
+ * Among live folders, the top-level one named after the owner (D47), compared by the folder name
+ * key (case and spaces aside): the import fills it instead of creating one. The picker asks the
+ * same (use-owner-folder.ts), so its wording and the plan agree.
+ */
+export function existingOwnerFolder(folders: readonly Folder[], ownerLogin: string): Folder | null {
+  const key = folderNameKey(ownerLogin);
+  const found = folders.find(
+    (folder) => folder.parentId === null && folderNameKey(folder.name) === key,
+  );
+  return found ?? null;
+}
+
 function ownerFolderOf(input: PlanInput, items: readonly PlannedItem[]): OwnerFolderPlan | null {
   if (!items.some((item) => item.folder?.kind === 'owner')) {
     return null;
   }
-  const key = folderNameKey(input.ownerLogin);
-  const existing = input.folders.find(
-    (folder) => folder.parentId === null && folderNameKey(folder.name) === key,
-  );
+  const existing = existingOwnerFolder(input.folders, input.ownerLogin);
   return { name: input.ownerLogin, existingId: existing?.id ?? null };
 }
 
@@ -133,10 +145,10 @@ export function planImport(input: PlanInput): Result<ImportPlan, PlanError> {
   return ok({ ownerLogin: input.ownerLogin, items, ownerFolder: ownerFolderOf(input, items) });
 }
 
-/** The preview of a plan (PRD T7.23): counts and the folders it creates. */
+/** The preview of a plan (PRD T7.23): counts, and the owner's folder it creates or reuses. */
 export function previewOf(plan: ImportPlan): ImportPreview {
   const pending = plan.items.filter((item) => item.status === 'pending');
-  const created = plan.ownerFolder !== null && plan.ownerFolder.existingId === null;
+  const owner = plan.ownerFolder;
   return {
     counts: {
       star: pending.filter((item) => item.action === 'star').length,
@@ -144,6 +156,7 @@ export function previewOf(plan: ImportPlan): ImportPreview {
       skipped: plan.items.length - pending.length,
       downgraded: pending.filter((item) => item.downgraded).length,
     },
-    createFolders: created ? [plan.ownerFolder.name] : [],
+    createFolders: owner !== null && owner.existingId === null ? [owner.name] : [],
+    reuseFolder: owner !== null && owner.existingId !== null ? owner.name : null,
   };
 }
