@@ -13,6 +13,7 @@
 import { useState, type ReactElement } from 'react';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
+import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
 import type { AnnotationDetail, LibraryState } from '@/shared/messaging/protocol-inject';
 import type { PageAction } from './InjectToolbar';
@@ -82,8 +83,11 @@ interface ContentProps extends Pick<RepoPagePanelProps, 'fullName' | 'onChanged'
   readonly onSaved: () => void;
 }
 
-function PanelContent({ fullName, panel, state, onChanged, onSaved }: ContentProps) {
-  const { t } = useT();
+/** What the details say in each phase; nothing while closed. */
+function contentOf(
+  { fullName, panel, state, onChanged, onSaved }: ContentProps,
+  t: Translate,
+): ReactElement | null {
   switch (panel.state.phase) {
     case 'closed':
       return null;
@@ -111,6 +115,13 @@ function PanelContent({ fullName, panel, state, onChanged, onSaved }: ContentPro
         </>
       );
   }
+}
+
+/** The details under the head, in a box of their own that is there only once they are shown. */
+function PanelDetails(props: ContentProps): ReactElement | null {
+  const { t } = useT();
+  const content = contentOf(props, t);
+  return content === null ? null : <div className="ro-panel-body">{content}</div>;
 }
 
 /**
@@ -167,15 +178,7 @@ export function RepoPagePanel({
         <span role="status" className="ro-status ro-error">
           {error === null ? null : t(error)}
         </span>
-        {panel.state.phase === 'closed' ? null : (
-          <div className="ro-panel-body">
-            <PanelContent
-              {...{ fullName, panel, onSaved }}
-              state={head.state}
-              onChanged={changed}
-            />
-          </div>
-        )}
+        <PanelDetails {...{ fullName, panel, onSaved }} state={head.state} onChanged={changed} />
       </section>
     </div>
   );
