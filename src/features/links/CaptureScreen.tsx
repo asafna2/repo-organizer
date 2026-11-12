@@ -11,10 +11,13 @@
 // the popup reads that repository alone (RepoPageScreen); the whole library, for the link form's
 // destinations, only once the form unfolds. Which read a page needs is known from its tab, which
 // the popup asked for before it loaded (popup/main.tsx): an answer that came by then is the first
-// state, and nothing more is read. Code review P-M2: while a late answer is still coming (a stopped
-// service worker), the whole library is read meanwhile, so another page waits for one of the two,
-// not both; a late answer that names a repository page stops that read.
-import { useMemo, useState, type ReactElement } from 'react';
+// state, and nothing more is read. Code review P-M2: an answer still missing LATE_TAB_MS after the
+// capture drew (a service worker slow to start) has the whole library read meanwhile, so another
+// page waits for one of the two, not both; a late answer that names a repository page stops that
+// read. Within the grace nothing is read: the usual late answer lands about 20 ms after the popup
+// drew, and a repository page then waited for a read it dropped. `#/capture` always needs the
+// library and reads it at once.
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { uiSyncMeta } from '@/features/dashboard-ui/ui-sync-meta';
 import { FolderInfoProvider } from '@/features/folders/folder-context';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
@@ -108,6 +111,26 @@ function LibraryCapture(props: {
   );
 }
 
+/** How long a missing tab answer keeps the whole library unread (code review P-M2). */
+export const LATE_TAB_MS = 100;
+
+/** True once `waiting` has lasted `ms`, while it lasts. */
+function useLate(waiting: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setLate(true);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [waiting, ms]);
+  return waiting && late;
+}
+
 export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   const db = props.db ?? getDb();
   const tab = useCapturedTab(props.readTab, props.peekTab);
@@ -115,8 +138,10 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   // Try-out 2026-11-12 (D58): in the popup, a repository page leads with that repository.
   const pageRepo =
     props.mode === 'popup' && tab.kind === 'ready' ? githubRepoOf(tab.tab.url) : null;
-  const needed = tab.kind === 'ready' && (pageRepo === null || linkFormOpen);
-  const full = useCaptureLibrary(db, tab.kind === 'loading' || needed);
+  const late = useLate(tab.kind === 'loading', LATE_TAB_MS);
+  const needed =
+    props.mode === 'page' || (tab.kind === 'ready' && (pageRepo === null || linkFormOpen));
+  const full = useCaptureLibrary(db, late || needed);
   // Perf (2026-11-12): the one store a capture writes, without loading every other one.
   const links = useMemo(() => createLinkStore(db, { meta: uiSyncMeta(db) }), [db]);
   if (tab.kind !== 'ready') {
