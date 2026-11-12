@@ -42,7 +42,12 @@ const PANE =
   'fixed inset-y-0 end-0 z-20 flex w-[420px] max-w-full flex-col border-s-[3px] border-frame ' +
   'bg-soft min-[1150px]:static min-[1150px]:z-auto min-[1150px]:w-auto min-[1150px]:max-w-none ' +
   'min-[1150px]:min-w-0 min-[1150px]:flex-[1_1_360px]';
-const FRAME = 'flex max-h-svh flex-col min-[1150px]:sticky min-[1150px]:top-0';
+// As a column, the frame sticks to the top of the window; it is shorter than the window by the
+// page footer (DashboardHeader.tsx: one line of 13px text, py-4 and a border, about 53px), so
+// at the end of the page the footer does not push the strip out of view.
+const FRAME =
+  'flex max-h-svh flex-col min-[1150px]:sticky min-[1150px]:top-0 ' +
+  'min-[1150px]:max-h-[calc(100svh-3.5rem)]';
 const CONTENT =
   'flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto overscroll-contain p-6 ' +
   'min-[1150px]:overscroll-auto';
