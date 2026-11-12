@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ok } from '@/shared/result';
-import { sendMessage } from './client';
+import { answerOfEarly, sendMessage } from './client';
 import type { RequestPayload, SenderInfo } from './protocol';
 import { createMessageRouter } from './router';
 
@@ -78,6 +78,28 @@ describe('sendMessage', () => {
       success: false,
       error: 'errors.messaging.failed',
     });
+  });
+
+  // Perf (2026-11-12): an ask sent early and raw (early-request.ts) gets the same checks.
+  it('checks the answer of an early ask with the same rules', async () => {
+    const tab = { url: 'https://example.com/', title: 'Example', source: 'tab', stripped: false };
+    const delivered = (answer: unknown) => Promise.resolve({ delivered: true as const, answer });
+
+    expect(
+      await answerOfEarly('capture/activeTab', delivered({ success: true, data: tab })),
+    ).toEqual({ success: true, data: tab });
+    expect(
+      await answerOfEarly('capture/activeTab', delivered({ success: true, data: { url: 1 } })),
+    ).toEqual({ success: false, error: 'errors.messaging.failed' });
+    expect(
+      await answerOfEarly(
+        'capture/activeTab',
+        delivered({ success: false, error: 'errors.capture.scheme' }),
+      ),
+    ).toEqual({ success: false, error: 'errors.capture.scheme' });
+    expect(
+      await answerOfEarly('capture/activeTab', Promise.resolve({ delivered: false as const })),
+    ).toEqual({ success: false, error: 'errors.messaging.unavailable' });
   });
 
   it('round-trips through the real router', async () => {

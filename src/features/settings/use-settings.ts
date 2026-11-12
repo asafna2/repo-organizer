@@ -12,6 +12,7 @@ export interface SettingsState {
   readonly settings: Settings;
   /** False until the stored settings have been read once. */
   readonly ready: boolean;
+  readonly primed: boolean;
   /** The i18n key of the last failed save, or null. */
   readonly error: MessageKey | null;
   readonly update: (patch: SettingsPatch) => void;
@@ -65,5 +66,5 @@ export function useSettings(store?: SettingsStore): SettingsState {
     [active],
   );
 
-  return { settings, ready, error, update };
+  return { settings, ready, primed: ready, error, update };
 }

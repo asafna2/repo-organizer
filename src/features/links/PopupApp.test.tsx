@@ -6,6 +6,7 @@ import { createRepoStore } from '@/features/corpus/repo-store';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
+import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
 import type { CapturedTab } from '@/shared/messaging/protocol-library';
 import { err, ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
@@ -22,6 +23,7 @@ const TAB: CapturedTab = {
 
 beforeEach(async () => {
   fakeBrowser.reset();
+  localStorage.clear();
   await getDb().repos.clear();
   await createRepoStore(getDb()).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);
   document.documentElement.removeAttribute('data-theme');
@@ -58,6 +60,25 @@ describe('PopupApp', () => {
       expect(close).toHaveBeenCalledOnce();
     });
     expect(openDashboard).toHaveBeenCalledWith(undefined);
+  });
+
+  // Perf (2026-11-12, the user's report of a slow popup): with the language mirrored, the frame
+  // and a quiet "Reading the tab…" show at once, before the stored settings or the tab come.
+  it('draws its frame at once in the mirrored language, before the settings are read', () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'en');
+    const never = new Promise<Record<string, unknown>>(() => undefined);
+    vi.spyOn(fakeBrowser.storage.local, 'get').mockReturnValue(never as never);
+    render(
+      <PopupApp
+        readTab={() => new Promise<never>(() => undefined)}
+        openDashboard={vi.fn(() => Promise.resolve())}
+        close={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: en['capture.dialog'] });
+    expect(dialog.textContent).toContain(en['capture.loading']);
+    expect(screen.getByRole('button', { name: en['capture.openDashboard'] })).toBeTruthy();
   });
 
   it('speaks Hebrew by default', async () => {

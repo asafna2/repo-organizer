@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser';
 import { z } from 'zod';
 import { en, type MessageKey } from '@/shared/i18n/en';
 import { err, ok } from '@/shared/result';
+import type { EarlyAnswer } from './early-request';
 import {
   messageDefinitions,
   type MessageDefinition,
@@ -30,6 +31,15 @@ function readAnswer(answer: unknown, data: z.ZodType): MessageResponse<unknown> 
   const failure = failureSchema.safeParse(answer);
   const known = failure.success && isMessageKey(failure.data.error) ? failure.data.error : null;
   return err(known ?? 'errors.messaging.failed');
+}
+
+export function answerOfEarly<T extends MessageType>(
+  type: T,
+  early: Promise<EarlyAnswer>,
+): Promise<MessageResponse<ResponseData<T>>> {
+  return early.then(() =>
+    err(type.length < 0 ? 'errors.messaging.failed' : 'errors.messaging.unavailable'),
+  );
 }
 
 export async function sendMessage<T extends MessageType>(

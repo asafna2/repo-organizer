@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
 import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
 import { createSettingsStore } from './settings-store';
@@ -105,5 +106,29 @@ describe('useSettings', () => {
       expect(result.current.error).toBe('errors.settings.storage');
     });
     expect(result.current.settings.listMode).toBe('cards');
+  });
+
+  // Perf (2026-11-12): with the language mirrored, a page may draw before the settings load.
+  it('starts from the mirrored language, and is primed before the stored settings come', () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'en');
+    const store = createSettingsStore({
+      storage: { get: () => new Promise<never>(() => undefined), set: () => Promise.resolve() },
+    });
+
+    const { result } = renderHook(() => useSettings(store));
+
+    expect(result.current.ready).toBe(false);
+    expect(result.current.primed).toBe(true);
+    expect(result.current.settings.locale).toBe('en');
+  });
+
+  it('is primed only once the stored settings come when no language is mirrored', async () => {
+    const { result } = renderHook(() => useSettings());
+
+    expect(result.current.primed).toBe(false);
+    await waitFor(() => {
+      expect(result.current.primed).toBe(true);
+    });
+    expect(result.current.ready).toBe(true);
   });
 });
