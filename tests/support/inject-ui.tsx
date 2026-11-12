@@ -9,7 +9,7 @@ import {
 } from '../../src/features/inject/inject-services';
 import { createNoteDrafts } from '../../src/features/inject/note-drafts';
 import type { Locale } from '../../src/shared/i18n/locale';
-import type { AnnotationSummary } from '../../src/shared/messaging/protocol-inject';
+import type { AnnotationSummary, LibraryState } from '../../src/shared/messaging/protocol-inject';
 
 // Shared helpers for the injected UI (Phase 7 UI half): a summary of a repository of the library,
 // and a render inside the injected frame with fake services. Testing Library's events are not
@@ -37,6 +37,19 @@ export function summaryOf(overrides: Partial<AnnotationSummary> = {}): Annotatio
     notePreview: null,
     dueAt: null,
     linkCount: 0,
+    ...overrides,
+  };
+}
+
+/** The library state of a repository in the library with nothing on it, with `overrides`. */
+export function libraryStateOf(overrides: Partial<LibraryState> = {}): LibraryState {
+  return {
+    inLibrary: true,
+    fork: null,
+    upstreamFork: null,
+    folders: [],
+    tags: [],
+    hasNote: false,
     ...overrides,
   };
 }

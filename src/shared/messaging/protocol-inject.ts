@@ -103,10 +103,24 @@ export const forkViewSchema = z.strictObject({
 });
 export type ForkView = z.output<typeof forkViewSchema>;
 
+/** FOLDER_NAME_MAX of features/folders/folder-name.ts, which the content script must not reach. */
+const FOLDER_NAME_MAX = 100;
+/** At most this many folders of one repository go to its page. */
+export const FOLDERS_PER_REPO_MAX = 50;
+
+/** A folder of the repository of the page, by its own name (D59). */
+export const folderChipSchema = z.strictObject({
+  id: recordIdSchema,
+  name: z.string().min(1).max(FOLDER_NAME_MAX),
+});
+export type FolderChip = z.output<typeof folderChipSchema>;
+
 /**
  * Round 3, D56 (the user's item 16; it reverses L-3 on the user's request): what the closed
- * panel of a repository page shows at once. Membership and fork status only: notes, links and
- * tags still wait for "Show details".
+ * panel of a repository page shows at once: membership and fork status. D59 (try-out 2026-11-12,
+ * the user's choice): also the folders and the tags of a repository in the library, and whether
+ * it has a note (empty and false outside it). The note itself and the links still wait for "Show
+ * details".
  */
 export const libraryStateSchema = z.strictObject({
   inLibrary: z.boolean(),
@@ -114,6 +128,9 @@ export const libraryStateSchema = z.strictObject({
   fork: forkViewSchema.nullable(),
   /** The viewer has a fork of this repository: how that fork stands. */
   upstreamFork: forkViewSchema.nullable(),
+  folders: z.array(folderChipSchema).max(FOLDERS_PER_REPO_MAX).readonly(),
+  tags: z.array(tagChipSchema).max(TAGS_PER_REPO_MAX).readonly(),
+  hasNote: z.boolean(),
 });
 export type LibraryState = z.output<typeof libraryStateSchema>;
 

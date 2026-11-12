@@ -39,6 +39,9 @@ export function loadLibraryState(db: RepoOrganizerDb, fullName: string): Promise
       inLibrary: entry !== undefined,
       fork: ownFork ? viewOf(await db.forkStatus.get(entry.repoId)) : null,
       upstreamFork: await upstreamForkOf(db, fullName),
+      folders: [],
+      tags: [],
+      hasNote: false,
     };
   });
 }

@@ -98,6 +98,36 @@ describe('the inject messages (Phase 7)', () => {
     expect(request.safeParse({ fullName }).success).toBe(false);
   });
 
+  // D59 (try-out 2026-11-12): the closed panel shows the folders and tags at once and says that
+  // there is a note, never the note: the answer has no room for its text.
+  it('give the library state folders, tags and a note flag, never the note', () => {
+    const { response } = injectMessages['annotations/state'];
+    const state = {
+      inLibrary: true,
+      fork: null,
+      upstreamFork: null,
+      folders: [{ id: 'folder-1', name: 'Research' }],
+      tags: [{ id: 'tag-1', name: 'self-hosted', color: 'mint' }],
+      hasNote: true,
+    };
+    const folders = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ id: `f-${String(i)}`, name: 'Folder' }));
+
+    expect(response.safeParse(state).success).toBe(true);
+    expect(response.safeParse({ ...state, note: 'A private note' }).success).toBe(false);
+    expect(response.safeParse({ ...state, notePreview: 'A private' }).success).toBe(false);
+    expect(response.safeParse({ ...state, hasNote: undefined }).success).toBe(false);
+    expect(response.safeParse({ ...state, folders: folders(50) }).success).toBe(true);
+    expect(response.safeParse({ ...state, folders: folders(51) }).success).toBe(false);
+    expect(
+      response.safeParse({ ...state, folders: [{ id: 'f', name: 'x'.repeat(101) }] }).success,
+    ).toBe(false);
+    expect(
+      response.safeParse({ ...state, folders: [{ id: 'f', name: 'Research', parentId: null }] })
+        .success,
+    ).toBe(false);
+  });
+
   it('take a diagnostic report without any URL', () => {
     const { request } = injectMessages['inject/diagnostic'];
 
