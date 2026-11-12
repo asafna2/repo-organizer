@@ -56,16 +56,30 @@ function timer(ms: number): Promise<void> {
   });
 }
 
+type Wait = (ms: number) => Promise<void>;
+
+/** One ask for the context, given up as unanswered at its deadline (code review L3). */
+function askOnce(
+  services: InjectServices,
+  deadline: Wait,
+): Promise<MessageResponse<InjectContext>> {
+  const unanswered = deadline(CONTEXT_ASK_TIMEOUT_MS).then((): MessageResponse<InjectContext> => ({
+    success: false,
+    error: 'errors.messaging.unavailable',
+  }));
+  return Promise.race([services.send('inject/context', {}), unanswered]);
+}
+
 /**
  * Try-out 2026-11-12: the first context, asked again after each wait of `delays` (a service worker
  * that is still starting, or one the browser just woke, may answer nothing), then null for good.
  */
 async function askContext(
   services: InjectServices,
-  wait: (ms: number) => Promise<void>,
+  waits: { readonly wait: Wait; readonly deadline: Wait },
   delays: readonly number[],
 ): Promise<InjectContext | null> {
-  const answer = await services.send('inject/context', {});
+  const answer = await askOnce(services, waits.deadline);
   if (answer.success) {
     return answer.data;
   }
@@ -74,8 +88,8 @@ async function askContext(
     logger.warn('The background did not answer the injection context.');
     return null;
   }
-  await wait(delay);
-  return askContext(services, wait, rest);
+  await waits.wait(delay);
+  return askContext(services, waits, rest);
 }
 
 export interface InjectionApp {
@@ -114,6 +128,8 @@ interface Parts {
   readonly mounter: Mounter;
   readonly client: AnnotationsClient;
   readonly report: Report;
+  /** Ends an unanswered ask for the context (code review L3). */
+  readonly deadline: Wait;
 }
 
 /**
@@ -220,7 +236,7 @@ function createContextSource(parts: Parts, first: InjectContext) {
       if (kind === 'content') {
         return asking ?? Promise.resolve({ success: true, data: known });
       }
-      const answer = parts.services.send('inject/context', {});
+      const answer = askOnce(parts.services, parts.deadline);
       const done = () => {
         asking = asking === answer ? null : asking;
       };
@@ -313,21 +329,14 @@ function createController(parts: Parts, first: InjectContext) {
   };
 }
 
-/** Starts the injected UI of this tab; null when the background does not answer at all. */
-export async function createInjectionApp(
-  deps: InjectionAppDeps = {},
-): Promise<InjectionApp | null> {
-  const services = deps.services ?? defaultServices();
-  const first = await askContext(services, deps.wait ?? timer, CONTEXT_RETRY_DELAYS_MS);
-  if (first === null) {
-    return null;
-  }
+/** What every render of the tab shares, from `deps` or the real ones. */
+function partsOf(deps: InjectionAppDeps, services: InjectServices, deadline: Wait): Parts {
   const doc = deps.document ?? document;
-  const report = createReporter(services, doc);
-  const parts: Parts = {
+  return {
     services,
     doc,
-    report,
+    deadline,
+    report: createReporter(services, doc),
     mounter: deps.mounter ?? createMounter({ sheet: createInjectStyleSheet(), document: doc }),
     client:
       deps.client ??
@@ -335,14 +344,33 @@ export async function createInjectionApp(
         send: (fullNames) => services.send('annotations/byFullNames', { fullNames }),
       }),
   };
+}
+
+/** Starts the injected UI of this tab; null when the background does not answer at all. */
+export async function createInjectionApp(
+  deps: InjectionAppDeps = {},
+): Promise<InjectionApp | null> {
+  const services = deps.services ?? defaultServices();
+  const deadline = deps.deadline ?? timer;
+  const first = await askContext(
+    services,
+    { wait: deps.wait ?? timer, deadline },
+    CONTEXT_RETRY_DELAYS_MS,
+  );
+  if (first === null) {
+    return null;
+  }
+  const parts = partsOf(deps, services, deadline);
   const controller = createController(parts, first);
   const stopMode = (deps.watchColorMode ?? watchGitHubColorMode)(
     (mode) => {
       services.mode.set(mode);
     },
     {
-      root: doc.documentElement,
-      onMissing: () => report('any', 'html-color-mode', 'missing-color-mode'),
+      root: parts.doc.documentElement,
+      onMissing: () => {
+        parts.report('any', 'html-color-mode', 'missing-color-mode');
+      },
     },
   );
   return {
