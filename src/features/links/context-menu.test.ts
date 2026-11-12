@@ -173,6 +173,7 @@ describe('listenForSaveLinkMenu', () => {
     });
     expect(menus.create).toHaveBeenLastCalledWith(
       expect.objectContaining({ title: 'Save as a link to a repository…' }),
+      expect.any(Function),
     );
   });
 
