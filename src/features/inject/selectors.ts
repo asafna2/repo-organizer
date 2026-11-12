@@ -117,3 +117,9 @@ export function findPanelSlot(title: HTMLAnchorElement): PanelSlot {
     title;
   return { anchor, placement: 'after' };
 }
+
+/** Where the panel of the repository page of `fullName` goes; null without its title. */
+export function findRepoPanelSlot(root: ParentNode, fullName: string): PanelSlot | null {
+  const title = findRepoTitle(root, fullName);
+  return title === null ? null : findPanelSlot(title);
+}

@@ -36,9 +36,14 @@ export interface InjectionAppDeps {
     onMode: (mode: ColorMode) => void,
     deps: ColorModeWatchDeps,
   ) => () => void;
+  /** Waits between two asks for the context; a timer by default. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 export { REPORT_AFTER_MS } from './page-watch';
+
+/** The waits before each new ask for the context. */
+export const CONTEXT_RETRY_DELAYS_MS: readonly number[] = [];
 
 export interface InjectionApp {
   /** One handler per surface, for `startInjection` (inject-router.ts). */
