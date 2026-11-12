@@ -35,7 +35,34 @@ describe('githubRepoOf', () => {
     'https://gitlab.com/example-org/atlas',
     'https://github.com.example.com/example-org/atlas',
     'not a url',
+    // Code review L2: GitHub's own pages, never a repository.
+    'https://github.com/advisories/GHSA-abcd-efgh-ijkl',
+    'https://github.com/resources/articles',
+    'https://github.com/user-attachments/assets/0f1e2d3c',
+    'https://github.com/enterprises/example-enterprise',
+    'https://github.com/education/students',
+    'https://github.com/mobile/android',
+    'https://github.com/nonprofit/apply',
+    'https://github.com/open-source/stories',
+    'https://github.com/partners/technology',
+    'https://github.com/premium-support/plans',
+    'https://github.com/git-guides/install-git',
+    'https://github.com/showcases/machine-learning',
+    // A clone URL's `.git` alone is no name.
+    'https://github.com/example-org/.git',
   ])('gives null for %s', (url) => {
     expect(githubRepoOf(url)).toBeNull();
+  });
+
+  // Code review L2: a clone URL names its repository without `.git`.
+  it('takes the .git of a clone URL off the name', () => {
+    expect(githubRepoOf('https://github.com/example-org/atlas.git')).toEqual({
+      owner: 'example-org',
+      name: 'atlas',
+      fullName: 'example-org/atlas',
+    });
+    expect(githubRepoOf('https://github.com/example-org/next.js.GIT')?.fullName).toBe(
+      'example-org/next.js',
+    );
   });
 });
