@@ -10,6 +10,7 @@ import {
   parseHash,
   type RepoQuery,
 } from '@/features/search/query-state';
+import { savedMarkOf, withoutSavedMark, type SavedMark } from '@/shared/navigation/saved-mark';
 import { visitOf } from '@/shared/navigation/visit';
 
 export interface SetQueryOptions {
@@ -22,11 +23,15 @@ export interface HashStateApi {
   readonly query: RepoQuery;
   /** The visit mark of the hash (code review M5), or null. */
   readonly visit: string | null;
+  /** Try-out 2026-11-12: the "just saved" mark of a repository route (saved-mark.ts), or null. */
+  readonly saved: SavedMark | null;
   readonly setQuery: (query: RepoQuery, options?: SetQueryOptions) => void;
   /** Goes to another route with the default query. */
   readonly navigate: (route: string, options?: SetQueryOptions) => void;
   /** Goes to another route with this query (Phase 4: an owner chosen in a folder's view). */
   readonly go: (route: string, query: RepoQuery, options?: SetQueryOptions) => void;
+  /** Code review M1: takes the "just saved" mark off the hash in place, keeping the visit mark. */
+  readonly consumeSaved: () => void;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -76,5 +81,12 @@ export function useHashState(): HashStateApi {
     writeHash(formatHash(next, nextQuery), options.replace === true);
   }, []);
 
-  return { route, query, visit: visitOf(hash), setQuery, navigate, go };
+  const consumeSaved = useCallback(() => {
+    writeHash(withoutSavedMark(window.location.hash), true);
+  }, []);
+
+  return {
+    ...{ route, query, visit: visitOf(hash), saved: savedMarkOf(hash) },
+    ...{ setQuery, navigate, go, consumeSaved },
+  };
 }

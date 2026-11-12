@@ -33,8 +33,16 @@ describe('envelopeSchema', () => {
 });
 
 describe('messageDefinitions', () => {
+  // Try-out 2026-11-12, code review M3 (D58): the popup's quick save is a page of the extension's.
   it('accepts the dashboard messages from extension pages only', () => {
-    const dashboard = ['lists/import', 'repos/list', 'sync/cancel', 'sync/start', 'sync/status'];
+    const dashboard = [
+      'lists/import',
+      'repos/list',
+      'sync/cancel',
+      'sync/start',
+      'sync/status',
+      'saved/quickSave',
+    ];
     for (const type of dashboard) {
       expect(Object.hasOwn(messageDefinitions, type)).toBe(true);
       expect(Object.getOwnPropertyDescriptor(messageDefinitions, type)?.value).toMatchObject({

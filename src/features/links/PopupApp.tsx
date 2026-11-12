@@ -32,12 +32,14 @@ function PopupFrame(props: {
     document.querySelector('title')?.replaceChildren(name);
   }, [name]);
   return (
+    // Try-out 2026-11-12: Chrome cuts a popup at 600px. The frame stops there, and the capture
+    // inside scrolls its middle and pins its footer (capture-layout.tsx).
     <div
       role="dialog"
       aria-label={name}
-      className="flex w-[400px] max-w-full flex-col border-2 border-frame bg-card text-ink"
+      className="flex max-h-[600px] w-[400px] max-w-full flex-col border-2 border-frame bg-card text-ink"
     >
-      <div className="flex items-center gap-2.5 border-b border-line ps-3.5 pe-1.5">
+      <div className="flex flex-none items-center gap-2.5 border-b border-line ps-3.5 pe-1.5">
         <BrandMark size={24} />
         <span className="min-w-0 flex-auto font-display text-[17px] leading-tight">
           {t('app.shortName')}
@@ -50,7 +52,7 @@ function PopupFrame(props: {
           {t('capture.openDashboard')}
         </button>
       </div>
-      <div className="flex flex-col gap-4 px-4 pt-3.5 pb-4">{props.children}</div>
+      <div className="flex min-h-0 flex-auto flex-col">{props.children}</div>
     </div>
   );
 }
@@ -81,6 +83,7 @@ export function PopupApp(props: PopupAppProps): ReactElement | null {
         <CaptureScreen
           mode="popup"
           onOpenDashboard={openThenClose}
+          onClose={close}
           {...(props.readTab === undefined ? {} : { readTab: props.readTab })}
         />
       </PopupFrame>

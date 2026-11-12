@@ -26,6 +26,11 @@
   --ro-danger-text: #c0261a;
   /* Offset shadows fall toward the inline end. */
   --ro-shadow-x: 4px;
+  /*
+   * Code review L9 of the quick save (2026-11-12): the height of the dashboard's page footer, which
+   * the details column leaves free at the end of the page, so its strip stays in view.
+   */
+  --ro-footer-h: 3.5rem;
 }
 
 [dir='rtl'] {

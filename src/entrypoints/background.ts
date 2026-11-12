@@ -13,6 +13,7 @@ import { createCaptureHandlers, listenForCaptureCleanup } from '@/features/links
 import { createForkHandlers } from '@/features/forks/fork-handlers';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
+import { createQuickSaveHandlers } from '@/features/links/quick-save-handlers';
 import { createNoteVersionStore } from '@/features/notes/note-versions';
 import { createImportHandlers } from '@/features/owners/import-handlers';
 import { createImportScheduler } from '@/features/owners/import-scheduler';
@@ -70,6 +71,8 @@ export default defineBackground(() => {
         ...createLinkHandlers(),
         ...createSavedHandlers(),
         ...createCaptureHandlers(),
+        // Try-out 2026-11-12, code review M3 (D58): the popup's quick save, which outlives it.
+        ...createQuickSaveHandlers(),
         // FR-19: the repositories of an owner page, for its picker, and the import from it
         // (preview, start, status and undo, T7.23).
         ...createOwnerHandlers(),

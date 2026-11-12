@@ -17,7 +17,8 @@ import { StarAction } from '@/features/saved/StarAction';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagPicker } from '@/features/tags/TagPicker';
 import { useT } from '@/shared/i18n/use-t';
-import { CloseIcon, ExternalIcon } from '@/shared/ui/icons';
+import type { SavedMark } from '@/shared/navigation/saved-mark';
+import { CheckIcon, CloseIcon, ExternalIcon } from '@/shared/ui/icons';
 import { formatRelativeTime } from '@/shared/time/relative-time';
 import { useLibraryServices } from './library-services';
 import { RepoFlags, SourceIcons, ownerPrefix } from './repo-parts';
@@ -26,17 +27,36 @@ export interface RepoDetailsProps {
   readonly repo: RepoView;
   readonly now: number;
   readonly onClose: () => void;
+  /**
+   * Try-out 2026-11-12 (D58): the repository was just saved (`new`), or the library had it
+   * (`exists`): the details say so first.
+   */
+  readonly notice?: SavedMark | null;
+  /**
+   * Code review M2: whether the name takes the focus when a repository opens (yes by default);
+   * not when the details open on their own beside a user typing in the sidebar.
+   */
+  readonly focus?: boolean;
 }
 
 // A drawer at the inline end below 1150px (the sidebar, 520px of list and 360px of pane), and a
-// column beside the list from there on.
+// column beside the list from there on. Try-out 2026-11-12: a surface of its own (soft, with a
+// heavier frame) under a strip in the active state (D50), so an open pane is unmistakable; the
+// strip stays in place while the content scrolls.
 const PANE =
-  'fixed inset-y-0 end-0 z-20 flex w-[420px] max-w-full flex-col border-s-2 border-frame bg-bg ' +
-  'min-[1150px]:static min-[1150px]:z-auto min-[1150px]:w-auto min-[1150px]:max-w-none ' +
+  'fixed inset-y-0 end-0 z-20 flex w-[420px] max-w-full flex-col border-s-[3px] border-frame ' +
+  'bg-soft min-[1150px]:static min-[1150px]:z-auto min-[1150px]:w-auto min-[1150px]:max-w-none ' +
   'min-[1150px]:min-w-0 min-[1150px]:flex-[1_1_360px]';
+// As a column, the frame sticks to the top of the window; it is shorter than the window by the
+// page footer (--ro-footer-h, the footer's height in theme.css; code review L9), so at the end of
+// the page the footer does not push the strip out of view. A pixel more leaves room for the
+// fractions of a pixel a layout rounds (the E2E run of 2026-11-12 found the strip 0.2px out).
+const FRAME =
+  'flex max-h-svh flex-col min-[1150px]:sticky min-[1150px]:top-0 ' +
+  'min-[1150px]:max-h-[calc(100svh_-_var(--ro-footer-h)_-_1px)]';
 const CONTENT =
-  'flex max-h-svh flex-col gap-3 overflow-y-auto overscroll-contain p-6 ' +
-  'min-[1150px]:sticky min-[1150px]:top-0 min-[1150px]:overscroll-auto';
+  'flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto overscroll-contain p-6 ' +
+  'min-[1150px]:overscroll-auto';
 
 function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -61,18 +81,28 @@ function Facts({ repo, now }: { readonly repo: RepoView; readonly now: number })
   );
 }
 
-function TopBar({ repo, onClose }: Omit<RepoDetailsProps, 'now'>): ReactElement {
+/**
+ * The top of the pane in the active state (D50): what it is, which repository, and its close
+ * button. Nothing in it sets a text color of its own: the state gives the highlight's ink.
+ */
+function ActiveStrip({ repo, onClose }: Pick<RepoDetailsProps, 'repo' | 'onClose'>): ReactElement {
   const { t } = useT();
   return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <SourceIcons repo={repo} />
-        <RepoFlags repo={repo} />
-      </div>
+    <div
+      data-state="active"
+      data-hl="active"
+      className="flex min-h-11 flex-none items-center gap-2 ps-6 pe-1"
+    >
+      <span className="flex-none text-[12.5px] font-extrabold tracking-[0.08em]">
+        {t('details.strip')}
+      </span>
+      <bdi dir="ltr" className="min-w-0 flex-auto truncate font-mono text-[13px] rtl:text-end">
+        {repo.fullName}
+      </bdi>
       <button
         type="button"
         onClick={onClose}
-        className="inline-flex size-11 cursor-pointer items-center justify-center text-ink"
+        className="inline-flex size-11 flex-none cursor-pointer items-center justify-center focus-visible:outline-current"
       >
         <CloseIcon />
         <span className="sr-only">{t('details.close')}</span>
@@ -81,14 +111,53 @@ function TopBar({ repo, onClose }: Omit<RepoDetailsProps, 'now'>): ReactElement 
   );
 }
 
-/** The name, focused whenever another repo opens, so the pane is announced and in reach. */
-function Title({ repo }: { readonly repo: RepoView }): ReactElement {
+/**
+ * Try-out 2026-11-12: the first line of the details of a repository that was just saved. Code
+ * review L7: the live region is there with the details, empty and hidden without a notice, so a
+ * notice that comes to details already open is announced (only its text changes).
+ */
+function SavedNotice({ id, notice }: { readonly id: string; readonly notice: SavedMark | null }) {
+  const { t } = useT();
+  return (
+    <p
+      id={id}
+      role="status"
+      className={
+        notice === null
+          ? 'sr-only'
+          : 'flex items-center gap-2 border-2 border-frame bg-card px-3 py-2 font-bold'
+      }
+    >
+      {notice === null ? null : <CheckIcon className="size-[18px] flex-none" />}
+      {notice === null ? null : (
+        <span>{t(notice === 'new' ? 'details.justSaved' : 'details.inLibrary')}</span>
+      )}
+    </p>
+  );
+}
+
+/**
+ * The name, focused whenever another repo opens, so the pane is announced and in reach (code
+ * review M2: unless the opening asks not to). A notice of a save describes it, so it is heard
+ * with the name.
+ */
+function Title({
+  repo,
+  describedBy,
+  focus,
+}: {
+  readonly repo: RepoView;
+  readonly describedBy: string | undefined;
+  readonly focus: boolean;
+}): ReactElement {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    ref.current?.focus({ preventScroll: true });
-  }, [repo.id]);
+    if (focus) {
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, [repo.id, focus]);
   return (
-    <h2 ref={ref} tabIndex={-1} className="font-normal">
+    <h2 ref={ref} tabIndex={-1} aria-describedby={describedBy} className="font-normal">
       <bdi dir="ltr" className="block font-mono [overflow-wrap:anywhere] rtl:text-end">
         <span className="block text-sm text-ink2">{ownerPrefix(repo)}</span>
         <span className="block text-[22px] font-bold">{repo.name}</span>
@@ -147,8 +216,34 @@ function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
   );
 }
 
-export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElement {
+/** The repository itself: the name, the description, the facts, the topics and its actions. */
+function Summary({ repo, now }: Pick<RepoDetailsProps, 'repo' | 'now'>): ReactElement {
   const { t } = useT();
+  return (
+    <>
+      <p dir="auto" className="leading-[1.5] text-ink2">
+        {repo.description ?? t('card.noDescription')}
+      </p>
+      <Facts repo={repo} now={now} />
+      <ForkSection key={repo.id} repo={repo} now={now} />
+      {repo.topics.length === 0 ? null : (
+        <p className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[12.5px] text-ink2">
+          <span className="sr-only">{t('details.topics')}</span>
+          {repo.topics.map((topic) => (
+            <bdi key={topic}>{topic}</bdi>
+          ))}
+        </p>
+      )}
+      <StarAction key={repo.id} repo={repo} />
+      <GitHubLink href={repo.htmlUrl} />
+    </>
+  );
+}
+
+export function RepoDetails(props: RepoDetailsProps): ReactElement {
+  const { repo, now, onClose, notice = null, focus = true } = props;
+  const { t } = useT();
+  const noticeId = useId();
   return (
     <aside
       aria-label={t('details.label')}
@@ -160,30 +255,23 @@ export function RepoDetails({ repo, now, onClose }: RepoDetailsProps): ReactElem
         }
       }}
     >
-      <div className={CONTENT}>
-        <TopBar repo={repo} onClose={onClose} />
-        <Title repo={repo} />
-        <p dir="auto" className="leading-[1.5] text-ink2">
-          {repo.description ?? t('card.noDescription')}
-        </p>
-        <Facts repo={repo} now={now} />
-        <ForkSection key={repo.id} repo={repo} now={now} />
-        {repo.topics.length === 0 ? null : (
-          <p className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[12.5px] text-ink2">
-            <span className="sr-only">{t('details.topics')}</span>
-            {repo.topics.map((topic) => (
-              <bdi key={topic}>{topic}</bdi>
-            ))}
-          </p>
-        )}
-        <StarAction key={repo.id} repo={repo} />
-        <GitHubLink href={repo.htmlUrl} />
-        <UserDataSections repo={repo} />
-        <div className={SECTION}>
-          <RepoFoldersSection key={repo.id} repo={repo} />
-        </div>
-        <div className={SECTION}>
-          <RepoFollowUpSection key={repo.id} repo={repo} now={now} />
+      <div className={FRAME}>
+        <ActiveStrip repo={repo} onClose={onClose} />
+        <div className={CONTENT}>
+          <SavedNotice id={noticeId} notice={notice} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SourceIcons repo={repo} />
+            <RepoFlags repo={repo} />
+          </div>
+          <Title {...{ repo, focus }} describedBy={noticeId} />
+          <Summary repo={repo} now={now} />
+          <UserDataSections repo={repo} />
+          <div className={SECTION}>
+            <RepoFoldersSection key={repo.id} repo={repo} />
+          </div>
+          <div className={SECTION}>
+            <RepoFollowUpSection key={repo.id} repo={repo} now={now} />
+          </div>
         </div>
       </div>
     </aside>

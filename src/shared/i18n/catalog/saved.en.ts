@@ -43,4 +43,6 @@ export const savedEn = {
   // T7.23: the shared write bucket has no slot for a while (a pause, or the hourly cap).
   'errors.saved.writesBusy':
     'The extension’s writes to GitHub are paused or at their limit right now. Try again after {time}.',
+  // Try-out 2026-11-12, code review M3 (D58): the popup's quick saves, a few a minute.
+  'errors.saved.tooFast': 'Too many saves in a short time. Try again in a minute.',
 } as const satisfies MessageCatalog;

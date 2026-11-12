@@ -154,6 +154,11 @@ describe('openDashboard with a route that reads itself again', () => {
   it.each([
     ['#/repo/example-org/toolkit', '#/repo/example-org/toolkit?at=1700000000000'],
     ['#/capture', '#/capture?at=1700000000000'],
+    // Try-out 2026-11-12: the popup's quick save carries a "just saved" mark as well.
+    [
+      '#/repo/example-org/toolkit?saved=new',
+      '#/repo/example-org/toolkit?saved=new&at=1700000000000',
+    ],
   ] as const)('gives %s a fresh visit mark, in a new tab or an open one', async (route, marked) => {
     mockContexts([]);
     const create = vi.spyOn(fakeBrowser.tabs, 'create');
@@ -169,6 +174,17 @@ describe('openDashboard with a route that reads itself again', () => {
     await openDashboard(route, clock);
 
     expect(update).toHaveBeenCalledWith(tabId, { active: true, url: `${dashboardUrl()}${marked}` });
+  });
+
+  it('keeps the visit mark a repository route has already', async () => {
+    mockContexts([]);
+    const create = vi.spyOn(fakeBrowser.tabs, 'create');
+
+    await openDashboard('#/repo/example-org/toolkit?at=5', clock);
+
+    expect(create).toHaveBeenCalledExactlyOnceWith({
+      url: `${dashboardUrl()}#/repo/example-org/toolkit?at=5`,
+    });
   });
 
   it('leaves the other routes without a mark', async () => {

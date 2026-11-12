@@ -67,6 +67,22 @@ describe('PopupApp', () => {
     expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   });
 
+  // Try-out 2026-11-12: Chrome cuts a popup at 600px, so a long list of destinations pushed "Save
+  // link" out of reach. The frame stops at 600px, its middle scrolls, and the footer with the
+  // save button stays below the scrolling part, always in view.
+  it('keeps the save button pinned below the scrolling part of a frame capped at 600px', async () => {
+    renderPopup();
+
+    const save = await screen.findByRole('button', { name: he['capture.save'] });
+    const dialog = screen.getByRole('dialog', { name: he['capture.dialog'] });
+    expect(dialog.className).toContain('max-h-[600px]');
+    const scroller = dialog.querySelector('.overflow-y-auto');
+    expect(scroller).not.toBeNull();
+    expect(scroller?.contains(save)).toBe(false);
+    expect(scroller?.contains(screen.getByText(TAB.url))).toBe(true);
+    expect(dialog.contains(save)).toBe(true);
+  });
+
   // Try-out 2026-11-08: on a page whose URL the browser hides (chrome://extensions) the popup
   // says without alarm that the page cannot be saved, and opening the dashboard is its action:
   // the one "Open dashboard" of the popup's head (round 1 report: no second one below it).

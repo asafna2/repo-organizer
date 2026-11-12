@@ -69,6 +69,8 @@ export interface RepoCardProps {
   readonly selected?: boolean;
   /** Phase 6: what opens the strip, the select box of the bulk selection. */
   readonly lead?: ReactNode;
+  /** Try-out 2026-11-12: open in the details pane, shown in the active state (IndexCard). */
+  readonly active?: boolean;
 }
 
 export const RepoCard = memo(function RepoCard({
@@ -77,6 +79,7 @@ export const RepoCard = memo(function RepoCard({
   now,
   selected = false,
   lead,
+  active = false,
 }: RepoCardProps): ReactElement {
   const { t, locale } = useT();
   const when = dateLine(repo, now, t, locale);
@@ -86,8 +89,7 @@ export const RepoCard = memo(function RepoCard({
     <IndexCard
       identifierPrefix={ownerPrefix(repo)}
       identifier={repo.name}
-      current={current}
-      selected={selected}
+      {...{ current, selected, active }}
       strip={
         <>
           {lead}

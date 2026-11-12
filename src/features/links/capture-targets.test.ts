@@ -83,6 +83,14 @@ describe('pageRepoIdOf', () => {
     expect(pageRepoIdOf('https://github.com/example-org', library)).toBeNull();
     expect(pageRepoIdOf('not a url', library)).toBeNull();
   });
+
+  // Try-out 2026-11-12: GitHub's own pages (/settings, /orgs, ...) never name a repository.
+  it('never takes a page of GitHub itself for a repository', () => {
+    const odd = [view(9, 'settings/profile'), view(10, 'orgs/example-org')];
+
+    expect(pageRepoIdOf('https://github.com/settings/profile', odd)).toBeNull();
+    expect(pageRepoIdOf('https://github.com/orgs/example-org/people', odd)).toBeNull();
+  });
 });
 
 // UI review L11: with ten thousand repositories the popup sorted the whole library, parsing dates

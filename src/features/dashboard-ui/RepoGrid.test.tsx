@@ -240,6 +240,35 @@ describe('RepoGrid in card mode (D52)', () => {
       false,
     );
   });
+
+  // Try-out 2026-11-12: the open card is unmistakable. Its strip takes the active state (D50) and
+  // its frame is twice as thick, a cue that is not a color; aria-current stays on its button.
+  it('paints the open card in the active state, with a thicker frame', () => {
+    const repos = views(10);
+    renderIn(
+      'en',
+      <RepoGrid
+        repos={repos}
+        mode="cards"
+        currentId={repos[2]?.id ?? null}
+        onOpen={vi.fn()}
+        now={NOW}
+      />,
+    );
+
+    const active = screen
+      .getAllByRole('article')
+      .filter((card) => card.getAttribute('data-state') === 'active');
+    expect(active).toHaveLength(1);
+    const [card] = active;
+    expect(card?.textContent).toContain('repo-3');
+    expect(card?.querySelector('[data-hl="active"]')).not.toBeNull();
+    // Code review L8: the frame is doubled outside the border, so the fixed card keeps its room.
+    expect(card?.className).toContain('border-[1.5px]');
+    expect(card?.className).toContain('outline-[1.5px]');
+    expect(card?.hasAttribute('aria-current')).toBe(false);
+    expect(navButton(2)?.getAttribute('aria-current')).toBe('true');
+  });
 });
 
 describe('RepoGrid in compact mode (D52)', () => {
@@ -292,5 +321,26 @@ describe('RepoGrid in compact mode (D52)', () => {
 
     expect(navButton(0)?.getAttribute('aria-current')).toBe('true');
     expect(navButton(1)?.hasAttribute('aria-current')).toBe(false);
+  });
+
+  // Try-out 2026-11-12: the open row takes the active state (D50) and a bar at its start.
+  it('paints the open row in the active state, with a bar at its start', () => {
+    const repos = views(5);
+    renderIn(
+      'en',
+      <RepoGrid
+        repos={repos}
+        mode="compact"
+        currentId={repos[0]?.id ?? null}
+        onOpen={vi.fn()}
+        now={NOW}
+      />,
+    );
+
+    expect(navButton(0)?.closest('li')?.getAttribute('data-state')).toBe('active');
+    expect(navButton(0)?.getAttribute('data-hl')).toBe('active');
+    expect(navButton(0)?.className).toContain('border-s-4');
+    expect(navButton(1)?.closest('li')?.hasAttribute('data-state')).toBe(false);
+    expect(navButton(1)?.hasAttribute('data-hl')).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { logger } from '@/shared/logger';
 import { systemClock, type Clock } from '@/shared/time/clock';
-import { freshRoute } from './visit';
+import { freshRoute, visitOf } from './visit';
 
 export const DASHBOARD_PATH = '/dashboard.html';
 
@@ -57,10 +57,12 @@ async function bringToFront(tab: DashboardTab, url: string | null): Promise<bool
 /**
  * Code review M5, L-C: the repository and capture routes read themselves again on a fresh visit
  * mark, so a dashboard tab already on them opens the details again or reads the new capture.
- * The mark is added here only, so every way of opening them has it.
+ * The mark is added here only, so every way of opening them has it. Try-out 2026-11-12: a
+ * repository route with the "just saved" mark (saved-mark.ts) gets one too; one that has a visit
+ * mark already keeps it.
  */
 function withVisitMark(route: DashboardRoute, clock: Clock): DashboardRoute {
-  const rereads = route === '#/capture' || (route.startsWith('#/repo/') && !route.includes('?'));
+  const rereads = route === '#/capture' || (route.startsWith('#/repo/') && visitOf(route) === null);
   return rereads ? freshRoute(route, clock.now()) : route;
 }
 

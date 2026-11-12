@@ -53,7 +53,8 @@ describe('RepoMissing', () => {
     fireEvent.click(screen.getByRole('button', { name: en['repoRoute.save'] }));
 
     await vi.waitFor(() => {
-      expect(onSaved).toHaveBeenCalledWith(7);
+      // Try-out 2026-11-12: with how it was saved, so the details say it was just saved.
+      expect(onSaved).toHaveBeenCalledWith(7, 'new');
     });
     expect(await db.savedRepos.get(7)).toMatchObject({ fullName: 'example-org/saved-7' });
   });
