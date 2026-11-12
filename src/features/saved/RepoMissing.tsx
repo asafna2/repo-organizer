@@ -5,13 +5,17 @@
 import { useId, useState, type ReactElement } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import { useT } from '@/shared/i18n/use-t';
+import type { SavedMark } from '@/shared/navigation/saved-mark';
 import { saveRepoByName } from './save-by-name';
 import type { ActionFailure } from './star-repo';
 
 export interface RepoMissingProps {
   readonly fullName: string;
-  /** Opens the details of the repository once it is in the library. */
-  readonly onSaved: (repoId: number) => void;
+  /**
+   * Opens the details of the repository once it is in the library, with how it got there
+   * (try-out 2026-11-12: the details say it was just saved).
+   */
+  readonly onSaved: (repoId: number, notice: SavedMark) => void;
 }
 
 type State =
@@ -33,7 +37,7 @@ export function RepoMissing({ fullName, onSaved }: RepoMissingProps): ReactEleme
     void saveRepoByName({ stores, graphql: github.graphql }, fullName).then((result) => {
       if (result.success) {
         setState({ kind: 'idle' });
-        onSaved(result.data.repoId);
+        onSaved(result.data.repoId, result.data.kind === 'saved' ? 'new' : 'exists');
       } else {
         setState({ kind: 'failed', failure: result.error });
       }

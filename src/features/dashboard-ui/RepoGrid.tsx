@@ -12,6 +12,7 @@ import { itemSelection, type RepoGridProps } from './grid-props';
 import { RepoCard } from './RepoCard';
 import { useGridNavigation, type GridNavigation } from './use-grid-navigation';
 import { useListGeometry } from './use-list-geometry';
+import { useRevealOpen } from './use-reveal-open';
 import { useVirtualRows } from './use-virtual-rows';
 
 export type { RepoGridProps } from './grid-props';
@@ -59,7 +60,13 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       className="absolute"
       style={{ insetBlockStart: top, insetInlineStart: start, inlineSize: width }}
     >
-      <RepoCard repo={repo} now={props.now} selected={props.selected} lead={lead} />
+      <RepoCard
+        repo={repo}
+        now={props.now}
+        selected={props.selected}
+        lead={lead}
+        active={props.current}
+      />
       {/* The open card is current on the button, which takes the focus (review M3). A click
           also puts it in the tab order, so closing the details returns there. */}
       <button
@@ -115,6 +122,7 @@ function CardGrid(props: RepoGridProps): ReactElement {
   const onKeyDown = listKeyHandler(props, nav, (next) => {
     virtualizer.scrollToIndex(Math.floor(next / columns));
   });
+  useRevealOpen({ virtualizer, repos, openId: currentId, columns, measured: width > 0 });
 
   return (
     <ul

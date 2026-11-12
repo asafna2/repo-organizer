@@ -114,7 +114,11 @@ describe('a repository saved from the popup', () => {
     render(<DashboardApp />);
 
     const waiting = he['repoRoute.loading'].replace('{name}', 'example-org/fresh');
-    await screen.findByText((_text, element) => plain(element?.textContent) === waiting);
+    await waitFor(() => {
+      expect(screen.getAllByRole('status').map((status) => plain(status.textContent))).toContain(
+        waiting,
+      );
+    });
     const missing = he['repoRoute.missing'].replace('{name}', 'example-org/fresh');
     expect(screen.queryByRole('heading', { name: (name) => plain(name) === missing })).toBeNull();
 

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { plain, renderIn, scrollWindowTo, stubElementWidth } from '../../../tests/support/ui';
 import { buildRepoViews, type RepoView } from '@/features/search/repo-view';
@@ -271,6 +271,11 @@ describe('RepoGrid in card mode (D52)', () => {
   it('brings a card opened from elsewhere into view, once for each opening', () => {
     const scrollTo = vi.fn();
     vi.stubGlobal('scrollTo', scrollTo);
+    // jsdom lays nothing out: the page gets the height of the grid, so a scroll is not cut to 0.
+    const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(200_000);
+    onTestFinished(() => {
+      height.mockRestore();
+    });
     const repos = views(1000);
     const { rerender } = renderIn(
       'en',

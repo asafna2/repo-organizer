@@ -1,5 +1,6 @@
 // T2.15, D52: the compact list mode, one row per repository, virtualized like the card grid. The
-// whole row is a button that opens the details pane; the open row carries aria-current.
+// whole row is a button that opens the details pane; the open row carries aria-current, and
+// (try-out 2026-11-12) the active state with a bar at its start.
 import { memo, useRef, type ReactElement } from 'react';
 import { SelectBox } from '@/features/bulk/SelectBox';
 import type { RepoView } from '@/features/search/repo-view';
@@ -9,6 +10,7 @@ import { itemSelection, type RepoGridProps } from './grid-props';
 import { ROW_COLUMNS, RepoRow } from './RepoRow';
 import { useGridNavigation } from './use-grid-navigation';
 import { useListGeometry } from './use-list-geometry';
+import { useRevealOpen } from './use-reveal-open';
 import { useVirtualRows } from './use-virtual-rows';
 
 const ROW_OVERSCAN = 10;
@@ -30,17 +32,33 @@ interface RowItemProps {
   readonly describedBy: string | undefined;
 }
 
+/**
+ * The highlight marks of a row (D50, states.css): a selected row takes the highlight on the row
+ * and on its button; the open one (try-out 2026-11-12) on its button, in the active state. Only
+ * those rows carry marks, so the other rows never meet the state rules (NFR-04).
+ */
+function rowMarks(selected: boolean, current: boolean) {
+  return {
+    row: selected ? 'selected' : undefined,
+    button: selected ? 'selected' : current ? 'active' : undefined,
+  } as const;
+}
+
+// The open row also gets a bar at its start, a cue that is not a color; its padding gives back
+// the bar's width, so the columns stay in line.
+const ROW_BUTTON =
+  'flex h-full min-w-0 flex-1 cursor-pointer items-center pe-3 text-ink aria-[current=true]:border-s-4 aria-[current=true]:border-frame aria-[current=true]:ps-2 ps-3';
+
 const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
   const { repo, index, onOpen, onFocusItem, onSelect } = props;
-  // A selected row takes the highlight on the row and on its button (D50, states.css); only a
-  // selected one carries the marks, so the other rows never meet the state rules (NFR-04).
-  const hl = props.selected ? 'selected' : undefined;
+  const hl = rowMarks(props.selected, props.current);
   return (
     <li
       aria-setsize={props.total}
       aria-posinset={index + 1}
       data-selected={props.selected ? 'true' : undefined}
-      data-hl={hl}
+      data-state={props.current ? 'active' : undefined}
+      data-hl={hl.row}
       className="absolute inset-x-0 flex border-b border-line"
       style={{ insetBlockStart: props.top, blockSize: ROW_HEIGHT }}
     >
@@ -55,7 +73,7 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
       )}
       <button
         type="button"
-        data-hl={hl}
+        data-hl={hl.button}
         data-nav-index={index}
         tabIndex={props.tabbable ? 0 : -1}
         aria-describedby={props.selected ? props.describedBy : undefined}
@@ -67,7 +85,7 @@ const RowItem = memo(function RowItem(props: RowItemProps): ReactElement {
         onFocus={() => {
           onFocusItem(repo.id);
         }}
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center px-3 text-ink aria-[current=true]:bg-soft"
+        className={ROW_BUTTON}
       >
         <RepoRow repo={repo} now={props.now} />
       </button>
@@ -97,7 +115,7 @@ function ListHeader({ withSelect }: { readonly withSelect: boolean }): ReactElem
 /** The virtual rows and the keyboard movement between them; the row in the tab order stays. */
 function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
   const listRef = useRef<HTMLUListElement>(null);
-  const { offset } = useListGeometry(listRef);
+  const { width, offset } = useListGeometry(listRef);
   const nav = useGridNavigation({
     items: repos,
     columns: 1,
@@ -109,13 +127,14 @@ function useCompactRows(repos: RepoGridProps['repos'], resetKey: string) {
     ...{ count: repos.length, rowSize: ROW_HEIGHT, overscan: ROW_OVERSCAN },
     ...{ offset, keepRow: nav.focusIndex },
   });
-  return { listRef, offset, nav, virtualizer };
+  return { listRef, width, offset, nav, virtualizer };
 }
 
 export function CompactList(props: RepoGridProps): ReactElement {
   const { repos, currentId, onOpen, now, resetKey = '', selection } = props;
   const { t } = useT();
-  const { listRef, offset, nav, virtualizer } = useCompactRows(repos, resetKey);
+  const { listRef, width, offset, nav, virtualizer } = useCompactRows(repos, resetKey);
+  useRevealOpen({ virtualizer, repos, openId: currentId, columns: 1, measured: width > 0 });
 
   return (
     <div className="border-[1.5px] border-card-border">

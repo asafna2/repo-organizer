@@ -4,15 +4,7 @@
 // the folder route, the unsorted view and the folder parts of the sidebar (use-library-route.ts),
 // with the page's folder tree in one context (folders/folder-context.tsx). Phase 5 adds the
 // follow-up view at `#/due`, its sidebar entry and the follow-up filter's "now" (T5.07).
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, type ReactElement, type ReactNode } from 'react';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { ExportReminder } from '@/features/export-import/ExportReminder';
@@ -31,7 +23,6 @@ import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
-import { RepoMissing } from '@/features/saved/RepoMissing';
 import { isTimedDueFilter } from '@/features/search/due-filter';
 import { languageFacets } from '@/features/search/filters';
 import {
@@ -47,13 +38,14 @@ import { TagHead } from '@/features/tags/TagHead';
 import { TagsSection } from '@/features/tags/TagsSection';
 import type { FollowUp } from '@/shared/db/types';
 import { useT } from '@/shared/i18n/use-t';
+import type { SavedMark } from '@/shared/navigation/saved-mark';
 import { LibraryNav } from './LibraryNav';
 import { LibraryPane, type LibraryPaneProps } from './LibraryPane';
 import { scopeCounts } from './library-scopes';
-import { RepoDetails } from './RepoDetails';
-import { TAB_ORDER_ITEM } from './use-grid-navigation';
+import { SidePane } from './SidePane';
 import { useLibraryRoute, type LibraryRouteState } from './use-library-route';
 import { useLiveRepos, type LiveReposOptions } from './use-live-repos';
+import { useOpenRepo } from './use-open-repo';
 import { useRepoRoute } from './use-repo-route';
 
 export interface DashboardScreenProps {
@@ -85,18 +77,6 @@ export function liveOptionsOf(sync: SyncStatusState): LiveReposOptions {
     refreshKey: progress === null || running ? '' : progress.updatedAt,
     throttleMs: running ? SYNC_READ_INTERVAL_MS : 0,
   };
-}
-
-/** The repo open in the details pane; closing it gives the focus back to the list (review M3). */
-function useOpenRepo(views: readonly RepoView[] | null) {
-  const [openId, setOpenId] = useState<number | null>(null);
-  const listArea = useRef<HTMLElement>(null);
-  const open = openId === null ? null : (views?.find((view) => view.id === openId) ?? null);
-  const close = useCallback(() => {
-    listArea.current?.querySelector<HTMLElement>(TAB_ORDER_ITEM)?.focus();
-    setOpenId(null);
-  }, []);
-  return { open, setOpenId, close, listArea };
 }
 
 /** The banners above the library: a refused token (review L7: straight to the token step), the
@@ -207,7 +187,7 @@ function Sidebar(props: {
   readonly route: LibraryRouteState;
   readonly views: readonly RepoView[] | null;
   readonly now: number;
-  readonly onShowRepo: (id: number) => void;
+  readonly onShowRepo: (id: number, notice: SavedMark) => void;
 }): ReactElement {
   const { route, views } = props;
   const counts = useMemo(() => scopeCounts(views ?? []), [views]);
@@ -263,38 +243,50 @@ function TriageRoute(props: {
   );
 }
 
-/** The details of the open repository, or the route's repository that is not in the library. */
-function SidePane(props: {
-  readonly open: RepoView | null;
-  readonly missing: string | null;
-  readonly now: number;
-  readonly onClose: () => void;
-  readonly onOpen: (id: number) => void;
-}): ReactElement | null {
-  if (props.open !== null) {
-    return <RepoDetails repo={props.open} now={props.now} onClose={props.onClose} />;
-  }
-  return props.missing === null ? null : (
-    <RepoMissing key={props.missing} fullName={props.missing} onSaved={props.onOpen} />
+/** The stored repositories as views with the user data, rebuilt once per change of either. */
+function useViews(sync: SyncStatusState, userData: RepoUserData) {
+  const { repos, failed } = useLiveRepos(liveOptionsOf(sync));
+  const views = useMemo(
+    () => (repos === null ? null : buildRepoViews(repos, userData)),
+    [repos, userData],
   );
+  return { views, failed };
+}
+
+/**
+ * The repository route opens its repository once per visit (use-repo-route.ts); with the "just
+ * saved" mark of the popup's quick save, the details say so (try-out 2026-11-12). The key of the
+ * route's wait for a repository saved a moment ago is one per visit of such a route.
+ */
+function useRouteOpen(
+  route: LibraryRouteState,
+  views: readonly RepoView[] | null,
+  openRepo: ReturnType<typeof useOpenRepo>['openRepo'],
+) {
+  const { saved, visit, page } = route;
+  const open = useCallback(
+    (id: number) => {
+      openRepo(id, saved);
+    },
+    [openRepo, saved],
+  );
+  const missing = useRepoRoute(page, views, open, visit);
+  const waitKey = saved === null || page.kind !== 'repo' ? null : `${page.fullName}?${visit ?? ''}`;
+  return { missing, waitKey };
 }
 
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
   const { start } = sync;
-  const { repos, failed } = useLiveRepos(liveOptionsOf(sync));
   const userData = props.userData ?? EMPTY_USER_DATA;
-  const views = useMemo(
-    () => (repos === null ? null : buildRepoViews(repos, userData)),
-    [repos, userData],
-  );
+  const { views, failed } = useViews(sync, userData);
   const route = useLibraryRoute();
   const { effective, query, setQuery } = route;
   const shown = useShown(views, effective, now);
   const facets = useMemo(() => languageFacets(views ?? []), [views]);
-  const { open, setOpenId, close, listArea } = useOpenRepo(views);
+  const { open, notice, openRepo, close, listArea } = useOpenRepo(views);
   const folderInfo = usePageFolders(props.userData, props.userDataFailed === true);
-  const missing = useRepoRoute(route.page, views, setOpenId, route.visit);
+  const { missing, waitKey } = useRouteOpen(route, views, openRepo);
 
   useEffect(() => {
     start('incremental');
@@ -309,7 +301,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const pane = {
     ...{ views, shown, facets, query, setQuery, now },
     ...{ listMode: props.listMode, onListModeChange: props.onListModeChange },
-    ...{ openId: open?.id ?? null, onOpen: setOpenId, readFailed: failed },
+    ...{ openId: open?.id ?? null, onOpen: openRepo, readFailed: failed },
     listsKnown: userData.listsKnown,
     forksKnown: userData.forksKnown,
     banner: <Banners {...props} />,
@@ -317,7 +309,7 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   return (
     <FolderInfoProvider value={folderInfo}>
       <div className="flex flex-auto flex-wrap items-stretch">
-        <Sidebar route={route} views={views} now={now} onShowRepo={setOpenId} />
+        <Sidebar route={route} views={views} now={now} onShowRepo={openRepo} />
         <main ref={listArea} className="flex min-w-0 flex-[999_1_560px] items-stretch">
           <MainColumn
             route={route}
@@ -325,7 +317,9 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
             followUps={userData.followUpsByRepo}
             folderInfo={folderInfo}
           />
-          <SidePane {...{ open, missing, now, onClose: close, onOpen: setOpenId }} />
+          <SidePane
+            {...{ open, notice, missing, waitKey, now, onClose: close, onOpen: openRepo }}
+          />
         </main>
       </div>
     </FolderInfoProvider>

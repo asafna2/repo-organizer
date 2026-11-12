@@ -6,19 +6,24 @@
 // way "show it" opens its details. Review M4: the outcome goes into a status region that is on
 // the page from the start. Review M5: a thrown error ends the busy state with a message. Review
 // L8: "show it" explains a repository that has no row in the library yet instead of doing nothing
-// (one that has a row opens as soon as the list has it).
+// (one that has a row opens as soon as the list has it). Try-out 2026-11-12 (D58): the details
+// open on their own after the save, through the same check, and say what happened.
 import { useId, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
+import type { SavedMark } from '@/shared/navigation/saved-mark';
 import { err } from '@/shared/result';
 import { repoNameInputSchema } from './repo-name-input';
 import { saveRepoByName, type SaveByNameOutcome } from './save-by-name';
 import { STORAGE_FAILURE, type ActionFailure } from './star-repo';
 
 export interface AddRepoByNameProps {
-  /** Opens the details of a repository that was saved or is already in the library. */
-  readonly onShow: (repoId: number) => void;
+  /**
+   * Opens the details of a repository that was saved (`new`) or is already in the library
+   * (`exists`). Try-out 2026-11-12: called on its own after the save, and by "Show it".
+   */
+  readonly onShow: (repoId: number, notice: SavedMark) => void;
 }
 
 // A zero base width: the field takes only the room the sidebar has, so its default width (about
@@ -50,7 +55,7 @@ function statusText(outcome: Outcome, t: Translate): string {
 function OutcomeLine(props: {
   readonly outcome: Outcome;
   readonly errorId: string;
-  readonly onShow: (repoId: number) => void;
+  readonly onShow: (saved: SaveByNameOutcome) => void;
 }): ReactElement | null {
   const { t } = useT();
   const { outcome, errorId } = props;
@@ -71,7 +76,7 @@ function OutcomeLine(props: {
           <button
             type="button"
             onClick={() => {
-              props.onShow(outcome.repoId);
+              props.onShow(outcome);
             }}
             className="min-h-11 cursor-pointer font-bold underline underline-offset-3"
           >
@@ -85,10 +90,32 @@ function OutcomeLine(props: {
   }
 }
 
-function useAddRepo(onShow: (repoId: number) => void) {
+/** How the details tell a save from the sidebar: saved now, or in the library already. */
+function noticeOf(outcome: SaveByNameOutcome): SavedMark {
+  return outcome.kind === 'saved' ? 'new' : 'exists';
+}
+
+function useAddRepo(onShow: AddRepoByNameProps['onShow']) {
   const { stores, github } = useLibraryServices();
   const [value, setValue] = useState('');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
+  // The details open from the list, which has only repositories with a row.
+  const show = (saved: SaveByNameOutcome): void => {
+    void stores.db.repos
+      .get(saved.repoId)
+      .catch(() => undefined)
+      .then((row) => {
+        if (row === undefined) {
+          setOutcome((current) =>
+            current.kind === 'saved' || current.kind === 'exists'
+              ? { ...current, unlisted: true }
+              : current,
+          );
+        } else {
+          onShow(saved.repoId, noticeOf(saved));
+        }
+      });
+  };
   const submit = (event: SyntheticEvent): void => {
     event.preventDefault();
     const parsed = repoNameInputSchema.safeParse(value);
@@ -101,25 +128,12 @@ function useAddRepo(onShow: (repoId: number) => void) {
       .catch(() => err(STORAGE_FAILURE))
       .then((result) => {
         setOutcome(result.success ? result.data : { kind: 'failed', failure: result.error });
-        if (result.success && result.data.kind === 'saved') {
-          setValue('');
-        }
-      });
-  };
-  // The details open from the list, which has only repositories with a row.
-  const show = (repoId: number): void => {
-    void stores.db.repos
-      .get(repoId)
-      .catch(() => undefined)
-      .then((row) => {
-        if (row === undefined) {
-          setOutcome((current) =>
-            current.kind === 'saved' || current.kind === 'exists'
-              ? { ...current, unlisted: true }
-              : current,
-          );
-        } else {
-          onShow(repoId);
+        if (result.success) {
+          // Try-out 2026-11-12: the details open at once, through the same check as "Show it".
+          show(result.data);
+          if (result.data.kind === 'saved') {
+            setValue('');
+          }
         }
       });
   };
