@@ -16,10 +16,10 @@ import { pageKeyOf, type GitHubPage } from './page-detect';
 import { RepoPagePanel } from './RepoPagePanel';
 import { ReposTabBadges, shownOnReposTab } from './ReposTabBadges';
 import {
-  findListSlot,
   findMainContent,
   findRepoCards,
   findRepoPanelSlot,
+  findToolbarSlot,
   isKept,
 } from './selectors';
 import { StarsTabBadges, shownOnStarsTab } from './StarsTabBadges';
@@ -65,7 +65,7 @@ function missing(scope: RenderScope, surface: Surface, anchor: Anchor): void {
 
 async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab'): Promise<void> {
   const cards = findRepoCards(scope.document);
-  const slot = findListSlot(cards);
+  const slot = findToolbarSlot(cards);
   if (slot === null) {
     missing(scope, kind, 'repo-cards');
     return;
@@ -89,10 +89,7 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
   const toolbar = (
     <InjectToolbar count={keys.length} onHide={scope.onHide} focusHide={scope.focus === 'hide'} />
   );
-  scope.mounter.mount(
-    { key: 'toolbar', kind: 'toolbar', anchor: slot, placement: 'before' },
-    framed(scope, toolbar),
-  );
+  scope.mounter.mount({ key: 'toolbar', kind: 'toolbar', ...slot }, framed(scope, toolbar));
   scope.mounter.prune(new Set([...keys, 'toolbar']));
 }
 
@@ -154,8 +151,7 @@ function renderOwnerPage(scope: RenderScope, page: PageOf<'owner-page'>): void {
 /** Where the "Show" button of a hidden page goes: where its toolbar or panel would be. */
 function hiddenSlot(scope: RenderScope, page: GitHubPage): Slot | null {
   if (page.kind === 'stars-tab' || page.kind === 'repos-tab') {
-    const list = findListSlot(findRepoCards(scope.document));
-    return list === null ? null : { anchor: list, placement: 'before' };
+    return findToolbarSlot(findRepoCards(scope.document));
   }
   if (page.kind === 'repo-page') {
     return findRepoPanelSlot(scope.document, page.fullName);

@@ -146,29 +146,55 @@ export interface PanelSlot {
   readonly placement: 'before' | 'after';
 }
 
-/** Where the toolbar of a list page goes, and the "Show" button of a hidden one: before the list. */
+/** Whether `element` lays its children out as the items of a flex or grid row; not without a view. */
+function laysOutItems(element: Element): boolean {
+  const view = element.ownerDocument.defaultView;
+  return view !== null && /flex|grid/u.test(view.getComputedStyle(element).display);
+}
+
+/**
+ * Try-out 2026-11-12, logged in: a piece keeps its own size (D56) only in block flow. An item of a
+ * flex or grid row takes the size of its content, and the size container of a piece's frame gives
+ * it none: beside the header of GitHub's logged-in repository page, and before the list of the
+ * logged-in stars tab, both in flex rows, the host had no width. So a slot whose box sits in such a
+ * row climbs to the nearest box in block flow and goes before it; never past the body.
+ */
+function inBlockFlow(slot: PanelSlot): PanelSlot {
+  const parent = slot.anchor.parentElement;
+  return parent === null || parent === parent.ownerDocument.body || !laysOutItems(parent)
+    ? slot
+    : inBlockFlow({ anchor: parent, placement: 'before' });
+}
+
+/**
+ * Where the toolbar of a list page goes, and the "Show" button of a hidden one: before the list
+ * (findListSlot), in block flow.
+ */
 export function findToolbarSlot(cards: readonly RepoCard[]): PanelSlot | null {
   const list = findListSlot(cards);
-  return list === null ? null : { anchor: list, placement: 'before' };
+  return list === null ? null : inBlockFlow({ anchor: list, placement: 'before' });
 }
 
 /**
  * Where the panel of a repository page goes. Code review M3: never inside GitHub's React root (a
  * host there breaks its hydration, and the subtree may be rendered again), so before the
  * `react-app` or the `turbo-frame` that holds the title anchor; only without them after the header
- * that holds it, else the title's heading or microdata name, else the anchor itself.
+ * that holds it, else the title's heading or microdata name, else the anchor itself. Always in
+ * block flow: GitHub's logged-in repository page has no `react-app` (its whole `main` is React's,
+ * and the mounter puts back a host a render drops), and its header sits in a flex row, so the panel
+ * goes before that row, above the title, where the anonymous page has it too.
  */
 export function findPanelSlot(title: Element): PanelSlot {
   const outside = title.closest('react-app') ?? title.closest('turbo-frame');
   if (outside !== null) {
-    return { anchor: outside, placement: 'before' };
+    return inBlockFlow({ anchor: outside, placement: 'before' });
   }
   const anchor =
     title.closest('header') ??
     title.closest(HEADINGS) ??
     title.closest('[itemprop~="name"]') ??
     title;
-  return { anchor, placement: 'after' };
+  return inBlockFlow({ anchor, placement: 'after' });
 }
 
 function sameText(a: string, b: string): boolean {

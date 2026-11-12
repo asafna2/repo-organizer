@@ -111,10 +111,10 @@ test('draws the panel and the stars toolbar in the flex rows of the logged-in la
   const layout = await boxOf(site.locator('#layout'));
   expect(await boxOf(panel)).toEqual(layout);
   expect(await heightOf(site, 'panel')).toBe(56);
-  // Its head starts where the title does: GitHub's 32px at the sides, `ro-page`'s own.
-  const head = await pieceBox(site, 'panel', 'ro-panel-head');
+  // Its frame starts where the title does: GitHub's 32px at the sides, `ro-page`'s own.
+  const frame = await pieceBox(site, 'panel', 'ro-panel');
   const title = await boxOf(site.locator('#repo-title-component'));
-  expect(Math.round(head.left)).toBe(title.x);
+  expect(Math.round(frame.left)).toBe(title.x);
 
   // The stars tab: the toolbar goes before the row, as wide as the frame, 54px high.
   await site.goto(STARS);
