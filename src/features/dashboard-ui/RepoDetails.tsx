@@ -49,10 +49,11 @@ const PANE =
   'min-[1150px]:min-w-0 min-[1150px]:flex-[1_1_360px]';
 // As a column, the frame sticks to the top of the window; it is shorter than the window by the
 // page footer (--ro-footer-h, the footer's height in theme.css; code review L9), so at the end of
-// the page the footer does not push the strip out of view.
+// the page the footer does not push the strip out of view. A pixel more leaves room for the
+// fractions of a pixel a layout rounds (the E2E run of 2026-11-12 found the strip 0.2px out).
 const FRAME =
   'flex max-h-svh flex-col min-[1150px]:sticky min-[1150px]:top-0 ' +
-  'min-[1150px]:max-h-[calc(100svh_-_var(--ro-footer-h))]';
+  'min-[1150px]:max-h-[calc(100svh_-_var(--ro-footer-h)_-_1px)]';
 const CONTENT =
   'flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto overscroll-contain p-6 ' +
   'min-[1150px]:overscroll-auto';
