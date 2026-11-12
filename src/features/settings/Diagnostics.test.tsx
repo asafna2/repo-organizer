@@ -1,6 +1,6 @@
 // T7.09 (R32): the Diagnostics screen lists each missing anchor or color mode the content script
 // reported, by surface, with how often and when last, and the list can be cleared.
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createInjectDiagnosticsStore } from '@/features/inject/inject-settings';
 import { I18nProvider } from '@/shared/i18n/use-t';
@@ -82,8 +82,12 @@ describe('Diagnostics', () => {
 
     fireEvent.click(clear);
 
+    // The focus moves after the commit that draws the message, so a busy run can see the text
+    // before the focus: wait for the focus too.
     const none = await screen.findByText('No problems so far.');
-    expect(document.activeElement).toBe(none);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(none);
+    });
   });
 
   it('speaks Hebrew', async () => {
