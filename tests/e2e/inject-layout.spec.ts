@@ -3,7 +3,9 @@
 // one outside it that the viewer has a fork of, the viewer's own fork; an owner with none or some
 // of its repositories in the library), in English and in Hebrew, so a page script that reads the
 // host's size learns nothing (D56). At a width of 400px they take two lines of a fixed 76px: the
-// state keeps a line of its own instead of a few letters, and the Hide button stays whole.
+// state keeps a line of its own instead of a few letters, and the Hide button stays whole. D59
+// (try-out 2026-11-12): the head now also holds the folders, tags and actions of its state, and
+// the closed panel is its head alone: 38px and its two borders, with 8px above and below.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator, type Translate } from '../../src/shared/i18n/translate';
@@ -115,13 +117,16 @@ function within(inner: InnerBox, outer: InnerBox): boolean {
   );
 }
 
-/** M2: at 400px the row is 76px high, the Hide button whole inside it, the state a long line. */
+/**
+ * M2: at 400px the row is 76px high, the Hide button whole inside it, the state a long line (in
+ * the panel, D59, the line of the state and the folders and tags).
+ */
 async function expectNarrowRow(site: Page, visit: Visit): Promise<void> {
   await sizeOf(site, visit);
   const rowClass = visit.kind === 'panel' ? 'ro-panel-head' : 'ro-toolbar';
   const row = await pieceBox(site, visit.kind, rowClass);
   const hide = await buttonBox(site, en['inject.hide']);
-  const state = await pieceBox(site, visit.kind, 'ro-state');
+  const state = await pieceBox(site, visit.kind, visit.kind === 'panel' ? 'ro-info' : 'ro-state');
   expect(Math.round(row.height), `${visit.url}: the row's height`).toBe(76);
   expect(within(hide, row), `${visit.url}: the Hide button inside the row`).toBe(true);
   expect(hide.width, `${visit.url}: the Hide button's width`).toBeGreaterThanOrEqual(36);
@@ -155,7 +160,8 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
   const bars = await sizesOf(site, english.bars);
   expect(panels).toEqual(panels.map(() => panels[0]));
   expect(bars).toEqual(bars.map(() => bars[0]));
-  expect(panels[0]?.height).toBeGreaterThan(38);
+  // D59: no band under the closed head (it was 74px): 8 + 1 + 38 + 1 + 8.
+  expect(panels[0]?.height).toBe(56);
 
   // M2: two lines of a fixed height at 400px, the Hide button whole, the state on its own line.
   await site.setViewportSize(NARROW);
