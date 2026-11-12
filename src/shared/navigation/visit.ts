@@ -12,9 +12,13 @@ export const VISIT_PARAM = 'at';
 // Epoch milliseconds, with room to spare and nothing else.
 const VISIT = /^\d{1,16}$/u;
 
-/** The route with a fresh visit mark, the moment `now`. */
+/**
+ * The route with a fresh visit mark, the moment `now`. A route with parameters already (the
+ * "just saved" mark of saved-mark.ts) takes it after them.
+ */
 export function freshRoute(route: DashboardRoute, now: number): DashboardRoute {
-  return `${route}?${VISIT_PARAM}=${String(Math.trunc(now))}`;
+  const joint = route.includes('?') ? '&' : '?';
+  return `${route}${joint}${VISIT_PARAM}=${String(Math.trunc(now))}`;
 }
 
 /**
