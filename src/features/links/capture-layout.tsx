@@ -9,15 +9,20 @@ import { useT } from '@/shared/i18n/use-t';
 
 export type CaptureMode = 'popup' | 'page';
 
-/** A line in place of the form: why there is nothing to save yet, quietly or as an alert. */
+/**
+ * A line in place of the form: why there is nothing to save yet, quietly, as a polite status
+ * (code review P-L7: a read that is announced) or as an alert.
+ */
 export function CaptureNotice(props: {
   readonly messageKey: MessageKey;
   readonly alert?: boolean;
+  readonly status?: boolean;
 }): ReactElement {
   const { t } = useT();
+  const role = props.alert === true ? 'alert' : props.status === true ? 'status' : undefined;
   return (
     <p
-      role={props.alert === true ? 'alert' : undefined}
+      role={role}
       className={props.alert === true ? 'text-sm font-bold text-danger' : 'text-sm text-ink2'}
     >
       {t(props.messageKey)}
@@ -33,7 +38,7 @@ export function readNotice(read: {
   if (read.failed) {
     return <CaptureNotice messageKey="errors.capture.readFailed" alert />;
   }
-  return read.loading ? <CaptureNotice messageKey="capture.loading" /> : null;
+  return read.loading ? <CaptureNotice messageKey="capture.loading" status /> : null;
 }
 
 const BODY: Readonly<Record<CaptureMode, string>> = {

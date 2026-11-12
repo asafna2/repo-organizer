@@ -90,12 +90,24 @@ function LinkRow({ link }: { readonly link: Link }): ReactElement {
   );
 }
 
+/** Code review P-L5: while the links are read, a polite line says so (none on a failed read). */
+function ReadingLinks({ failed }: { readonly failed: boolean }): ReactElement | null {
+  const { t } = useT();
+  return failed ? null : (
+    <p role="status" className={EMPTY}>
+      {t('popup.repo.readingLinks')}
+    </p>
+  );
+}
+
 function LinksView(props: { readonly repoId: number; readonly store: LinkStore }): ReactElement {
   const { t } = useT();
   const { links, failed } = useLiveLinks(props.store, { repoId: props.repoId });
   return (
     <Part title={t('details.links')}>
-      {links === null ? null : links.length === 0 ? (
+      {links === null ? (
+        <ReadingLinks failed={failed} />
+      ) : links.length === 0 ? (
         <p className={EMPTY}>{t('popup.repo.noLinks')}</p>
       ) : (
         <ul className="flex flex-col border-[1.5px] border-frame">

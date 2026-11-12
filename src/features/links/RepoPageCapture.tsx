@@ -31,6 +31,8 @@ export interface RepoPageCaptureProps {
   readonly library: readonly RepoView[] | null;
   readonly libraryFailed: boolean;
   readonly links: LinkStore;
+  /** Code review P-L6: a later read of the repository failed; this view is the last one read. */
+  readonly readFailed?: boolean;
   /** The link form is unfolded. */
   readonly expanded: boolean;
   readonly onToggle: () => void;
@@ -41,7 +43,10 @@ export interface RepoPageCaptureProps {
 
 const TOKEN_ROUTE: DashboardRoute = '#/onboarding/token';
 
-/** Code review L7: `controls` names the part it unfolded, once that part is there. */
+/**
+ * Code review L7: `controls` names the part it unfolded. Code review P-L7: that part is there as
+ * soon as it unfolds, with the notice of the library's read until the form can show.
+ */
 function LinkToggle(props: {
   readonly expanded: boolean;
   readonly controls: string | undefined;
@@ -81,6 +86,10 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
   const quick = useQuickSave(repo.fullName, props.onSaved);
   const lead = (
     <>
+      {/* The slot stays in place, so the parts below keep their state when an alert comes. */}
+      {props.readFailed === true ? (
+        <CaptureNotice messageKey="errors.capture.readFailed" alert />
+      ) : null}
       <RepoQuickSave
         {...{ repo, entry, quick, links }}
         linked={props.tab.source === 'pending'}
@@ -93,7 +102,7 @@ export function RepoPageCapture(props: RepoPageCaptureProps): ReactElement {
       />
       <LinkToggle
         expanded={props.expanded}
-        controls={folded ? undefined : formId}
+        controls={props.expanded ? formId : undefined}
         onToggle={props.onToggle}
       />
     </>

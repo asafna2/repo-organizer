@@ -236,8 +236,11 @@ export function CaptureForm(props: CaptureFormProps): ReactElement {
               onUndo={flow.undo}
               onOpenDashboard={props.onOpenDashboard}
             />
-          ) : (
-            props.foldedNotice
+          ) : props.foldedNotice === undefined || props.foldedNotice === null ? null : (
+            // Code review P-L7: the notice stands in the form's own part, which a toggle names.
+            <div id={props.formId} className="flex flex-col gap-4">
+              {props.foldedNotice}
+            </div>
           )}
         </CaptureBody>
       </CaptureColumn>

@@ -32,14 +32,15 @@ export interface RepoPageScreenProps {
 export function RepoPageScreen(props: RepoPageScreenProps): ReactElement {
   const { page, failed } = usePageEntry(props.db, props.repo.fullName);
   const folders = useMemo(() => (page === null ? null : folderInfoOf(page.tree)), [page]);
-  const notice = readNotice({ failed, loading: page === null });
-  if (notice !== null || page === null || folders === null) {
-    return <CaptureBody mode="popup">{notice}</CaptureBody>;
+  if (page === null || folders === null) {
+    return <CaptureBody mode="popup">{readNotice({ failed, loading: page === null })}</CaptureBody>;
   }
+  // Code review P-L6: a later failed run keeps the last view, with the alert above it.
   return (
     <FolderInfoProvider value={folders}>
       <RepoPageCapture
         {...{ tab: props.tab, repo: props.repo, entry: page.entry, links: props.links }}
+        readFailed={failed}
         library={props.full.library}
         libraryFailed={props.full.failed}
         expanded={props.linkFormOpen}
