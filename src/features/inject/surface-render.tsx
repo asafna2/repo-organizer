@@ -15,13 +15,7 @@ import type { MountSpec, Mounter } from './mount';
 import { pageKeyOf, type GitHubPage } from './page-detect';
 import { RepoPagePanel } from './RepoPagePanel';
 import { ReposTabBadges, shownOnReposTab } from './ReposTabBadges';
-import {
-  findListSlot,
-  findMainContent,
-  findPanelSlot,
-  findRepoCards,
-  findRepoTitle,
-} from './selectors';
+import { findListSlot, findMainContent, findRepoCards, findRepoPanelSlot } from './selectors';
 import { StarsTabBadges, shownOnStarsTab } from './StarsTabBadges';
 
 export type InjectContext = ResponseData<'inject/context'>;
@@ -102,8 +96,8 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
  * for itself (`annotations/state`); notes, links and tags wait for "Show details".
  */
 function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
-  const title = findRepoTitle(scope.document, page.fullName);
-  if (title === null) {
+  const slot = findRepoPanelSlot(scope.document, page.fullName);
+  if (slot === null) {
     missing(scope, 'repo-page', 'repo-title');
     return;
   }
@@ -118,7 +112,7 @@ function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
       focusHide={scope.focus === 'hide'}
     />
   );
-  scope.mounter.mount({ key, kind: 'panel', ...findPanelSlot(title) }, framed(scope, panel));
+  scope.mounter.mount({ key, kind: 'panel', ...slot }, framed(scope, panel));
   scope.mounter.prune(new Set([key]));
 }
 
@@ -145,8 +139,7 @@ function hiddenSlot(scope: RenderScope, page: GitHubPage): Slot | null {
     return list === null ? null : { anchor: list, placement: 'before' };
   }
   if (page.kind === 'repo-page') {
-    const title = findRepoTitle(scope.document, page.fullName);
-    return title === null ? null : findPanelSlot(title);
+    return findRepoPanelSlot(scope.document, page.fullName);
   }
   const main = page.kind === 'owner-page' ? findMainContent(scope.document) : null;
   return main === null ? null : { anchor: main, placement: 'prepend' };
