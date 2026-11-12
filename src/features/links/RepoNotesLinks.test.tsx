@@ -21,4 +21,19 @@ describe('RepoNotesLinks', () => {
     expect(screen.getByRole('status').textContent).toBe(he['popup.repo.readingLinks']);
     expect(screen.queryByText(he['popup.repo.noLinks'])).toBeNull();
   });
+
+  // Code review P-L8 (d): a read of the links that fails says so as an alert, in place of the
+  // "Reading the links…" line, and claims no "No links yet".
+  it('says so when the links cannot be read', async () => {
+    const store: LinkStore = {
+      ...createLinkStore(getDb()),
+      listByOwner: () => Promise.reject(new Error('The database refused the read.')),
+    };
+
+    renderIn('he', <RepoNotesLinks repoId={1} note={null} store={store} />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(he['errors.links.read']);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText(he['popup.repo.noLinks'])).toBeNull();
+  });
 });
