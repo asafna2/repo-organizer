@@ -134,8 +134,14 @@ const PIECES = `
   display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 6px;
   min-inline-size: 0; overflow: hidden;
 }
-.ro-summary > * { flex: none; max-inline-size: 16em; overflow: hidden; }
+.ro-summary > .ro-note-flag, .ro-summary > .ro-more { flex: none; }
+.ro-summary-items {
+  display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-inline-size: 0; overflow: hidden;
+}
+.ro-summary-items > * { flex: none; max-inline-size: 16em; overflow: hidden; }
 .ro-summary bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-panel-body > .ro-summary { flex: none; }
 .ro-more { color: var(--ro-muted); font-weight: 700; white-space: nowrap; }
 .ro-section { display: flex; flex-direction: column; gap: 4px; }
 .ro-section-title {
@@ -190,6 +196,7 @@ const CONTROLS = `
   outline: 2px solid var(--ro-focus); outline-offset: 1px;
 }
 .ro-toolbar .ro-btn:focus-visible, .ro-panel-head .ro-btn:focus-visible { outline-offset: -3px; }
+.ro-btn[data-variant='primary']:focus-visible { outline-color: var(--ro-surf); }
 .ro-field {
   font: inherit; inline-size: 100%; padding-block: 4px; padding-inline: 6px;
   border: 1px solid var(--ro-line); border-radius: 2px; background: var(--ro-bg); color: var(--ro-ink);
@@ -218,11 +225,11 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
 // labels shrink with an ellipsis before the Hide button could be cut. Below 480px the brand text
 // gives the state its room (the mark stays, and each region keeps its label). Only the panel and
 // the bars are containers: a badge or the Show button may sit where its width follows its content.
+// The sides of `ro-page` step with the viewport, as GitHub's do (code review L6: a media query).
 const NARROW = `
 :host([data-repo-organizer='panel']) .ro-frame,
 :host([data-repo-organizer='toolbar']) .ro-frame { container-type: inline-size; }
-:host([data-repo-organizer='show']) .ro-frame { container-type: inline-size; }
-@container (min-width: 1012px) {
+@media (min-width: 1012px) {
   .ro-page { padding-inline: 32px; }
 }
 @container (max-width: 640px) {

@@ -126,20 +126,24 @@ function PanelDetails(props: ContentProps): ReactElement | null {
 
 /**
  * D56, D59: the library state of the head, asked as the panel mounts and again after each change
- * (`version`). Once a save worked the head is the library's at once; the answer confirms it.
+ * (`version`). Once a save worked the head is the library's at once, as a guess that only lasts
+ * until an answer asked after the save comes (code review M2): that answer has the last word.
  */
 function useHeadState(fullName: string) {
   const [version, setVersion] = useState(0);
-  const [saved, setSaved] = useState(false);
-  const asked = useLibraryState(fullName, version);
-  const state = saved && asked !== null ? { ...asked, inLibrary: true } : asked;
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const answer = useLibraryState(fullName, version);
+  const guess = savedAt !== null && answer !== null && answer.version < savedAt;
+  const state =
+    answer === null ? null : guess ? { ...answer.state, inLibrary: true } : answer.state;
   return {
     state,
     refresh: () => {
       setVersion((count) => count + 1);
     },
+    /** Call before the refresh the save makes: the answer to that refresh ends the guess. */
     markSaved: () => {
-      setSaved(true);
+      setSavedAt(version + 1);
     },
   };
 }

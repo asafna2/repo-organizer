@@ -4,9 +4,12 @@
 // folders and tags and "Has a note" (RepoHeadSummary.tsx), "Edit in dashboard", "Show details"
 // and Hide; outside it, "Not in your library", "Save in extension" and Hide, with no details to
 // show. Until the state answers (or when it was refused) the head keeps "Show details", whose
-// details offer the save themselves, so nothing is ever locked away. "Show details" and "Save in
-// extension" act on a trusted click on a host in sight (UI security review L-2); the dashboard
-// and Hide on a trusted click.
+// details offer the save themselves, so nothing is ever locked away; and while the details are
+// open the toggle stays, so they can always be closed, with no second "Save in extension" (code
+// review M1). The three places of the actions are fixed, so Hide never remounts or loses its
+// focus (L2). "Show details", "Save in extension" and, while the details are closed, "Edit in
+// dashboard" (security review R5-L1) act on a trusted click on a host in sight (UI security
+// review L-2); Hide, and the dashboard from open details, on a trusted click.
 import type { ReactElement, RefObject, SyntheticEvent } from 'react';
 import { useFocusOnMount } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -66,12 +69,18 @@ function DetailsToggle({ panel, onError, toggleRef }: PanelHeadProps): ReactElem
   );
 }
 
-function EditInDashboard({ fullName, onError }: PanelHeadProps): ReactElement {
+/**
+ * Security review R5-L1: from the closed head, a click on a host in sight only (the closed panel
+ * fits the window); from open details, which may be taller than the window, a trusted click.
+ */
+function EditInDashboard({ fullName, panel, onError }: PanelHeadProps): ReactElement {
   const { t } = useT();
   const { send } = useInjectServices();
   const trusted = useTrusted();
+  const seen = useSeen('repo-page', onError);
+  const gate = isExpanded(panel.state) ? trusted : seen;
   const edit = async (event: SyntheticEvent) => {
-    if (trusted(event)) {
+    if (gate(event)) {
       const answer = await send('dashboard/open', { route: repoRoute(fullName) });
       onError(answer.success ? null : answer.error);
     }
@@ -128,21 +137,31 @@ function HideButton({ onHide, onError, focusHide }: PanelHeadProps): ReactElemen
   );
 }
 
-/** The actions of the head, by what the library holds (see the file comment). */
-function HeadActions(props: PanelHeadProps): ReactElement {
-  const { state } = props;
-  if (state !== null && !state.inLibrary) {
-    return (
-      <>
-        <SaveButton {...props} />
-        <HideButton {...props} />
-      </>
-    );
+/** The primary action: "Edit in dashboard" in the library, "Save in extension" outside it. */
+function primaryOf(props: PanelHeadProps): ReactElement | null {
+  const { state, panel } = props;
+  if (state === null) {
+    return null;
   }
+  if (state.inLibrary) {
+    return <EditInDashboard {...props} />;
+  }
+  // M1: open details of a repository outside the library offer the save themselves.
+  return isExpanded(panel.state) ? null : <SaveButton {...props} />;
+}
+
+/**
+ * The actions of the head (see the file comment), each in a place of its own: the primary one,
+ * the toggle, Hide. M1: the toggle is there unless the repository is known to be outside the
+ * library and the details are closed.
+ */
+function HeadActions(props: PanelHeadProps): ReactElement {
+  const { state, panel } = props;
+  const toggle = state === null || state.inLibrary || isExpanded(panel.state);
   return (
     <>
-      {state === null ? null : <EditInDashboard {...props} />}
-      <DetailsToggle {...props} />
+      {primaryOf(props)}
+      {toggle ? <DetailsToggle {...props} /> : null}
       <HideButton {...props} />
     </>
   );

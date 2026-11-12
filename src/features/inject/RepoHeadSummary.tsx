@@ -47,20 +47,26 @@ function More({ count }: { readonly count: number }): ReactElement {
   );
 }
 
+/**
+ * Code review M4: the note flag first and "+N" last, both whole; only the names between them may
+ * be cut at the end of their own row, so the one sign that a note exists is never the first loss.
+ */
 export function RepoHeadSummary({ summary }: { readonly summary: LibrarySummary }): ReactElement {
   const { t } = useT();
   return (
     <span className="ro-summary" role="group" aria-label={t('inject.summary.label')}>
-      {summary.items.map((item) => (
-        <ItemView key={`${item.kind}:${item.id}`} item={item} />
-      ))}
-      {summary.moreCount === 0 ? null : <More count={summary.moreCount} />}
       {summary.hasNote ? (
-        <span className="ro-chip">
+        <span className="ro-chip ro-note-flag">
           <NoteIcon />
           {t('inject.summary.hasNote')}
         </span>
       ) : null}
+      <span className="ro-summary-items">
+        {summary.items.map((item) => (
+          <ItemView key={`${item.kind}:${item.id}`} item={item} />
+        ))}
+      </span>
+      {summary.moreCount === 0 ? null : <More count={summary.moreCount} />}
     </span>
   );
 }
