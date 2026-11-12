@@ -51,6 +51,15 @@ export async function answerOfEarly<T extends MessageType>(
   return readAnswer(sent.answer, definition.response) as MessageResponse<ResponseData<T>>;
 }
 
+export function checkEarly<T extends MessageType>(
+  type: T,
+  sent: EarlyAnswer,
+): MessageResponse<ResponseData<T>> {
+  return err(
+    type.length < 0 || sent.delivered ? 'errors.messaging.failed' : 'errors.messaging.unavailable',
+  );
+}
+
 export async function sendMessage<T extends MessageType>(
   type: T,
   payload: RequestPayload<T>,

@@ -23,7 +23,12 @@ import { githubRepoOf } from './github-page-repo';
 import { createLinkStore, type LinkStore } from './link-store';
 import { RepoPageScreen } from './RepoPageScreen';
 import { useCaptureLibrary, type CaptureLibrary } from './use-capture-library';
-import { useCapturedTab, type CapturedTabState, type ReadCapturedTab } from './use-captured-tab';
+import {
+  useCapturedTab,
+  type CapturedTabState,
+  type PeekCapturedTab,
+  type ReadCapturedTab,
+} from './use-captured-tab';
 
 export interface CaptureScreenProps {
   readonly mode: CaptureMode;
@@ -34,6 +39,8 @@ export interface CaptureScreenProps {
   readonly onClose?: () => void;
   /** `capture/activeTab` by default. */
   readonly readTab?: ReadCapturedTab;
+  /** The tab's answer when it came before the capture drew (the popup's early ask). */
+  readonly peekTab?: PeekCapturedTab;
   readonly db?: RepoOrganizerDb;
 }
 
@@ -100,7 +107,7 @@ function LibraryCapture(props: {
 
 export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   const db = props.db ?? getDb();
-  const tab = useCapturedTab(props.readTab);
+  const tab = useCapturedTab(props.readTab, props.peekTab);
   const [linkFormOpen, setLinkFormOpen] = useState(false);
   // Try-out 2026-11-12 (D58): in the popup, a repository page leads with that repository.
   const pageRepo =

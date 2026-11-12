@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ok } from '@/shared/result';
-import { answerOfEarly, sendMessage } from './client';
+import { answerOfEarly, checkEarly, sendMessage } from './client';
 import type { RequestPayload, SenderInfo } from './protocol';
 import { createMessageRouter } from './router';
 
@@ -100,6 +100,22 @@ describe('sendMessage', () => {
     expect(
       await answerOfEarly('capture/activeTab', Promise.resolve({ delivered: false as const })),
     ).toEqual({ success: false, error: 'errors.messaging.unavailable' });
+  });
+
+  // Code review P-M2: an answer that came before the page drew is checked at once, the same way.
+  it('checks an early answer that already came at once, with the same rules', () => {
+    const tab = { url: 'https://example.com/', title: 'Example', source: 'tab', stripped: false };
+
+    expect(
+      checkEarly('capture/activeTab', { delivered: true, answer: { success: true, data: tab } }),
+    ).toEqual({ success: true, data: tab });
+    expect(
+      checkEarly('capture/activeTab', { delivered: true, answer: { success: true, data: {} } }),
+    ).toEqual({ success: false, error: 'errors.messaging.failed' });
+    expect(checkEarly('capture/activeTab', { delivered: false })).toEqual({
+      success: false,
+      error: 'errors.messaging.unavailable',
+    });
   });
 
   it('round-trips through the real router', async () => {

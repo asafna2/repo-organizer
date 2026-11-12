@@ -11,6 +11,9 @@ import type { CapturedTab } from '@/shared/messaging/protocol-library';
 
 export type ReadCapturedTab = () => Promise<MessageResponse<CapturedTab>>;
 
+/** The answer of the tab's ask when it already came, else undefined. */
+export type PeekCapturedTab = () => MessageResponse<CapturedTab> | undefined;
+
 export type CapturedTabState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'ready'; readonly tab: CapturedTab }
@@ -26,8 +29,13 @@ function stateOf(answer: MessageResponse<CapturedTab>): CapturedTabState {
     : { kind: 'failed', messageKey: answer.error };
 }
 
-export function useCapturedTab(read: ReadCapturedTab = readActiveTab): CapturedTabState {
-  const [state, setState] = useState<CapturedTabState>(LOADING);
+export function useCapturedTab(
+  read: ReadCapturedTab = readActiveTab,
+  peek?: PeekCapturedTab,
+): CapturedTabState {
+  const [state, setState] = useState<CapturedTabState>(() =>
+    peek === undefined ? LOADING : LOADING,
+  );
   const request = useRef<Promise<MessageResponse<CapturedTab>> | null>(null);
 
   useEffect(() => {

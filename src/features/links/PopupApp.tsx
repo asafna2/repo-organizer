@@ -15,11 +15,13 @@ import { BrandMark } from '@/shared/ui/BrandMark';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { CaptureScreen } from './CaptureScreen';
 import { PopupSkeleton } from './PopupSkeleton';
-import type { ReadCapturedTab } from './use-captured-tab';
+import type { PeekCapturedTab, ReadCapturedTab } from './use-captured-tab';
 
 export interface PopupAppProps {
   /** `capture/activeTab` by default. */
   readonly readTab?: ReadCapturedTab;
+  /** The tab's answer when it came before the popup drew (popup/mount.tsx). */
+  readonly peekTab?: PeekCapturedTab;
   readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
   /** Closes the popup; `window.close` by default. */
   readonly close?: () => void;
@@ -90,6 +92,7 @@ export function PopupApp(props: PopupAppProps): ReactElement {
           onOpenDashboard={openThenClose}
           onClose={close}
           {...(props.readTab === undefined ? {} : { readTab: props.readTab })}
+          {...(props.peekTab === undefined ? {} : { peekTab: props.peekTab })}
         />
       </PopupFrame>
     </I18nProvider>

@@ -7,9 +7,11 @@ import { plain } from '../../../tests/support/ui';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
+import type { MessageResponse } from '@/shared/messaging/protocol';
 import type { CapturedTab, QuickSaveAnswer } from '@/shared/messaging/protocol-library';
 import { ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
+import type { PeekCapturedTab, ReadCapturedTab } from './use-captured-tab';
 
 // Try-out 2026-11-12 (D58): on a repository page the popup leads with that repository: one click
 // saves it in the library (no question about a destination), then the dashboard opens at its
@@ -33,6 +35,36 @@ function renderPopup(url: string) {
     />,
   );
   return { openDashboard, close };
+}
+
+/** The popup with its tab read by `readTab`, and the answer that came before it by `peekTab`. */
+function renderPopupWith(readTab: ReadCapturedTab, peekTab: PeekCapturedTab) {
+  render(
+    <PopupApp
+      readTab={readTab}
+      peekTab={peekTab}
+      openDashboard={vi.fn(() => Promise.resolve())}
+      close={vi.fn()}
+    />,
+  );
+}
+
+/** A tab whose answer comes only on `land()`, as with a stopped service worker. */
+function later(tab: CapturedTab) {
+  let land: () => void = () => undefined;
+  const answer = new Promise<MessageResponse<CapturedTab>>((resolve) => {
+    land = () => {
+      resolve(ok(tab));
+    };
+  });
+  return {
+    read: () => answer,
+    land: () => {
+      act(() => {
+        land();
+      });
+    },
+  };
 }
 
 /** The background answers `saved/quickSave` with `answer` (data, or an error key). */
@@ -116,9 +148,14 @@ describe('the popup on a repository page', () => {
 
   // Perf (2026-11-12, the user's report of a slow popup): on a repository page the popup reads
   // that repository alone; the whole library, for the link form's destinations, only on unfolding.
+  // The tab's answer had come before the popup drew (the usual case): it starts from it.
   it('reads only its repository, and the whole library once the link form unfolds', async () => {
     const readAll = vi.spyOn(getDb().repos, 'toArray');
-    renderPopup('https://github.com/example-org/atlas');
+    const answer = ok(tabAt('https://github.com/example-org/atlas'));
+    renderPopupWith(
+      () => Promise.resolve(answer),
+      () => answer,
+    );
     const section = await repoSection();
     expect(within(section).getByText(he['popup.repo.inLibrary'])).toBeDefined();
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
@@ -128,6 +165,52 @@ describe('the popup on a repository page', () => {
 
     expect(await screen.findByRole('checkbox', { name: 'example-org/atlas' })).toBeDefined();
     expect(readAll).toHaveBeenCalled();
+  });
+
+  it('draws the page at once from a tab answer that came before it', async () => {
+    const answer = ok(tabAt('https://github.com/example-org/atlas'));
+    renderPopupWith(
+      () => new Promise<never>(() => undefined),
+      () => answer,
+    );
+
+    expect(await repoSection()).toBeDefined();
+    expect(screen.queryByText(he['capture.loading'])).toBeNull();
+  });
+
+  // Code review P-M2: with a stopped service worker the tab's answer comes late; a page that is
+  // not a repository's then needs the whole library, so it is read meanwhile, not after.
+  it('reads the library while the tab is still coming, so another page waits for one', async () => {
+    const readAll = vi.spyOn(getDb().repos, 'toArray');
+    const tab = later(tabAt('https://example.com/an-article'));
+    renderPopupWith(tab.read, () => undefined);
+
+    await waitFor(() => {
+      expect(readAll).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('button', { name: he['capture.save'] })).toBeNull();
+    tab.land();
+
+    expect(await screen.findByRole('button', { name: he['capture.save'] })).toBeDefined();
+  });
+
+  it('stops reading the library once a late answer names a repository page', async () => {
+    const readAll = vi.spyOn(getDb().repos, 'toArray');
+    const tab = later(tabAt('https://github.com/example-org/atlas'));
+    renderPopupWith(tab.read, () => undefined);
+    await waitFor(() => {
+      expect(readAll).toHaveBeenCalled();
+    });
+
+    tab.land();
+    await repoSection();
+    const reads = readAll.mock.calls.length;
+    await act(async () => {
+      await createRepoStore(getDb()).putMany([storedRepo(2, { fullName: 'example-org/beacon' })]);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(readAll.mock.calls.length).toBe(reads);
   });
 
   it('says to connect a token first, and opens the token settings', async () => {
