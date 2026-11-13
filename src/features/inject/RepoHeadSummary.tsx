@@ -11,6 +11,7 @@ import { tagTone } from '@/features/tags/TagBadge';
 import { useT } from '@/shared/i18n/use-t';
 import type { LibrarySummary, SummaryItem } from '@/shared/messaging/protocol-inject';
 import { FolderIcon } from '@/shared/ui/icons';
+import { MoreCount } from './SummaryParts';
 
 /**
  * Whether the folders and tags show in the head at once, and the note row under it; false shows
@@ -37,17 +38,6 @@ function ItemView({ item }: { readonly item: SummaryItem }): ReactElement {
   );
 }
 
-/** "+N": how many folders and tags the head does not draw, never which (R5-M1). */
-function More({ count }: { readonly count: number }): ReactElement {
-  const { t } = useT();
-  return (
-    <span className="ro-more">
-      <span aria-hidden="true">{t('inject.summary.more', { count })}</span>
-      <span className="ro-sr">{t('inject.summary.moreLabel', { count })}</span>
-    </span>
-  );
-}
-
 /** Code review M4: "+N" last and whole; only the names before it may be cut at its end. */
 export function RepoHeadSummary({ summary }: { readonly summary: LibrarySummary }): ReactElement {
   const { t } = useT();
@@ -58,7 +48,9 @@ export function RepoHeadSummary({ summary }: { readonly summary: LibrarySummary 
           <ItemView key={`${item.kind}:${item.id}`} item={item} />
         ))}
       </span>
-      {summary.moreCount === 0 ? null : <More count={summary.moreCount} />}
+      {summary.moreCount === 0 ? null : (
+        <MoreCount count={summary.moreCount} labelKey="inject.summary.moreLabel" />
+      )}
     </span>
   );
 }

@@ -16,6 +16,7 @@ import { EditIcon, LinkIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
 import { useInjectServices, useTrusted } from './inject-services';
 import { closeOnEscape, stayOnPage } from './panel-forms';
+import { linkLabel } from './link-open';
 import { LinkAdder } from './RepoPageLinkAdder';
 import { useRequestStatus } from './RepoPageSaved';
 
@@ -77,7 +78,7 @@ function LinkLabel({ link }: { readonly link: LinkView }): ReactElement {
   const { t } = useT();
   return (
     <span className="ro-link-text">
-      <bdi dir="auto">{link.title === '' ? link.host : link.title}</bdi>
+      <bdi dir="auto">{linkLabel(link)}</bdi>
       <span className="ro-muted">
         {t(linkKindLabel(linkKind(`https://${link.host}`)))}
         <span className="ro-sep" aria-hidden="true" />
@@ -87,8 +88,12 @@ function LinkLabel({ link }: { readonly link: LinkView }): ReactElement {
   );
 }
 
-/** Opens the link from the background, from a trusted click only (security review M1). */
-function useOpenLink({ fullName, link }: LinkRowProps) {
+/**
+ * Opens the link from the background, from a trusted click only (security review M1): the open
+ * details may be taller than the window, so no visibility gate (the closed panel's is in
+ * link-open.ts).
+ */
+function useTrustedLinkOpen({ fullName, link }: LinkRowProps) {
   const { send } = useInjectServices();
   const trusted = useTrusted();
   const { status, setError } = useRequestStatus();
@@ -104,10 +109,10 @@ function useOpenLink({ fullName, link }: LinkRowProps) {
 function LinkRow(props: LinkRowProps): ReactElement {
   const { t } = useT();
   const trusted = useTrusted();
-  const { status, open } = useOpenLink(props);
+  const { status, open } = useTrustedLinkOpen(props);
   const [editing, setEditing] = useState(false);
   const [rename, focusRenameLater] = useFocusReturn<HTMLButtonElement>();
-  const title = props.link.title === '' ? props.link.host : props.link.title;
+  const title = linkLabel(props.link);
   const done = () => {
     focusRenameLater();
     setEditing(false);

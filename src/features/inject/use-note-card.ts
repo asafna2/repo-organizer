@@ -7,14 +7,15 @@
 // starts the wait (the browser also says a pointer is over the note when the page scrolls or moves
 // it under a resting pointer, with no move), and when the wait ends the note must still be under
 // the pointer (`:hover`, which the page cannot hold back as it can a pointerout) and the host in
-// sight (`refusalOf`). Code review H1: the card remembers how it opened. A card the hover opened closes 200ms
-// after the pointer left the note and the card, and a click on the note pins it (a person reaching
-// the note and clicking it often takes more than 250ms); a card a click opened or pinned stays
-// when the pointer leaves, and the next click closes it. Code review L1: leaving always starts the
-// wait to close, which asks how the card opened only when it ends. The card cannot open while the
-// details are open, and their opening closes it for good (not only while they are open). It also
-// closes on what note-card-dismiss.ts listens for; a focus inside the closing card goes back to
-// the note (RepoNoteCard.tsx). Touch has no hover: a tap is the click.
+// sight (`refusalOf`). Code review H1: the card remembers how it opened. A card the hover opened
+// closes 200ms after the pointer left the note and the card, and a click on the note pins it (a
+// person reaching the note and clicking it often takes more than 250ms); a card a click opened or
+// pinned stays when the pointer leaves, and the next click closes it. Code review L1: leaving
+// always starts the wait to close, which asks how the card opened only when it ends; L8: not with
+// a button held (a drag that selects text). The card cannot open while the details are open, and
+// their opening closes it for good (not only while they are open). It also closes on what
+// note-card-dismiss.ts listens for; a focus inside the closing card goes back to the note
+// (RepoNoteCard.tsx). Touch has no hover: a tap is the click.
 import {
   useCallback,
   useEffect,
@@ -52,7 +53,7 @@ export interface NoteCardRefs {
   readonly cardRef: RefObject<HTMLDivElement | null>;
 }
 
-export interface NoteCard {
+export interface NoteCardControls {
   /** Where the card is drawn; null while it is closed. */
   readonly place: CardPlace | null;
   /** The note's click: opens through the visibility gate, pins a hover's card, or closes. */
@@ -98,7 +99,8 @@ function useTimer(): Timer {
   return timer;
 }
 
-interface Handlers {
+/** What the click and the hover of the note act on: the card's mode, its timers and changes. */
+interface CardState {
   readonly mode: CardMode | null;
   readonly blocked: boolean;
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
@@ -118,7 +120,7 @@ function hostOf(element: Element): HTMLElement | null {
 }
 
 /** The click of the note: it opens through useSeen, pins a hover's card, or closes a click's. */
-function useToggle(state: Handlers, onError: OnError): (event: SyntheticEvent) => void {
+function useToggle(state: CardState, onError: OnError): (event: SyntheticEvent) => void {
   const seen = useSeen('repo-page', onError);
   const trusted = useTrusted();
   const { mode, blocked, opening, show, pin, close } = state;
@@ -147,7 +149,7 @@ const isMove = (event: PointerEvent) =>
  * once; when it ends, the note must still be under the pointer and the host in sight, or nothing
  * opens, silently.
  */
-function useHover(state: Handlers) {
+function useHover(state: CardState) {
   const { trust, refusal, refusalOf } = useInjectServices();
   const { mode, blocked, buttonRef, opening, closing, show, closeHover } = state;
   const openIfStill = () => {
@@ -225,7 +227,11 @@ function useInPanel(
 }
 
 /** The note card's state and the handlers of the note and the card (see the file comment). */
-export function useNoteCard(refs: NoteCardRefs, blocked: boolean, onError: OnError): NoteCard {
+export function useNoteCard(
+  refs: NoteCardRefs,
+  blocked: boolean,
+  onError: OnError,
+): NoteCardControls {
   const { buttonRef } = refs;
   const [wanted, setWanted] = useState<OpenCard | null>(null);
   if (blocked && wanted !== null) {

@@ -32,13 +32,55 @@ export function TagChips({ tags }: { readonly tags: readonly TagChip[] }): React
   );
 }
 
-export function NotePreview({ text }: { readonly text: string }): ReactElement {
+/**
+ * "Note:" for a screen reader, then the text in its own direction; D60: `cut` marks a line the
+ * note row cut, after which the stylesheet draws an ellipsis.
+ */
+export function NoteText({
+  text,
+  cut = false,
+}: {
+  readonly text: string;
+  readonly cut?: boolean;
+}): ReactElement {
   const { t } = useT();
   const textDir = useTextDirection(text);
   return (
-    <span className="ro-note">
+    <>
       <span className="ro-sr">{t('inject.badge.note')} </span>
-      <bdi dir={textDir}>{text}</bdi>
+      <bdi dir={textDir} data-cut={cut ? '' : undefined}>
+        {text}
+      </bdi>
+    </>
+  );
+}
+
+export function NotePreview({ text }: { readonly text: string }): ReactElement {
+  return (
+    <span className="ro-note">
+      <NoteText text={text} />
+    </span>
+  );
+}
+
+/** The screen reader's words for "+N": how many more folders and tags, or links. */
+type MoreLabel = 'inject.summary.moreLabel' | 'inject.noteRow.moreLinks';
+
+/** "+N": how many a row does not draw, never which (R5-M1), said whole to a screen reader. */
+export function MoreCount({
+  count,
+  labelKey,
+  className,
+}: {
+  readonly count: number;
+  readonly labelKey: MoreLabel;
+  readonly className?: string;
+}): ReactElement {
+  const { t } = useT();
+  return (
+    <span className={className === undefined ? 'ro-more' : `ro-more ${className}`}>
+      <span aria-hidden="true">{t('inject.summary.more', { count })}</span>
+      <span className="ro-sr">{t(labelKey, { count })}</span>
     </span>
   );
 }

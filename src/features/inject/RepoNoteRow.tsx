@@ -16,12 +16,12 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { LibrarySummary, SummaryLink } from '@/shared/messaging/protocol-inject';
 import { firstLine, textStart } from '@/shared/text/text-start';
-import { useTextDirection } from '@/shared/text/use-text-direction';
 import { LinkIcon } from '@/shared/ui/icons';
 import { NoteIcon } from './inject-icons';
 import { linkLabel, useSeenLinkOpen, type OpenLink } from './link-open';
 import { RepoNoteCard } from './RepoNoteCard';
-import { useNoteCard, type NoteCard } from './use-note-card';
+import { MoreCount, NoteText } from './SummaryParts';
+import { useNoteCard, type NoteCardControls } from './use-note-card';
 
 /** The most characters of the note's first line that the row puts into the page. */
 export const NOTE_LINE_MAX = 160;
@@ -42,7 +42,7 @@ export function hasNoteRow(summary: LibrarySummary | null): summary is LibrarySu
 
 interface NoteButtonProps {
   readonly text: string;
-  readonly card: NoteCard;
+  readonly card: NoteCardControls;
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
   /** The id of the card, for aria-controls while it is open. */
   readonly cardId: string;
@@ -58,9 +58,7 @@ function lineOf(text: string): { readonly line: string; readonly cut: boolean } 
 }
 
 function NoteButton({ text, card, buttonRef, cardId, blocked }: NoteButtonProps) {
-  const { t } = useT();
   const { line, cut } = lineOf(text);
-  const lineDir = useTextDirection(line);
   const open = card.place !== null;
   return (
     <button
@@ -76,10 +74,7 @@ function NoteButton({ text, card, buttonRef, cardId, blocked }: NoteButtonProps)
       onPointerLeave={card.leave}
     >
       <NoteIcon />
-      <span className="ro-sr">{t('inject.badge.note')} </span>
-      <bdi dir={lineDir} data-cut={cut ? '' : undefined}>
-        {line}
-      </bdi>
+      <NoteText text={line} cut={cut} />
     </button>
   );
 }
@@ -100,17 +95,6 @@ function LinkChip({ link, onOpen }: { readonly link: SummaryLink; readonly onOpe
   );
 }
 
-/** "+N": how many links the row does not draw, never which. */
-function LinksMore({ count }: { readonly count: number }): ReactElement {
-  const { t } = useT();
-  return (
-    <span className="ro-more ro-links-more">
-      <span aria-hidden="true">{t('inject.summary.more', { count })}</span>
-      <span className="ro-sr">{t('inject.noteRow.moreLinks', { count })}</span>
-    </span>
-  );
-}
-
 function RowLinks({ summary, onOpen }: { readonly summary: LibrarySummary; onOpen: OpenLink }) {
   const more = summary.linkCount - summary.links.length;
   return (
@@ -118,7 +102,9 @@ function RowLinks({ summary, onOpen }: { readonly summary: LibrarySummary; onOpe
       {summary.links.map((link) => (
         <LinkChip key={link.id} link={link} onOpen={onOpen} />
       ))}
-      {more > 0 ? <LinksMore count={more} /> : null}
+      {more > 0 ? (
+        <MoreCount count={more} labelKey="inject.noteRow.moreLinks" className="ro-links-more" />
+      ) : null}
     </span>
   );
 }
