@@ -22,6 +22,26 @@ describe('textStart', () => {
     expect(start.length).toBeLessThanOrEqual(500);
     expect(textStart(`${'x'.repeat(498)}\u{1F600}`, 500)).toBe(`${'x'.repeat(498)}\u{1F600}`);
   });
+
+  // Code review L14: what the eye takes for one character (a family emoji joined by ZWJ, a letter
+  // with a combining accent) stays whole or leaves whole.
+  it('never splits a grapheme, a joined emoji or a letter with its accent', () => {
+    const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
+    const accent = 'é';
+
+    expect(textStart(`${'x'.repeat(497)}${family}rest`, 500)).toBe('x'.repeat(497));
+    expect(textStart(`${'x'.repeat(492)}${family}rest`, 500)).toBe(`${'x'.repeat(492)}${family}`);
+    expect(textStart(`${'x'.repeat(499)}${accent}rest`, 500)).toBe('x'.repeat(499));
+  });
+
+  it('still cuts a text that is one grapheme longer than the limit', () => {
+    const long = `e${'́'.repeat(600)}`;
+
+    const start = textStart(long, 500);
+
+    expect(start.length).toBe(500);
+    expect(start.startsWith('e')).toBe(true);
+  });
 });
 
 // D60: the note row shows the first line of the note that says something.
