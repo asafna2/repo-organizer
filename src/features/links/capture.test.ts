@@ -71,6 +71,17 @@ describe('toCapture', () => {
     });
   });
 
+  it('reads the whole title before it cuts it, so no end of a token is kept', () => {
+    const raw = `raw.example.test/${'p'.repeat(170)}/notes.md?token=${LONG}`;
+
+    const capture = toCapture(`https://${raw}`, raw);
+
+    expect(capture.success && capture.data.title).toBe(
+      `https://raw.example.test/${'p'.repeat(170)}/notes.md`.slice(0, 200),
+    );
+    expect(JSON.stringify(capture)).not.toContain('token');
+  });
+
   it('names a page by its host when its title is an address with a user or a password', () => {
     expect(
       toCapture('https://drive.example.test/d/1', 'https://someone:secret@drive.example.test/d/1'),
