@@ -7,25 +7,29 @@
 // a size container, so a later positioned element of the page could paint over a card placed in
 // it; the card is therefore a manual popover in the top layer (never `auto`, which would close
 // GitHub's own popovers), fixed under the note (note-card-place.ts). Where the browser has no
-// Popover API it is absolute inside the panel. Its links open like the row's chips.
+// Popover API it is absolute inside the panel. Its links open like the row's chips (link-open.ts),
+// named by the title and the host they show (code review L7); code review M1: the card covers the
+// panel's status line, so a link of the card says in a status line of the card why it did not open.
 import {
   useLayoutEffect,
+  useState,
   type PointerEvent,
   type ReactElement,
   type RefObject,
-  type SyntheticEvent,
 } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { LibrarySummary, SummaryLink } from '@/shared/messaging/protocol-inject';
 import { useTextDirection } from '@/shared/text/use-text-direction';
 import { LinkIcon } from '@/shared/ui/icons';
 import { NoteIcon } from './inject-icons';
+import { linkLabel, useSeenLinkOpen, type OpenLink } from './link-open';
 import type { CardPlace } from './note-card-place';
 
-/** Opens a link of the page's repository from the background (links/open), behind the gate. */
-export type OpenLink = (event: SyntheticEvent, link: SummaryLink) => Promise<void>;
-
 export interface RepoNoteCardProps {
+  /** For the note's aria-controls. */
+  readonly id: string;
+  readonly fullName: string;
   readonly place: CardPlace;
   readonly summary: LibrarySummary;
   readonly cardRef: RefObject<HTMLDivElement | null>;
@@ -33,7 +37,6 @@ export interface RepoNoteCardProps {
   readonly noteRef: RefObject<HTMLButtonElement | null>;
   readonly onPointerEnter: (event: PointerEvent) => void;
   readonly onPointerLeave: (event: PointerEvent) => void;
-  readonly onOpen: OpenLink;
 }
 
 /** Whether the focus is inside `element`, in its own document or shadow root. */
@@ -99,13 +102,13 @@ function CardNote({ text, cut }: { readonly text: string; readonly cut: boolean 
 
 function CardLink({ link, onOpen }: { readonly link: SummaryLink; readonly onOpen: OpenLink }) {
   const { t } = useT();
-  const title = link.title === '' ? link.host : link.title;
+  const title = linkLabel(link);
   return (
     <li>
       <button
         type="button"
         className="ro-card-link"
-        aria-label={t('inject.links.open', { title })}
+        aria-label={t('inject.noteCard.open', { title, host: link.host })}
         onClick={(event) => void onOpen(event, link)}
       >
         <bdi dir="auto">{title}</bdi>
@@ -117,7 +120,7 @@ function CardLink({ link, onOpen }: { readonly link: SummaryLink; readonly onOpe
   );
 }
 
-function CardLinks({ summary, onOpen }: Pick<RepoNoteCardProps, 'summary' | 'onOpen'>) {
+function CardLinks({ summary, onOpen }: { readonly summary: LibrarySummary; onOpen: OpenLink }) {
   const { t } = useT();
   const more = summary.linkCount - summary.links.length;
   return (
@@ -140,13 +143,16 @@ function CardLinks({ summary, onOpen }: Pick<RepoNoteCardProps, 'summary' | 'onO
 
 export function RepoNoteCard(props: RepoNoteCardProps): ReactElement {
   const { t } = useT();
-  const { place, summary, cardRef, noteRef, onOpen } = props;
+  const { place, summary, cardRef, noteRef } = props;
+  const [error, setError] = useState<MessageKey | null>(null);
+  const onOpen = useSeenLinkOpen(props.fullName, setError);
   const layered = place.layer === 'top';
   useCardLayer(cardRef, noteRef, layered);
   const { noteStart, links } = summary;
   return (
     <div
       ref={cardRef}
+      id={props.id}
       className="ro-note-card"
       popover={layered ? 'manual' : undefined}
       role="group"
@@ -169,6 +175,9 @@ export function RepoNoteCard(props: RepoNoteCardProps): ReactElement {
         ) : null}
         {links.length === 0 ? null : <CardLinks summary={summary} onOpen={onOpen} />}
       </div>
+      <p role="status" className="ro-card-status ro-error">
+        {error === null ? null : t(error)}
+      </p>
     </div>
   );
 }

@@ -11,7 +11,7 @@
 // which is drawn beside the row, never in it: the row clips what overflows it. The row stays while
 // the details are open, so the page does not jump twice. Its data comes with annotations/state,
 // in the bucket of names (D60): past it the summary is null and there is no row.
-import { useRef, type ReactElement, type RefObject } from 'react';
+import { useId, useRef, type ReactElement, type RefObject } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { LibrarySummary, SummaryLink } from '@/shared/messaging/protocol-inject';
@@ -19,8 +19,8 @@ import { firstLine, textStart } from '@/shared/text/text-start';
 import { useTextDirection } from '@/shared/text/use-text-direction';
 import { LinkIcon } from '@/shared/ui/icons';
 import { NoteIcon } from './inject-icons';
-import { useInjectServices, useSeen } from './inject-services';
-import { RepoNoteCard, type OpenLink } from './RepoNoteCard';
+import { linkLabel, useSeenLinkOpen, type OpenLink } from './link-open';
+import { RepoNoteCard } from './RepoNoteCard';
 import { useNoteCard, type NoteCard } from './use-note-card';
 
 /** The most characters of the note's first line that the row puts into the page. */
@@ -40,34 +40,36 @@ export function hasNoteRow(summary: LibrarySummary | null): summary is LibrarySu
   return summary !== null && (summary.noteStart !== null || summary.links.length > 0);
 }
 
-/** Opens a link from the background, on a trusted click on a host in sight (R5-L1). */
-function useOpenLink(fullName: string, onError: RepoNoteRowProps['onError']): OpenLink {
-  const { send } = useInjectServices();
-  const seen = useSeen('repo-page', onError);
-  return async (event, link) => {
-    if (seen(event)) {
-      const answer = await send('links/open', { fullName, id: link.id });
-      onError(answer.success ? null : answer.error);
-    }
-  };
-}
-
 interface NoteButtonProps {
   readonly text: string;
   readonly card: NoteCard;
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
+  /** The id of the card, for aria-controls while it is open. */
+  readonly cardId: string;
+  /** The details are open: the note opens nothing (code review L7). */
+  readonly blocked: boolean;
 }
 
-function NoteButton({ text, card, buttonRef }: NoteButtonProps) {
+/** Code review L6: the first line, cut at 160 characters into 159 and a mark for an ellipsis. */
+function lineOf(text: string): { readonly line: string; readonly cut: boolean } {
+  const first = firstLine(text);
+  const cut = first.length > NOTE_LINE_MAX;
+  return { line: cut ? textStart(first, NOTE_LINE_MAX - 1) : first, cut };
+}
+
+function NoteButton({ text, card, buttonRef, cardId, blocked }: NoteButtonProps) {
   const { t } = useT();
-  const line = textStart(firstLine(text), NOTE_LINE_MAX);
+  const { line, cut } = lineOf(text);
   const lineDir = useTextDirection(line);
+  const open = card.place !== null;
   return (
     <button
       ref={buttonRef}
       type="button"
       className="ro-note-open"
-      aria-expanded={card.place !== null}
+      aria-expanded={open}
+      aria-controls={open ? cardId : undefined}
+      aria-disabled={blocked ? true : undefined}
       onClick={card.toggle}
       onPointerEnter={card.enterNote}
       onPointerMove={card.moveOnNote}
@@ -75,14 +77,16 @@ function NoteButton({ text, card, buttonRef }: NoteButtonProps) {
     >
       <NoteIcon />
       <span className="ro-sr">{t('inject.badge.note')} </span>
-      <bdi dir={lineDir}>{line}</bdi>
+      <bdi dir={lineDir} data-cut={cut ? '' : undefined}>
+        {line}
+      </bdi>
     </button>
   );
 }
 
 function LinkChip({ link, onOpen }: { readonly link: SummaryLink; readonly onOpen: OpenLink }) {
   const { t } = useT();
-  const title = link.title === '' ? link.host : link.title;
+  const title = linkLabel(link);
   return (
     <button
       type="button"
@@ -128,25 +132,33 @@ export function RepoNoteRow({
   const { t } = useT();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const cardId = useId();
   const card = useNoteCard({ buttonRef, cardRef }, detailsOpen, onError);
-  const openLink = useOpenLink(fullName, onError);
+  const openLink = useSeenLinkOpen(fullName, onError);
   return (
     <>
       <div className="ro-note-row" role="group" aria-label={t('inject.noteRow.label')}>
         {summary.noteStart === null ? null : (
-          <NoteButton text={summary.noteStart} card={card} buttonRef={buttonRef} />
+          <NoteButton
+            text={summary.noteStart}
+            card={card}
+            buttonRef={buttonRef}
+            cardId={cardId}
+            blocked={detailsOpen}
+          />
         )}
         {summary.links.length === 0 ? null : <RowLinks summary={summary} onOpen={openLink} />}
       </div>
       {card.place === null || summary.noteStart === null ? null : (
         <RepoNoteCard
+          id={cardId}
+          fullName={fullName}
           place={card.place}
           summary={summary}
           cardRef={cardRef}
           noteRef={buttonRef}
           onPointerEnter={card.enterCard}
           onPointerLeave={card.leave}
-          onOpen={openLink}
         />
       )}
     </>

@@ -244,8 +244,11 @@ const NOTE = `
   flex: 0 1 auto; gap: 5px; min-inline-size: 0; block-size: 24px; padding-inline: 6px;
   border-color: transparent; overflow: hidden;
 }
-.ro-note-open:hover, .ro-note-open[aria-expanded='true'] { border-color: var(--ro-line); }
+.ro-note-open:not([aria-disabled='true']):hover, .ro-note-open[aria-expanded='true'] {
+  border-color: var(--ro-line);
+}
 .ro-note-open[aria-expanded='true'] { background: var(--ro-bg); }
+.ro-note-open[aria-disabled='true'] { cursor: default; }
 .ro-note-links {
   display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
   min-inline-size: 0; overflow: hidden;
@@ -260,6 +263,7 @@ const NOTE = `
 .ro-note-open bdi, .ro-note-link bdi {
   min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
 }
+.ro-note-open bdi[data-cut]::after { content: '\\2026'; }
 .ro-note-open:focus-visible, .ro-note-link:focus-visible {
   outline: 2px solid var(--ro-focus); outline-offset: -3px;
 }
@@ -274,6 +278,8 @@ const NOTE = `
 .ro-note-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .ro-note-text[data-cut]::after { content: '\\2026'; }
 .ro-card-line { margin: 0; }
+.ro-card-status { margin: 0; }
+.ro-card-status:not(:empty) { margin-block-start: 8px; }
 .ro-card-sep { block-size: 1px; background: var(--ro-line); }
 .ro-card-link {
   display: flex; gap: 8px; inline-size: 100%; min-block-size: 26px; padding-inline: 8px;
