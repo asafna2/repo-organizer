@@ -70,6 +70,7 @@ function NoteButton({ text, card, buttonRef }: NoteButtonProps) {
       aria-expanded={card.place !== null}
       onClick={card.toggle}
       onPointerEnter={card.enterNote}
+      onPointerMove={card.moveOnNote}
       onPointerLeave={card.leave}
     >
       <NoteIcon />

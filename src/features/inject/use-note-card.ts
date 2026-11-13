@@ -1,9 +1,13 @@
 // D60 (2026-11-13, the user's choice B+D): the note card of the note row (RepoNoteRow.tsx). It
-// opens on a trusted pointer that stays 250ms on the note, or on a click of the note (Enter and
+// opens on a person's pointer that rests 250ms on the note, or on a click of the note (Enter and
 // Space click a button). A click goes through useSeen, like every action of the closed panel: a
 // refusal speaks in the status line and in Diagnostics. A hover does not: useSeen would speak on
-// every pointerenter, so the hover asks `trust` and `refusal` itself and stays silent when either
-// says no. Code review H1: the card remembers how it opened. A card the hover opened closes 200ms
+// every move, so the hover asks `trust` and `refusal` itself and stays silent when either says
+// no. Security review M1, code review M4: only a trusted move of a mouse or a pen on the note
+// starts the wait (the browser also says a pointer is over the note when the page scrolls or moves
+// it under a resting pointer, with no move), and when the wait ends the note must still be under
+// the pointer (`:hover`, which the page cannot hold back as it can a pointerout) and the host in
+// sight (`refusalOf`). Code review H1: the card remembers how it opened. A card the hover opened closes 200ms
 // after the pointer left the note and the card, and a click on the note pins it (a person reaching
 // the note and clicking it often takes more than 250ms); a card a click opened or pinned stays
 // when the pointer leaves, and the next click closes it. Code review L1: leaving always starts the
@@ -15,8 +19,10 @@ import {
   useCallback,
   useEffect,
   useState,
+  type Dispatch,
   type PointerEvent,
   type RefObject,
+  type SetStateAction,
   type SyntheticEvent,
 } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -52,6 +58,8 @@ export interface NoteCard {
   /** The note's click: opens through the visibility gate, pins a hover's card, or closes. */
   readonly toggle: (event: SyntheticEvent) => void;
   readonly enterNote: (event: PointerEvent) => void;
+  /** A move on the note: a person's mouse or pen starts the wait of the hover. */
+  readonly moveOnNote: (event: PointerEvent) => void;
   readonly enterCard: (event: PointerEvent) => void;
   /** The pointer left the note or the card. */
   readonly leave: (event: PointerEvent) => void;
@@ -60,6 +68,7 @@ export interface NoteCard {
 interface Timer {
   readonly start: (ms: number, run: () => void) => void;
   readonly stop: () => void;
+  readonly running: () => boolean;
 }
 
 function createTimer(): Timer {
@@ -77,7 +86,7 @@ function createTimer(): Timer {
       run();
     }, ms);
   };
-  return { start, stop };
+  return { start, stop, running: () => pending !== null };
 }
 
 /** A timer of the component that stops when the component leaves. */
@@ -90,6 +99,7 @@ function useTimer(): Timer {
 interface Handlers {
   readonly mode: CardMode | null;
   readonly blocked: boolean;
+  readonly buttonRef: RefObject<HTMLButtonElement | null>;
   readonly opening: Timer;
   readonly closing: Timer;
   readonly show: (mode: CardMode) => void;
@@ -99,47 +109,87 @@ interface Handlers {
   readonly closeHover: () => void;
 }
 
-function useHandlers(state: Handlers, onError: OnError) {
-  const { trust, refusal } = useInjectServices();
+/** The host of the closed root around `element`, or null outside one (tests). */
+function hostOf(element: Element): HTMLElement | null {
+  const root = element.getRootNode();
+  return root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+}
+
+/** The click of the note: it opens through useSeen, pins a hover's card, or closes a click's. */
+function useToggle(state: Handlers, onError: OnError): (event: SyntheticEvent) => void {
   const seen = useSeen('repo-page', onError);
   const trusted = useTrusted();
-  const { mode, blocked, opening, closing, show, pin, close, closeHover } = state;
-  const isMouse = (event: PointerEvent) => event.pointerType !== 'touch';
-  const mayHover = (event: PointerEvent) =>
-    mode === null && !blocked && trust(event.nativeEvent) && refusal(event.nativeEvent) === null;
+  const { mode, blocked, opening, show, pin, close } = state;
+  return (event) => {
+    opening.stop();
+    if (mode !== null) {
+      if (trusted(event)) {
+        (mode === 'hover' ? pin : close)();
+      }
+    } else if (!blocked && seen(event)) {
+      // Code review L8 (round 3), as for "Show details": an earlier refusal leaves with this.
+      onError(null);
+      show('click');
+    }
+  };
+}
+
+const isTouch = (event: PointerEvent) => event.pointerType === 'touch';
+/** A mouse or a pen that moved: touch has no hover, and a hover update after a scroll no move. */
+const isMove = (event: PointerEvent) =>
+  (event.pointerType === 'mouse' || event.pointerType === 'pen') &&
+  (event.movementX !== 0 || event.movementY !== 0);
+
+/**
+ * Security review M1, code review M4: the hover's wait starts on a trusted move on a host in sight,
+ * once; when it ends, the note must still be under the pointer and the host in sight, or nothing
+ * opens, silently.
+ */
+function useHover(state: Handlers) {
+  const { trust, refusal, refusalOf } = useInjectServices();
+  const { mode, blocked, buttonRef, opening, closing, show, closeHover } = state;
+  const openIfStill = () => {
+    const button = buttonRef.current;
+    if (button !== null && button.matches(':hover') && refusalOf(hostOf(button)) === null) {
+      show('hover');
+    }
+  };
+  const mayWait = (event: PointerEvent) =>
+    mode === null && !blocked && !opening.running() && trust(event.nativeEvent);
   return {
-    toggle: (event: SyntheticEvent) => {
-      opening.stop();
-      if (mode !== null) {
-        if (trusted(event)) {
-          (mode === 'hover' ? pin : close)();
-        }
-      } else if (!blocked && seen(event)) {
-        // Code review L8 (round 3), as for "Show details": an earlier refusal leaves with this.
-        onError(null);
-        show('click');
+    enterNote: (event: PointerEvent) => {
+      if (!isTouch(event)) {
+        closing.stop();
       }
     },
-    enterNote: (event: PointerEvent) => {
-      if (isMouse(event)) {
-        closing.stop();
-        if (mayHover(event)) {
-          opening.start(HOVER_OPEN_MS, () => {
-            show('hover');
-          });
-        }
+    moveOnNote: (event: PointerEvent) => {
+      if (isMove(event) && mayWait(event) && refusal(event.nativeEvent) === null) {
+        opening.start(HOVER_OPEN_MS, openIfStill);
       }
     },
     enterCard: (event: PointerEvent) => {
-      if (isMouse(event)) {
+      if (!isTouch(event)) {
         closing.stop();
       }
     },
     leave: (event: PointerEvent) => {
-      if (isMouse(event)) {
+      if (!isTouch(event)) {
         opening.stop();
         closing.start(HOVER_CLOSE_MS, closeHover);
       }
+    },
+  };
+}
+
+/** How the mode of an open card changes: a hover's card is pinned, or it closes. */
+function modeChanges(setWanted: Dispatch<SetStateAction<OpenCard | null>>, closing: Timer) {
+  return {
+    pin: () => {
+      closing.stop();
+      setWanted((current) => (current === null ? null : { ...current, mode: 'click' }));
+    },
+    closeHover: () => {
+      setWanted((current) => (current?.mode === 'hover' ? null : current));
     },
   };
 }
@@ -169,13 +219,7 @@ export function useNoteCard(
       setWanted({ place: measureCard(buttonRef.current), mode });
     }
   };
-  const pin = () => {
-    closing.stop();
-    setWanted((current) => (current === null ? null : { ...current, mode: 'click' }));
-  };
-  const closeHover = () => {
-    setWanted((current) => (current?.mode === 'hover' ? null : current));
-  };
+  const { pin, closeHover } = modeChanges(setWanted, closing);
   const open = card !== null;
   useEffect(() => {
     const element = buttonRef.current;
@@ -187,6 +231,7 @@ export function useNoteCard(
   const state = {
     mode: card?.mode ?? null,
     blocked,
+    buttonRef,
     opening,
     closing,
     show,
@@ -194,5 +239,5 @@ export function useNoteCard(
     close,
     closeHover,
   };
-  return { place: card?.place ?? null, ...useHandlers(state, onError) };
+  return { place: card?.place ?? null, toggle: useToggle(state, onError), ...useHover(state) };
 }
