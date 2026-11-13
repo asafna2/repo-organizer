@@ -3,7 +3,18 @@
 // 160 characters, into the page. A cut never splits a character in two: a surrogate pair stays
 // whole or leaves together, so the page never gets half an emoji.
 
+const HIGH_SURROGATE_FIRST = 0xd800;
+const HIGH_SURROGATE_LAST = 0xdbff;
+
+function isHighSurrogate(code: number): boolean {
+  return code >= HIGH_SURROGATE_FIRST && code <= HIGH_SURROGATE_LAST;
+}
+
 /** The first `max` UTF-16 units of `text`, one fewer when the cut would split a surrogate pair. */
 export function textStart(text: string, max: number): string {
-  return text.slice(0, max);
+  if (text.length <= max) {
+    return text;
+  }
+  const cut = text.slice(0, max);
+  return isHighSurrogate(cut.charCodeAt(cut.length - 1)) ? cut.slice(0, -1) : cut;
 }

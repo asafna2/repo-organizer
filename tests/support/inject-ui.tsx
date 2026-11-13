@@ -53,7 +53,6 @@ export function summaryStateOf(overrides: Partial<LibrarySummary> = {}): Library
   return {
     items: [],
     moreCount: 0,
-    hasNote: false,
     noteStart: null,
     noteCut: false,
     links: [],

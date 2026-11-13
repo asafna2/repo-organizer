@@ -55,12 +55,12 @@ export function RepoHeadSummary({ summary }: { readonly summary: LibrarySummary 
   const { t } = useT();
   return (
     <span className="ro-summary" role="group" aria-label={t('inject.summary.label')}>
-      {summary.hasNote ? (
+      {summary.noteStart === null ? null : (
         <span className="ro-chip ro-note-flag">
           <NoteIcon />
           {t('inject.summary.hasNote')}
         </span>
-      ) : null}
+      )}
       <span className="ro-summary-items">
         {summary.items.map((item) => (
           <ItemView key={`${item.kind}:${item.id}`} item={item} />

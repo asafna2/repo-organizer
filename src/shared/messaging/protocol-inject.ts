@@ -2,8 +2,10 @@
 // the tag vocabulary, opening the dashboard, and the injection's own context, per-page hide and
 // diagnostics (UI security review L-5: no folder tree; D59: the panel's head names at most four
 // folders and tags of the page's repository). Every payload is a strict object with size limits;
-// answers carry only what the injected UI shows: link counts but never link URLs or titles
-// (T7.15), a note preview on list pages, the full note only for the repository of the page.
+// answers carry only what the injected UI shows: link counts but never link URLs or titles on
+// list pages (T7.15), a note preview there, the full note only for the repository of the page.
+// D60: the library state of that repository carries the start of its note and the host and
+// title of its first three links, never a link's URL.
 import { z } from 'zod';
 import {
   USER_DATA_LIMITS,
@@ -132,28 +134,41 @@ export type SummaryItem = z.output<typeof summaryItemSchema>;
 export const SUMMARY_NOTE_MAX = 500;
 /** D60: how many links of the page's repository the note row and the note card draw. */
 export const SUMMARY_LINKS_MAX = 3;
+/** A DNS name has at most 253 characters (protocol-library.ts has the same limit). */
+const HOST_MAX = 253;
+/** A host alone: no scheme, user, path, query or fragment fits in it (security review M1). */
+const HOST_ONLY = /^[^\s/\\?#@]*$/u;
 
-/** D60: a link as the note row and the note card draw it (a typed stub until the feature). */
-export const summaryLinkSchema = z.object({
+/**
+ * D60, security review M1: a link of the page's repository as the note row and the note card draw
+ * it: its id (for links/open), its host and its title, never its URL, path or query. It stands
+ * here rather than coming from protocol-library.ts, so each answer's limits sit in its own file.
+ */
+export const summaryLinkSchema = z.strictObject({
   id: recordIdSchema,
-  host: z.string(),
-  title: z.string(),
+  host: z.string().max(HOST_MAX).regex(HOST_ONLY),
+  title: z.string().max(USER_DATA_LIMITS.linkTitle),
 });
 export type SummaryLink = z.output<typeof summaryLinkSchema>;
 
 /**
  * D59 (try-out 2026-11-12, the user's choice): what the closed head draws of a repository in the
- * library. R5-M1: only what it draws: the first folders and tags, how many more there are (never
- * their names), and whether there is a note (never the note).
+ * library. R5-M1: only what it draws: the first folders and tags and how many more there are
+ * (never their names). D60 (2026-11-13, the user's choice B+D): and what the note row and the note
+ * card draw: the start of the note, whether it goes on, the first links (never a URL) and how many
+ * links there are; never the rest of the note or the other links.
  */
 export const librarySummarySchema = z.strictObject({
   items: z.array(summaryItemSchema).max(SUMMARY_ITEMS_MAX).readonly(),
   moreCount: z.number().int().min(0).max(SUMMARY_MORE_MAX),
-  hasNote: z.boolean(),
-  noteStart: z.string().nullable(),
+  /** The first characters of the live note, without the white space around it; null without. */
+  noteStart: z.string().min(1).max(SUMMARY_NOTE_MAX).nullable(),
+  /** The note goes on past `noteStart`. */
   noteCut: z.boolean(),
-  links: z.array(summaryLinkSchema).readonly(),
-  linkCount: z.number().int().min(0),
+  /** The first live links, in the order of `links/listByOwner`. */
+  links: z.array(summaryLinkSchema).max(SUMMARY_LINKS_MAX).readonly(),
+  /** How many live links the repository has. */
+  linkCount: z.number().int().min(0).max(USER_DATA_LIMITS.linksPerOwner),
 });
 export type LibrarySummary = z.output<typeof librarySummarySchema>;
 
@@ -161,8 +176,8 @@ export type LibrarySummary = z.output<typeof librarySummarySchema>;
  * Round 3, D56 (the user's item 16; it reverses L-3 on the user's request): what the closed
  * panel of a repository page shows at once: membership and fork status. D59: and the summary of a
  * repository in the library; null outside it, and (R5-M1) past the tab's budget of names, so a
- * tab learns the names of at most 5 repositories a minute. The note and the links still wait for
- * "Show details".
+ * tab learns the names of at most 5 repositories a minute. D60: the summary also carries the start
+ * of the note and the first three links; the whole note and every link wait for "Show details".
  */
 export const libraryStateSchema = z.strictObject({
   inLibrary: z.boolean(),
@@ -241,8 +256,9 @@ export const injectMessages = {
   /**
    * Round 3, D56: the closed panel's library state; only for the repository of the page. Security
    * review LOW-2 (round 3): free, but a tab names at most 20 repositories a minute with it. D59,
-   * R5-M1: the answer carries the summary (names, tags, the note flag) for at most 5 of them; past
-   * that it carries membership and fork status only (annotation-handlers.ts).
+   * R5-M1: the answer carries the summary (folders and tags; D60: the start of the note and the
+   * first links) for at most 5 of them; past that membership and fork status only
+   * (annotation-handlers.ts).
    */
   'annotations/state': {
     request: z.strictObject({ fullName: fullNameSchema }),

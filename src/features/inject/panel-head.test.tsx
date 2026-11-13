@@ -28,7 +28,7 @@ const ORGANIZED = libraryStateOf({
       { kind: 'folder', id: 'f1', name: 'Research' },
       { kind: 'tag', ...SELF_HOSTED },
     ],
-    hasNote: true,
+    noteStart: NOTE,
   }),
 });
 const DETAIL = { ...summaryOf({ tags: [SELF_HOSTED] }), note: NOTE };

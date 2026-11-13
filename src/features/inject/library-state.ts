@@ -6,19 +6,29 @@
 // status GitHub could compare counts, and only for a fork the viewer still owns. D59 (try-out
 // 2026-11-12, the user's choice): for a repository in the library also the summary its head
 // draws, when `mayName` allows it (security review R5-M1, a tab's budget of names): its first
-// live folders (by their own names) and tags, how many more there are, never which, and whether
-// it has a note. The note itself and the links still wait for "Show details" (annotations/get).
+// live folders (by their own names) and tags, and how many more there are, never which. D60
+// (2026-11-13, the user's choice B+D): and what its note row and note card draw, in the same
+// budget: the first 500 characters of the live note without the white space around it, whether
+// it goes on, the first three live links in the order of links/listByOwner by id, host and title
+// (security review M1: never the URL, its path or query), and how many live links there are. The
+// whole note and every link still wait for "Show details" (annotations/get, links/listByOwner).
+import { linkHost } from '@/features/links/link-schema';
+import { listByOwner } from '@/features/links/link-store';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { Folder, ForkStatus, Repo } from '@/shared/db/types';
+import type { Folder, ForkStatus, Note, Repo } from '@/shared/db/types';
+import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import {
   SUMMARY_ITEMS_MAX,
+  SUMMARY_LINKS_MAX,
   SUMMARY_MORE_MAX,
+  SUMMARY_NOTE_MAX,
   type ForkView,
   type LibraryState,
   type LibrarySummary,
   type SummaryItem,
 } from '@/shared/messaging/protocol-inject';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { textStart } from '@/shared/text/text-start';
 import { findLibraryEntries, tagsByRepo } from './annotations';
 
 function isOwnFork(row: Repo | null | undefined): row is Repo {
@@ -51,26 +61,46 @@ async function foldersOf(db: RepoOrganizerDb, repoId: number): Promise<readonly 
     .map((folder) => ({ kind: 'folder', id: folder.id, name: folder.name }));
 }
 
-/** D59, R5-M1: what the head of repository `repoId` of the library draws, and nothing more. */
+type NoteParts = Pick<LibrarySummary, 'noteStart' | 'noteCut'>;
+type LinkParts = Pick<LibrarySummary, 'links' | 'linkCount'>;
+
+/** D60: the start of a live note, without the white space around it, and whether it goes on. */
+function noteOf(note: Note | undefined): NoteParts {
+  const body = note !== undefined && isLive(note) ? note.body.trim() : '';
+  const noteStart = body === '' ? null : textStart(body, SUMMARY_NOTE_MAX);
+  return { noteStart, noteCut: noteStart !== null && noteStart.length < body.length };
+}
+
+/** D60, security review M1: the first live links by id, host and title, and how many there are. */
+async function linksOf(db: RepoOrganizerDb, repoId: number): Promise<LinkParts> {
+  const live = await listByOwner(db, { repoId });
+  return {
+    links: live
+      .slice(0, SUMMARY_LINKS_MAX)
+      .map((link) => ({ id: link.id, host: linkHost(link.url), title: link.title })),
+    linkCount: Math.min(live.length, USER_DATA_LIMITS.linksPerOwner),
+  };
+}
+
+/** D59, D60, R5-M1: what the head and the note row of repository `repoId` draw, nothing more. */
 async function summaryOf(db: RepoOrganizerDb, repoId: number): Promise<LibrarySummary> {
-  const [folders, tags, note] = await Promise.all([
+  const [folders, tags, note, links] = await Promise.all([
     foldersOf(db, repoId),
     tagsByRepo(db, [repoId]),
     db.notes.get(repoId),
+    linksOf(db, repoId),
   ]);
   const tagItems = (tags.get(repoId) ?? []).map((tag): SummaryItem => ({ kind: 'tag', ...tag }));
   const items = [...folders, ...tagItems];
   return {
     items: items.slice(0, SUMMARY_ITEMS_MAX),
     moreCount: Math.min(Math.max(items.length - SUMMARY_ITEMS_MAX, 0), SUMMARY_MORE_MAX),
-    hasNote: note !== undefined && isLive(note) && note.body.trim() !== '',
-    noteStart: null,
-    noteCut: false,
-    links: [],
-    linkCount: 0,
+    ...noteOf(note),
+    ...links,
   };
 }
 
+/** Every table the state reads: Dexie refuses a read of a table outside the transaction. */
 function stateTables(db: RepoOrganizerDb) {
   return [
     db.repos,
@@ -81,6 +111,7 @@ function stateTables(db: RepoOrganizerDb) {
     db.repoTags,
     db.tags,
     db.notes,
+    db.links,
   ];
 }
 

@@ -22,7 +22,7 @@ vi.mock('./RepoHeadSummary', async (importOriginal) => ({
 const STATE = libraryStateOf({
   summary: summaryStateOf({
     items: [{ kind: 'folder', id: 'f1', name: 'Research' }],
-    hasNote: true,
+    noteStart: 'A note on the toolkit.',
   }),
 });
 
