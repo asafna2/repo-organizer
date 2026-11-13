@@ -206,6 +206,11 @@ function fitsWindow(host: HTMLElement, view: Window): boolean {
   return Math.floor(box.width) <= view.innerWidth && Math.floor(box.height) <= view.innerHeight;
 }
 
+/** Why `host` does not count as shown, or null (a typed stub until the hover gate uses it). */
+export function hostRefusalOf(host: HTMLElement | null): HostRefusal | null {
+  return host === null ? null : null;
+}
+
 /** Why the host of the closed root around `event`'s target does not count as shown, or null. */
 export function hostRefusal(event: Event): HostRefusal | null {
   const host = hostOf(event);

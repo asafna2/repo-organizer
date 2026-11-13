@@ -84,6 +84,8 @@ export interface FrameOptions {
   /** UI security review L-2: false plays a host the page made invisible. */
   readonly visible?: boolean;
   readonly locale?: Locale;
+  /** Services that replace the fakes, such as a host that becomes invisible later. */
+  readonly services?: Partial<InjectServices>;
 }
 
 export interface FrameRender extends RenderResult {
@@ -107,6 +109,7 @@ export function servicesOf(send: SendMock, trusted = true, visible = true): Inje
     send: send as unknown as Send,
     trust: trusted ? () => true : (event) => event.isTrusted,
     refusal: () => (visible ? null : 'opacity'),
+    refusalOf: () => (visible ? null : 'opacity'),
     now: () => NOW,
     timeZone: 'UTC',
     mode: createModeStore('light'),
@@ -116,7 +119,10 @@ export function servicesOf(send: SendMock, trusted = true, visible = true): Inje
 
 export function renderInFrame(node: ReactElement, options: FrameOptions = {}): FrameRender {
   const send = options.send ?? fakeSend();
-  const services = servicesOf(send, options.trusted ?? true, options.visible ?? true);
+  const services = {
+    ...servicesOf(send, options.trusted ?? true, options.visible ?? true),
+    ...options.services,
+  };
   const result = render(
     <InjectFrame services={services} locale={options.locale ?? 'en'}>
       {node}

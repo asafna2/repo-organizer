@@ -10,7 +10,10 @@
 // panel has a note row under the head that starts under the brand (86px in all). A trusted hover
 // of 250ms on the note opens the note card as a manual popover in the top layer, above GitHub's
 // content, with the rest of the note and the links' hosts, which the page holds only while it is
-// open; a chip opens its link in a new tab from the background.
+// open; Escape and a press outside close it, and a card a click opened stays when the pointer
+// leaves. A chip opens its link in a new tab from the background. Security review M1: a hover the
+// page causes (the note scrolled under a resting pointer, or a crossing with pointerout stopped)
+// opens nothing.
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator } from '../../src/shared/i18n/translate';
@@ -77,7 +80,9 @@ const REPO_PAGE = githubPage(
     '<div id="row" style="display: flex; flex-wrap: wrap">' +
     '<header style="width: 100%; padding: 0 32px; box-sizing: border-box">' +
     `${TITLE_ROW}</header>` +
-    '<div style="flex: 1 1 100%; padding: 16px 32px"><p>README</p></div></div></div></main>',
+    '<div style="flex: 1 1 100%; padding: 16px 32px"><p>README</p>' +
+    // A long README, so the page can scroll the note under a resting pointer (D60).
+    '<div style="height: 1600px"></div></div></div></div></main>',
 );
 
 function card(fullName: string): string {
@@ -115,16 +120,23 @@ async function heightOf(site: Page, kind: string): Promise<number> {
   return Math.round(box?.height ?? 0);
 }
 
+/** The text of the panel: it holds the card's text only while the card is open. */
+function panelText(site: Page): () => Promise<string> {
+  return async () => (await pieceTexts(site, 'panel')).join(' | ');
+}
+
+/** A corner of the window away from the panel. */
+const AWAY = { x: 4, y: WIDE.height - 4 } as const;
+
 /**
  * D60: a trusted hover opens the note card after 250ms, in the top layer and above the page's
  * content, with the rest of the note and the hosts; moving away closes it, and its text leaves.
  */
-async function expectNoteCard(site: Page): Promise<void> {
-  const text = async () => (await pieceTexts(site, 'panel')).join(' | ');
+async function expectHoverCard(site: Page): Promise<void> {
+  const text = panelText(site);
   expect(await text()).not.toContain(NOTE_LINES[1]);
   expect(await text()).not.toContain('docs.example.test');
   await hoverButton(site, NOTE_BUTTON);
-  await site.waitForTimeout(400);
   await expect.poll(text).toContain(NOTE_LINES[1]);
   expect(await text()).toContain('docs.example.test');
   expect(await pieceMatches(site, 'panel', 'ro-note-card', ':popover-open')).toBe(true);
@@ -140,9 +152,71 @@ async function expectNoteCard(site: Page): Promise<void> {
     middle,
   );
   expect(topmost).toBe('panel');
-  await site.mouse.move(4, WIDE.height - 4);
+  await site.mouse.move(AWAY.x, AWAY.y);
   await expect.poll(text).not.toContain(NOTE_LINES[1]);
   expect(await text()).not.toContain('docs.example.test');
+}
+
+/**
+ * Code review M3 and H1: Escape closes a card the hover opened; a click opens one that stays when
+ * the pointer leaves, and a press outside closes it.
+ */
+async function expectCardCloses(site: Page): Promise<void> {
+  const text = panelText(site);
+  await hoverButton(site, NOTE_BUTTON);
+  await expect.poll(text).toContain(NOTE_LINES[1]);
+  await site.keyboard.press('Escape');
+  await expect.poll(text).not.toContain(NOTE_LINES[1]);
+  await clickButton(site, NOTE_BUTTON);
+  await expect.poll(text).toContain(NOTE_LINES[1]);
+  await site.mouse.move(AWAY.x, AWAY.y);
+  await site.waitForTimeout(400);
+  expect(await text(), 'a card a click opened, after the pointer left').toContain(NOTE_LINES[1]);
+  await site.mouse.click(AWAY.x, AWAY.y);
+  await expect.poll(text).not.toContain(NOTE_LINES[1]);
+}
+
+/** Security review M1: 400ms after `what`, nothing of the card is in the page. */
+async function expectNoCard(site: Page, what: string): Promise<void> {
+  await site.waitForTimeout(400);
+  const text = await panelText(site)();
+  expect(text, what).not.toContain(NOTE_LINES[1]);
+  expect(text, what).not.toContain('docs.example.test');
+}
+
+/**
+ * Security review M1 and code review M4: a hover the page causes opens nothing. The page scrolls
+ * the note under a resting pointer (the browser then says the pointer is over it, with no move);
+ * and with every pointerout stopped at the window, a pointer that only crosses the note leaves
+ * no wait behind that opens the card.
+ */
+async function expectNoPageHover(site: Page): Promise<void> {
+  const note = await pieceBox(site, 'panel', 'ro-note-open');
+  const x = note.left + 20;
+  const parked = note.top - 30;
+  await site.mouse.move(x, parked);
+  await site.evaluate(
+    (by) => {
+      window.scrollBy(0, by);
+    },
+    (note.top + note.bottom) / 2 - parked,
+  );
+  await expect.poll(() => pieceMatches(site, 'panel', 'ro-note-open', ':hover')).toBe(true);
+  await expectNoCard(site, 'the note scrolled under a resting pointer');
+  await site.evaluate(() => {
+    window.scrollTo(0, 0);
+    window.addEventListener(
+      'pointerout',
+      (event) => {
+        event.stopPropagation();
+      },
+      true,
+    );
+  });
+  const moved = await pieceBox(site, 'panel', 'ro-note-open');
+  await site.mouse.move(x, moved.top - 20);
+  await site.mouse.move(x, moved.bottom + 40, { steps: 3 });
+  await expectNoCard(site, 'a pointer that crossed the note, its pointerout stopped');
 }
 
 test('draws the panel and the stars toolbar in the flex rows of the logged-in layouts', async ({
@@ -191,13 +265,16 @@ test('draws the panel and the stars toolbar in the flex rows of the logged-in la
   const note = await pieceBox(site, 'panel', 'ro-note-open');
   expect(Math.abs(note.left - brand.left)).toBeLessThanOrEqual(1);
 
-  // D60: the card opens on a hover, in the top layer; a chip opens its link in a new tab.
-  await expectNoteCard(site);
+  // D60: the card opens on a hover, in the top layer, and closes; a chip opens its link in a new
+  // tab; a hover the page causes opens nothing (the last check: it leaves a pointerout blocker).
+  await expectHoverCard(site);
+  await expectCardCloses(site);
   const label = createTranslator('en')('inject.links.open', { title: LINKS[0].title });
   const [tab] = await Promise.all([context.waitForEvent('page'), clickButton(site, label)]);
   await tab.waitForLoadState();
   expect(tab.url()).toBe(LINKS[0].url);
   await tab.close();
+  await expectNoPageHover(site);
 
   // The stars tab: the toolbar goes before the row, as wide as the frame, 54px high.
   await site.goto(STARS);
