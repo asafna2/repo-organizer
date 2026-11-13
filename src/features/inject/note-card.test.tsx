@@ -78,11 +78,14 @@ describe('the note card on a click', () => {
       name: named(CARD_LINK),
     });
     link.focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
 
     fireEvent.keyDown(link, { key: 'Escape' });
 
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(note);
+    // Code review L5: giving the focus back moves no page.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it('keeps its text out of the page while it is closed', async () => {
@@ -299,6 +302,32 @@ describe('where the note card is drawn', () => {
       fireEvent.click(note);
       unmount();
       expect(hide).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'showPopover');
+      Reflect.deleteProperty(HTMLElement.prototype, 'hidePopover');
+    }
+  });
+
+  // Code review L3: a popover the browser refuses to show stays hidden while the note says the
+  // card is open; the card then goes to the panel instead.
+  it('draws the card in the panel when the top layer refuses it', async () => {
+    const show = vi.fn(() => {
+      throw new DOMException('Not allowed here', 'NotSupportedError');
+    });
+    // eslint-disable-next-line functional/immutable-data -- jsdom has no Popover API: play one.
+    Object.defineProperties(HTMLElement.prototype, {
+      showPopover: { value: show, configurable: true },
+      hidePopover: { value: vi.fn(), configurable: true },
+    });
+    try {
+      panelWith(DRAWN);
+      const note = await findNote();
+      fireEvent.click(note);
+
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('.ro-note-card')?.hasAttribute('popover')).toBe(false);
+      expect(card()).not.toBeNull();
+      expect(note.getAttribute('aria-expanded')).toBe('true');
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, 'showPopover');
       Reflect.deleteProperty(HTMLElement.prototype, 'hidePopover');

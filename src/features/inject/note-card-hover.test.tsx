@@ -126,6 +126,20 @@ describe('the note card on a hover', () => {
     expect(card()).toBeNull();
     expect(note.getAttribute('aria-expanded')).toBe('false');
   });
+
+  // Code review L8: selecting text in the card drags the pointer out of it, a button held.
+  it('stays when the pointer leaves with a button held, as a text selection does', async () => {
+    panelWith(DRAWN);
+    const note = await findNote();
+    vi.useFakeTimers();
+    hover(note);
+    wait(250);
+
+    fireEvent.pointerLeave(openCard(), { pointerType: 'mouse', buttons: 1 });
+    wait(500);
+
+    expect(card()).not.toBeNull();
+  });
 });
 
 // Security review M1 and code review M4: a hover the page causes, or one that stops being a hover

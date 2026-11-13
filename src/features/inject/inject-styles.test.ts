@@ -336,4 +336,9 @@ describe('the note row and the note card (D60)', () => {
     expect(INJECT_CSS).not.toMatch(/\.ro-note-open:hover/u);
     expect(declarationsOf('.ro-card-status:not(:empty)')).toContain('margin-block-start: 8px');
   });
+
+  // Code review L8: a wheel at the end of a card that scrolls scrolls no page, which closes it.
+  it('keeps the scroll of the card in the card', () => {
+    expect(declarationsOf('.ro-note-card')).toContain('overscroll-behavior: contain');
+  });
 });
