@@ -101,8 +101,11 @@ export async function pieceFrames(page: Page, kind: string): Promise<readonly Pi
   });
 }
 
-/** Clicks, with the mouse, the button inside an injected piece named by `label` or by its text. */
-export async function clickButton(page: Page, label: string): Promise<void> {
+/** The middle of the button inside an injected piece named by `label` or by its text, on screen. */
+async function buttonPoint(
+  page: Page,
+  label: string,
+): Promise<{ readonly x: number; readonly y: number }> {
   const root = await documentTree(page);
   const button = allNodes(root).find(
     (node) =>
@@ -122,9 +125,53 @@ export async function clickButton(page: Page, label: string): Promise<void> {
     if (quad === undefined) {
       throw new Error(`The injected button "${label}" is not on screen.`);
     }
-    const x = ((quad[0] ?? 0) + (quad[4] ?? 0)) / 2;
-    const y = ((quad[1] ?? 0) + (quad[5] ?? 0)) / 2;
-    await page.mouse.click(x, y);
+    return { x: ((quad[0] ?? 0) + (quad[4] ?? 0)) / 2, y: ((quad[1] ?? 0) + (quad[5] ?? 0)) / 2 };
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/** Clicks, with the mouse, the button inside an injected piece named by `label` or by its text. */
+export async function clickButton(page: Page, label: string): Promise<void> {
+  const { x, y } = await buttonPoint(page, label);
+  await page.mouse.click(x, y);
+}
+
+/**
+ * D60: moves the mouse onto the button named by `label` or by its text, as a person does: the
+ * pointer events are trusted. Playwright's own hover is instant, so a spec waits for any intent.
+ */
+export async function hoverButton(page: Page, label: string): Promise<void> {
+  const { x, y } = await buttonPoint(page, label);
+  await page.mouse.move(x, y, { steps: 4 });
+}
+
+/** D60: whether the first element with `className` in a `kind` piece matches `selector`. */
+export async function pieceMatches(
+  page: Page,
+  kind: string,
+  className: string,
+  selector: string,
+): Promise<boolean> {
+  const root = await documentTree(page);
+  const [element] = hostsOf(root, kind)
+    .flatMap((host) => inside(host).flatMap(allNodes))
+    .filter((node) => hasClass(node, className));
+  if (element === undefined) {
+    throw new Error(`No .${className} in an injected ${kind}.`);
+  }
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { object } = (await cdp.send('DOM.resolveNode', {
+      backendNodeId: element.backendNodeId,
+    })) as { readonly object: { readonly objectId: string } };
+    const { result } = (await cdp.send('Runtime.callFunctionOn', {
+      objectId: object.objectId,
+      functionDeclaration: 'function (selector) { return this.matches(selector); }',
+      arguments: [{ value: selector }],
+      returnByValue: true,
+    })) as { readonly result: { readonly value: boolean } };
+    return result.value;
   } finally {
     await cdp.detach();
   }

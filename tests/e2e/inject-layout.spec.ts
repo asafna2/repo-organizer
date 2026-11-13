@@ -4,11 +4,16 @@
 // of its repositories in the library), in English and in Hebrew, so a page script that reads the
 // host's size learns nothing (D56). At a width of 400px they take two lines of a fixed 76px: the
 // state keeps a line of its own instead of a few letters, and the Hide button stays whole. D59
-// (try-out 2026-11-12): the head also holds the folders, tags and note flag of its repository and
-// the actions of its state, and the closed panel is its head alone: 38px and its two borders,
-// with 8px above and below (94px at 400px). Security review R5-L4: the same box with a full
-// summary (a 100-letter folder, five tags, "+N", a note) and for a refused state; code review M4:
-// the note flag and "+N" stay whole inside the head at both widths.
+// (try-out 2026-11-12): the head also holds the folders and tags of its repository and the
+// actions of its state, and the closed panel is its head alone: 38px and its two borders, with 8px
+// above and below (94px at 400px). Security review R5-L4: the same box with a full summary (a
+// 100-letter folder, five tags, "+N") and for a refused state; code review M4: "+N" stays whole
+// inside the head at both widths. D60 (2026-11-13, the user's choice B+D): a repository in the
+// library with a note or links gets a second row of a fixed 30px under its head, so its host is
+// 86px high (124px at 400px), whatever the row says; without them, outside the library and for a
+// refused state it stays 56px (94px). The row's "+N" stays whole, and at 400px the note keeps
+// about 40% of the room it shares with the chips, which shrink first. The user accepted that the
+// host's height says whether the repository has a note or links.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator, type Translate } from '../../src/shared/i18n/translate';
@@ -27,13 +32,23 @@ const REPO_PATH = '/example-org/atlas-00000';
 // The mock's toolkit-001 is the viewer's own fork; its upstream is example-org's.
 const FORK_PATH = '/example-user/toolkit-001';
 const UPSTREAM_PATH = '/example-org/toolkit-001';
+// D60: starred repositories of the mock with links and no note, and with nothing on them.
+const LINKS_PATH = '/example-org/beacon-00001';
+const PLAIN_PATH = '/example-org/compass-00002';
+const PAGES = [REPO_PATH, FORK_PATH, UPSTREAM_PATH, LINKS_PATH, PLAIN_PATH];
 const PROBE = /^\/example-org\/probe-\d+$/u;
 const TEAM_PAGE = `${GITHUB}/orgs/${TEAM_OWNER}/repositories`;
 const ORG_PAGE = `${GITHUB}/orgs/example-org/repositories`;
 const NARROW = { width: 400, height: 900 };
 const WIDE = { width: 1280, height: 720 };
 
-/** A full summary: a folder of 100 letters, five tags (one of 40), a note; the head draws 4. */
+const FULL_NOTE =
+  'A note on atlas that says at some length what the repository does and why it was kept, ' +
+  'so that the note row cuts it';
+/**
+ * A full summary: a folder of 100 letters, five tags (one of 40), a long note and four links; the
+ * head draws 4 items, the note row the first line of the note and 3 links (D60).
+ */
 const FULL = {
   fullName: REPO_PATH.slice(1),
   folders: ['A folder whose name goes on and on '.repeat(3).slice(0, 100)],
@@ -44,7 +59,13 @@ const FULL = {
     'to-try',
     'zz',
   ],
-  note: 'A note on atlas.',
+  note: `${FULL_NOTE}\nA second line.`,
+  links: [
+    { url: 'https://docs.example.test/atlas/guide', title: 'The guide of atlas, in full detail' },
+    { url: 'https://chat.example.test/share/atlas', title: 'Research chat' },
+    { url: 'https://drive.example.test/file/d/atlas', title: 'Spec' },
+    { url: 'https://four.example.test/atlas', title: 'Fourth' },
+  ],
 } as const;
 /** The user's own case at 400px: one folder, two tags and a note (code review M4). */
 const SMALL = {
@@ -52,6 +73,17 @@ const SMALL = {
   folders: ['Research'],
   tags: ['agents', 'self-hosted'],
   note: 'A note on the fork.',
+} as const;
+/** D60: links and no note; the note row draws the chips alone. */
+const LINKS_ONLY = {
+  fullName: LINKS_PATH.slice(1),
+  folders: [],
+  tags: [],
+  note: null,
+  links: [
+    { url: 'https://docs.example.test/beacon', title: 'Beacon docs' },
+    { url: 'https://chat.example.test/share/beacon', title: 'Beacon chat' },
+  ],
 } as const;
 
 let github: MockGitHub | null = null;
@@ -65,7 +97,7 @@ test.afterAll(async () => {
 });
 
 function pageFor(url: URL): string | null {
-  if ([REPO_PATH, FORK_PATH, UPSTREAM_PATH].includes(url.pathname) || PROBE.test(url.pathname)) {
+  if (PAGES.includes(url.pathname) || PROBE.test(url.pathname)) {
     return renamed(fixture('repo-page'), { 'example-user/Hello-World': url.pathname.slice(1) });
   }
   if (url.pathname === `/orgs/${TEAM_OWNER}/repositories`) {
@@ -86,6 +118,8 @@ interface Visit {
   readonly state?: readonly string[];
   /** D59: the parts of the head's summary that must stay whole (code review M4). */
   readonly whole?: readonly string[];
+  /** D60: the closed panel has a note row (a note or links), and its "+N" of links if any. */
+  readonly row?: 'note' | 'links' | 'note-and-more';
 }
 
 /** `translate` without the isolation marks around each parameter, as pieceTexts reads text. */
@@ -100,23 +134,25 @@ function visits(translate: Translate): {
 } {
   const t = plainly(translate);
   const behind = t('fork.behind', { count: 2 });
-  const [inLibrary, hasNote] = [t('inject.state.inLibrary'), t('inject.summary.hasNote')];
+  const inLibrary = t('inject.state.inLibrary');
+  const note = (line: string) => `${t('inject.badge.note')} ${line}`;
   const more = t('inject.summary.more', { count: 2 });
   const yourFork = t('inject.state.yourFork', { status: behind });
   const panels: readonly Visit[] = [
     {
       url: `${GITHUB}${REPO_PATH}`,
       kind: 'panel',
-      says: [hasNote, more],
+      says: [note(FULL_NOTE), more],
       state: [inLibrary],
-      whole: ['ro-note-flag', 'ro-more'],
+      whole: ['ro-more'],
+      row: 'note-and-more',
     },
     {
       url: `${GITHUB}${FORK_PATH}`,
       kind: 'panel',
-      says: [hasNote],
+      says: [note(SMALL.note)],
       state: [inLibrary, behind],
-      whole: ['ro-note-flag'],
+      row: 'note',
     },
     {
       url: `${GITHUB}${UPSTREAM_PATH}`,
@@ -124,6 +160,14 @@ function visits(translate: Translate): {
       says: [],
       state: [t('inject.state.notInLibrary'), yourFork],
     },
+    {
+      url: `${GITHUB}${LINKS_PATH}`,
+      kind: 'panel',
+      says: ['Beacon docs', 'Beacon chat'],
+      state: [inLibrary],
+      row: 'links',
+    },
+    { url: `${GITHUB}${PLAIN_PATH}`, kind: 'panel', says: [], state: [inLibrary] },
   ];
   const bars: readonly Visit[] = [
     { url: TEAM_PAGE, kind: 'toolbar', says: [t('inject.owner.count', { count: 0, total: 4 })] },
@@ -178,7 +222,7 @@ function within(inner: InnerBox, outer: InnerBox): boolean {
   );
 }
 
-/** M4: the note flag and "+N" lie whole inside the summary, which lies inside the head. */
+/** M4: "+N" lies whole inside the summary, which lies inside the head. */
 async function expectWhole(site: Page, visit: Visit): Promise<void> {
   if (visit.whole === undefined) {
     return;
@@ -191,6 +235,36 @@ async function expectWhole(site: Page, visit: Visit): Promise<void> {
     const part = await pieceBox(site, 'panel', className);
     expect(within(part, summary), `${visit.url}: .${className} inside the summary`).toBe(true);
     expect(part.cut, `${visit.url}: .${className} not cut`).toBe(false);
+  }
+}
+
+/**
+ * D60: the note row lies under the head inside the panel, 30px high; its "+N" of links is whole;
+ * at 400px (`narrow`) the note keeps about 40% of the room it shares with the chips. A panel
+ * without a note row draws none.
+ */
+async function expectNoteRow(site: Page, visit: Visit, narrow: boolean): Promise<void> {
+  await sizeOf(site, visit);
+  const rows = await partTexts(site, 'panel', 'ro-note-row');
+  if (visit.row === undefined) {
+    expect(rows, `${visit.url}: no note row`).toEqual([]);
+    return;
+  }
+  const [panel, head, row] = await Promise.all(
+    ['ro-panel', 'ro-panel-head', 'ro-note-row'].map((name) => pieceBox(site, 'panel', name)),
+  );
+  expect(Math.round(row?.height ?? 0), `${visit.url}: the note row's height`).toBe(30);
+  expect(row !== undefined && panel !== undefined && within(row, panel)).toBe(true);
+  expect(row?.top ?? 0, `${visit.url}: the note row under the head`).toBeGreaterThanOrEqual(
+    (head?.bottom ?? 0) - 0.5,
+  );
+  if (visit.row === 'note-and-more' && row !== undefined) {
+    const more = await pieceBox(site, 'panel', 'ro-links-more');
+    expect(within(more, row) && !more.cut, `${visit.url}: the row's "+N" whole`).toBe(true);
+    const note = await pieceBox(site, 'panel', 'ro-note-open');
+    const links = await pieceBox(site, 'panel', 'ro-note-links');
+    const share = note.width / (note.width + links.width);
+    expect(share, `${visit.url}: the note's share of the row`).toBeGreaterThan(narrow ? 0.35 : 0.5);
   }
 }
 
@@ -247,6 +321,7 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
   }
   await seedOrganized(worker, FULL);
   await seedOrganized(worker, SMALL);
+  await seedOrganized(worker, LINKS_ONLY);
   const site = await context.newPage();
   await site.setViewportSize(WIDE);
   const english = visits(createTranslator('en'));
@@ -261,25 +336,32 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
     await expect.poll(parts, { timeout: 3000 }).toEqual(forkVisit.state);
   }).toPass({ timeout: 30_000 });
 
-  // LOW-12: one size for the three states of the panel, and for both owner bars.
+  // LOW-12: one width for every panel, and one size for both owner bars. D59: no band under the
+  // closed head (it was 74px): 8 + 1 + 38 + 1 + 8 = 56. D60: a note row adds its 30px, whatever
+  // it says: 86 for a note, for links alone, and for both.
+  const heights = (sizes: readonly Size[]) => sizes.map((size) => size.height);
   const panels = await sizesOf(site, english.panels);
   const bars = await sizesOf(site, english.bars);
-  expect(panels).toEqual(panels.map(() => panels[0]));
+  expect(new Set(panels.map((size) => size.width)).size).toBe(1);
+  expect(heights(panels)).toEqual(english.panels.map((visit) => (visit.row ? 86 : 56)));
   expect(bars).toEqual(bars.map(() => bars[0]));
-  // D59: no band under the closed head (it was 74px): 8 + 1 + 38 + 1 + 8.
-  expect(panels[0]?.height).toBe(56);
   for (const visit of english.panels) {
     await expectWhole(site, visit);
+    await expectNoteRow(site, visit, false);
   }
 
-  // M2: two lines of a fixed height at 400px, the Hide button whole, the state on its own line.
+  // M2: two lines of a fixed height at 400px, the Hide button whole, the state on its own line;
+  // D60: the note row keeps its 30px under the 76px head (8 + 1 + 76 + 30 + 1 + 8 = 124).
   await site.setViewportSize(NARROW);
   const narrowPanels = await sizesOf(site, english.panels);
-  expect(narrowPanels).toEqual(narrowPanels.map(() => narrowPanels[0]));
-  expect(narrowPanels[0]?.height).toBe(94);
+  expect(new Set(narrowPanels.map((size) => size.width)).size).toBe(1);
+  expect(heights(narrowPanels)).toEqual(english.panels.map((visit) => (visit.row ? 124 : 94)));
   for (const visit of [...english.panels, ...english.bars]) {
     await expectNarrowRow(site, visit);
     await expectWhole(site, visit);
+  }
+  for (const visit of english.panels) {
+    await expectNoteRow(site, visit, true);
   }
 
   // The same sizes in Hebrew, where every text is another length.
@@ -295,8 +377,13 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
     await expectWhole(site, visit);
   }
 
-  // R5-L4: a refused state, in a tab of its own, has the same box at both widths.
+  // R5-L4: a refused state, in a tab of its own, has the box of a panel without a note row at
+  // both widths (D60: no summary, so no row).
+  const plain = english.panels.findIndex((visit) => visit.url.endsWith(PLAIN_PATH));
   const probe = await context.newPage();
   await probe.setViewportSize(WIDE);
-  expect(await refusedSizes(probe, createTranslator('he'))).toEqual([panels[0], narrowPanels[0]]);
+  expect(await refusedSizes(probe, createTranslator('he'))).toEqual([
+    panels[plain],
+    narrowPanels[plain],
+  ]);
 });

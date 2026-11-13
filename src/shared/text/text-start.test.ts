@@ -2,7 +2,7 @@
 // keeps a character whole: half of a surrogate pair would reach the page as a broken glyph, and the
 // answer's schema counts UTF-16 units, so a cut by code points could pass its limit.
 import { describe, expect, it } from 'vitest';
-import { textStart } from './text-start';
+import { firstLine, textStart } from './text-start';
 
 describe('textStart', () => {
   it('gives a short text whole, with its line breaks', () => {
@@ -21,5 +21,19 @@ describe('textStart', () => {
     expect(start).toBe('x'.repeat(499));
     expect(start.length).toBeLessThanOrEqual(500);
     expect(textStart(`${'x'.repeat(498)}\u{1F600}`, 500)).toBe(`${'x'.repeat(498)}\u{1F600}`);
+  });
+});
+
+// D60: the note row shows the first line of the note that says something.
+describe('firstLine', () => {
+  it('gives the first line that has more than white space, trimmed', () => {
+    expect(firstLine('First line\nSecond line')).toBe('First line');
+    expect(firstLine('\n \t\n  The real start  \r\nmore')).toBe('The real start');
+  });
+
+  it('gives a text of one line whole, and nothing for white space only', () => {
+    expect(firstLine('One line only')).toBe('One line only');
+    expect(firstLine(' \n\t\r\n ')).toBe('');
+    expect(firstLine('')).toBe('');
   });
 });

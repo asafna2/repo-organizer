@@ -1,10 +1,12 @@
 // D59 (try-out 2026-11-12, the user's choice): the head of a repository page's panel says at once
 // what the library holds. In the library: the state chip, the folders and the tags in one row (at
-// most four, then "+N"), "Has a note", "Edit in dashboard", "Show details" and Hide; the note
-// itself waits for the click (D56). Outside the library: "Not in your library", "Save in
-// extension" (behind the visibility gate) and Hide, with no details; once saved, the head turns
-// to the library's and the details open at once. While the state is unknown, the head keeps the
-// details toggle, so a refused or late state never locks the details away.
+// most four, then "+N"), "Edit in dashboard", "Show details" and Hide. D60 (2026-11-13): the note
+// has a row of its own under the head (RepoNoteRow.test.tsx), so the head no longer says "Has a
+// note"; editing the note still waits for "Show details". Outside the library: "Not in your
+// library", "Save in extension" (behind the visibility gate) and Hide, with no details; once
+// saved, the head turns to the library's and the details open at once. While the state is
+// unknown, the head keeps the details toggle, so a refused or late state never locks the details
+// away.
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -69,7 +71,7 @@ function typesSent(send: SendMock): readonly string[] {
 }
 
 describe('the head of a repository in the library', () => {
-  it('shows the state chip, the folders, the tags and that there is a note, at once', async () => {
+  it('shows the state chip, the folders and the tags at once, and the note in its own row', async () => {
     const { send } = panelWith(ORGANIZED);
 
     await vi.waitFor(() => {
@@ -78,8 +80,9 @@ describe('the head of a repository in the library', () => {
     const text = plain(head().textContent);
     expect(text).toContain('In your library');
     expect(text).toContain('self-hosted');
-    expect(text).toContain('Has a note');
-    expect(document.body.textContent).not.toContain(NOTE);
+    expect(text).not.toContain('Has a note');
+    expect(text).not.toContain(NOTE);
+    expect(plain(head().nextElementSibling?.textContent)).toContain(NOTE);
     expect(headButtons()).toEqual(['Edit in dashboard', 'Show details', '']);
     expect(typesSent(send)).toEqual(['annotations/state']);
   });
@@ -96,12 +99,13 @@ describe('the head of a repository in the library', () => {
     const summary = head().querySelector('.ro-summary');
     expect(summary?.getAttribute('role')).toBe('group');
     expect(summary?.getAttribute('aria-label')).toBe('Folders and tags');
-    expect(plain(summary?.textContent)).toBe('Has a noteFolder: Researchself-hosted');
+    expect(plain(summary?.textContent)).toBe('Folder: Researchself-hosted');
+    expect(head().querySelector('.ro-note-flag')).toBeNull();
   });
 
-  // Code review M4: the row is cut at its end, so the note flag comes first and "+N" sits outside
-  // the names that may be cut; both stay whole whatever the width.
-  it('keeps the note flag first and "+N" out of the names that may be cut', async () => {
+  // Code review M4: the row is cut at its end, so "+N" sits outside the names that may be cut and
+  // stays whole whatever the width.
+  it('keeps "+N" out of the names that may be cut', async () => {
     panelWith(
       libraryStateOf({ summary: { ...(ORGANIZED.summary ?? summaryStateOf()), moreCount: 3 } }),
     );
@@ -111,7 +115,7 @@ describe('the head of a repository in the library', () => {
       expect(found).not.toBeNull();
       return found;
     });
-    expect(summary?.firstElementChild?.classList.contains('ro-note-flag')).toBe(true);
+    expect(summary?.firstElementChild?.classList.contains('ro-summary-items')).toBe(true);
     expect(summary?.querySelector('.ro-summary-items')?.childElementCount).toBe(2);
     expect(summary?.querySelector('.ro-summary-items .ro-more')).toBeNull();
     expect(summary?.lastElementChild?.classList.contains('ro-more')).toBe(true);
@@ -155,7 +159,7 @@ describe('the head of a repository in the library', () => {
     expect(typesSent(send)).not.toContain('dashboard/open');
   });
 
-  it('shows the note only after Show details', async () => {
+  it('opens the editor of the note only after Show details', async () => {
     panelWith(ORGANIZED);
     fireEvent.click(await screen.findByRole('button', { name: 'Show details' }));
 

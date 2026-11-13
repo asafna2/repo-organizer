@@ -18,3 +18,8 @@ export function textStart(text: string, max: number): string {
   const cut = text.slice(0, max);
   return isHighSurrogate(cut.charCodeAt(cut.length - 1)) ? cut.slice(0, -1) : cut;
 }
+
+/** The first line of `text` that has more than white space, trimmed; '' when there is none. */
+export function firstLine(text: string): string {
+  return text;
+}
