@@ -32,7 +32,9 @@ afterEach(() => {
 });
 
 describe('the note card on a click', () => {
-  it('toggles on a click of the note, also from the keyboard (Enter and Space click a button)', async () => {
+  // Code review L12: a click without a pointer (`detail: 0`), as the browser sends for Enter and
+  // Space on a button; jsdom makes no click of a key itself.
+  it('toggles on a click of the note, also one without a pointer', async () => {
     panelWith(DRAWN);
     const note = await findNote();
 
@@ -221,6 +223,16 @@ describe('what closes the note card', () => {
 
     fireEvent.click(note);
     fireEvent(window, new Event('resize'));
+    expect(card()).toBeNull();
+  });
+
+  // Code review L12: a move back or forward in the history leaves the page the card belongs to.
+  it('closes on a move back or forward in the history', async () => {
+    panelWith(DRAWN);
+    fireEvent.click(await findNote());
+
+    fireEvent(window, new PopStateEvent('popstate'));
+
     expect(card()).toBeNull();
   });
 
