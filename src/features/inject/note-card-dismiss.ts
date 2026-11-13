@@ -4,9 +4,10 @@
 // listener on the document sees a press inside it retargeted to the host and cannot tell the card
 // from the head: the root's own listener judges those, the document's only the presses outside
 // the host. Key events stop at the shadow root (mount.ts, code review H2), so Escape is heard
-// there, and on the document while the focus is elsewhere in the page. The window's scroll
-// listener does not capture, so a scroll inside the card (it scrolls when it is taller than the
-// room under the note) leaves it open.
+// there, and on the document while the focus is elsewhere in the page; code review L4: the
+// document hears it as it comes down (capture), so a handler of the page that stops it on its way
+// up keeps no card open. The window's scroll listener does not capture, so a scroll inside the
+// card (it scrolls when it is taller than the room under the note) leaves it open.
 
 type Listener = readonly [
   target: EventTarget | null,
@@ -54,7 +55,7 @@ export function listenForDismiss({ button, card, close }: CardDismiss): () => vo
     [root, 'pointerdown', closeUnless(() => [button, card()]), true],
     [page, 'pointerdown', closeUnless(() => [host]), true],
     [root, 'keydown', onKey, false],
-    [page, 'keydown', onKey, false],
+    [page, 'keydown', onKey, true],
     [view, 'resize', close, false],
     [view, 'scroll', close, false],
     [view, 'popstate', close, false],
