@@ -142,6 +142,7 @@ export function RepoNoteRow({
           place={card.place}
           summary={summary}
           cardRef={cardRef}
+          noteRef={buttonRef}
           onPointerEnter={card.enterCard}
           onPointerLeave={card.leave}
           onOpen={openLink}

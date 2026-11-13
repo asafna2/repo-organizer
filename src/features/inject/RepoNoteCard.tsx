@@ -29,31 +29,55 @@ export interface RepoNoteCardProps {
   readonly place: CardPlace;
   readonly summary: LibrarySummary;
   readonly cardRef: RefObject<HTMLDivElement | null>;
+  /** The note button, which gets back a focus that was inside the card as the card closes. */
+  readonly noteRef: RefObject<HTMLButtonElement | null>;
   readonly onPointerEnter: (event: PointerEvent) => void;
   readonly onPointerLeave: (event: PointerEvent) => void;
   readonly onOpen: OpenLink;
 }
 
-/** Shows the card in the top layer while it is drawn there, and hides it as it leaves. */
-function usePopover(ref: RefObject<HTMLElement | null>, layered: boolean): void {
+/** Whether the focus is inside `element`, in its own document or shadow root. */
+function holdsFocus(element: HTMLElement): boolean {
+  const root = element.getRootNode();
+  const active = root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
+  return active !== null && element.contains(active);
+}
+
+/**
+ * Shows the card in the top layer while it is drawn there; as it leaves (still in the page), a
+ * focus inside it goes back to the note, and it leaves the top layer.
+ */
+function useCardLayer(
+  ref: RefObject<HTMLElement | null>,
+  noteRef: RefObject<HTMLElement | null>,
+  layered: boolean,
+): void {
   useLayoutEffect(() => {
     const element = ref.current;
-    if (element === null || !layered) {
+    const note = noteRef.current;
+    if (element === null) {
       return undefined;
     }
-    try {
-      element.showPopover();
-    } catch {
-      // Shown already, or out of the document: nothing to show.
+    if (layered) {
+      try {
+        element.showPopover();
+      } catch {
+        // Shown already, or out of the document: nothing to show.
+      }
     }
     return () => {
+      if (holdsFocus(element)) {
+        note?.focus();
+      }
       try {
-        element.hidePopover();
+        if (layered) {
+          element.hidePopover();
+        }
       } catch {
         // Hidden already, or out of the document: nothing to hide.
       }
     };
-  }, [ref, layered]);
+  }, [ref, noteRef, layered]);
 }
 
 function CardNote({ text, cut }: { readonly text: string; readonly cut: boolean }): ReactElement {
@@ -116,9 +140,9 @@ function CardLinks({ summary, onOpen }: Pick<RepoNoteCardProps, 'summary' | 'onO
 
 export function RepoNoteCard(props: RepoNoteCardProps): ReactElement {
   const { t } = useT();
-  const { place, summary, cardRef, onOpen } = props;
+  const { place, summary, cardRef, noteRef, onOpen } = props;
   const layered = place.layer === 'top';
-  usePopover(cardRef, layered);
+  useCardLayer(cardRef, noteRef, layered);
   const { noteStart, links } = summary;
   return (
     <div
