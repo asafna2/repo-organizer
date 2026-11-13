@@ -3,6 +3,8 @@ import { FOLDER_NAME_MAX } from '@/features/folders/folder-name';
 import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import {
   SUMMARY_ITEMS_MAX,
+  SUMMARY_LINKS_MAX,
+  SUMMARY_NOTE_MAX,
   annotationSummarySchema,
   injectMessages,
   injectSettingsSchema,
@@ -102,8 +104,8 @@ describe('the inject messages (Phase 7)', () => {
   });
 
   // D59 (try-out 2026-11-12) and security review R5-M1: the closed head shows at most four folders
-  // and tags and says how many more there are and that there is a note; the answer has room for
-  // nothing more: no other name, and never the note.
+  // and tags and says how many more there are; the answer has room for nothing more: no other
+  // name, and never the whole note (D60: only its start, below).
   it('give the library state a summary of what the head draws, and nothing more', () => {
     const { response } = injectMessages['annotations/state'];
     const summary = {
@@ -112,7 +114,10 @@ describe('the inject messages (Phase 7)', () => {
         { kind: 'tag', id: 'tag-1', name: 'self-hosted', color: 'mint' },
       ],
       moreCount: 3,
-      hasNote: true,
+      noteStart: null,
+      noteCut: false,
+      links: [],
+      linkCount: 0,
     };
     const state = { inLibrary: true, fork: null, upstreamFork: null, summary };
     const tags = (count: number) =>
@@ -134,6 +139,46 @@ describe('the inject messages (Phase 7)', () => {
     expect(response.safeParse(withSummary({ note: 'A private note' })).success).toBe(false);
     expect(response.safeParse(withSummary({ items: [long] })).success).toBe(false);
     expect(response.safeParse({ ...state, notePreview: 'A private' }).success).toBe(false);
+    expect(response.safeParse(withSummary({ hasNote: true })).success).toBe(false);
+  });
+
+  // D60 (2026-11-13, the user's choice B+D): the note row and the note card draw the first 500
+  // characters of the note and up to three links of the page's repository, each by its id, host
+  // and title. Security review M1: never a link's URL, path or query.
+  it('give the note row the start of the note and three links, never a URL (D60)', () => {
+    const { response } = injectMessages['annotations/state'];
+    const link = (id: string) => ({ id, host: 'docs.example.test', title: 'Docs' });
+    const summary = {
+      items: [],
+      moreCount: 0,
+      noteStart: 'x'.repeat(SUMMARY_NOTE_MAX),
+      noteCut: true,
+      links: [link('l-1'), link('l-2'), link('l-3')],
+      linkCount: 7,
+    };
+    const state = { inLibrary: true, fork: null, upstreamFork: null, summary };
+    const withSummary = (change: object) => ({ ...state, summary: { ...summary, ...change } });
+    const withLink = (change: object) => withSummary({ links: [{ ...link('l-1'), ...change }] });
+
+    expect(SUMMARY_NOTE_MAX).toBe(500);
+    expect(SUMMARY_LINKS_MAX).toBe(3);
+    expect(response.safeParse(state).success).toBe(true);
+    expect(response.safeParse(withSummary({ noteStart: null, noteCut: false })).success).toBe(true);
+    expect(response.safeParse(withSummary({ noteStart: 'x'.repeat(501) })).success).toBe(false);
+    expect(response.safeParse(withSummary({ noteStart: '' })).success).toBe(false);
+    expect(response.safeParse(withSummary({ links: [link('a'), ...summary.links] })).success).toBe(
+      false,
+    );
+    expect(response.safeParse(withLink({ url: 'https://docs.example.test/a?b=c' })).success).toBe(
+      false,
+    );
+    expect(response.safeParse(withLink({ path: '/private/path' })).success).toBe(false);
+    for (const host of ['docs.example.test/private', 'docs.example.test?share=1', 'a b']) {
+      expect(response.safeParse(withLink({ host })).success, host).toBe(false);
+    }
+    expect(response.safeParse(withLink({ host: '[::1]' })).success).toBe(true);
+    expect(response.safeParse(withLink({ title: 'x'.repeat(201) })).success).toBe(false);
+    expect(response.safeParse(withSummary({ linkCount: 51 })).success).toBe(false);
   });
 
   // Code review L7 (2026-11-12): the folder name limit of the store and of the messages is one.

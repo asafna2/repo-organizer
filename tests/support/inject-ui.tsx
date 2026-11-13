@@ -45,9 +45,21 @@ export function summaryOf(overrides: Partial<AnnotationSummary> = {}): Annotatio
   };
 }
 
-/** The summary of a repository in the library with nothing on it, with `overrides` (D59). */
+/**
+ * The summary of a repository in the library with nothing on it, with `overrides` (D59; D60: no
+ * note start and no links).
+ */
 export function summaryStateOf(overrides: Partial<LibrarySummary> = {}): LibrarySummary {
-  return { items: [], moreCount: 0, hasNote: false, ...overrides };
+  return {
+    items: [],
+    moreCount: 0,
+    hasNote: false,
+    noteStart: null,
+    noteCut: false,
+    links: [],
+    linkCount: 0,
+    ...overrides,
+  };
 }
 
 /**

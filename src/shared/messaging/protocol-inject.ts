@@ -128,6 +128,19 @@ export const summaryItemSchema = z.discriminatedUnion('kind', [
 ]);
 export type SummaryItem = z.output<typeof summaryItemSchema>;
 
+/** D60: the beginning of the note that the note row and the note card of the panel draw. */
+export const SUMMARY_NOTE_MAX = 500;
+/** D60: how many links of the page's repository the note row and the note card draw. */
+export const SUMMARY_LINKS_MAX = 3;
+
+/** D60: a link as the note row and the note card draw it (a typed stub until the feature). */
+export const summaryLinkSchema = z.object({
+  id: recordIdSchema,
+  host: z.string(),
+  title: z.string(),
+});
+export type SummaryLink = z.output<typeof summaryLinkSchema>;
+
 /**
  * D59 (try-out 2026-11-12, the user's choice): what the closed head draws of a repository in the
  * library. R5-M1: only what it draws: the first folders and tags, how many more there are (never
@@ -137,6 +150,10 @@ export const librarySummarySchema = z.strictObject({
   items: z.array(summaryItemSchema).max(SUMMARY_ITEMS_MAX).readonly(),
   moreCount: z.number().int().min(0).max(SUMMARY_MORE_MAX),
   hasNote: z.boolean(),
+  noteStart: z.string().nullable(),
+  noteCut: z.boolean(),
+  links: z.array(summaryLinkSchema).readonly(),
+  linkCount: z.number().int().min(0),
 });
 export type LibrarySummary = z.output<typeof librarySummarySchema>;
 

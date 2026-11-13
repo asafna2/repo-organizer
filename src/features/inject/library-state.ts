@@ -64,6 +64,10 @@ async function summaryOf(db: RepoOrganizerDb, repoId: number): Promise<LibrarySu
     items: items.slice(0, SUMMARY_ITEMS_MAX),
     moreCount: Math.min(Math.max(items.length - SUMMARY_ITEMS_MAX, 0), SUMMARY_MORE_MAX),
     hasNote: note !== undefined && isLive(note) && note.body.trim() !== '',
+    noteStart: null,
+    noteCut: false,
+    links: [],
+    linkCount: 0,
   };
 }
 
