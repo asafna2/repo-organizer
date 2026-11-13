@@ -192,3 +192,34 @@ describe('links/add and links/update', () => {
     ).toEqual({ success: false, error: 'errors.inject.notInLibrary' });
   });
 });
+
+// Security review M2 and L1 (D60): links/listByOwner sends the host for a title that is an address
+// (its path and query never leave), and '' for a host longer than a DNS name, link by link.
+describe('the titles and hosts that leave with links/listByOwner', () => {
+  it('sends the host for a title that is an address, and no host too long for a DNS name', async () => {
+    const db = getDb();
+    await seedRepos(db);
+    const links = createLinkStore(db, testStoreDeps(db, 'seed'));
+    const raw = 'raw.example.test/o/r/main/notes.md?token=SECRET-TOKEN';
+    await links.add({ repoId: 10 }, { url: `https://${raw}`, title: raw });
+    await links.add(
+      { repoId: 10 },
+      { url: `https://${'a'.repeat(300)}.example.test/doc`, title: 'Long host' },
+    );
+
+    const answer = await ask(router(db), PAGE, 'links/listByOwner', { fullName: TOOLKIT });
+
+    expect(answer).toMatchObject({
+      success: true,
+      data: {
+        links: [
+          { host: 'raw.example.test', title: 'raw.example.test' },
+          { host: '', title: 'Long host' },
+        ],
+      },
+    });
+    for (const part of ['SECRET-TOKEN', 'notes.md', 'token=']) {
+      expect(JSON.stringify(answer)).not.toContain(part);
+    }
+  });
+});

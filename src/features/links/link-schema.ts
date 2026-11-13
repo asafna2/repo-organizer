@@ -96,6 +96,16 @@ export function cleanLinkTitle(title: string): string {
     .trim();
 }
 
+/** The web address `title` holds with more than a host, or null (a typed stub for now). */
+export function titleAddress(title: string): URL | null {
+  return title === '' ? null : null;
+}
+
+/** The title of a link as a github.com page may get it (a typed stub for now). */
+export function sentLinkTitle(title: string, host: string): string {
+  return host === '' ? title : title;
+}
+
 /** The clean title (cleanLinkTitle); an empty one becomes the hostname of `url`. */
 export function normalizeLinkTitle(
   title: string | undefined,

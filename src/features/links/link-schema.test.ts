@@ -9,6 +9,8 @@ import {
   normalizeLinkTitle,
   normalizeLinkUrl,
   openableLinkUrl,
+  sentLinkTitle,
+  titleAddress,
 } from './link-schema';
 
 const refused = (issue: string) => ({ success: false, error: issue });
@@ -215,5 +217,59 @@ describe('openableLinkUrl', () => {
     'http://user@example.com/doc',
   ])('keeps %s as text', (url) => {
     expect(openableLinkUrl(url)).toBeNull();
+  });
+});
+
+// Security review M2 (D60): Chrome names a page without a title by its address, query and all (a
+// raw file opened with `?token=`), and a capture keeps the tab's title, so a title can be the URL
+// with its path and query. What leaves the background for a github.com page never carries one.
+describe('titleAddress', () => {
+  it.each([
+    [
+      'raw.example.test/o/r/main/x.md?token=SECRET',
+      'https://raw.example.test/o/r/main/x.md?token=SECRET',
+    ],
+    [
+      'https://drive.example.test/file/d/PRIVATE/view',
+      'https://drive.example.test/file/d/PRIVATE/view',
+    ],
+    ['  http://docs.example.test/?q=1  ', 'http://docs.example.test/?q=1'],
+    ['docs.example.test/#part', 'https://docs.example.test/#part'],
+    ['localhost:3000/admin', 'https://localhost:3000/admin'],
+    ['https://user:secret@example.test/', 'https://user:secret@example.test/'],
+    ['example.test/my file.txt', 'https://example.test/my%20file.txt'],
+  ])('reads %s as an address with more than a host', (title, href) => {
+    expect(titleAddress(title)?.href).toBe(href);
+  });
+
+  it.each([
+    'Docs',
+    'Research chat',
+    'v2/notes',
+    'Part 1/2',
+    'docs.example.test',
+    'https://docs.example.test/',
+    'mailto:someone@example.test',
+    'javascript:alert(1)',
+    '',
+  ])('reads %s as text', (title) => {
+    expect(titleAddress(title)).toBeNull();
+  });
+});
+
+describe('sentLinkTitle', () => {
+  it('sends the host for a title that is an address, and every other title as it is', () => {
+    expect(sentLinkTitle('raw.example.test/o/r/x.md?token=SECRET', 'raw.example.test')).toBe(
+      'raw.example.test',
+    );
+    expect(sentLinkTitle('Spec v2', 'drive.example.test')).toBe('Spec v2');
+    expect(sentLinkTitle('docs.example.test', 'docs.example.test')).toBe('docs.example.test');
+  });
+
+  it('sends no title when the host would not fit one (a link title has 200 characters)', () => {
+    const host = `${'a'.repeat(240)}.test`;
+
+    expect(sentLinkTitle(`${host}/x?token=SECRET`, host)).toBe('');
+    expect(LINK_TITLE_MAX).toBe(200);
   });
 });
