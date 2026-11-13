@@ -19,7 +19,14 @@ export function textStart(text: string, max: number): string {
   return isHighSurrogate(cut.charCodeAt(cut.length - 1)) ? cut.slice(0, -1) : cut;
 }
 
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
+
 /** The first line of `text` that has more than white space, trimmed; '' when there is none. */
 export function firstLine(text: string): string {
-  return text;
+  return (
+    text
+      .split(LINE_BREAK)
+      .map((line) => line.trim())
+      .find((line) => line !== '') ?? ''
+  );
 }

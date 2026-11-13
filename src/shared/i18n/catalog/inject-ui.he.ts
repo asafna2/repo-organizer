@@ -36,7 +36,6 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'inject.summary.folder': 'תיקייה:',
   'inject.summary.more': '+{count}',
   'inject.summary.moreLabel': { one: 'ועוד אחד', two: 'ועוד שניים', other: 'ועוד {count}' },
-  'inject.summary.hasNote': 'יש הערה',
   'inject.noteRow.label': 'הערה וקישורים',
   'inject.noteRow.moreLinks': {
     one: 'ועוד קישור אחד',

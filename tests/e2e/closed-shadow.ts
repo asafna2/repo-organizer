@@ -101,7 +101,11 @@ export async function pieceFrames(page: Page, kind: string): Promise<readonly Pi
   });
 }
 
-/** The middle of the button inside an injected piece named by `label` or by its text, on screen. */
+/**
+ * The middle of the button inside an injected piece named by `label` or by its text, on screen.
+ * DevTools leaves text nodes of white space alone out of its tree, so a text is read without
+ * them: the space of `{t(key)} </span>` is one, and "Note:" touches the note's line (D60).
+ */
 async function buttonPoint(
   page: Page,
   label: string,

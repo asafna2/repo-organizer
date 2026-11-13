@@ -65,8 +65,9 @@ async function searchTags(tags: TagStore, query: string, limit: number): Promise
 /**
  * The viewer's own stars or repositories tab. Security review LOW-3: a repository page asks for no
  * badge summary. Its closed panel has the library state (`annotations/state`, D56), whose summary
- * since D59 is what the head draws: at most four folders and tags, a count and the note flag,
- * never the note or the links, which wait for "Show details".
+ * since D59 is what the head draws: at most four folders and tags and a count; since D60 also what
+ * the note row draws: the start of the note and the first three links by host and title. The whole
+ * note and every link wait for "Show details".
  */
 function mayReadSummaries(sender: SenderInfo, viewerLogin: string | null): boolean {
   const page = detectPage(sender.url ?? '', viewerLogin);

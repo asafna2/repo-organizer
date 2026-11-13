@@ -2,8 +2,8 @@
 // panel of a repository page says at once whether the repository is in the library, and how the
 // viewer's fork stands (on the fork's page, and "You have a fork" on its upstream's). The line has
 // a fixed place and one line of height, so the panel's box is the same whatever it says. D59: the
-// head also draws a summary (at most four folders and tags, a count, the note flag;
-// panel-head.test.tsx); the note itself and the links still wait for "Show details".
+// head also draws a summary (at most four folders and tags and a count; panel-head.test.tsx); D60:
+// the note row draws the start of the note and the first links (RepoNoteRow.test.tsx).
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {

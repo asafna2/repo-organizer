@@ -135,7 +135,8 @@ function visits(translate: Translate): {
   const t = plainly(translate);
   const behind = t('fork.behind', { count: 2 });
   const inLibrary = t('inject.state.inLibrary');
-  const note = (line: string) => `${t('inject.badge.note')} ${line}`;
+  // D60: the note row's button, as DevTools reads it (without the text node of its one space).
+  const note = (line: string) => `${t('inject.badge.note')}${line}`;
   const more = t('inject.summary.more', { count: 2 });
   const yourFork = t('inject.state.yourFork', { status: behind });
   const panels: readonly Visit[] = [
@@ -264,7 +265,7 @@ async function expectNoteRow(site: Page, visit: Visit, narrow: boolean): Promise
     const note = await pieceBox(site, 'panel', 'ro-note-open');
     const links = await pieceBox(site, 'panel', 'ro-note-links');
     const share = note.width / (note.width + links.width);
-    expect(share, `${visit.url}: the note's share of the row`).toBeGreaterThan(narrow ? 0.35 : 0.5);
+    expect(share, `${visit.url}: the note's share of the row`).toBeGreaterThan(narrow ? 0.4 : 0.5);
   }
 }
 

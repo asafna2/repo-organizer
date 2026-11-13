@@ -1,9 +1,10 @@
 // The state of the details of a repository page's panel (T7.08, PRD 3.10). The whole note and the
 // link list are asked for only when the person opens them (a trusted event on a host in sight,
 // checked by the caller), never on navigation alone. The head knows the library state at once
-// (D56) and draws a summary (D59: at most four folders and tags, a count and the note flag), but
-// never the note or the links; opened details of a repository outside the library are `missing`
-// (they offer "Save in extension").
+// (D56) and draws a summary (D59: at most four folders and tags and a count; D60: the note row
+// with the start of the note and the first three links), but never the whole note or every link;
+// opened details of a repository outside the library are `missing` (they offer "Save in
+// extension").
 import { useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { MessageResponse, ResponseData } from '@/shared/messaging/protocol';

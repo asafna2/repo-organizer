@@ -20,7 +20,7 @@ export function PlusIcon(): ReactElement {
   );
 }
 
-/** A square sheet with lines: the repository has a note (D59; the text it carries names it). */
+/** A square sheet with lines: the note of the note row and its card (D60; the text names it). */
 export function NoteIcon(): ReactElement {
   return (
     <svg

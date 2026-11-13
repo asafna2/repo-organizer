@@ -38,6 +38,8 @@ const NOTE_LINES = [
   'Atlas maps the stars of the library.',
   'The rest waits for the card.',
 ] as const;
+/** The note row's button, as DevTools reads it (without the text node of its one space). */
+const NOTE_BUTTON = `${en['inject.badge.note']}${NOTE_LINES[0]}`;
 const LINKS = [
   { url: 'https://github.com/example-org/atlas-00000/wiki', title: 'Atlas wiki' },
   { url: 'https://docs.example.test/atlas/guide?share=private', title: 'Atlas guide' },
@@ -121,7 +123,7 @@ async function expectNoteCard(site: Page): Promise<void> {
   const text = async () => (await pieceTexts(site, 'panel')).join(' | ');
   expect(await text()).not.toContain(NOTE_LINES[1]);
   expect(await text()).not.toContain('docs.example.test');
-  await hoverButton(site, `${en['inject.badge.note']} ${NOTE_LINES[0]}`);
+  await hoverButton(site, NOTE_BUTTON);
   await site.waitForTimeout(400);
   await expect.poll(text).toContain(NOTE_LINES[1]);
   expect(await text()).toContain('docs.example.test');
@@ -176,9 +178,7 @@ test('draws the panel and the stars toolbar in the flex rows of the logged-in la
   await expect
     .poll(() => partTexts(site, 'panel', 'ro-state-part'))
     .toEqual([en['inject.state.inLibrary']]);
-  await expect
-    .poll(() => partTexts(site, 'panel', 'ro-note-open'))
-    .toEqual([`${en['inject.badge.note']} ${NOTE_LINES[0]}`]);
+  await expect.poll(() => partTexts(site, 'panel', 'ro-note-open')).toEqual([NOTE_BUTTON]);
   const layout = await boxOf(site.locator('#layout'));
   expect(await boxOf(panel)).toEqual(layout);
   expect(await heightOf(site, 'panel')).toBe(86);

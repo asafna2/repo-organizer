@@ -1,5 +1,11 @@
-// D60 (2026-11-13): where the note card of a repository page's panel opens (a typed stub until
-// the feature).
+// D60 (2026-11-13): where the note card of a repository page's panel opens. Under the note button,
+// from its inline-start edge (the right edge in Hebrew), 420px wide at most and kept inside its
+// box with an edge of 8px. With the Popover API the card is in the top layer, fixed to the
+// viewport (a top-layer element is placed against the viewport, whatever its ancestors contain),
+// and a card low in the window scrolls inside itself. Without it the card is absolute inside the
+// panel: the frame's size container is also a layout container, so a fixed card would be placed
+// against the frame, not the viewport. The place is measured once, as the card opens; a scroll or
+// a resize closes it (note-card-dismiss.ts), so it never goes stale.
 
 /** `top`: a popover in the top layer, fixed to the viewport; `panel`: absolute in the panel. */
 export type CardLayer = 'top' | 'panel';
@@ -25,6 +31,7 @@ export interface CardPlace {
   readonly top: number;
   readonly start: number;
   readonly width: number;
+  /** In the top layer, the room under the note; null in the panel. */
   readonly maxHeight: number | null;
 }
 
@@ -33,18 +40,46 @@ export const CARD_WIDTH = 420;
 export const CARD_EDGE = 8;
 /** The room between the note button and the card. */
 export const CARD_GAP = 4;
+/** A card low in the window keeps at least this height, and scrolls inside. */
+const CARD_MIN_HEIGHT = 120;
 
+/** Where the card of the note button `button` goes in `box` (see the file comment). */
 export function cardPlace(
   button: CardRect,
   box: CardBox,
   layer: CardLayer,
   rtl: boolean,
 ): CardPlace {
+  const width = Math.max(Math.min(CARD_WIDTH, box.width - 2 * CARD_EDGE), 0);
+  const fromStart = rtl ? box.left + box.width - button.right : button.left - box.left;
+  const start = Math.max(Math.min(fromStart, box.width - width - CARD_EDGE), CARD_EDGE);
+  const top = button.bottom - box.top + CARD_GAP;
+  const maxHeight =
+    layer === 'top' ? Math.max(box.height - top - CARD_EDGE, CARD_MIN_HEIGHT) : null;
+  return { layer, top, start, width, maxHeight };
+}
+
+function viewportBox(doc: Document): CardBox {
+  const { clientWidth, clientHeight } = doc.documentElement;
+  return { left: 0, top: 0, width: clientWidth, height: clientHeight };
+}
+
+/** The padding box of the panel around `button`, where an absolute card is placed. */
+function panelBox(button: HTMLElement): CardBox {
+  const panel = button.closest<HTMLElement>('.ro-panel') ?? button;
+  const box = panel.getBoundingClientRect();
   return {
-    layer,
-    top: rtl ? box.top : button.bottom,
-    start: button.left,
-    width: CARD_WIDTH,
-    maxHeight: null,
+    left: box.left + panel.clientLeft,
+    top: box.top + panel.clientTop,
+    width: panel.clientWidth,
+    height: panel.clientHeight,
   };
+}
+
+/** Where the card of `button` opens now: in the top layer when the browser has popovers. */
+export function measureCard(button: HTMLElement): CardPlace {
+  const layer: CardLayer = 'showPopover' in button ? 'top' : 'panel';
+  const rtl = button.closest('[dir]')?.getAttribute('dir') === 'rtl';
+  const box = layer === 'top' ? viewportBox(button.ownerDocument) : panelBox(button);
+  return cardPlace(button.getBoundingClientRect(), box, layer, rtl);
 }

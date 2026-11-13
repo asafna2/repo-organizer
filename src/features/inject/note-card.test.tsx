@@ -52,8 +52,9 @@ function panelWith(summary: Partial<LibrarySummary>, options: Options = {}): Fra
   );
 }
 
+/** The note: "Note: " and the first line (jsdom's name drops the space after the hidden "Note:"). */
 function findNote(): Promise<HTMLElement> {
-  return screen.findByRole('button', { name: `Note: ${FIRST_LINE}` });
+  return screen.findByRole('button', { name: /^Note: ?Draws isometric machines in SVG\.$/u });
 }
 
 function card(): HTMLElement | null {
@@ -372,18 +373,20 @@ describe('where the note card is drawn', () => {
       showPopover: { value: show, configurable: true },
       hidePopover: { value: hide, configurable: true },
     });
+    // jsdom hides a popover it cannot show, so the card is found by its class here.
+    const drawn = () => document.querySelector('.ro-note-card');
     try {
       const { unmount } = panelWith(DRAWN);
       const note = await findNote();
       fireEvent.click(note);
 
-      const opened = openCard();
-      expect(opened.getAttribute('popover')).toBe('manual');
+      const opened = drawn();
+      expect(opened?.getAttribute('popover')).toBe('manual');
       expect(show).toHaveBeenCalledTimes(1);
       expect(show.mock.contexts[0]).toBe(opened);
 
       fireEvent.click(note);
-      expect(card()).toBeNull();
+      expect(drawn()).toBeNull();
       expect(hide).toHaveBeenCalledTimes(1);
       fireEvent.click(note);
       unmount();

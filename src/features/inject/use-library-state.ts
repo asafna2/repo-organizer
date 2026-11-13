@@ -1,10 +1,11 @@
 // Round 3, D56 (the user's items 16 and 17; it reverses L-3 on the user's request): what the
 // closed panel and the owner bar show at once, asked as the piece mounts and again when `version`
 // changes (after a save or an edit in the details). Membership, owner counts and fork status, and
-// since D59 the summary the head draws (at most four folders and tags, a count, the note flag;
-// security review R5-M1: for at most 5 repositories a tab a minute). The note and the links still
-// wait for "Show details". An answer that comes after the piece left renders nothing, and a
-// failure leaves the line empty in its place.
+// since D59 the summary the head draws (at most four folders and tags and a count; D60: the start
+// of the note and the first three links for the note row; security review R5-M1: for at most 5
+// repositories a tab a minute). The whole note and every link still wait for "Show details". An
+// answer that comes after the piece left renders nothing, and a failure leaves the line empty in
+// its place.
 import { useEffect, useState } from 'react';
 import type { ResponseData } from '@/shared/messaging/protocol';
 import type { LibraryState } from '@/shared/messaging/protocol-inject';

@@ -260,8 +260,9 @@ function noteRules(): string {
 
 // D60 (2026-11-13, the user's choice B+D): under the head, a second row of a fixed 30px that
 // starts under the brand and never wraps: the note's first line (cut with an ellipsis) and up to
-// three link chips of about 12em. The links take at most 60% of a row with a note, so the note
-// keeps about 40% when the row is narrow and the chips shrink first. The card is a popover in the
+// three link chips of about 12em. The links take at most 55% of a row with a note, so the note
+// keeps about 40% beside the gap when the row is narrow, and the chips shrink first (at 400px:
+// 329px of row, 181 for the chips, 10 of gap, 138 for the note). The card is a popover in the
 // top layer, fixed to the viewport, with the popover's own look taken away; where the browser has
 // no popover it is absolute in the panel. Only the extension's tokens color them.
 describe('the note row and the note card (D60)', () => {
@@ -286,7 +287,7 @@ describe('the note row and the note card (D60)', () => {
     const chip = declarationsOf('.ro-note-link');
     expect(chip).toContain('max-inline-size: 12em');
     expect(chip).toContain('min-inline-size: 0');
-    expect(declarationsOf('.ro-note-open + .ro-note-links')).toContain('max-inline-size: 60%');
+    expect(declarationsOf('.ro-note-open + .ro-note-links')).toContain('max-inline-size: 55%');
     expect(declarationsOf('.ro-note-links > .ro-more')).toContain('flex: none');
   });
 

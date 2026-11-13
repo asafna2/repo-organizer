@@ -108,7 +108,7 @@ const PIECES = `
   padding-inline: 8px 0; block-size: 38px; overflow: hidden;
 }
 .ro-page { max-inline-size: 1280px; margin-inline: auto; padding-inline: 16px; }
-.ro-panel { display: flex; flex-direction: column; margin-block: 8px; }
+.ro-panel { display: flex; flex-direction: column; margin-block: 8px; position: relative; }
 .ro-panel-head {
   display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px;
   padding-inline: 10px 0; block-size: 38px; overflow: hidden;
@@ -135,7 +135,7 @@ const PIECES = `
   display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 6px;
   min-inline-size: 0; overflow: hidden;
 }
-.ro-summary > .ro-note-flag, .ro-summary > .ro-more { flex: none; }
+.ro-summary > .ro-more { flex: none; }
 .ro-summary-items {
   display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
   min-inline-size: 0; overflow: hidden;
@@ -220,6 +220,70 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
 }
 `;
 
+// D60 (2026-11-13, the user's choice B+D): the note row under the panel's head, and its card. The
+// row is one line of a fixed 30px that starts under the brand (the head's 10px, the 9px mark and
+// its 8px gap) and is cut, never wrapped: the note's first line shrinks with an ellipsis, and the
+// link chips (about 12em each) take at most 55% of a row with a note, so on a narrow row the
+// chips shrink first and the note keeps about 40% beside the gap; "+N" stays whole. The focus
+// ring of its buttons is drawn inside them, which the row would cut. The card is a manual popover
+// in the top layer, fixed under the note (note-card-place.ts): the popover's own inset, margin,
+// padding, border, overflow, colors and width give way to the panel's look, and its body lays it
+// out, so the popover's own `display: none` while it is not shown stays. Without the Popover API
+// the card is absolute in the panel (`.ro-panel` is its containing block).
+const NOTE = `
+.ro-note-row {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; block-size: 30px;
+  padding-block: 0 4px; padding-inline: 27px 10px; overflow: hidden;
+}
+.ro-note-open, .ro-note-link, .ro-card-link {
+  font: inherit; display: inline-flex; align-items: center; padding-block: 0;
+  border: 1px solid var(--ro-line); border-radius: 2px; background: transparent;
+  color: var(--ro-ink); white-space: nowrap; cursor: pointer;
+}
+.ro-note-open {
+  flex: 0 1 auto; gap: 5px; min-inline-size: 0; block-size: 24px; padding-inline: 6px;
+  border-color: transparent; overflow: hidden;
+}
+.ro-note-open:hover, .ro-note-open[aria-expanded='true'] { border-color: var(--ro-line); }
+.ro-note-open[aria-expanded='true'] { background: var(--ro-bg); }
+.ro-note-links {
+  display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-inline-size: 0; overflow: hidden;
+}
+.ro-note-open + .ro-note-links { flex: none; max-inline-size: 55%; }
+.ro-note-link {
+  flex: 0 1 auto; gap: 4px; min-inline-size: 0; max-inline-size: 12em; block-size: 24px;
+  padding-inline: 7px; overflow: hidden;
+}
+.ro-note-links > .ro-more { flex: none; }
+.ro-note-open svg, .ro-note-link svg { color: var(--ro-muted); }
+.ro-note-open bdi, .ro-note-link bdi {
+  min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.ro-note-open:focus-visible, .ro-note-link:focus-visible {
+  outline: 2px solid var(--ro-focus); outline-offset: -3px;
+}
+.ro-note-card {
+  position: absolute; z-index: 2; inset: auto; margin: 0;
+  inline-size: min(420px, calc(100% - 16px)); padding-block: 10px; padding-inline: 12px;
+  border: 1px solid var(--ro-dash); border-radius: 2px; background: var(--ro-surf);
+  color: var(--ro-ink); overflow: auto; text-align: start;
+}
+.ro-note-card[popover] { position: fixed; }
+.ro-note-card-body { display: flex; flex-direction: column; gap: 8px; }
+.ro-note-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ro-note-text[data-cut]::after { content: '\\2026'; }
+.ro-card-line { margin: 0; }
+.ro-card-sep { block-size: 1px; background: var(--ro-line); }
+.ro-card-link {
+  display: flex; gap: 8px; inline-size: 100%; min-block-size: 26px; padding-inline: 8px;
+  text-align: start;
+}
+.ro-card-link > bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.ro-card-link > bdi + bdi { flex: none; max-inline-size: 50%; margin-inline-start: auto; }
+.ro-card-link:focus-visible { outline: 2px solid var(--ro-focus); outline-offset: 1px; }
+`;
+
 // Code review M2 (round 3): the fixed rows (D56) reflow by the width of their own piece, never by
 // what they say. A panel or a bar narrower than 640px (a phone, a narrow window, 200% zoom) takes
 // two lines of a fixed 76px: the mark, the brand and the state first, then the actions, whose
@@ -266,7 +330,7 @@ export function withPropertySuffix(css: string, suffix: string): string {
 }
 
 /** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
-export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NARROW, toneRules()].join('\n');
+export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NOTE, NARROW, toneRules()].join('\n');
 
 /**
  * One constructed sheet, shared by every shadow root of the page; by default the whole stylesheet

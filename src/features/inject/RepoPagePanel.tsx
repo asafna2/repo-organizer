@@ -8,8 +8,11 @@
 // PRD 3.10) asks for the whole note and the links, and opens the tags with "+ Tag", the note with
 // an explicit Save and the links with add and edit title; once saved, the details open at once.
 // The closed panel is its head alone: the status line takes room only when it says something, and
-// the details only once shown. The panel lines up with GitHub's content (`ro-page`).
-// Everything that takes something away opens the repository in the dashboard (review M3).
+// the details only once shown. D60 (2026-11-13, the user's choice B+D): a repository with a note
+// or links also has the note row under the head (RepoNoteRow.tsx), with the start of the note,
+// the first links and a card; it stays while the details are open. The panel lines up with
+// GitHub's content (`ro-page`). Everything that takes something away opens the repository in the
+// dashboard (review M3).
 import { useState, type ReactElement } from 'react';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -18,6 +21,7 @@ import { useT } from '@/shared/i18n/use-t';
 import type { AnnotationDetail, LibraryState } from '@/shared/messaging/protocol-inject';
 import type { PageAction } from './InjectToolbar';
 import { RepoHeadSummary, SHOW_SUMMARY_INLINE } from './RepoHeadSummary';
+import { hasNoteRow, RepoNoteRow } from './RepoNoteRow';
 import { RepoPageLinks } from './RepoPageLinks';
 import { RepoPageNote } from './RepoPageNote';
 import { RepoPageSaved } from './RepoPageSaved';
@@ -25,7 +29,7 @@ import { RepoPageTags } from './RepoPageTags';
 import { PanelHead } from './RepoPanelHead';
 import { DueMark, StarredDate } from './SummaryParts';
 import { useLibraryState } from './use-library-state';
-import { useRepoPanel, type RepoPanel } from './use-repo-panel';
+import { isExpanded, useRepoPanel, type RepoPanel } from './use-repo-panel';
 
 export interface RepoPagePanelProps {
   readonly fullName: string;
@@ -170,6 +174,7 @@ export function RepoPagePanel({
     changed();
     void panel.open();
   };
+  const summary = head.state?.summary ?? null;
   return (
     <div className="ro-page">
       <section className="ro-panel" aria-label={t('inject.panel.label')}>
@@ -179,6 +184,14 @@ export function RepoPagePanel({
           onError={setError}
           toggleRef={toggle}
         />
+        {SHOW_SUMMARY_INLINE && hasNoteRow(summary) ? (
+          <RepoNoteRow
+            fullName={fullName}
+            summary={summary}
+            detailsOpen={isExpanded(panel.state)}
+            onError={setError}
+          />
+        ) : null}
         <span role="status" className="ro-status ro-error">
           {error === null ? null : t(error)}
         </span>

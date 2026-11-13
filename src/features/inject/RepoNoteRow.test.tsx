@@ -25,6 +25,8 @@ import { RepoPagePanel } from './RepoPagePanel';
 const FULL_NAME = 'example-org/toolkit';
 const FIRST_LINE = 'Draws isometric machines in SVG.';
 const NOTE = `${FIRST_LINE}\nTry it on the diagrams of the extension.`;
+/** "Note: " and the first line (jsdom's name drops the space that ends the hidden "Note:"). */
+const NOTE_NAME = /^Note: ?Draws isometric machines in SVG\.$/u;
 const LINKS = [
   { id: 'l1', host: 'skills.example.test', title: 'Skill site' },
   { id: 'l2', host: 'docs.example.test', title: 'Examples' },
@@ -84,7 +86,8 @@ describe('the note row of a repository in the library', () => {
 
     expect(row.previousElementSibling?.className).toBe('ro-panel-head');
     expect(row.nextElementSibling?.className).toBe('ro-status ro-error');
-    const note = within(row).getByRole('button', { name: `Note: ${FIRST_LINE}` });
+    const note = within(row).getByRole('button', { name: NOTE_NAME });
+    expect(plain(note.textContent)).toBe(`Note: ${FIRST_LINE}`);
     expect(note.getAttribute('aria-expanded')).toBe('false');
     expect(plain(row.textContent)).not.toContain('Try it on the diagrams');
     const chips = within(row)

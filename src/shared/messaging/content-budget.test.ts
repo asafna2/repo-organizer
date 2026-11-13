@@ -124,8 +124,9 @@ describe('createContentBudget', () => {
     expect(state(1, 'o/r-20')).toBe(true);
   });
 
-  // D59, security review R5-M1: a library state that carries the folders, tags and note flag of
-  // its repository names at most 5 distinct repositories a minute per tab; a repeat is free.
+  // D59, security review R5-M1: a library state that carries the folders and tags (D60: and the
+  // start of the note and the first links) of its repository names at most 5 distinct
+  // repositories a minute per tab; a repeat is free.
   it('admits the names of 5 distinct repositories a minute per tab, apart from the states', () => {
     const { clock, budget } = budgetAt();
     const names = (tabId: number, name: string) => budget.admit(spend(tabId, ['names'], name));

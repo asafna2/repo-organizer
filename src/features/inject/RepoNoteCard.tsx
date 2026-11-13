@@ -1,0 +1,148 @@
+// D60 (2026-11-13, the user's choice B+D): the card of the note row. A "Note" label and the first
+// 500 characters of the note with its line breaks, in its own direction; when the note goes on, an
+// ellipsis and a line that says the rest is in "Show details"; then the links with their hosts
+// (the only place a host reaches the page, and only while the card is open) and "and N more".
+// Only the parts it has something for. The row renders the card only while it is open, so its text
+// enters the page after a trusted hover or click alone. Painting above GitHub: the panel's frame is
+// a size container, so a later positioned element of the page could paint over a card placed in
+// it; the card is therefore a manual popover in the top layer (never `auto`, which would close
+// GitHub's own popovers), fixed under the note (note-card-place.ts). Where the browser has no
+// Popover API it is absolute inside the panel. Its links open like the row's chips.
+import {
+  useLayoutEffect,
+  type PointerEvent,
+  type ReactElement,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react';
+import { useT } from '@/shared/i18n/use-t';
+import type { LibrarySummary, SummaryLink } from '@/shared/messaging/protocol-inject';
+import { useTextDirection } from '@/shared/text/use-text-direction';
+import { LinkIcon } from '@/shared/ui/icons';
+import { NoteIcon } from './inject-icons';
+import type { CardPlace } from './note-card-place';
+
+/** Opens a link of the page's repository from the background (links/open), behind the gate. */
+export type OpenLink = (event: SyntheticEvent, link: SummaryLink) => Promise<void>;
+
+export interface RepoNoteCardProps {
+  readonly place: CardPlace;
+  readonly summary: LibrarySummary;
+  readonly cardRef: RefObject<HTMLDivElement | null>;
+  readonly onPointerEnter: (event: PointerEvent) => void;
+  readonly onPointerLeave: (event: PointerEvent) => void;
+  readonly onOpen: OpenLink;
+}
+
+/** Shows the card in the top layer while it is drawn there, and hides it as it leaves. */
+function usePopover(ref: RefObject<HTMLElement | null>, layered: boolean): void {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || !layered) {
+      return undefined;
+    }
+    try {
+      element.showPopover();
+    } catch {
+      // Shown already, or out of the document: nothing to show.
+    }
+    return () => {
+      try {
+        element.hidePopover();
+      } catch {
+        // Hidden already, or out of the document: nothing to hide.
+      }
+    };
+  }, [ref, layered]);
+}
+
+function CardNote({ text, cut }: { readonly text: string; readonly cut: boolean }): ReactElement {
+  const { t } = useT();
+  const textDir = useTextDirection(text);
+  return (
+    <>
+      <span className="ro-section-title">
+        <NoteIcon />
+        {t('inject.note.title')}
+      </span>
+      <p className="ro-note-text" dir={textDir} data-cut={cut ? '' : undefined}>
+        {text}
+      </p>
+      {cut ? <p className="ro-muted ro-card-line">{t('inject.noteCard.cut')}</p> : null}
+    </>
+  );
+}
+
+function CardLink({ link, onOpen }: { readonly link: SummaryLink; readonly onOpen: OpenLink }) {
+  const { t } = useT();
+  const title = link.title === '' ? link.host : link.title;
+  return (
+    <li>
+      <button
+        type="button"
+        className="ro-card-link"
+        aria-label={t('inject.links.open', { title })}
+        onClick={(event) => void onOpen(event, link)}
+      >
+        <bdi dir="auto">{title}</bdi>
+        <bdi dir="ltr" className="ro-muted">
+          {link.host}
+        </bdi>
+      </button>
+    </li>
+  );
+}
+
+function CardLinks({ summary, onOpen }: Pick<RepoNoteCardProps, 'summary' | 'onOpen'>) {
+  const { t } = useT();
+  const more = summary.linkCount - summary.links.length;
+  return (
+    <>
+      <span className="ro-section-title">
+        <LinkIcon className="ro-icon" />
+        {t('inject.links.title')}
+      </span>
+      <ul className="ro-list">
+        {summary.links.map((link) => (
+          <CardLink key={link.id} link={link} onOpen={onOpen} />
+        ))}
+      </ul>
+      {more > 0 ? (
+        <p className="ro-muted ro-card-line">{t('inject.noteRow.moreLinks', { count: more })}</p>
+      ) : null}
+    </>
+  );
+}
+
+export function RepoNoteCard(props: RepoNoteCardProps): ReactElement {
+  const { t } = useT();
+  const { place, summary, cardRef, onOpen } = props;
+  const layered = place.layer === 'top';
+  usePopover(cardRef, layered);
+  const { noteStart, links } = summary;
+  return (
+    <div
+      ref={cardRef}
+      className="ro-note-card"
+      popover={layered ? 'manual' : undefined}
+      role="group"
+      aria-label={t('inject.noteCard.label')}
+      style={{
+        insetBlockStart: place.top,
+        insetInlineStart: place.start,
+        inlineSize: place.width > 0 ? place.width : undefined,
+        maxBlockSize: place.maxHeight ?? undefined,
+      }}
+      onPointerEnter={props.onPointerEnter}
+      onPointerLeave={props.onPointerLeave}
+    >
+      <div className="ro-note-card-body">
+        {noteStart === null ? null : <CardNote text={noteStart} cut={summary.noteCut} />}
+        {noteStart !== null && links.length > 0 ? (
+          <div className="ro-card-sep" aria-hidden="true" />
+        ) : null}
+        {links.length === 0 ? null : <CardLinks summary={summary} onOpen={onOpen} />}
+      </div>
+    </div>
+  );
+}

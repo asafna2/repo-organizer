@@ -39,8 +39,7 @@ export const injectUiEn = {
   'inject.summary.folder': 'Folder:',
   'inject.summary.more': '+{count}',
   'inject.summary.moreLabel': { one: 'one more', other: '{count} more' },
-  'inject.summary.hasNote': 'Has a note',
-  // D60 (2026-11-13): the note row of the panel and its card.
+  // D60 (2026-11-13): the note row of the panel and its card (they replace "Has a note").
   'inject.noteRow.label': 'Note and links',
   'inject.noteRow.moreLinks': { one: 'and one more link', other: 'and {count} more links' },
   'inject.noteCard.label': 'The note and links of this repo',
