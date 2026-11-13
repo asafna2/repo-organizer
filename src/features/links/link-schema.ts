@@ -96,14 +96,44 @@ export function cleanLinkTitle(title: string): string {
     .trim();
 }
 
-/** The web address `title` holds with more than a host, or null (a typed stub for now). */
-export function titleAddress(title: string): URL | null {
-  return title === '' ? null : null;
+/** Whether `url` says more than its host: a path, a query, a fragment, a user or a password. */
+function saysMoreThanHost(url: URL): boolean {
+  return (
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    url.username !== '' ||
+    url.password !== ''
+  );
 }
 
-/** The title of a link as a github.com page may get it (a typed stub for now). */
+/**
+ * Security review M2 (D60): the web address `title` holds when it is one that says more than its
+ * host. Chrome names a page without a title by its address, query and all (a raw file opened with
+ * `?token=`), and a capture keeps the tab's title. Text that names no place on the web is no
+ * address: no http(s) scheme of its own, and a host with no dot and no port (`v2/notes`), or a
+ * host that cannot be one (`Part 1/2`).
+ */
+export function titleAddress(title: string): URL | null {
+  const trimmed = title.trim();
+  const url = trimmed === '' ? null : parseUrl(withScheme(trimmed));
+  if (url === null || !ALLOWED_PROTOCOLS.has(url.protocol) || url.hostname === '') {
+    return null;
+  }
+  const named = SCHEME.test(trimmed) || url.hostname.includes('.') || url.port !== '';
+  return named && saysMoreThanHost(url) ? url : null;
+}
+
+/**
+ * Security review M2 (D60): the title of a link as a github.com page may get it. In place of a
+ * title that is an address it sends `host`, the link's own (already checked for the answer), so a
+ * path or a query never leaves the background; no title when that host is too long for one.
+ */
 export function sentLinkTitle(title: string, host: string): string {
-  return host === '' ? title : title;
+  if (titleAddress(title) === null) {
+    return title;
+  }
+  return host.length <= LINK_TITLE_MAX ? host : '';
 }
 
 /** The clean title (cleanLinkTitle); an empty one becomes the hostname of `url`. */

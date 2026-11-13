@@ -12,20 +12,22 @@
 // it goes on, the first three live links in the order of links/listByOwner by id, host and title
 // (security review M1: never the URL, its path or query), and how many live links there are. The
 // whole note and every link still wait for "Show details" (annotations/get, links/listByOwner).
-import { linkHost } from '@/features/links/link-schema';
+import { linkHost, sentLinkTitle } from '@/features/links/link-schema';
 import { listByOwner } from '@/features/links/link-store';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { Folder, ForkStatus, Note, Repo } from '@/shared/db/types';
+import type { Folder, ForkStatus, Link, Note, Repo } from '@/shared/db/types';
 import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import {
   SUMMARY_ITEMS_MAX,
   SUMMARY_LINKS_MAX,
   SUMMARY_MORE_MAX,
   SUMMARY_NOTE_MAX,
+  summaryLinkSchema,
   type ForkView,
   type LibraryState,
   type LibrarySummary,
   type SummaryItem,
+  type SummaryLink,
 } from '@/shared/messaging/protocol-inject';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import { textStart } from '@/shared/text/text-start';
@@ -71,13 +73,22 @@ function noteOf(note: Note | undefined): NoteParts {
   return { noteStart, noteCut: noteStart !== null && noteStart.length < body.length };
 }
 
-/** D60, security review M1: the first live links by id, host and title, and how many there are. */
+/**
+ * D60, security review M1: a link by id, host and title, never its URL. M2: a title that is an
+ * address leaves as the host. L1 (code review L2): a host the answer would refuse (longer than a
+ * DNS name) leaves as '', so one such link never fails the whole state.
+ */
+function drawnLink(link: Link): SummaryLink {
+  const found = linkHost(link.url);
+  const host = summaryLinkSchema.shape.host.safeParse(found).success ? found : '';
+  return { id: link.id, host, title: sentLinkTitle(link.title, host) };
+}
+
+/** D60: the first live links, and how many there are. */
 async function linksOf(db: RepoOrganizerDb, repoId: number): Promise<LinkParts> {
   const live = await listByOwner(db, { repoId });
   return {
-    links: live
-      .slice(0, SUMMARY_LINKS_MAX)
-      .map((link) => ({ id: link.id, host: linkHost(link.url), title: link.title })),
+    links: live.slice(0, SUMMARY_LINKS_MAX).map(drawnLink),
     linkCount: Math.min(live.length, USER_DATA_LIMITS.linksPerOwner),
   };
 }
