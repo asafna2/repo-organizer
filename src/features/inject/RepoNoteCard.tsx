@@ -1,15 +1,19 @@
 // D60 (2026-11-13, the user's choice B+D): the card of the note row. A "Note" label and the first
 // 500 characters of the note with its line breaks, in its own direction; when the note goes on, an
 // ellipsis and a line that says the rest is in "Show details"; then the links with their hosts
-// (the only place a host reaches the page, and only while the card is open) and "and N more".
-// Only the parts it has something for. The row renders the card only while it is open, so its text
-// enters the page after a trusted hover or click alone. Painting above GitHub: the panel's frame is
-// a size container, so a later positioned element of the page could paint over a card placed in
-// it; the card is therefore a manual popover in the top layer (never `auto`, which would close
-// GitHub's own popovers), fixed under the note (note-card-place.ts). Where the browser has no
-// Popover API it is absolute inside the panel. Its links open like the row's chips (link-open.ts),
-// named by the title and the host they show (code review L7); code review M1: the card covers the
-// panel's status line, so a link of the card says in a status line of the card why it did not open.
+// (which reach the page only while the card is open, but for a link saved without a title of its
+// own, whose title is its host) and "and N more". Only the parts it has something for. The row
+// renders the card only while it is open, so its text enters the page after a trusted hover or
+// click alone. Painting above GitHub: the panel's frame is a size container, so a later positioned
+// element of the page could paint over a card placed in it; the card is therefore a manual popover
+// in the top layer (never `auto`, which would close GitHub's own popovers), fixed under or over the
+// note (note-card-place.ts). Security review L3: a later top-layer element (a dialog of GitHub,
+// or a popover of the page) still paints over it, the occlusion residual of PRD 3.10, and the
+// visibility gate measures the host, not the card. Where the browser has no Popover API, or
+// refuses it, it is absolute inside the panel. Its links open like the row's chips
+// (link-open.ts), named by the title and the host they show (code review L7); code review M1: the
+// card covers the panel's status line, so a link of the card says in a status line of the card
+// why it did not open.
 import {
   useLayoutEffect,
   useState,

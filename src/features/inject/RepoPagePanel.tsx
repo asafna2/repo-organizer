@@ -1,18 +1,19 @@
 // The panel of a repository page (T7.08, T7.16, T7.24, GitHubInject #4). Round 3, D56 (the user's
 // items 16 and 17, which reverse UI security review L-3 on the user's request): closed, it says at
 // once whether the repository is in the library and how the viewer's fork stands, in one line of
-// a fixed height, so a page script that reads the host's size learns nothing from it (the text
-// itself remains findable, PRD 3.10). D59 (try-out 2026-11-12, the user's choice): the head also
-// shows the folders and tags at once, says whether there is a note, and holds "Edit in dashboard",
-// or "Save in extension" outside the library (RepoPanelHead.tsx). "Show details" (a trusted event,
-// PRD 3.10) asks for the whole note and the links, and opens the tags with "+ Tag", the note with
-// an explicit Save and the links with add and edit title; once saved, the details open at once.
-// The closed panel is its head alone: the status line takes room only when it says something, and
-// the details only once shown. D60 (2026-11-13, the user's choice B+D): a repository with a note
-// or links also has the note row under the head (RepoNoteRow.tsx), with the start of the note,
-// the first links and a card; it stays while the details are open. The panel lines up with
-// GitHub's content (`ro-page`). Everything that takes something away opens the repository in the
-// dashboard (review M3).
+// a fixed height, so a page script that reads the host's size learns nothing from what it says
+// (the text itself remains findable, PRD 3.10). D59 (try-out 2026-11-12, the user's choice): the
+// head also shows the folders and tags at once, and holds "Edit in dashboard", or "Save in
+// extension" outside the library (RepoPanelHead.tsx). "Show details" (a trusted event, PRD 3.10)
+// asks for the whole note and the links, and opens the tags with "+ Tag", the note with an
+// explicit Save and the links with add and edit title; once saved, the details open at once. The
+// closed panel is its head, and (D60, 2026-11-13, the user's choice B+D) for a repository with a
+// note or links the note row under it (RepoNoteRow.tsx), with the start of the note, the first
+// links and a card; the row stays while the details are open. So the host's height says whether
+// the repository has a note or links (86px or 56px wide), which the user accepted. The status
+// line takes room only when it says something, and the details only once shown. The panel lines
+// up with GitHub's content (`ro-page`). Everything that takes something away opens the repository
+// in the dashboard (review M3).
 import { useState, type ReactElement } from 'react';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';

@@ -4,7 +4,8 @@
 // fixed 30px under the head, starting under the brand, cut and never wrapped (inject-styles.ts):
 // the note's first non-empty line, of which at most 160 characters reach the page (the rest of
 // what came stays in memory), in its own direction; then up to three link chips by title, never
-// with a host or a title attribute (hosts reach the page only in the open card), and "+N". A chip
+// with a title attribute, and "+N". Hosts reach the page in the open card, and (security review
+// L2) at once as the title of a link saved without one of its own, which stores its host. A chip
 // opens its link from the background (links/open opens the stored URL in a new tab, the page never
 // holds it) on a trusted click on a host in sight (security review R5-L1); a refusal or a failure
 // speaks in the panel's status line. The note opens the card (use-note-card.ts, RepoNoteCard.tsx),

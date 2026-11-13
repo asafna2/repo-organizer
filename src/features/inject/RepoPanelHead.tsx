@@ -1,16 +1,17 @@
 // The head of a repository page's panel (T7.08, D56, D59): one row of a fixed height whatever it
-// says (inject-styles.ts), so the host's box never tells a page script what the library holds.
-// D59 (try-out 2026-11-12, the user's choice): in the library, the active state chip, the
-// folders and tags (RepoHeadSummary.tsx; D60: the note has its own row under the head,
-// RepoNoteRow.tsx), "Edit in dashboard", "Show details" and Hide; outside it, "Not in your
-// library", "Save in extension" and Hide, with no details to
-// show. Until the state answers (or when it was refused) the head keeps "Show details", whose
-// details offer the save themselves, so nothing is ever locked away; and while the details are
-// open the toggle stays, so they can always be closed, with no second "Save in extension" (code
-// review M1). The three places of the actions are fixed, so Hide never remounts or loses its
-// focus (L2). "Show details", "Save in extension" and, while the details are closed, "Edit in
-// dashboard" (security review R5-L1) act on a trusted click on a host in sight (UI security
-// review L-2); Hide, and the dashboard from open details, on a trusted click.
+// says (inject-styles.ts), so its size never tells a page script what the library holds (D60: the
+// note row under it does tell whether the repository has a note or links, as the user accepted).
+// D59 (try-out 2026-11-12, the user's choice): in the library, the active state chip, the folders
+// and tags (RepoHeadSummary.tsx; D60: the note has its own row under the head, RepoNoteRow.tsx),
+// "Edit in dashboard", "Show details" and Hide; outside it, "Not in your library", "Save in
+// extension" and Hide, with no details to show. Until the state answers (or when it was refused)
+// the head keeps "Show details", whose details offer the save themselves, so nothing is ever
+// locked away; and while the details are open the toggle stays, so they can always be closed,
+// with no second "Save in extension" (code review M1). The three places of the actions are fixed,
+// so Hide never remounts or loses its focus (L2). "Show details", "Save in extension" and, while
+// the details are closed, "Edit in dashboard" (security review R5-L1) act on a trusted click on a
+// host in sight (UI security review L-2); Hide, and the dashboard from open details, on a trusted
+// click.
 import type { ReactElement, RefObject, SyntheticEvent } from 'react';
 import { useFocusOnMount } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
