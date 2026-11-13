@@ -44,6 +44,7 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   },
   'inject.noteCard.label': 'ההערה והקישורים של הריפו',
   'inject.noteCard.cut': 'ההמשך ב"הצגת הפרטים"',
+  'inject.noteCard.open': 'פתיחה בלשונית חדשה: {title}, {host}',
   'inject.saved.add': 'שמירה בתוסף',
   'inject.saved.remove': 'הסרה מהתוסף בלוח',
   'inject.tags.title': 'תגים',

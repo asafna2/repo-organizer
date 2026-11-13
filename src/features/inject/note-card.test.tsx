@@ -24,9 +24,13 @@ import {
 } from '../../../tests/support/note-card-ui';
 import { en } from '@/shared/i18n/en';
 
+/** Code review L7: a link of the card is named by the title and the host it shows. */
+const CARD_LINK = 'Open in a new tab: Examples, docs.example.test';
+
 afterEach(() => {
   vi.useRealTimers();
 });
+
 describe('the note card on a click', () => {
   it('toggles on a click of the note, also from the keyboard (Enter and Space click a button)', async () => {
     panelWith(DRAWN);
@@ -71,7 +75,7 @@ describe('the note card on a click', () => {
     const note = await findNote();
     fireEvent.click(note);
     const link = within(openCard()).getByRole('button', {
-      name: named('Open in a new tab: Examples'),
+      name: named(CARD_LINK),
     });
     link.focus();
 
@@ -128,13 +132,49 @@ describe('the note card on a click', () => {
     const { send } = panelWith(DRAWN);
     fireEvent.click(await findNote());
 
-    fireEvent.click(
-      within(openCard()).getByRole('button', { name: named('Open in a new tab: Examples') }),
-    );
+    fireEvent.click(within(openCard()).getByRole('button', { name: named(CARD_LINK) }));
 
     await vi.waitFor(() => {
       expect(send).toHaveBeenCalledWith('links/open', { fullName: FULL_NAME, id: 'l2' });
     });
+  });
+
+  // Code review M1: the card covers the panel's status line, so a link of the card says in the
+  // card why it did not open (a refused click, a failed open), and the status line stays as it was.
+  it('says in the card why one of its links did not open', async () => {
+    let shown = true;
+    panelWith(DRAWN, {
+      without: ['links/open'],
+      services: { refusal: () => (shown ? null : 'opacity') },
+    });
+    fireEvent.click(await findNote());
+    const link = within(openCard()).getByRole('button', { name: named(CARD_LINK) });
+    const said = () => plain(within(openCard()).getByRole('status').textContent);
+
+    fireEvent.click(link);
+    await vi.waitFor(() => {
+      expect(said()).toBe(en['errors.messaging.failed']);
+    });
+    shown = false;
+    fireEvent.click(link);
+
+    await vi.waitFor(() => {
+      expect(said()).toBe(en['errors.inject.hiddenHost']);
+    });
+    expect(document.querySelector('.ro-status')?.textContent).toBe('');
+  });
+
+  // Code review L7: the note says which card it opens.
+  it('points the note at the card while it is open', async () => {
+    panelWith(DRAWN);
+    const note = await findNote();
+    expect(note.hasAttribute('aria-controls')).toBe(false);
+
+    fireEvent.click(note);
+
+    const id = note.getAttribute('aria-controls');
+    expect(id).not.toBeNull();
+    expect(openCard().id).toBe(id);
   });
 });
 

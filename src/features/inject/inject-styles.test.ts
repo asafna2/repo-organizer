@@ -325,4 +325,15 @@ describe('the note row and the note card (D60)', () => {
     expect(rules).toContain('.ro-note-row');
     expect(rules).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(/iu);
   });
+
+  // Code review L6, L7, M1: a first line cut at 160 ends with an ellipsis; the note opens nothing
+  // while the details are open and does not look as if it would; the card's status line takes
+  // room only when it says something.
+  it('marks a cut first line, a note that opens nothing, and a card that says why', () => {
+    expect(INJECT_CSS).toContain(".ro-note-open bdi[data-cut]::after { content: '\\2026'; }");
+    expect(declarationsOf(".ro-note-open[aria-disabled='true']")).toContain('cursor: default');
+    expect(INJECT_CSS).toContain(".ro-note-open:not([aria-disabled='true']):hover");
+    expect(INJECT_CSS).not.toMatch(/\.ro-note-open:hover/u);
+    expect(declarationsOf('.ro-card-status:not(:empty)')).toContain('margin-block-start: 8px');
+  });
 });

@@ -31,6 +31,8 @@ export interface CardOptions {
   readonly trusted?: boolean;
   readonly visible?: boolean;
   readonly services?: Partial<InjectServices>;
+  /** Message types the background fails. */
+  readonly without?: readonly string[];
 }
 
 /** The panel of `example-org/toolkit` with `summary`, the details and links/open answering. */
@@ -38,13 +40,17 @@ export function panelWith(
   summary: Partial<LibrarySummary>,
   options: CardOptions = {},
 ): FrameRender {
-  const send = fakeSend({
+  const answers = {
     'annotations/state': libraryStateOf({ summary: summaryStateOf(summary) }),
     'annotations/get': { annotation: null },
     'links/listByOwner': { links: [] },
     'links/open': { opened: true },
     'inject/diagnostic': { recorded: true },
-  });
+  };
+  const without = new Set(options.without ?? []);
+  const send = fakeSend(
+    Object.fromEntries(Object.entries(answers).filter(([type]) => !without.has(type))),
+  );
   return renderInFrame(
     <RepoPagePanel fullName={FULL_NAME} onHide={vi.fn()} onChanged={vi.fn()} />,
     {

@@ -44,6 +44,7 @@ export const injectUiEn = {
   'inject.noteRow.moreLinks': { one: 'and one more link', other: 'and {count} more links' },
   'inject.noteCard.label': 'The note and links of this repo',
   'inject.noteCard.cut': 'The rest is in "Show details"',
+  'inject.noteCard.open': 'Open in a new tab: {title}, {host}',
   'inject.saved.add': 'Save in extension',
   'inject.saved.remove': 'Remove from the extension in the dashboard',
   'inject.tags.title': 'Tags',

@@ -30,7 +30,8 @@ const NOTE_NAME = /^Note: ?Draws isometric machines in SVG\.$/u;
 const LINKS = [
   { id: 'l1', host: 'skills.example.test', title: 'Skill site' },
   { id: 'l2', host: 'docs.example.test', title: 'Examples' },
-  { id: 'l3', host: 'chat.example.test', title: '' },
+  // Security review L2: a link saved without a title of its own stores its host as the title.
+  { id: 'l3', host: 'chat.example.test', title: 'chat.example.test' },
 ];
 const DRAWN = { noteStart: NOTE, links: LINKS, linkCount: 3 };
 
@@ -105,13 +106,25 @@ describe('the note row of a repository in the library', () => {
     expect(typesSent(send)).toEqual(['annotations/state']);
   });
 
-  it('puts at most 160 characters of the first line into the page', async () => {
+  // Code review L6: a line cut at 160 says so, with an ellipsis the stylesheet draws after it.
+  it('puts at most 160 characters of the first line into the page, and marks a cut one', async () => {
     panelWith({ noteStart: `${'a'.repeat(160)}PAST-THE-LIMIT and more\nA second line` });
 
     const row = await findRow();
 
-    expect(row.querySelector('bdi')?.textContent).toBe('a'.repeat(160));
+    const line = row.querySelector('bdi');
+    expect(line?.textContent).toBe('a'.repeat(159));
+    expect(line?.hasAttribute('data-cut')).toBe(true);
     expect(document.body.textContent).not.toContain('PAST-THE-LIMIT');
+  });
+
+  it('gives a first line of 160 characters whole, with no mark', async () => {
+    panelWith({ noteStart: `${'b'.repeat(160)}\nA second line` });
+
+    const line = (await findRow()).querySelector('bdi');
+
+    expect(line?.textContent).toBe('b'.repeat(160));
+    expect(line?.hasAttribute('data-cut')).toBe(false);
   });
 
   it('lays out the first line of the note by its own text', async () => {
@@ -185,10 +198,14 @@ describe('the note row of a repository in the library', () => {
       Array.from(document.querySelector('.ro-panel')?.children ?? [], (child) => child.className);
     expect(children()).toEqual(['ro-panel-head', 'ro-note-row', 'ro-status ro-error']);
 
+    const note = within(row).getByRole('button', { name: NOTE_NAME });
+    expect(note.hasAttribute('aria-disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: en['inject.panel.open'] }));
     await screen.findByRole('textbox', { name: en['inject.note.field'] });
 
     expect(row.isConnected).toBe(true);
+    // Code review L7: the note opens nothing while the details are open, and says so.
+    expect(note.getAttribute('aria-disabled')).toBe('true');
     expect(children()).toEqual([
       'ro-panel-head',
       'ro-note-row',
