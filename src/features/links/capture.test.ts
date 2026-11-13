@@ -56,6 +56,34 @@ describe('toCapture', () => {
     });
   });
 
+  // Security review M2 (D60): Chrome names a page without a title by its address, query and all
+  // (a raw file opened with `?token=`), so the tab's title can hold what left the URL.
+  it('takes the same secret parts out of a title that is the address of the page', () => {
+    const raw = `raw.example.test/o/r/main/notes.md?token=${LONG}&plain=1`;
+
+    expect(toCapture(`https://${raw}`, raw)).toEqual({
+      success: true,
+      data: {
+        url: 'https://raw.example.test/o/r/main/notes.md?plain=1',
+        title: 'https://raw.example.test/o/r/main/notes.md?plain=1',
+        stripped: true,
+      },
+    });
+  });
+
+  it('names a page by its host when its title is an address with a user or a password', () => {
+    expect(
+      toCapture('https://drive.example.test/d/1', 'https://someone:secret@drive.example.test/d/1'),
+    ).toMatchObject({ success: true, data: { title: 'drive.example.test' } });
+  });
+
+  it('keeps a title that is an address without secret parts, and every other title', () => {
+    const plain = 'https://docs.example.test/guide?lang=en';
+
+    expect(toCapture(plain, plain)).toMatchObject({ data: { title: plain } });
+    expect(toCapture(plain, 'v2/notes')).toMatchObject({ data: { title: 'v2/notes' } });
+  });
+
   it.each([
     [undefined, 'errors.capture.noTab'],
     ['chrome://settings', 'errors.capture.scheme'],
@@ -135,6 +163,20 @@ describe('capture.pending', () => {
     expect(await takePendingCapture({ clock })).toEqual({
       url: 'https://app.example.test/cb?x=1',
       title: 'App',
+      stripped: true,
+    });
+  });
+
+  // Security review M2 (D60): the context menu keeps the page's tab title too.
+  it('keeps no secret part of a title that is the address of the page', async () => {
+    const clock = manualClock(NOW);
+    const raw = `raw.example.test/o/r/main/notes.md?token=${LONG}`;
+    await savePendingCapture({ clock }, `https://${raw}`, raw);
+
+    expect(JSON.stringify(await pendingIn('session'))).not.toContain(LONG);
+    expect(await takePendingCapture({ clock })).toEqual({
+      url: 'https://raw.example.test/o/r/main/notes.md',
+      title: 'https://raw.example.test/o/r/main/notes.md',
       stripped: true,
     });
   });
