@@ -14,6 +14,7 @@ export type CardLayer = 'top' | 'panel';
 export interface CardRect {
   readonly left: number;
   readonly right: number;
+  readonly top: number;
   readonly bottom: number;
 }
 
@@ -25,14 +26,17 @@ export interface CardBox {
   readonly height: number;
 }
 
-/** Where the card goes in its box: block start, inline start, width and greatest height. */
+/**
+ * Where the card goes in its box: `offset` from the box's `edge` (its top for a card under the
+ * note, its bottom for one over it), inline start, width and greatest height.
+ */
 export interface CardPlace {
   readonly layer: CardLayer;
-  readonly top: number;
+  readonly edge: 'top' | 'bottom';
+  readonly offset: number;
   readonly start: number;
   readonly width: number;
-  /** In the top layer, the room under the note; null in the panel. */
-  readonly maxHeight: number | null;
+  readonly maxHeight: number;
 }
 
 export const CARD_WIDTH = 420;
@@ -40,23 +44,26 @@ export const CARD_WIDTH = 420;
 export const CARD_EDGE = 8;
 /** The room between the note button and the card. */
 export const CARD_GAP = 4;
-/** A card low in the window keeps at least this height, and scrolls inside. */
-const CARD_MIN_HEIGHT = 120;
+/** Under this room the card looks for more over the note. */
+export const CARD_MIN_HEIGHT = 120;
 
-/** Where the card of the note button `button` goes in `box` (see the file comment). */
+/**
+ * Where the card of the note button `button` goes in `box` (see the file comment), in a window
+ * `viewHeight` high (a typed stub: always under the note).
+ */
 export function cardPlace(
   button: CardRect,
   box: CardBox,
   layer: CardLayer,
   rtl: boolean,
+  viewHeight: number,
 ): CardPlace {
   const width = Math.max(Math.min(CARD_WIDTH, box.width - 2 * CARD_EDGE), 0);
   const fromStart = rtl ? box.left + box.width - button.right : button.left - box.left;
   const start = Math.max(Math.min(fromStart, box.width - width - CARD_EDGE), CARD_EDGE);
-  const top = button.bottom - box.top + CARD_GAP;
-  const maxHeight =
-    layer === 'top' ? Math.max(box.height - top - CARD_EDGE, CARD_MIN_HEIGHT) : null;
-  return { layer, top, start, width, maxHeight };
+  const offset = button.bottom - box.top + CARD_GAP;
+  const maxHeight = Math.max(viewHeight - offset - CARD_EDGE, CARD_MIN_HEIGHT);
+  return { layer, edge: 'top', offset, start, width, maxHeight };
 }
 
 function viewportBox(doc: Document): CardBox {
@@ -81,5 +88,6 @@ export function measureCard(button: HTMLElement): CardPlace {
   const layer: CardLayer = 'showPopover' in button ? 'top' : 'panel';
   const rtl = button.closest('[dir]')?.getAttribute('dir') === 'rtl';
   const box = layer === 'top' ? viewportBox(button.ownerDocument) : panelBox(button);
-  return cardPlace(button.getBoundingClientRect(), box, layer, rtl);
+  const view = button.ownerDocument.documentElement.clientHeight;
+  return cardPlace(button.getBoundingClientRect(), box, layer, rtl, view);
 }

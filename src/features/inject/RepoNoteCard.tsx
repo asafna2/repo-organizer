@@ -152,10 +152,12 @@ export function RepoNoteCard(props: RepoNoteCardProps): ReactElement {
       role="group"
       aria-label={t('inject.noteCard.label')}
       style={{
-        insetBlockStart: place.top,
+        ...(place.edge === 'top'
+          ? { insetBlockStart: place.offset }
+          : { insetBlockEnd: place.offset }),
         insetInlineStart: place.start,
         inlineSize: place.width > 0 ? place.width : undefined,
-        maxBlockSize: place.maxHeight ?? undefined,
+        maxBlockSize: place.maxHeight,
       }}
       onPointerEnter={props.onPointerEnter}
       onPointerLeave={props.onPointerLeave}
