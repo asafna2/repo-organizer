@@ -63,6 +63,8 @@ export interface NoteCard {
   readonly enterCard: (event: PointerEvent) => void;
   /** The pointer left the note or the card. */
   readonly leave: (event: PointerEvent) => void;
+  /** Code review L3: the top layer refused the card, which goes to the panel instead. */
+  readonly inPanel: () => void;
 }
 
 interface Timer {
@@ -175,7 +177,10 @@ function useHover(state: Handlers) {
     leave: (event: PointerEvent) => {
       if (!isTouch(event)) {
         opening.stop();
-        closing.start(HOVER_CLOSE_MS, closeHover);
+        // Code review L8: a button held is a drag, as when it selects text in the card.
+        if (event.buttons === 0) {
+          closing.start(HOVER_CLOSE_MS, closeHover);
+        }
       }
     },
   };
@@ -194,12 +199,34 @@ function modeChanges(setWanted: Dispatch<SetStateAction<OpenCard | null>>, closi
   };
 }
 
+/** While the card is open, what closes it besides the pointer (note-card-dismiss.ts). */
+function useDismiss(open: boolean, { buttonRef, cardRef }: NoteCardRefs, close: () => void): void {
+  useEffect(() => {
+    const element = buttonRef.current;
+    if (!open || element === null) {
+      return undefined;
+    }
+    return listenForDismiss({ button: element, card: () => cardRef.current, close });
+  }, [open, close, buttonRef, cardRef]);
+}
+
+/** Code review L3: a card the top layer refused, measured again for the panel. */
+function useInPanel(
+  buttonRef: RefObject<HTMLButtonElement | null>,
+  setWanted: Dispatch<SetStateAction<OpenCard | null>>,
+): () => void {
+  return useCallback(() => {
+    const button = buttonRef.current;
+    if (button !== null) {
+      const place = measureCard(button, 'panel');
+      setWanted((current) => (current === null ? null : { ...current, place }));
+    }
+  }, [buttonRef, setWanted]);
+}
+
 /** The note card's state and the handlers of the note and the card (see the file comment). */
-export function useNoteCard(
-  { buttonRef, cardRef }: NoteCardRefs,
-  blocked: boolean,
-  onError: OnError,
-): NoteCard {
+export function useNoteCard(refs: NoteCardRefs, blocked: boolean, onError: OnError): NoteCard {
+  const { buttonRef } = refs;
   const [wanted, setWanted] = useState<OpenCard | null>(null);
   if (blocked && wanted !== null) {
     // The details opened: the card leaves for good, so it does not come back when they close.
@@ -220,24 +247,13 @@ export function useNoteCard(
     }
   };
   const { pin, closeHover } = modeChanges(setWanted, closing);
-  const open = card !== null;
-  useEffect(() => {
-    const element = buttonRef.current;
-    if (!open || element === null) {
-      return undefined;
-    }
-    return listenForDismiss({ button: element, card: () => cardRef.current, close });
-  }, [open, close, buttonRef, cardRef]);
-  const state = {
-    mode: card?.mode ?? null,
-    blocked,
-    buttonRef,
-    opening,
-    closing,
-    show,
-    pin,
-    close,
-    closeHover,
+  useDismiss(card !== null, refs, close);
+  const mode = card?.mode ?? null;
+  const state = { mode, blocked, buttonRef, opening, closing, show, pin, close, closeHover };
+  return {
+    place: card?.place ?? null,
+    toggle: useToggle(state, onError),
+    ...useHover(state),
+    inPanel: useInPanel(buttonRef, setWanted),
   };
-  return { place: card?.place ?? null, toggle: useToggle(state, onError), ...useHover(state) };
 }

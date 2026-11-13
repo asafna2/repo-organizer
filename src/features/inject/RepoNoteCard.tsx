@@ -37,6 +37,8 @@ export interface RepoNoteCardProps {
   readonly noteRef: RefObject<HTMLButtonElement | null>;
   readonly onPointerEnter: (event: PointerEvent) => void;
   readonly onPointerLeave: (event: PointerEvent) => void;
+  /** Code review L3: the top layer refused the card; it goes to the panel instead. */
+  readonly onNoLayer: () => void;
 }
 
 /** Whether the focus is inside `element`, in its own document or shadow root. */
@@ -47,13 +49,16 @@ function holdsFocus(element: HTMLElement): boolean {
 }
 
 /**
- * Shows the card in the top layer while it is drawn there; as it leaves (still in the page), a
- * focus inside it goes back to the note, and it leaves the top layer.
+ * Shows the card in the top layer while it is drawn there, or (code review L3) asks for the panel
+ * when the browser refuses, so no card is hidden while the note says it is open. As the card
+ * leaves (still in the page), a focus inside it goes back to the note without moving the page
+ * (L5), and it leaves the top layer.
  */
 function useCardLayer(
   ref: RefObject<HTMLElement | null>,
   noteRef: RefObject<HTMLElement | null>,
   layered: boolean,
+  onNoLayer: () => void,
 ): void {
   useLayoutEffect(() => {
     const element = ref.current;
@@ -65,22 +70,22 @@ function useCardLayer(
       try {
         element.showPopover();
       } catch {
-        // Shown already, or out of the document: nothing to show.
+        onNoLayer();
       }
     }
     return () => {
       if (holdsFocus(element)) {
-        note?.focus();
+        note?.focus({ preventScroll: true });
       }
       try {
         if (layered) {
           element.hidePopover();
         }
       } catch {
-        // Hidden already, or out of the document: nothing to hide.
+        // Hidden already, never shown, or out of the document: nothing to hide.
       }
     };
-  }, [ref, noteRef, layered]);
+  }, [ref, noteRef, layered, onNoLayer]);
 }
 
 function CardNote({ text, cut }: { readonly text: string; readonly cut: boolean }): ReactElement {
@@ -147,7 +152,7 @@ export function RepoNoteCard(props: RepoNoteCardProps): ReactElement {
   const [error, setError] = useState<MessageKey | null>(null);
   const onOpen = useSeenLinkOpen(props.fullName, setError);
   const layered = place.layer === 'top';
-  useCardLayer(cardRef, noteRef, layered);
+  useCardLayer(cardRef, noteRef, layered, props.onNoLayer);
   const { noteStart, links } = summary;
   return (
     <div

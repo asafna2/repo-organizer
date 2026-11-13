@@ -99,9 +99,14 @@ function panelBox(button: HTMLElement): CardBox {
   };
 }
 
-/** Where the card of `button` opens now: in the top layer when the browser has popovers. */
-export function measureCard(button: HTMLElement): CardPlace {
-  const layer: CardLayer = 'showPopover' in button ? 'top' : 'panel';
+/**
+ * Where the card of `button` opens now: in the top layer when the browser has popovers, unless
+ * `layer` says (code review L3: a popover the browser refused goes to the panel).
+ */
+export function measureCard(
+  button: HTMLElement,
+  layer: CardLayer = 'showPopover' in button ? 'top' : 'panel',
+): CardPlace {
   const rtl = button.closest('[dir]')?.getAttribute('dir') === 'rtl';
   const box = layer === 'top' ? viewportBox(button.ownerDocument) : panelBox(button);
   const { height } = viewportSize(button.ownerDocument);

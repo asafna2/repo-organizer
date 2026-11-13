@@ -271,7 +271,7 @@ const NOTE = `
   position: absolute; z-index: 2; inset: auto; margin: 0;
   inline-size: min(420px, calc(100% - 16px)); padding-block: 10px; padding-inline: 12px;
   border: 1px solid var(--ro-dash); border-radius: 2px; background: var(--ro-surf);
-  color: var(--ro-ink); overflow: auto; text-align: start;
+  color: var(--ro-ink); overflow: auto; overscroll-behavior: contain; text-align: start;
 }
 .ro-note-card[popover] { position: fixed; }
 .ro-note-card-body { display: flex; flex-direction: column; gap: 8px; }

@@ -159,6 +159,7 @@ export function RepoNoteRow({
           noteRef={buttonRef}
           onPointerEnter={card.enterCard}
           onPointerLeave={card.leave}
+          onNoLayer={card.inPanel}
         />
       )}
     </>
