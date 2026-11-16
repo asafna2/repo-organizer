@@ -66,4 +66,18 @@ describe('a state answer that failed', () => {
     expect(statesAsked(send)).toBe(2);
     expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy();
   });
+
+  // Security review R5-L4 (D59): a state the budget of the tab refused keeps the box of a plain
+  // panel, so it says nothing in the status line, and asking again in the same minute is no use.
+  it('stays quiet and is not asked again when the budget of the tab refused it', async () => {
+    const send = stateAnswers({ success: false, error: 'errors.inject.busy' });
+    renderPanel(send);
+
+    await vi.waitFor(() => {
+      expect(statesAsked(send)).toBe(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(statesAsked(send)).toBe(1);
+    expect(status()).toBe('');
+  });
 });

@@ -22,6 +22,12 @@ export interface LibraryAnswer {
   readonly version: number;
 }
 
+/**
+ * Security review R5-L4 (D59): a state the budget of the tab refused keeps the box of a plain
+ * panel, so it says nothing, and asking again in the same minute is no use.
+ */
+const QUIET: MessageKey = 'errors.inject.busy';
+
 /** The wait before a failed state answer is asked once more. */
 export const STATE_RETRY_MS = 750;
 
@@ -46,6 +52,8 @@ export function useLibraryState(fullName: string, version: number): LibraryState
         if (answer.success) {
           setAnswered({ state: answer.data, version });
           setError(null);
+        } else if (answer.error === QUIET) {
+          return;
         } else if (last) {
           setError(answer.error);
         } else {
