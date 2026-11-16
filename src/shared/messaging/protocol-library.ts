@@ -8,6 +8,7 @@
 // saved state happens in the dashboard, which writes IndexedDB itself.
 import { z } from 'zod';
 import { USER_DATA_LIMITS, fullNameSchema, recordIdSchema } from '@/shared/db/user-schema';
+import { en, type MessageKey } from '@/shared/i18n/en';
 import type { MessageDefinition } from './protocol';
 
 /** Raw text, before normalization adds a scheme; the stored URL is at most 2,048 characters. */
@@ -34,6 +35,35 @@ export const capturedTabSchema = z.strictObject({
   stripped: z.boolean(),
 });
 export type CapturedTab = z.output<typeof capturedTabSchema>;
+
+/** A message key of the catalogs, as a typed failure in an answer carries one. */
+const messageKeySchema = z.custom<MessageKey>(
+  (value) => typeof value === 'string' && Object.hasOwn(en, value),
+);
+
+/**
+ * Try-out 2026-11-12, code review M3 (D58): why a quick save failed, with what its message needs
+ * (the error of an answer is a key alone). `token`: no token or a refused one, which the token
+ * settings fix. `retryAt`: when to try again (epoch milliseconds), shown as `{time}`.
+ */
+export const quickSaveFailureSchema = z.strictObject({
+  kind: z.enum(['token', 'other']),
+  messageKey: messageKeySchema,
+  params: z.record(z.string().max(40), z.union([z.string().max(300), z.number()])).optional(),
+  retryAt: z.number().int().nonnegative().optional(),
+});
+export type QuickSaveFailure = z.output<typeof quickSaveFailureSchema>;
+
+/** The answer of `saved/quickSave`: the saved repository (or one there already), or why not. */
+const quickSaveAnswerSchema = z.union([
+  z.strictObject({
+    status: z.enum(['saved', 'exists']),
+    repoId: z.number().int().positive(),
+    fullName: fullNameSchema,
+  }),
+  z.strictObject({ status: z.literal('failed'), failure: quickSaveFailureSchema }),
+]);
+export type QuickSaveAnswer = z.output<typeof quickSaveAnswerSchema>;
 
 const CONTENT = ['github-content'] as const;
 
@@ -82,6 +112,16 @@ export const libraryMessages = {
     }),
     senders: CONTENT,
     cost: ['write', 'token'],
+  },
+  /**
+   * Try-out 2026-11-12, code review M3 (D58): the popup's quick save of the repository of its
+   * page, run in the background, which outlives the popup (Chrome closes it on a lost focus). On
+   * a save, or a repository the library has, the background opens the dashboard at its details.
+   */
+  'saved/quickSave': {
+    request: z.strictObject({ fullName: fullNameSchema }),
+    response: quickSaveAnswerSchema,
+    senders: ['extension-page'],
   },
   /** The popup and `#/capture`: the pending context menu capture, else the active tab. */
   'capture/activeTab': {

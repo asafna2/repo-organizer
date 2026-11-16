@@ -74,6 +74,19 @@ const RESERVED: ReadonlySet<string> = new Set([
   'trending',
   'users',
   'watching',
+  // The popup's quick save, code review L2 (2026-11-12): more pages of GitHub's own.
+  'advisories',
+  'education',
+  'enterprises',
+  'git-guides',
+  'mobile',
+  'nonprofit',
+  'open-source',
+  'partners',
+  'premium-support',
+  'resources',
+  'showcases',
+  'user-attachments',
 ]);
 
 export function isGitHubLogin(login: string): boolean {

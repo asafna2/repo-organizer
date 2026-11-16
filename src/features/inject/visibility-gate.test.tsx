@@ -7,21 +7,30 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fakeSend, named, servicesOf, type SendMock } from '../../../tests/support/inject-ui';
+import {
+  fakeSend,
+  libraryStateOf,
+  named,
+  servicesOf,
+  type SendMock,
+} from '../../../tests/support/inject-ui';
 import { en } from '@/shared/i18n/en';
 import { InjectFrame } from './inject-services';
 import { InjectToolbar } from './InjectToolbar';
 import { RepoPagePanel } from './RepoPagePanel';
 
 const FULL_NAME = 'example-org/toolkit';
+// D59: Show details is in the head of a repository in the library (or while its state is
+// unknown), Save in extension in the head of one outside it.
 const ANSWERS = {
   'annotations/get': { annotation: null },
-  'annotations/state': { inLibrary: false, fork: null, upstreamFork: null },
+  'annotations/state': libraryStateOf({ inLibrary: true }),
   'links/listByOwner': { links: [] },
   'saved/add': { status: 'saved', repoId: 10 },
   'dashboard/open': { opened: true },
   'inject/diagnostic': { recorded: true },
 };
+const OUTSIDE = { ...ANSWERS, 'annotations/state': libraryStateOf({ inLibrary: false }) };
 
 /** The frame with a host the page can make visible or not between two clicks. */
 function renderShown(node: ReactElement, send: SendMock) {
@@ -93,12 +102,11 @@ describe('the actions that disclose data or spend the token', () => {
   });
 
   it('does not save in the extension from a click on an invisible panel, and says why', async () => {
-    const send = fakeSend(ANSWERS);
+    const send = fakeSend(OUTSIDE);
     const host = renderShown(
       <RepoPagePanel fullName={FULL_NAME} onHide={vi.fn()} onChanged={vi.fn()} />,
       send,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     const save = await screen.findByRole('button', { name: 'Save in extension' });
     host.hide();
 

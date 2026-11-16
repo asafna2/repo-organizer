@@ -123,6 +123,22 @@ describe('createContentBudget', () => {
     clock.advance(CONTENT_BUDGET_WINDOW_MS);
     expect(state(1, 'o/r-20')).toBe(true);
   });
+
+  // D59, security review R5-M1: a library state that carries the folders and tags (D60: and the
+  // start of the note and the first links) of its repository names at most 5 distinct
+  // repositories a minute per tab; a repeat is free.
+  it('admits the names of 5 distinct repositories a minute per tab, apart from the states', () => {
+    const { clock, budget } = budgetAt();
+    const names = (tabId: number, name: string) => budget.admit(spend(tabId, ['names'], name));
+    const repos = Array.from({ length: 6 }, (_, index) => `o/r-${String(index)}`);
+
+    expect(repos.map((name) => names(1, name))).toEqual([true, true, true, true, true, false]);
+    expect(admitted(() => names(1, 'o/r-0'), 50)).toBe(50);
+    expect(budget.admit(spend(1, ['state'], 'o/r-5'))).toBe(true);
+    expect(names(2, 'o/r-5')).toBe(true);
+    clock.advance(CONTENT_BUDGET_WINDOW_MS);
+    expect(names(1, 'o/r-5')).toBe(true);
+  });
 });
 
 describe('contentAdmission', () => {
@@ -207,5 +223,6 @@ function noBudget() {
     lookupOwners: 0,
     lookupOwnersAllTabs: 0,
     stateRepos: 0,
+    nameRepos: 0,
   };
 }

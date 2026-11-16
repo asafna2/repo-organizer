@@ -67,6 +67,21 @@ export function normalizeLinkUrl(input: string): Result<string, LinkUrlIssue> {
   return url.href.length > LINK_URL_MAX ? err('too-long') : ok(url.href);
 }
 
+/**
+ * The address a stored link may open (the user's feedback, 2026-11-12: the popup shows the links
+ * as stored): its parsed `href` when the scheme is http or https, else null, and the link stays
+ * text. Unlike normalizeLinkUrl it adds nothing, so a bare `example.com` stays text too. Code
+ * review P-L4: nor may it carry a user name or a password, which could make its text lie about its
+ * host (`https://github.com@evil.example/`), as the store refuses them.
+ */
+export function openableLinkUrl(url: string): string | null {
+  const parsed = parseUrl(url);
+  if (parsed === null || parsed.username !== '' || parsed.password !== '') {
+    return null;
+  }
+  return ALLOWED_PROTOCOLS.has(parsed.protocol) ? parsed.href : null;
+}
+
 /** The hostname of a URL (what search and the kind use), never its path or query; '' if none. */
 export function linkHost(url: string): string {
   return parseUrl(url)?.hostname ?? '';
@@ -79,6 +94,46 @@ export function cleanLinkTitle(title: string): string {
     .replace(TITLE_INVISIBLE, '')
     .replace(SPACE_RUNS, ' ')
     .trim();
+}
+
+/** Whether `url` says more than its host: a path, a query, a fragment, a user or a password. */
+function saysMoreThanHost(url: URL): boolean {
+  return (
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    url.username !== '' ||
+    url.password !== ''
+  );
+}
+
+/**
+ * Security review M2 (D60): the web address `title` holds when it is one that says more than its
+ * host. Chrome names a page without a title by its address, query and all (a raw file opened with
+ * `?token=`), and a capture keeps the tab's title. Text that names no place on the web is no
+ * address: no http(s) scheme of its own, and a host with no dot and no port (`v2/notes`), or a
+ * host that cannot be one (`Part 1/2`).
+ */
+export function titleAddress(title: string): URL | null {
+  const trimmed = title.trim();
+  const url = trimmed === '' ? null : parseUrl(withScheme(trimmed));
+  if (url === null || !ALLOWED_PROTOCOLS.has(url.protocol) || url.hostname === '') {
+    return null;
+  }
+  const named = SCHEME.test(trimmed) || url.hostname.includes('.') || url.port !== '';
+  return named && saysMoreThanHost(url) ? url : null;
+}
+
+/**
+ * Security review M2 (D60): the title of a link as a github.com page may get it. In place of a
+ * title that is an address it sends `host`, the link's own (already checked for the answer), so a
+ * path or a query never leaves the background; no title when that host is too long for one.
+ */
+export function sentLinkTitle(title: string, host: string): string {
+  if (titleAddress(title) === null) {
+    return title;
+  }
+  return host.length <= LINK_TITLE_MAX ? host : '';
 }
 
 /** The clean title (cleanLinkTitle); an empty one becomes the hostname of `url`. */

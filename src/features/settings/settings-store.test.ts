@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
 import { createLogger } from '@/shared/logger';
 import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
@@ -118,6 +119,35 @@ describe('createSettingsStore', () => {
     stop();
     await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
     expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  // Perf (2026-11-12): pages read the language from the mirror before the settings load.
+  it('mirrors the stored language when it loads, saves or sees a change', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+    const store = createSettingsStore();
+
+    await store.load();
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('en');
+
+    await store.save({ locale: 'he' });
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+
+    store.watch(vi.fn());
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('en');
+    });
+  });
+
+  it('leaves the language mirror alone when a write fails', async () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'he');
+    const store = createSettingsStore({
+      storage: { get: () => Promise.resolve({}), set: () => Promise.reject(new Error('full')) },
+    });
+
+    await store.save({ locale: 'en' });
+
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
   });
 
   it('ignores changes to other keys and other areas', async () => {

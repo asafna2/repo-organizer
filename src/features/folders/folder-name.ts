@@ -4,10 +4,14 @@
 // form is the key siblings compare. When a move or a deletion puts two folders of one name side
 // by side, the one that moved gets " (2)", or the first free number after it (D42).
 import { cleanTagName } from '@/features/tags/tag-normalize';
+import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import { err, ok, type Result } from '@/shared/result';
 
-/** The longest folder name, in UTF-16 code units after cleaning. The PRD sets no limit. */
-export const FOLDER_NAME_MAX = 100;
+/**
+ * The longest folder name, in UTF-16 code units after cleaning. The PRD sets no limit. One source
+ * with the github.com messages, which must not reach this module (code review L7 of 2026-11-12).
+ */
+export const FOLDER_NAME_MAX = USER_DATA_LIMITS.folderName;
 
 export type FolderNameIssue = 'empty' | 'too-long';
 

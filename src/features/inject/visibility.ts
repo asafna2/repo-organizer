@@ -206,9 +206,11 @@ function fitsWindow(host: HTMLElement, view: Window): boolean {
   return Math.floor(box.width) <= view.innerWidth && Math.floor(box.height) <= view.innerHeight;
 }
 
-/** Why the host of the closed root around `event`'s target does not count as shown, or null. */
-export function hostRefusal(event: Event): HostRefusal | null {
-  const host = hostOf(event);
+/**
+ * Why `host` does not count as shown, or null. D60 (security review M1): the note card's hover
+ * asks it when its 250ms end, after its event has lost its target.
+ */
+export function hostRefusalOf(host: HTMLElement | null): HostRefusal | null {
   const view = host?.ownerDocument.defaultView ?? null;
   if (host === null || view === null || !host.isConnected || !isRendered(host, view)) {
     return 'visibility';
@@ -218,6 +220,11 @@ export function hostRefusal(event: Event): HostRefusal | null {
   }
   const drawn = drawnOf(host, view);
   return chainRefusal(drawn) ?? (isTransformed(host, drawn.zoom) ? 'transform' : null);
+}
+
+/** Why the host of the closed root around `event`'s target does not count as shown, or null. */
+export function hostRefusal(event: Event): HostRefusal | null {
+  return hostRefusalOf(hostOf(event));
 }
 
 /** Whether the host of the closed root around `event`'s target is shown on the page. */

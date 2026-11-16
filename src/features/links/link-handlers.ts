@@ -16,10 +16,10 @@ import type { Link } from '@/shared/db/types';
 import type { UserStoreDeps } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { MessageDefinitions, SenderInfo } from '@/shared/messaging/protocol';
-import type { LinkView } from '@/shared/messaging/protocol-library';
+import { linkViewSchema, type LinkView } from '@/shared/messaging/protocol-library';
 import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok, type Result } from '@/shared/result';
-import { linkHost, normalizeLinkUrl } from './link-schema';
+import { linkHost, normalizeLinkUrl, sentLinkTitle } from './link-schema';
 import { createLinkStore, type LinkStore } from './link-store';
 
 export interface LinkHandlerDeps {
@@ -30,8 +30,14 @@ export interface LinkHandlerDeps {
   readonly openTab?: (url: string) => Promise<void>;
 }
 
+/**
+ * A link as the panel gets it (security review M1: never its URL). D60, M2: a title that is an
+ * address leaves as the host; L1: a host the answer would refuse leaves as '', link by link.
+ */
 function view(link: Link): LinkView {
-  return { id: link.id, host: linkHost(link.url), title: link.title, position: link.position };
+  const found = linkHost(link.url);
+  const host = linkViewSchema.shape.host.safeParse(found).success ? found : '';
+  return { id: link.id, host, title: sentLinkTitle(link.title, host), position: link.position };
 }
 
 async function openInNewTab(url: string): Promise<void> {

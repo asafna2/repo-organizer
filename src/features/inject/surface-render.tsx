@@ -16,11 +16,11 @@ import { pageKeyOf, type GitHubPage } from './page-detect';
 import { RepoPagePanel } from './RepoPagePanel';
 import { ReposTabBadges, shownOnReposTab } from './ReposTabBadges';
 import {
-  findListSlot,
   findMainContent,
-  findPanelSlot,
   findRepoCards,
-  findRepoTitle,
+  findRepoPanelSlot,
+  findToolbarSlot,
+  isKept,
 } from './selectors';
 import { StarsTabBadges, shownOnStarsTab } from './StarsTabBadges';
 
@@ -65,7 +65,7 @@ function missing(scope: RenderScope, surface: Surface, anchor: Anchor): void {
 
 async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab'): Promise<void> {
   const cards = findRepoCards(scope.document);
-  const slot = findListSlot(cards);
+  const slot = findToolbarSlot(cards);
   if (slot === null) {
     missing(scope, kind, 'repo-cards');
     return;
@@ -89,25 +89,36 @@ async function renderListPage(scope: RenderScope, kind: 'stars-tab' | 'repos-tab
   const toolbar = (
     <InjectToolbar count={keys.length} onHide={scope.onHide} focusHide={scope.focus === 'hide'} />
   );
-  scope.mounter.mount(
-    { key: 'toolbar', kind: 'toolbar', anchor: slot, placement: 'before' },
-    framed(scope, toolbar),
-  );
+  scope.mounter.mount({ key: 'toolbar', kind: 'toolbar', ...slot }, framed(scope, toolbar));
   scope.mounter.prune(new Set([...keys, 'toolbar']));
 }
 
 /**
- * The panel of a repository page. The page asks for no summary of the repository here (security
- * review LOW-3): since D56 (round 3) the closed panel says only the library state, which it asks
- * for itself (`annotations/state`); notes, links and tags wait for "Show details".
+ * Code review M3: where the panel `key` goes: where it is mounted while that anchor is in the page
+ * and drawn, so a render after an edit never rebuilds it (open details and forms survive) when
+ * another copy of the title became the drawn one; else where the title is now.
+ */
+function panelSlot(scope: RenderScope, key: string, fullName: string): Slot | null {
+  const mounted = scope.mounter.slotOf(key);
+  return mounted !== null && isKept(mounted.anchor)
+    ? mounted
+    : findRepoPanelSlot(scope.document, fullName);
+}
+
+/**
+ * The panel of a repository page. The page asks for no badge summary of the repository here
+ * (security review LOW-3): the panel asks for its own library state (`annotations/state`, D56),
+ * whose summary since D59 is what its head draws: at most four folders and tags and a count; since
+ * D60 also its note row: the start of the note and the first three links. The whole note and
+ * every link wait for "Show details".
  */
 function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
-  const title = findRepoTitle(scope.document, page.fullName);
-  if (title === null) {
+  const key = `panel:${page.fullName.toLowerCase()}`;
+  const slot = panelSlot(scope, key, page.fullName);
+  if (slot === null) {
     missing(scope, 'repo-page', 'repo-title');
     return;
   }
-  const key = `panel:${page.fullName.toLowerCase()}`;
   const panel = (
     <RepoPagePanel
       fullName={page.fullName}
@@ -118,7 +129,7 @@ function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {
       focusHide={scope.focus === 'hide'}
     />
   );
-  scope.mounter.mount({ key, kind: 'panel', ...findPanelSlot(title) }, framed(scope, panel));
+  scope.mounter.mount({ key, kind: 'panel', ...slot }, framed(scope, panel));
   scope.mounter.prune(new Set([key]));
 }
 
@@ -141,27 +152,31 @@ function renderOwnerPage(scope: RenderScope, page: PageOf<'owner-page'>): void {
 /** Where the "Show" button of a hidden page goes: where its toolbar or panel would be. */
 function hiddenSlot(scope: RenderScope, page: GitHubPage): Slot | null {
   if (page.kind === 'stars-tab' || page.kind === 'repos-tab') {
-    const list = findListSlot(findRepoCards(scope.document));
-    return list === null ? null : { anchor: list, placement: 'before' };
+    return findToolbarSlot(findRepoCards(scope.document));
   }
   if (page.kind === 'repo-page') {
-    const title = findRepoTitle(scope.document, page.fullName);
-    return title === null ? null : findPanelSlot(title);
+    return findRepoPanelSlot(scope.document, page.fullName);
   }
   const main = page.kind === 'owner-page' ? findMainContent(scope.document) : null;
   return main === null ? null : { anchor: main, placement: 'prepend' };
 }
 
-/** Everything injected leaves at once; only the small "Show" button stays (design note 5). */
+/**
+ * Everything injected leaves at once; only the small "Show" button stays (design note 5). On a
+ * repository page it lines up with GitHub's content like the panel (try-out 2026-11-12: at the
+ * edge of a wide window it was easy to miss).
+ */
 export function renderHidden(scope: RenderScope, page: GitHubPage): void {
   scope.mounter.clear();
   const slot = hiddenSlot(scope, page);
-  if (slot !== null) {
-    scope.mounter.mount(
-      { key: 'show', kind: 'show', ...slot },
-      framed(scope, <InjectShowButton onShow={scope.onShow} focus={scope.focus === 'show'} />),
-    );
+  if (slot === null) {
+    return;
   }
+  const button = <InjectShowButton onShow={scope.onShow} focus={scope.focus === 'show'} />;
+  scope.mounter.mount(
+    { key: 'show', kind: 'show', ...slot },
+    framed(scope, page.kind === 'repo-page' ? <div className="ro-page">{button}</div> : button),
+  );
 }
 
 /** Renders `page` under the switches of `context`. */

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
 import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
 import { createSettingsStore } from './settings-store';
@@ -106,4 +107,62 @@ describe('useSettings', () => {
     });
     expect(result.current.settings.listMode).toBe('cards');
   });
+
+  // Perf (2026-11-12): with the language mirrored, a page may draw before the settings load.
+  it('starts from the mirrored language, and is primed before the stored settings come', () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'en');
+    const store = createSettingsStore({
+      storage: { get: () => new Promise<never>(() => undefined), set: () => Promise.resolve() },
+    });
+
+    const { result } = renderHook(() => useSettings(store));
+
+    expect(result.current.ready).toBe(false);
+    expect(result.current.primed).toBe(true);
+    expect(result.current.settings.locale).toBe('en');
+  });
+
+  it('is primed only once the stored settings come when no language is mirrored', async () => {
+    const { result } = renderHook(() => useSettings());
+
+    expect(result.current.primed).toBe(false);
+    await waitFor(() => {
+      expect(result.current.primed).toBe(true);
+    });
+    expect(result.current.ready).toBe(true);
+  });
+
+  // Code review P-L8: a stale mirror (the language was changed where no page saw it) gives way to
+  // the stored settings, and is written again; a mirror that is not a language is not used.
+  it('corrects a stale mirrored language from the stored settings, and mirrors it again', async () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'en');
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'he' } });
+
+    const { result } = renderHook(() => useSettings());
+
+    expect(result.current.settings.locale).toBe('en');
+    expect(result.current.primed).toBe(true);
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings.locale).toBe('he');
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+  });
+
+  it.each(['fr', '__proto__', '<b>en</b>', ''])(
+    'does not use a mirror of %j, and waits for the stored settings',
+    async (value) => {
+      localStorage.setItem(LOCALE_MIRROR_KEY, value);
+      await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+
+      const { result } = renderHook(() => useSettings());
+
+      expect(result.current.primed).toBe(false);
+      expect(result.current.settings.locale).toBe(DEFAULT_SETTINGS.locale);
+      await waitFor(() => {
+        expect(result.current.primed).toBe(true);
+      });
+      expect(result.current.settings.locale).toBe('en');
+    },
+  );
 });

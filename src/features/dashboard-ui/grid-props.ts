@@ -8,6 +8,8 @@ export interface RepoGridProps {
   readonly mode: ListMode;
   /** The repository open in the details pane, or null. */
   readonly currentId: number | null;
+  /** A new number for each opening from elsewhere, else null. */
+  readonly revealKey?: number | null;
   readonly onOpen: (id: number) => void;
   /** The time the relative dates are measured from. */
   readonly now: number;

@@ -1,9 +1,11 @@
 // T2.19 (PRD 3.4): reads, writes and watches `settings.v1` in storage.local. A stored value that
 // fails validation falls back to its default and is logged for diagnostics by field name, never
 // by value. A saved theme is mirrored to localStorage (no-flash start), and every extension page
-// that watches the store applies a change at once, without a reload.
+// that watches the store applies a change at once, without a reload. Perf (2026-11-12): the
+// language is mirrored too, whenever it is read, saved or seen, so a page can draw before it loads.
 import { browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
+import { writeLocaleMirror } from '@/shared/i18n/locale-mirror';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import { writeThemeMirror } from '@/shared/ui/theme/theme-mirror';
@@ -51,7 +53,10 @@ function read(raw: unknown, log: Logger): Settings {
 
 async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
   try {
-    return read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
+    const settings = read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
+    // Perf (2026-11-12): the next page start knows the language before it reads the settings.
+    writeLocaleMirror(settings.locale);
+    return settings;
   } catch {
     log.warn('The settings could not be read; the defaults apply.', { key: SETTINGS_KEY });
     return DEFAULT_SETTINGS;
@@ -75,6 +80,7 @@ async function save(
     if (change.data.theme !== undefined) {
       writeThemeMirror(change.data.theme);
     }
+    writeLocaleMirror(next.locale);
     return ok(next);
   } catch {
     log.warn('The settings could not be saved.', { key: SETTINGS_KEY });
@@ -90,6 +96,7 @@ function watch(log: Logger, onChange: (settings: Settings) => void): () => void 
     }
     const settings = read(change.newValue, log);
     writeThemeMirror(settings.theme);
+    writeLocaleMirror(settings.locale);
     onChange(settings);
   };
   browser.storage.onChanged.addListener(listener);

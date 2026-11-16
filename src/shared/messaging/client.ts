@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser';
 import { z } from 'zod';
 import { en, type MessageKey } from '@/shared/i18n/en';
 import { err, ok } from '@/shared/result';
+import type { EarlyAnswer } from './early-request';
 import {
   messageDefinitions,
   type MessageDefinition,
@@ -30,6 +31,32 @@ function readAnswer(answer: unknown, data: z.ZodType): MessageResponse<unknown> 
   const failure = failureSchema.safeParse(answer);
   const known = failure.success && isMessageKey(failure.data.error) ? failure.data.error : null;
   return err(known ?? 'errors.messaging.failed');
+}
+
+/**
+ * The checked answer of an ask sent early and raw (early-request.ts, perf 2026-11-12) that has
+ * come: the same response schema and error keys as sendMessage; an answer not delivered is an
+ * unavailable background. Code review P-M2: synchronous, for an answer that came before the page
+ * drew.
+ */
+export function checkEarly<T extends MessageType>(
+  type: T,
+  sent: EarlyAnswer,
+): MessageResponse<ResponseData<T>> {
+  if (!sent.delivered) {
+    return err('errors.messaging.unavailable');
+  }
+  const definition: MessageDefinition = messageDefinitions[type];
+  // Safe as in sendMessage: the data was parsed by this type's response schema (TS #30581).
+  return readAnswer(sent.answer, definition.response) as MessageResponse<ResponseData<T>>;
+}
+
+/** checkEarly, once the early ask's answer has come. */
+export async function answerOfEarly<T extends MessageType>(
+  type: T,
+  early: Promise<EarlyAnswer>,
+): Promise<MessageResponse<ResponseData<T>>> {
+  return checkEarly(type, await early);
 }
 
 export async function sendMessage<T extends MessageType>(

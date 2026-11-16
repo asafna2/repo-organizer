@@ -1,8 +1,6 @@
 // The Phase 3 user data stores, the folder stores of Phase 4 and the follow-up store of Phase 5, as
-// the dashboard pages use them.
-// Every store of a page shares ONE SyncMetaSource, so the stamps of all its writes keep increasing
-// together (PRD 3.3); this module is the only place the UI gets it from, so it can switch to a
-// shared accessor in one line.
+// the dashboard pages use them. Every store of a page shares ONE SyncMetaSource (ui-sync-meta.ts),
+// so the stamps of all its writes keep increasing together (PRD 3.3).
 import { createFolderItemStore, type FolderItemStore } from '@/features/folders/folder-item-store';
 import { createFolderStore, type FolderStore } from '@/features/folders/folder-store';
 import { createFollowUpStore, type FollowUpStore } from '@/features/follow-ups/follow-up-store';
@@ -12,11 +10,9 @@ import { createSavedStore, type SavedStore } from '@/features/saved/saved-store'
 import { createRepoTagStore, type RepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore, type TagStore } from '@/features/tags/tag-store';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
-import {
-  createSyncMetaSource,
-  getSyncMeta,
-  type SyncMetaSource,
-} from '@/shared/sync-meta/sync-meta';
+import { uiSyncMeta } from './ui-sync-meta';
+
+export { uiSyncMeta };
 
 export interface UserStores {
   readonly db: RepoOrganizerDb;
@@ -28,24 +24,6 @@ export interface UserStores {
   readonly folders: FolderStore;
   readonly folderItems: FolderItemStore;
   readonly followUps: FollowUpStore;
-}
-
-// Pages use getDb() and share the context's one source (getSyncMeta); tests may open other
-// databases, which get one source each.
-let sources: readonly { readonly db: RepoOrganizerDb; readonly meta: SyncMetaSource }[] = [];
-
-/** The SyncMetaSource of this page for `db`: the same one on every call. */
-export function uiSyncMeta(db: RepoOrganizerDb = getDb()): SyncMetaSource {
-  if (db === getDb()) {
-    return getSyncMeta();
-  }
-  const known = sources.find((entry) => entry.db === db);
-  if (known !== undefined) {
-    return known.meta;
-  }
-  const meta = createSyncMetaSource(db);
-  sources = [...sources, { db, meta }];
-  return meta;
 }
 
 /** The user data stores on `db`, all with the page's SyncMetaSource. */

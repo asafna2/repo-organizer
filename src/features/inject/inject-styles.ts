@@ -9,8 +9,10 @@
 // mode. The sheet reaches each closed shadow root through adoptedStyleSheets only (security
 // review L8: no <style>, no <link>).
 // Layout uses logical properties only (FR-16), so the same rules serve Hebrew and English. The
-// highlight (D50) paints one state here, due today, through the same state selector as states.css;
-// highlight-scope.test.ts holds this file to it.
+// highlight (D50) paints two states here, through the same state selectors as states.css: due
+// today, and (D59) the active chip of a repository in the library; highlight-scope.test.ts holds
+// this file to them. The panel and the Show button of a repository page sit in `ro-page`, the
+// width of GitHub's content (1280px at most, 16px at the sides, 32px from a width of 1012px).
 import { HIGHLIGHT, STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
 
 /** The attribute on a piece's frame that picks the palette. */
@@ -105,11 +107,18 @@ const PIECES = `
   display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 10px; margin-block: 8px;
   padding-inline: 8px 0; block-size: 38px; overflow: hidden;
 }
-.ro-panel { display: flex; flex-direction: column; gap: 8px; margin-block: 8px; padding: 0 10px 10px; }
+.ro-page { max-inline-size: 1280px; margin-inline: auto; padding-inline: 16px; }
+.ro-panel { display: flex; flex-direction: column; margin-block: 8px; position: relative; }
 .ro-panel-head {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px; margin-inline: -10px;
-  padding-inline: 10px 0; border-block-end: 1px solid var(--ro-line); block-size: 38px;
-  overflow: hidden;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px;
+  padding-inline: 10px 0; block-size: 38px; overflow: hidden;
+}
+.ro-panel-body {
+  display: flex; flex-direction: column; padding: 10px; gap: 8px;
+  border-block-start: 1px solid var(--ro-line);
+}
+.ro-status:not(:empty) {
+  padding-block: 4px; padding-inline: 10px; border-block-start: 1px solid var(--ro-line);
 }
 .ro-toolbar .ro-btn, .ro-panel-head .ro-btn, .ro-toolbar .ro-mark { flex: none; }
 .ro-actions { display: flex; flex: none; align-items: center; gap: inherit; }
@@ -117,6 +126,24 @@ const PIECES = `
   flex: 1 1 0; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ro-state-part + .ro-state-part::before { content: '\\00B7'; padding-inline: 4px; }
+.ro-info {
+  display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-inline-size: 0; overflow: hidden;
+}
+.ro-info > .ro-state { flex: 0 1 auto; }
+.ro-info:has(> .ro-summary) > .ro-state { max-inline-size: 50%; }
+.ro-summary {
+  display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-inline-size: 0; overflow: hidden;
+}
+.ro-summary > .ro-more { flex: none; }
+.ro-summary-items {
+  display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-inline-size: 0; overflow: hidden;
+}
+.ro-summary-items > * { flex: none; max-inline-size: 16em; overflow: hidden; }
+.ro-summary bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-panel-body > .ro-summary { flex: none; }
+.ro-more { color: var(--ro-muted); font-weight: 700; white-space: nowrap; }
 .ro-section { display: flex; flex-direction: column; gap: 4px; }
 .ro-section-title {
   display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px;
@@ -138,6 +165,11 @@ const PIECES = `
 .ro-due[data-due='today'] {
   border-color: var(--ro-hl-ink); background: var(--ro-hl); color: var(--ro-hl-ink);
 }
+.ro-state-part[data-state='active'] {
+  display: inline-flex; align-items: center; gap: 4px; block-size: 20px; padding-inline: 6px;
+  border: 1px solid var(--ro-hl-ink); border-radius: 2px; background: var(--ro-hl);
+  color: var(--ro-hl-ink); font-weight: 700; vertical-align: middle;
+}
 .ro-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--ro-muted); white-space: nowrap; }
 `;
 
@@ -146,6 +178,9 @@ const CONTROLS = `
   font: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-block-size: 28px; padding-block: 0; padding-inline: 8px; border: 1px solid var(--ro-line);
   border-radius: 2px; background: var(--ro-surf); color: var(--ro-ink); cursor: pointer;
+}
+.ro-btn[data-variant='primary'] {
+  background: var(--ro-ink); color: var(--ro-surf); border-color: var(--ro-ink); font-weight: 700;
 }
 .ro-btn[data-variant='dashed'] { border-style: dashed; border-color: var(--ro-dash); }
 .ro-btn[data-variant='plain'] { border-color: transparent; background: transparent; }
@@ -162,6 +197,7 @@ const CONTROLS = `
   outline: 2px solid var(--ro-focus); outline-offset: 1px;
 }
 .ro-toolbar .ro-btn:focus-visible, .ro-panel-head .ro-btn:focus-visible { outline-offset: -3px; }
+.ro-btn[data-variant='primary']:focus-visible { outline-color: var(--ro-surf); }
 .ro-field {
   font: inherit; inline-size: 100%; padding-block: 4px; padding-inline: 6px;
   border: 1px solid var(--ro-line); border-radius: 2px; background: var(--ro-bg); color: var(--ro-ink);
@@ -184,15 +220,89 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
 }
 `;
 
+// D60 (2026-11-13, the user's choice B+D): the note row under the panel's head, and its card. The
+// row is one line of a fixed 30px that starts under the brand (the head's 10px, the 9px mark and
+// its 8px gap) and is cut, never wrapped: the note's first line shrinks with an ellipsis, and the
+// link chips (about 12em each) take at most 55% of a row with a note, so on a narrow row the
+// chips shrink first and the note keeps about 40% beside the gap; "+N" stays whole. The focus
+// ring of its buttons is drawn inside them, which the row would cut. The card is a manual popover
+// in the top layer, fixed under the note (note-card-place.ts): the popover's own inset, margin,
+// padding, border, overflow, colors and width give way to the panel's look, and its body lays it
+// out, so the popover's own `display: none` while it is not shown stays. Without the Popover API
+// the card is absolute in the panel (`.ro-panel` is its containing block).
+const NOTE = `
+.ro-note-row {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; block-size: 30px;
+  padding-block: 0 4px; padding-inline: 27px 10px; overflow: hidden;
+}
+.ro-note-open, .ro-note-link, .ro-card-link {
+  font: inherit; display: inline-flex; align-items: center; padding-block: 0;
+  border: 1px solid var(--ro-line); border-radius: 2px; background: transparent;
+  color: var(--ro-ink); white-space: nowrap; cursor: pointer;
+}
+.ro-note-open {
+  flex: 0 1 auto; gap: 5px; min-inline-size: 0; block-size: 24px; padding-inline: 6px;
+  border-color: transparent; overflow: hidden;
+}
+.ro-note-open:not([aria-disabled='true']):hover, .ro-note-open[aria-expanded='true'] {
+  border-color: var(--ro-line);
+}
+.ro-note-open[aria-expanded='true'] { background: var(--ro-bg); }
+.ro-note-open[aria-disabled='true'] { cursor: default; }
+.ro-note-links {
+  display: flex; flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 6px;
+  min-inline-size: 0; overflow: hidden;
+}
+.ro-note-open + .ro-note-links { flex: none; max-inline-size: 55%; }
+.ro-note-link {
+  flex: 0 1 auto; gap: 4px; min-inline-size: 0; max-inline-size: 12em; block-size: 24px;
+  padding-inline: 7px; overflow: hidden;
+}
+.ro-note-links > .ro-more { flex: none; }
+.ro-note-open svg, .ro-note-link svg { color: var(--ro-muted); }
+.ro-note-open bdi, .ro-note-link bdi {
+  min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.ro-note-open bdi[data-cut]::after { content: '\\2026'; }
+.ro-note-open:focus-visible, .ro-note-link:focus-visible {
+  outline: 2px solid var(--ro-focus); outline-offset: -3px;
+}
+.ro-note-card {
+  position: absolute; z-index: 2; inset: auto; margin: 0;
+  inline-size: min(420px, calc(100% - 16px)); padding-block: 10px; padding-inline: 12px;
+  border: 1px solid var(--ro-dash); border-radius: 2px; background: var(--ro-surf);
+  color: var(--ro-ink); overflow: auto; overscroll-behavior: contain; text-align: start;
+}
+.ro-note-card[popover] { position: fixed; }
+.ro-note-card-body { display: flex; flex-direction: column; gap: 8px; }
+.ro-note-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.ro-note-text[data-cut]::after { content: '\\2026'; }
+.ro-card-line { margin: 0; }
+.ro-card-status { margin: 0; }
+.ro-card-status:not(:empty) { margin-block-start: 8px; }
+.ro-card-sep { block-size: 1px; background: var(--ro-line); }
+.ro-card-link {
+  display: flex; gap: 8px; inline-size: 100%; min-block-size: 26px; padding-inline: 8px;
+  text-align: start;
+}
+.ro-card-link > bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.ro-card-link > bdi + bdi { flex: none; max-inline-size: 50%; margin-inline-start: auto; }
+.ro-card-link:focus-visible { outline: 2px solid var(--ro-focus); outline-offset: 1px; }
+`;
+
 // Code review M2 (round 3): the fixed rows (D56) reflow by the width of their own piece, never by
 // what they say. A panel or a bar narrower than 640px (a phone, a narrow window, 200% zoom) takes
 // two lines of a fixed 76px: the mark, the brand and the state first, then the actions, whose
 // labels shrink with an ellipsis before the Hide button could be cut. Below 480px the brand text
 // gives the state its room (the mark stays, and each region keeps its label). Only the panel and
 // the bars are containers: a badge or the Show button may sit where its width follows its content.
+// The sides of `ro-page` step with the viewport, as GitHub's do (code review L6: a media query).
 const NARROW = `
 :host([data-repo-organizer='panel']) .ro-frame,
 :host([data-repo-organizer='toolbar']) .ro-frame { container-type: inline-size; }
+@media (min-width: 1012px) {
+  .ro-page { padding-inline: 32px; }
+}
 @container (max-width: 640px) {
   .ro-toolbar, .ro-panel-head { flex-wrap: wrap; align-content: center; block-size: 76px; }
   .ro-actions { flex: 1 1 100%; justify-content: flex-end; min-inline-size: 0; }
@@ -226,7 +336,7 @@ export function withPropertySuffix(css: string, suffix: string): string {
 }
 
 /** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
-export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NARROW, toneRules()].join('\n');
+export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NOTE, NARROW, toneRules()].join('\n');
 
 /**
  * One constructed sheet, shared by every shadow root of the page; by default the whole stylesheet

@@ -174,11 +174,13 @@ describe('StarAction outcomes', () => {
     star().focus();
     fireEvent.click(star());
 
+    // The focus moves in an effect after the commit that writes the status, so a busy run can
+    // see the text before the focus: wait for both.
     await waitFor(() => {
       expect(plain(status.textContent)).toBe(en['saved.starredNow']);
+      expect(document.activeElement).toBe(status);
     });
     expect(screen.getByRole('status')).toBe(status);
-    expect(document.activeElement).toBe(status);
   });
 
   it('ends the busy state with a message when starring throws', async () => {

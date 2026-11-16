@@ -8,6 +8,9 @@ import {
   linkRecordSchema,
   normalizeLinkTitle,
   normalizeLinkUrl,
+  openableLinkUrl,
+  sentLinkTitle,
+  titleAddress,
 } from './link-schema';
 
 const refused = (issue: string) => ({ success: false, error: issue });
@@ -183,5 +186,90 @@ describe('linkRecordSchema', () => {
       title: 'Spec draft',
     });
     expect(linkRecordSchema.safeParse({ ...record, title: '‮\u0000' }).success).toBe(false);
+  });
+});
+
+// The user's feedback (2026-11-12): the popup shows a repository's links as they are stored, so
+// only an http or https address becomes a link there; anything else stays text. Nothing is added:
+// a bare `example.com` is not blessed with a scheme here.
+describe('openableLinkUrl', () => {
+  it.each([
+    ['https://example.com/doc?q=1#part', 'https://example.com/doc?q=1#part'],
+    ['http://example.com', 'http://example.com/'],
+    ['HTTPS://Example.COM/Path', 'https://example.com/Path'],
+  ])('opens %s as %s', (url, href) => {
+    expect(openableLinkUrl(url)).toBe(href);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    'data:text/html,<p>hi</p>',
+    'ftp://example.com/file',
+    'chrome://settings',
+    'file:///C:/notes.txt',
+    'example.com/doc',
+    'not a link',
+    '',
+    // Code review P-L4: a user name or a password could make the text lie about the host.
+    'https://user:pw@example.com/',
+    'https://github.com@evil.example/',
+    'http://user@example.com/doc',
+  ])('keeps %s as text', (url) => {
+    expect(openableLinkUrl(url)).toBeNull();
+  });
+});
+
+// Security review M2 (D60): Chrome names a page without a title by its address, query and all (a
+// raw file opened with `?token=`), and a capture keeps the tab's title, so a title can be the URL
+// with its path and query. What leaves the background for a github.com page never carries one.
+describe('titleAddress', () => {
+  it.each([
+    [
+      'raw.example.test/o/r/main/x.md?token=SECRET',
+      'https://raw.example.test/o/r/main/x.md?token=SECRET',
+    ],
+    [
+      'https://drive.example.test/file/d/PRIVATE/view',
+      'https://drive.example.test/file/d/PRIVATE/view',
+    ],
+    ['  http://docs.example.test/?q=1  ', 'http://docs.example.test/?q=1'],
+    ['docs.example.test/#part', 'https://docs.example.test/#part'],
+    ['localhost:3000/admin', 'https://localhost:3000/admin'],
+    ['https://user:secret@example.test/', 'https://user:secret@example.test/'],
+    ['example.test/my file.txt', 'https://example.test/my%20file.txt'],
+  ])('reads %s as an address with more than a host', (title, href) => {
+    expect(titleAddress(title)?.href).toBe(href);
+  });
+
+  it.each([
+    'Docs',
+    'Research chat',
+    'v2/notes',
+    'Part 1/2',
+    'docs.example.test',
+    'https://docs.example.test/',
+    'mailto:someone@example.test',
+    'javascript:alert(1)',
+    '',
+  ])('reads %s as text', (title) => {
+    expect(titleAddress(title)).toBeNull();
+  });
+});
+
+describe('sentLinkTitle', () => {
+  it('sends the host for a title that is an address, and every other title as it is', () => {
+    expect(sentLinkTitle('raw.example.test/o/r/x.md?token=SECRET', 'raw.example.test')).toBe(
+      'raw.example.test',
+    );
+    expect(sentLinkTitle('Spec v2', 'drive.example.test')).toBe('Spec v2');
+    expect(sentLinkTitle('docs.example.test', 'docs.example.test')).toBe('docs.example.test');
+  });
+
+  it('sends no title when the host would not fit one (a link title has 200 characters)', () => {
+    const host = `${'a'.repeat(240)}.test`;
+
+    expect(sentLinkTitle(`${host}/x?token=SECRET`, host)).toBe('');
+    expect(LINK_TITLE_MAX).toBe(200);
   });
 });

@@ -20,7 +20,7 @@ import { sendContentMessage, type SendContent } from './content-send';
 import type { ColorMode } from './github-color-mode';
 import { MODE_ATTRIBUTE } from './inject-styles';
 import { createNoteDrafts, type NoteDrafts } from './note-drafts';
-import { hostRefusal } from './visibility';
+import { hostRefusal, hostRefusalOf } from './visibility';
 
 export type Send = SendContent;
 
@@ -40,6 +40,11 @@ export interface InjectServices {
    * review L-2, code review M1).
    */
   readonly refusal: (event: Event) => HostRefusal | null;
+  /**
+   * D60 (security review M1): why the person may not see `host`, or null; for a check after its
+   * event was dispatched (the note card's hover, when its 250ms end).
+   */
+  readonly refusalOf: (host: HTMLElement | null) => HostRefusal | null;
   readonly now: () => number;
   readonly timeZone: string;
   readonly mode: ModeStore;
@@ -74,6 +79,7 @@ export function defaultServices(mode: ModeStore = createModeStore()): InjectServ
     send: sendContentMessage,
     trust: (event) => event.isTrusted,
     refusal: hostRefusal,
+    refusalOf: hostRefusalOf,
     now: () => Date.now(),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     mode,

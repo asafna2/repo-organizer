@@ -32,6 +32,19 @@
 }
 
 /*
+ * Try-out 2026-11-12: the same for the active state of the open card's strip, the open compact
+ * row and the strip of the details pane, which take the highlight while they are open.
+ */
+[data-state='active'][data-hl='active'] .text-ink,
+[data-state='active'][data-hl='active'] .text-ink2,
+[data-state='active'][data-hl='active'] .text-ink3,
+[data-state='active'] [data-hl='active'] .text-ink,
+[data-state='active'] [data-hl='active'] .text-ink2,
+[data-state='active'] [data-hl='active'] .text-ink3 {
+  color: var(--ro-hl-ink);
+}
+
+/*
  * A selected index card (IndexCard marks its frame with data-hl="selected-frame") also gets an
  * offset shadow toward the inline end: ink in the light theme, the highlight in the dark theme.
  */

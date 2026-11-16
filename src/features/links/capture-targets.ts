@@ -6,10 +6,9 @@
 // or any page under it) is picked at once. Pure functions over the RepoViews of the page. UI
 // review L11: the library is ranked once (each date parsed once), and a query only filters it.
 import type { RepoView } from '@/features/search/repo-view';
+import { githubRepoOf } from './github-page-repo';
 
 export const CAPTURE_REPO_LIMIT = 8;
-
-const GITHUB_HOST = 'github.com';
 
 export function libraryReposOf(views: readonly RepoView[]): readonly RepoView[] {
   return views.filter(
@@ -57,23 +56,13 @@ export function captureRepoOptions(
   return repoOptionsFrom(rankLibrary(library), query);
 }
 
-/** The `owner/name` of a github.com URL, from its first two path segments; null otherwise. */
-function githubFullNameOf(url: string): string | null {
-  if (!URL.canParse(url)) {
-    return null;
-  }
-  const parsed = new URL(url);
-  const [owner, name] = parsed.pathname.split('/').filter((segment) => segment !== '');
-  return parsed.hostname === GITHUB_HOST && owner !== undefined && name !== undefined
-    ? `${owner}/${name}`.toLowerCase()
-    : null;
-}
-
-/** The library repository a captured github.com page belongs to, or null. */
+/**
+ * The library repository a captured github.com page belongs to, or null. Try-out 2026-11-12: the
+ * page's repository follows github-page-repo.ts, so GitHub's own pages never name one.
+ */
 export function pageRepoIdOf(url: string, library: readonly RepoView[]): number | null {
-  const fullName = githubFullNameOf(url);
-  if (fullName === null) {
-    return null;
-  }
-  return library.find((view) => view.fullName.toLowerCase() === fullName)?.id ?? null;
+  const fullName = githubRepoOf(url)?.fullName.toLowerCase();
+  return fullName === undefined
+    ? null
+    : (library.find((view) => view.fullName.toLowerCase() === fullName)?.id ?? null);
 }

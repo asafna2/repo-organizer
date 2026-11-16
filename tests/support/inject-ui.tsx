@@ -9,7 +9,11 @@ import {
 } from '../../src/features/inject/inject-services';
 import { createNoteDrafts } from '../../src/features/inject/note-drafts';
 import type { Locale } from '../../src/shared/i18n/locale';
-import type { AnnotationSummary } from '../../src/shared/messaging/protocol-inject';
+import type {
+  AnnotationSummary,
+  LibraryState,
+  LibrarySummary,
+} from '../../src/shared/messaging/protocol-inject';
 
 // Shared helpers for the injected UI (Phase 7 UI half): a summary of a repository of the library,
 // and a render inside the injected frame with fake services. Testing Library's events are not
@@ -41,6 +45,37 @@ export function summaryOf(overrides: Partial<AnnotationSummary> = {}): Annotatio
   };
 }
 
+/**
+ * The summary of a repository in the library with nothing on it, with `overrides` (D59; D60: no
+ * note start and no links).
+ */
+export function summaryStateOf(overrides: Partial<LibrarySummary> = {}): LibrarySummary {
+  return {
+    items: [],
+    moreCount: 0,
+    noteStart: null,
+    noteCut: false,
+    links: [],
+    linkCount: 0,
+    ...overrides,
+  };
+}
+
+/**
+ * The library state of a repository in the library with nothing on it, with `overrides`; outside
+ * the library (`inLibrary: false`) it has no summary unless the overrides give one.
+ */
+export function libraryStateOf(overrides: Partial<LibraryState> = {}): LibraryState {
+  const inLibrary = overrides.inLibrary ?? true;
+  return {
+    inLibrary,
+    fork: null,
+    upstreamFork: null,
+    summary: inLibrary ? summaryStateOf() : null,
+    ...overrides,
+  };
+}
+
 export type SendMock = Mock<(type: string, payload: unknown) => Promise<unknown>>;
 
 export interface FrameOptions {
@@ -49,6 +84,8 @@ export interface FrameOptions {
   /** UI security review L-2: false plays a host the page made invisible. */
   readonly visible?: boolean;
   readonly locale?: Locale;
+  /** Services that replace the fakes, such as a host that becomes invisible later. */
+  readonly services?: Partial<InjectServices>;
 }
 
 export interface FrameRender extends RenderResult {
@@ -72,6 +109,7 @@ export function servicesOf(send: SendMock, trusted = true, visible = true): Inje
     send: send as unknown as Send,
     trust: trusted ? () => true : (event) => event.isTrusted,
     refusal: () => (visible ? null : 'opacity'),
+    refusalOf: () => (visible ? null : 'opacity'),
     now: () => NOW,
     timeZone: 'UTC',
     mode: createModeStore('light'),
@@ -81,7 +119,10 @@ export function servicesOf(send: SendMock, trusted = true, visible = true): Inje
 
 export function renderInFrame(node: ReactElement, options: FrameOptions = {}): FrameRender {
   const send = options.send ?? fakeSend();
-  const services = servicesOf(send, options.trusted ?? true, options.visible ?? true);
+  const services = {
+    ...servicesOf(send, options.trusted ?? true, options.visible ?? true),
+    ...options.services,
+  };
   const result = render(
     <InjectFrame services={services} locale={options.locale ?? 'en'}>
       {node}

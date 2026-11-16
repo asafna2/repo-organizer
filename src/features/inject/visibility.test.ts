@@ -8,7 +8,7 @@
 // transform, a width with a fraction) must not refuse the person's click.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostRefusal } from '@/shared/messaging/protocol-inject';
-import { hostRefusal, isHostShown } from './visibility';
+import { hostRefusal, hostRefusalOf, isHostShown } from './visibility';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -271,5 +271,34 @@ describe('the window and checkVisibility', () => {
       checkOpacity: true,
       checkVisibilityCSS: true,
     });
+  });
+});
+
+// D60, security review M1 and code review M4: the hover of the note card opens it 250ms after the
+// pointer came, so the host is checked again then. A stored event has lost its target by then
+// (the browser clears a target inside a shadow root once the dispatch ends), so the check reads
+// the host itself.
+describe('hostRefusalOf', () => {
+  it('names why the host itself is not shown, with the checks of a click', () => {
+    const shown = hostUnder();
+    const faded = hostUnder(wrapped('opacity: 0.5'));
+    const hidden = hostUnder();
+    hidden.host.setAttribute('style', 'visibility: hidden');
+    const filtered = hostUnder(wrapped('filter: blur(2px)'));
+    const gone = hostUnder();
+    gone.host.remove();
+
+    expect(hostRefusalOf(shown.host)).toBeNull();
+    expect(hostRefusalOf(faded.host)).toBe('opacity');
+    expect(hostRefusalOf(hidden.host)).toBe('visibility');
+    expect(hostRefusalOf(filtered.host)).toBe('filter');
+    expect(hostRefusalOf(gone.host)).toBe('visibility');
+    expect(hostRefusalOf(null)).toBe('visibility');
+  });
+
+  it('gives a click the same answer as its host', () => {
+    const faded = hostUnder(wrapped('opacity: 0.5'));
+
+    expect(faded.reason()).toBe(hostRefusalOf(faded.host));
   });
 });

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedUserData } from '../../../tests/support/user-data';
 import { createFollowUpStore } from '@/features/follow-ups/follow-up-store';
@@ -108,6 +108,28 @@ describe('useLiveUserData', () => {
       expect(result.current.data.followUpsByRepo.get(12)?.reason).toBe('Check it');
     });
     expect(result.current.hasData).toBe(true);
+  });
+
+  // Perf (2026-11-12): the popup on a repository page reads every user table only on demand.
+  it('reads nothing while disabled, and the user data once enabled', async () => {
+    const db = getDb();
+    await createUserStores(db).notes.save(3, 'kept');
+    const tagReads = vi.spyOn(db.tags, 'toArray');
+    const forkReads = vi.spyOn(db.forkStatus, 'toArray');
+    const { result, rerender } = renderHook(
+      ({ enabled }: { readonly enabled: boolean }) => useLiveUserData({ enabled }),
+      { initialProps: { enabled: false } },
+    );
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(result.current.data).toBe(EMPTY_USER_DATA);
+    expect(tagReads).not.toHaveBeenCalled();
+    expect(forkReads).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    await waitFor(() => {
+      expect(result.current.data.noteByRepo.get(3)).toBe('kept');
+    });
   });
 
   // Review M4: the library tells a failed read from a library without user data.

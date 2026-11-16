@@ -19,3 +19,20 @@ export function PlusIcon(): ReactElement {
     </svg>
   );
 }
+
+/** A square sheet with lines: the note of the note row and its card (D60; the text names it). */
+export function NoteIcon(): ReactElement {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      strokeWidth={2}
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    >
+      <path d="M5 4h14v16H5z" />
+      <path d="M8 9h8M8 13h8M8 17h5" />
+    </svg>
+  );
+}

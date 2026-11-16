@@ -4,29 +4,45 @@
 // ...", and on an owner page "In your library: N of M". The line is cut, never wrapped, and stays
 // in its place while it is empty, so the box of the piece is the same whatever it says (the head
 // and the bars have a fixed height, inject-styles.ts). A dot between the parts is drawn by CSS.
+// D59 (try-out 2026-11-12): "In your library" is a chip of the active state, ink on the highlight
+// with a check mark, so the panel says at a glance that the repository is already there.
 import type { ReactElement } from 'react';
 import { forkStatusText } from '@/features/forks/fork-text';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
 import type { LibraryState } from '@/shared/messaging/protocol-inject';
+import { CheckIcon } from '@/shared/ui/icons';
 import type { OwnerCount } from './use-library-state';
 
-function partsOf(t: Translate, state: LibraryState): readonly string[] {
-  const membership = t(state.inLibrary ? 'inject.state.inLibrary' : 'inject.state.notInLibrary');
-  const fork = state.fork === null ? [] : [forkStatusText(t, state.fork)];
+interface Part {
+  readonly text: string;
+  /** D59: the chip of a repository in the library. */
+  readonly active?: boolean;
+}
+
+function partsOf(t: Translate, state: LibraryState): readonly Part[] {
+  const membership = state.inLibrary
+    ? { text: t('inject.state.inLibrary'), active: true }
+    : { text: t('inject.state.notInLibrary') };
+  const fork = state.fork === null ? [] : [{ text: forkStatusText(t, state.fork) }];
   const upstream =
     state.upstreamFork === null
       ? []
-      : [t('inject.state.yourFork', { status: forkStatusText(t, state.upstreamFork) })];
+      : [{ text: t('inject.state.yourFork', { status: forkStatusText(t, state.upstreamFork) }) }];
   return [membership, ...fork, ...upstream];
 }
 
-function StateParts({ parts }: { readonly parts: readonly string[] }): ReactElement {
+function StateParts({ parts }: { readonly parts: readonly Part[] }): ReactElement {
   return (
     <span className="ro-state ro-muted">
       {parts.map((part) => (
-        <span key={part} className="ro-state-part">
-          {part}
+        <span
+          key={part.text}
+          className="ro-state-part"
+          data-state={part.active === true ? 'active' : undefined}
+        >
+          {part.active === true ? <CheckIcon className="ro-icon" /> : null}
+          {part.text}
         </span>
       ))}
     </span>
@@ -53,5 +69,5 @@ export function OwnerCountLine({ count }: { readonly count: OwnerCount | null })
     publicRepos === null || inLibrary > publicRepos
       ? t('inject.owner.countOnly', { count: inLibrary })
       : t('inject.owner.count', { count: inLibrary, total: publicRepos });
-  return <StateParts parts={[text]} />;
+  return <StateParts parts={[{ text }]} />;
 }

@@ -76,8 +76,18 @@ describe('sendContentMessage', () => {
     });
   });
 
+  // The user's try-out (2026-11-16): a background left from before a rebuild answers in the old
+  // shape, so the page and the background are not the same version of the extension.
+  it('says the extension must be reloaded when the data has the wrong shape', async () => {
+    answerWith({ success: true, data: { opened: 'yes' } });
+
+    expect(await sendContentMessage('dashboard/open', {})).toEqual({
+      success: false,
+      error: 'errors.messaging.outdated',
+    });
+  });
+
   it.each([
-    ['data of the wrong shape', { success: true, data: { opened: 'yes' } }],
     ['an unknown error key', { success: false, error: 'errors.made.up' }],
     ['no answer at all', undefined],
   ])('turns a response with %s into a failure', async (_label, response) => {

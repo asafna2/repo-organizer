@@ -388,7 +388,8 @@ describe('tags/search and tags/create', () => {
     expect(again).toEqual(first);
   });
 
-  // Security review L-5: no injected surface lists folders (protocol.test.ts pins the list).
+  // Security review L-5: no injected surface lists the folder tree (protocol.test.ts pins the
+  // list); D59 names at most four folders of the page's own repository, in annotations/state.
   it('has no folders/list for a github.com page', async () => {
     expect(await ask(router(getDb()), STARS, 'folders/list', {})).toMatchObject({
       success: false,

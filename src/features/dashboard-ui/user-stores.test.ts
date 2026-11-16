@@ -18,9 +18,10 @@ describe('uiSyncMeta', () => {
     expect(uiSyncMeta()).toBe(uiSyncMeta(getDb()));
   });
 
-  it('gives another source for another database', () => {
+  it('gives another source for another database, the same one each time', () => {
     const other = createDb('user-stores-other');
     expect(uiSyncMeta(other)).not.toBe(uiSyncMeta(getDb()));
+    expect(uiSyncMeta(other)).toBe(uiSyncMeta(other));
   });
 });
 

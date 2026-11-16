@@ -2,6 +2,10 @@
 // with the brand, "Open dashboard" and the capture of the current tab. It follows the language
 // and the theme of the settings (D51), as the dashboard does, and syncs nothing. Opening the
 // dashboard brings an open dashboard tab to the front or opens one, then closes the popup.
+// Perf (2026-11-12, the user's report of a slow popup): it draws as soon as the language is known,
+// from its mirror at once (use-settings.ts), so the frame and a quiet "Reading the tab…" show
+// while the tab and the library come; only a first start without a mirror waits for the settings,
+// with a text-free frame meanwhile (code review P-L1, PopupSkeleton.tsx).
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import { useSettings } from '@/features/settings/use-settings';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
@@ -10,11 +14,14 @@ import { openDashboard, type DashboardRoute } from '@/shared/navigation/open-das
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { CaptureScreen } from './CaptureScreen';
-import type { ReadCapturedTab } from './use-captured-tab';
+import { PopupSkeleton } from './PopupSkeleton';
+import type { PeekCapturedTab, ReadCapturedTab } from './use-captured-tab';
 
 export interface PopupAppProps {
   /** `capture/activeTab` by default. */
   readonly readTab?: ReadCapturedTab;
+  /** The tab's answer when it came before the popup drew (popup/mount.tsx). */
+  readonly peekTab?: PeekCapturedTab;
   readonly openDashboard?: (route?: DashboardRoute) => Promise<void>;
   /** Closes the popup; `window.close` by default. */
   readonly close?: () => void;
@@ -32,12 +39,14 @@ function PopupFrame(props: {
     document.querySelector('title')?.replaceChildren(name);
   }, [name]);
   return (
+    // Try-out 2026-11-12: Chrome cuts a popup at 600px. The frame stops there, and the capture
+    // inside scrolls its middle and pins its footer (capture-layout.tsx).
     <div
       role="dialog"
       aria-label={name}
-      className="flex w-[400px] max-w-full flex-col border-2 border-frame bg-card text-ink"
+      className="flex max-h-[600px] w-[400px] max-w-full flex-col border-2 border-frame bg-card text-ink"
     >
-      <div className="flex items-center gap-2.5 border-b border-line ps-3.5 pe-1.5">
+      <div className="flex flex-none items-center gap-2.5 border-b border-line ps-3.5 pe-1.5">
         <BrandMark size={24} />
         <span className="min-w-0 flex-auto font-display text-[17px] leading-tight">
           {t('app.shortName')}
@@ -50,17 +59,17 @@ function PopupFrame(props: {
           {t('capture.openDashboard')}
         </button>
       </div>
-      <div className="flex flex-col gap-4 px-4 pt-3.5 pb-4">{props.children}</div>
+      <div className="flex min-h-0 flex-auto flex-col">{props.children}</div>
     </div>
   );
 }
 
-export function PopupApp(props: PopupAppProps): ReactElement | null {
-  const { settings, ready } = useSettings();
+export function PopupApp(props: PopupAppProps): ReactElement {
+  const { settings, primed } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
-  if (!ready) {
-    return null;
+  if (!primed) {
+    return <PopupSkeleton />;
   }
   const open = props.openDashboard ?? openDashboard;
   const close =
@@ -81,7 +90,9 @@ export function PopupApp(props: PopupAppProps): ReactElement | null {
         <CaptureScreen
           mode="popup"
           onOpenDashboard={openThenClose}
+          onClose={close}
           {...(props.readTab === undefined ? {} : { readTab: props.readTab })}
+          {...(props.peekTab === undefined ? {} : { peekTab: props.peekTab })}
         />
       </PopupFrame>
     </I18nProvider>

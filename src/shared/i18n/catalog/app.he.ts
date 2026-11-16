@@ -19,6 +19,8 @@ export const appHe: CatalogShape<typeof appEn> = {
   'errors.messaging.unsupported': 'הפעולה הזו עוד לא זמינה.',
   'errors.messaging.unavailable': 'רכיב הרקע של התוסף לא ענה. כדאי לנסות שוב.',
   'errors.messaging.failed': 'משהו השתבש. כדאי לנסות שוב.',
+  'errors.messaging.outdated':
+    'התוסף עודכן, אבל הגרסה הקודמת שלו עדיין רצה. צריך לטעון אותו מחדש בדף התוספים ואז לרענן את הדף הזה.',
   'common.newTab': '(נפתח בטאב חדש)',
   'common.none': '—',
   'header.settings': 'הגדרות',

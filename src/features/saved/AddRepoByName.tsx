@@ -6,19 +6,29 @@
 // way "show it" opens its details. Review M4: the outcome goes into a status region that is on
 // the page from the start. Review M5: a thrown error ends the busy state with a message. Review
 // L8: "show it" explains a repository that has no row in the library yet instead of doing nothing
-// (one that has a row opens as soon as the list has it).
-import { useId, useState, type ReactElement, type SyntheticEvent } from 'react';
+// (one that has a row opens as soon as the list has it). Try-out 2026-11-12 (D58): the details
+// open on their own after the save, through the same check, and say what happened. Code review
+// M2: on their own they take no focus (the user may be typing the next name), they do not replace
+// a repository the user opened while the save ran, and a name typed meanwhile is never wiped.
+import { useEffect, useId, useRef, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { useLibraryServices } from '@/features/dashboard-ui/library-services';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
+import type { SavedMark } from '@/shared/navigation/saved-mark';
 import { err } from '@/shared/result';
 import { repoNameInputSchema } from './repo-name-input';
 import { saveRepoByName, type SaveByNameOutcome } from './save-by-name';
 import { STORAGE_FAILURE, type ActionFailure } from './star-repo';
 
 export interface AddRepoByNameProps {
-  /** Opens the details of a repository that was saved or is already in the library. */
-  readonly onShow: (repoId: number) => void;
+  /**
+   * Opens the details of a repository that was saved (`new`) or is already in the library
+   * (`exists`). Try-out 2026-11-12: called on its own after the save (without the focus) and by
+   * "Show it" (with the focus).
+   */
+  readonly onShow: (repoId: number, notice: SavedMark, focus: boolean) => void;
+  /** The repository open in the details, or null: a save does not replace one opened meanwhile. */
+  readonly openId?: number | null;
 }
 
 // A zero base width: the field takes only the room the sidebar has, so its default width (about
@@ -50,7 +60,7 @@ function statusText(outcome: Outcome, t: Translate): string {
 function OutcomeLine(props: {
   readonly outcome: Outcome;
   readonly errorId: string;
-  readonly onShow: (repoId: number) => void;
+  readonly onShow: (saved: SaveByNameOutcome, focus: boolean) => void;
 }): ReactElement | null {
   const { t } = useT();
   const { outcome, errorId } = props;
@@ -71,7 +81,7 @@ function OutcomeLine(props: {
           <button
             type="button"
             onClick={() => {
-              props.onShow(outcome.repoId);
+              props.onShow(outcome, true);
             }}
             className="min-h-11 cursor-pointer font-bold underline underline-offset-3"
           >
@@ -85,31 +95,20 @@ function OutcomeLine(props: {
   }
 }
 
-function useAddRepo(onShow: (repoId: number) => void) {
-  const { stores, github } = useLibraryServices();
-  const [value, setValue] = useState('');
-  const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
-  const submit = (event: SyntheticEvent): void => {
-    event.preventDefault();
-    const parsed = repoNameInputSchema.safeParse(value);
-    if (!parsed.success) {
-      setOutcome({ kind: 'invalid' });
-      return;
-    }
-    setOutcome({ kind: 'busy' });
-    void saveRepoByName({ stores, graphql: github.graphql }, parsed.data.fullName)
-      .catch(() => err(STORAGE_FAILURE))
-      .then((result) => {
-        setOutcome(result.success ? result.data : { kind: 'failed', failure: result.error });
-        if (result.success && result.data.kind === 'saved') {
-          setValue('');
-        }
-      });
-  };
-  // The details open from the list, which has only repositories with a row.
-  const show = (repoId: number): void => {
+/** How the details tell a save from the sidebar: saved now, or in the library already. */
+function noticeOf(outcome: SaveByNameOutcome): SavedMark {
+  return outcome.kind === 'saved' ? 'new' : 'exists';
+}
+
+/** "Show it": the details open from the list, which has only repositories with a row. */
+function useShowSaved(
+  onShow: AddRepoByNameProps['onShow'],
+  setOutcome: (update: (current: Outcome) => Outcome) => void,
+) {
+  const { stores } = useLibraryServices();
+  return (saved: SaveByNameOutcome, focus: boolean): void => {
     void stores.db.repos
-      .get(repoId)
+      .get(saved.repoId)
       .catch(() => undefined)
       .then((row) => {
         if (row === undefined) {
@@ -119,17 +118,59 @@ function useAddRepo(onShow: (repoId: number) => void) {
               : current,
           );
         } else {
-          onShow(repoId);
+          onShow(saved.repoId, noticeOf(saved), focus);
+        }
+      });
+  };
+}
+
+/** Code review M2: the repository open in the details now, for a save that ends later. */
+function useLatest<T>(value: T): { readonly current: T } {
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  return latest;
+}
+
+function useAddRepo({ onShow, openId = null }: AddRepoByNameProps) {
+  const { stores, github } = useLibraryServices();
+  const [value, setValue] = useState('');
+  const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
+  const show = useShowSaved(onShow, setOutcome);
+  const openNow = useLatest(openId);
+  const submit = (event: SyntheticEvent): void => {
+    event.preventDefault();
+    const parsed = repoNameInputSchema.safeParse(value);
+    if (!parsed.success) {
+      setOutcome({ kind: 'invalid' });
+      return;
+    }
+    const [submitted, openAtStart] = [value, openNow.current];
+    setOutcome({ kind: 'busy' });
+    void saveRepoByName({ stores, graphql: github.graphql }, parsed.data.fullName)
+      .catch(() => err(STORAGE_FAILURE))
+      .then((result) => {
+        setOutcome(result.success ? result.data : { kind: 'failed', failure: result.error });
+        if (!result.success) {
+          return;
+        }
+        if (result.data.kind === 'saved') {
+          setValue((current) => (current === submitted ? '' : current));
+        }
+        // Try-out 2026-11-12: the details open at once, unless the user opened another meanwhile.
+        if (openNow.current === openAtStart) {
+          show(result.data, false);
         }
       });
   };
   return { value, setValue, outcome, submit, show };
 }
 
-export function AddRepoByName({ onShow }: AddRepoByNameProps): ReactElement {
+export function AddRepoByName(props: AddRepoByNameProps): ReactElement {
   const { t } = useT();
   const id = useId();
-  const add = useAddRepo(onShow);
+  const add = useAddRepo(props);
   const invalid = add.outcome.kind === 'invalid' || add.outcome.kind === 'failed';
   const status = statusText(add.outcome, t);
   return (

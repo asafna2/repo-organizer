@@ -69,6 +69,7 @@ describe('planImport', () => {
     expect(previewOf(plan)).toEqual({
       counts: { star: 1, save: 3, skipped: 0, downgraded: 0 },
       createFolders: ['example-org'],
+      reuseFolder: null,
     });
   });
 
@@ -89,6 +90,7 @@ describe('planImport', () => {
     expect(previewOf(plan)).toEqual({
       counts: { star: 0, save: 1, skipped: 1, downgraded: 0 },
       createFolders: [],
+      reuseFolder: null,
     });
   });
 
@@ -108,6 +110,7 @@ describe('planImport', () => {
     expect(previewOf(plan).counts).toEqual({ star: 0, save: 2, skipped: 0, downgraded: 1 });
   });
 
+  // The user's question (2026-11-12): the preview says the folder is the existing one, not new.
   it('reuses the top-level folder named after the owner instead of creating one (D47)', () => {
     const folders = [
       folderFixture('inner', { name: 'example-org', parentId: 'work' }),
@@ -118,7 +121,19 @@ describe('planImport', () => {
     const plan = planOf([{ id: 1, action: 'save', target: OWNER }], { folders });
 
     expect(plan.ownerFolder).toEqual({ name: 'example-org', existingId: 'mine' });
-    expect(previewOf(plan).createFolders).toEqual([]);
+    expect(previewOf(plan)).toEqual({
+      counts: { star: 0, save: 1, skipped: 0, downgraded: 0 },
+      createFolders: [],
+      reuseFolder: 'example-org',
+    });
+  });
+
+  it('names no folder to reuse when the owner folder is not chosen, though one exists', () => {
+    const folders = [folderFixture('mine', { name: 'example-org' })];
+
+    const plan = planOf([{ id: 1, action: 'save', target: NONE }], { folders });
+
+    expect(previewOf(plan)).toMatchObject({ createFolders: [], reuseFolder: null });
   });
 
   it('files nothing by topics or language: a repository goes only where it was sent', () => {

@@ -15,6 +15,13 @@ export interface IndexCardProps {
    * since the highlight belongs to the selected, active and due-today states only (D50).
    */
   readonly current?: boolean;
+  /**
+   * Try-out 2026-11-12: the card open in the details pane, shown in the active state (D50): the
+   * strip takes the highlight (a selected strip keeps the selected one, the same paint) and the
+   * frame is twice as thick, a cue that is not a color. It sets no aria-current: in the grid the
+   * button over the card carries it (review M3).
+   */
+  readonly active?: boolean;
   /** The top strip: a folder call number, badges, a checkbox. */
   readonly strip?: ReactNode;
   /** The bottom row: a follow-up date, links, when the repo was starred. */
@@ -28,16 +35,29 @@ export interface IndexCardProps {
 
 const HEADINGS = { 2: 'h2', 3: 'h3', 4: 'h4' } as const;
 
+/** The identifier, left to right; in a right-to-left page its end (right) is the page's start. */
+function Identifier(props: { readonly prefix: string | undefined; readonly name: string }) {
+  return (
+    <bdi dir="ltr" className="block font-mono leading-tight [overflow-wrap:anywhere] rtl:text-end">
+      {props.prefix === undefined ? null : (
+        <span className="block text-[12.5px] text-ink2">{props.prefix}</span>
+      )}
+      <span className="block text-[17px] font-bold">{props.name}</span>
+    </bdi>
+  );
+}
+
 /**
  * The Catalog index card (D50, D52): square corners, a frame border, a fixed height for the
- * virtual grid, a top strip, a mono identifier and a bottom row. The selected look lives in
- * states.css, keyed by data-selected and data-hl.
+ * virtual grid, a top strip, a mono identifier and a bottom row. The selected and active looks
+ * live in states.css, keyed by data-selected, data-state and data-hl.
  */
 export function IndexCard({
   identifier,
   identifierPrefix,
   selected = false,
   current = false,
+  active = false,
   strip,
   footer,
   children,
@@ -46,33 +66,29 @@ export function IndexCard({
 }: IndexCardProps): ReactElement {
   const headingId = useId();
   const Heading = HEADINGS[headingLevel];
+  // Code review L8: the active frame doubles outside the border, so the fixed card keeps its room.
+  const frame = active
+    ? 'border-[1.5px] border-frame outline-[1.5px] outline-frame'
+    : 'border-[1.5px] border-card-border';
 
   return (
     <Root
       aria-labelledby={headingId}
       aria-current={current ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
+      data-state={active ? 'active' : undefined}
       data-hl="selected-frame"
-      className="flex h-[292px] min-w-0 flex-col border-[1.5px] border-card-border bg-card text-ink"
+      className={`flex h-[292px] min-w-0 flex-col ${frame} bg-card text-ink`}
     >
       <div
-        data-hl="selected"
+        data-hl={active && !selected ? 'active' : 'selected'}
         className="flex min-h-11 items-center gap-2 border-b border-line px-3 text-[13.5px]"
       >
         {strip}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-4 py-3">
         <Heading id={headingId} className="text-start font-normal">
-          {/* Reads left to right; in a right-to-left page its end (right) is the page's start. */}
-          <bdi
-            dir="ltr"
-            className="block font-mono leading-tight [overflow-wrap:anywhere] rtl:text-end"
-          >
-            {identifierPrefix === undefined ? null : (
-              <span className="block text-[12.5px] text-ink2">{identifierPrefix}</span>
-            )}
-            <span className="block text-[17px] font-bold">{identifier}</span>
-          </bdi>
+          <Identifier prefix={identifierPrefix} name={identifier} />
         </Heading>
         {children}
       </div>

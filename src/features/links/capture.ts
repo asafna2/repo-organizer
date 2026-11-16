@@ -8,7 +8,9 @@
 // storage.session (memory only, gone when the browser exits, and kept from content scripts by
 // default in Chrome), or in storage.local where a browser lacks it, cleared on every start and
 // update; an expiry further ahead than two minutes is refused; and token-like parts of the URL
-// leave before anything is kept (url-hygiene.ts), which the answer reports as `stripped`.
+// leave before anything is kept (url-hygiene.ts), which the answer reports as `stripped`. D60,
+// security review M2: so do those of a tab title that is an address (Chrome's name for a page
+// without a title), and a title whose address has a user or a password becomes the host.
 import { browser } from 'wxt/browser';
 import { z } from 'zod';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -21,8 +23,10 @@ import {
   LINK_TITLE_MAX,
   LINK_URL_MAX,
   cleanLinkTitle,
+  linkHost,
   normalizeLinkTitle,
   normalizeLinkUrl,
+  titleAddress,
 } from './link-schema';
 import { stripSecretParts } from './url-hygiene';
 
@@ -78,6 +82,22 @@ function pendingArea(deps: CaptureDeps): CaptureStorage {
   return areas.session ?? areas.local;
 }
 
+/**
+ * D60, security review M2: a tab title that is an address, without the parts that leave a URL;
+ * the host of `url` when its address has a user or a password; every other title as it is.
+ */
+function capturedTitle(title: string, url: string): string {
+  const address = titleAddress(title);
+  if (address === null) {
+    return title;
+  }
+  if (address.username !== '' || address.password !== '') {
+    return linkHost(url);
+  }
+  const clean = stripSecretParts(address.href);
+  return clean.stripped ? clean.url : title;
+}
+
 /** A tab's URL and title as a link: normalized, without secrets, or why it cannot be saved. */
 export function toCapture(
   url: string | undefined,
@@ -91,7 +111,8 @@ export function toCapture(
     return err(normalized.error === 'scheme' ? 'errors.capture.scheme' : 'errors.capture.invalid');
   }
   const clean = stripSecretParts(normalized.data);
-  const cut = cleanLinkTitle(title ?? '').slice(0, LINK_TITLE_MAX);
+  // The whole title is read first: a cut could leave a token too short to be taken for one.
+  const cut = capturedTitle(cleanLinkTitle(title ?? ''), clean.url).slice(0, LINK_TITLE_MAX);
   const named = normalizeLinkTitle(cut, clean.url);
   return ok({ url: clean.url, title: named.success ? named.data : '', stripped: clean.stripped });
 }

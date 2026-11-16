@@ -87,7 +87,11 @@ function ownerOf(link: Link): LinkOwner {
   return link.repoId === null ? { folderId: link.folderId ?? '' } : { repoId: link.repoId };
 }
 
-async function listByOwner(db: RepoOrganizerDb, owner: LinkOwner): Promise<readonly Link[]> {
+/**
+ * The live links of `owner` in display order. Exported for the library state of a repository page
+ * (inject/library-state.ts, D60), which reads them inside its own transaction over `links`.
+ */
+export async function listByOwner(db: RepoOrganizerDb, owner: LinkOwner): Promise<readonly Link[]> {
   const collection =
     'repoId' in owner
       ? db.links.where('repoId').equals(owner.repoId)

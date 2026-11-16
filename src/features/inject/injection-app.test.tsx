@@ -333,6 +333,8 @@ describe('createInjectionApp on the other surfaces', () => {
       services: servicesOf(sendWith({})),
       document: githubDomDocument('stars-tab'),
       watchColorMode: () => () => undefined,
+      // The asks again are injection-start.test.tsx's; here they need no wait.
+      wait: () => Promise.resolve(),
     });
 
     expect(app).toBeNull();

@@ -9,7 +9,22 @@
     <script src="/theme-boot.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Perf (2026-11-12): Chrome shows the popup at its load event, before the main script ran.
+           This text-free skeleton has the box of the frame while it loads (PopupApp.tsx), so the
+           popup opens at its size and in its theme; React replaces it on its first render. -->
+      <div
+        aria-hidden="true"
+        class="flex w-[400px] max-w-full flex-col border-2 border-frame bg-card"
+      >
+        <div class="flex min-h-11 items-center border-b border-line ps-3.5 pe-1.5">
+          <span class="block size-6 bg-inv"></span>
+        </div>
+        <div class="px-4 pt-3.5 pb-4">
+          <span class="block h-5 w-40 bg-soft"></span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

@@ -32,7 +32,11 @@ beforeEach(() => {
     menuClicks = [...menuClicks, listener];
   });
   vi.spyOn(fakeBrowser.contextMenus, 'removeAll').mockResolvedValue(undefined);
-  vi.spyOn(fakeBrowser.contextMenus, 'create').mockReturnValue('save-as-link');
+  // The browser calls back once the item is made; the registration waits for it.
+  vi.spyOn(fakeBrowser.contextMenus, 'create').mockImplementation((_properties, onCreated) => {
+    onCreated?.();
+    return 'save-as-link';
+  });
 });
 
 describe('the background service worker', () => {
@@ -80,6 +84,7 @@ describe('the background service worker', () => {
     await vi.waitFor(() => {
       expect(fakeBrowser.contextMenus.create).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'save-as-link', contexts: ['page', 'link'] }),
+        expect.any(Function),
       );
     });
   });
