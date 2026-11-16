@@ -20,6 +20,8 @@ export const appEn = {
   'errors.messaging.unsupported': 'This action is not available yet.',
   'errors.messaging.unavailable': 'The extension’s background worker did not answer. Try again.',
   'errors.messaging.failed': 'Something went wrong. Try again.',
+  'errors.messaging.outdated':
+    'The extension was updated, but its old version still runs. Reload it on the extensions page, then refresh this page.',
   'common.newTab': '(opens in a new tab)',
   'common.none': '—',
   'header.settings': 'Settings',

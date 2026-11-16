@@ -122,6 +122,10 @@ function contentOf(
   }
 }
 
+function statusOf(error: MessageKey | null, t: Translate): string | null {
+  return error === null ? null : t(error);
+}
+
 /** The details under the head, in a box of their own that is there only once they are shown. */
 function PanelDetails(props: ContentProps): ReactElement | null {
   const { t } = useT();
@@ -137,12 +141,13 @@ function PanelDetails(props: ContentProps): ReactElement | null {
 function useHeadState(fullName: string) {
   const [version, setVersion] = useState(0);
   const [savedAt, setSavedAt] = useState<number | null>(null);
-  const answer = useLibraryState(fullName, version);
+  const { answer, error } = useLibraryState(fullName, version);
   const guess = savedAt !== null && answer !== null && answer.version < savedAt;
   const state =
     answer === null ? null : guess ? { ...answer.state, inLibrary: true } : answer.state;
   return {
     state,
+    error,
     refresh: () => {
       setVersion((count) => count + 1);
     },
@@ -194,7 +199,8 @@ export function RepoPagePanel({
           />
         ) : null}
         <span role="status" className="ro-status ro-error">
-          {error === null ? null : t(error)}
+          {/* The reason of a refused click first, else why the state did not come. */}
+          {statusOf(error ?? head.error, t)}
         </span>
         <PanelDetails {...{ fullName, panel, onSaved }} state={head.state} onChanged={changed} />
       </section>

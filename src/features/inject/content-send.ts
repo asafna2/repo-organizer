@@ -44,7 +44,9 @@ function readAnswer(answer: unknown, data: z.ZodType): MessageResponse<unknown> 
   const success = successSchema.safeParse(answer);
   if (success.success) {
     const parsed = data.safeParse(success.data.data);
-    return parsed.success ? ok(parsed.data) : err('errors.messaging.failed');
+    // A success of the wrong shape: the background is another version of the extension, such
+    // as one left running from before an update (the user's try-out, 2026-11-16).
+    return parsed.success ? ok(parsed.data) : err('errors.messaging.outdated');
   }
   const failure = failureSchema.safeParse(answer);
   const known = failure.success && isMessageKey(failure.data.error) ? failure.data.error : null;
