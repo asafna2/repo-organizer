@@ -14,6 +14,7 @@ import { createLinkStore } from '@/features/links/link-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
 import { isListMarker } from './gist-privacy';
+import { loadGistState } from './gist-state-store';
 import { allowMassDeletion, runGistSync, type GistSyncOutcome } from './gist-sync';
 
 const SECRET = 'example-user/secret-plans';
@@ -55,21 +56,35 @@ describe('the privacy filter on every write path', () => {
   it('keeps private names out of the create, the join, a push and a confirmed run', async () => {
     const server = setupGistServer();
     const a = await privateDevice();
+    const notesA = createNoteStore(a.db, { meta: a.deps.meta });
+    for (let repoId = 1; repoId <= 60; repoId += 1) {
+      await notesA.save(repoId, `Note ${String(repoId)}`);
+    }
 
     synced(await enableGistSync(a.deps));
     expectClean(server);
     const b = testDevice('device-b');
     synced(await enableGistSync(b.deps));
     expectClean(server);
-    await createNoteStore(a.db, { meta: a.deps.meta }).save(1, 'A note');
+    await notesA.save(61, 'A note');
     a.clock.advance(60_000);
     synced(await runGistSync(a.deps));
     expectClean(server);
-    await allowMassDeletion(a.db, 'none');
-    a.clock.advance(60_000);
+    const notesB = createNoteStore(b.db, { meta: b.deps.meta });
+    for (let repoId = 1; repoId <= 60; repoId += 1) {
+      await notesB.save(repoId, '');
+    }
+    b.clock.advance(120_000);
+    synced(await runGistSync(b.deps));
+    a.clock.advance(120_000);
+    expect(await runGistSync(a.deps)).toMatchObject({ status: 'failed' });
+    const token = (await loadGistState(a.db)).massDelete?.token ?? '';
+    expect(await allowMassDeletion(a.db, token)).toBe(true);
+    await notesA.save(62, 'Pushed by the confirmed run');
     synced(await runGistSync(a.deps));
     expectClean(server);
 
+    expect(gistText(server, server.ids()[0] ?? '')).toContain('Pushed by the confirmed run');
     expect(gistText(server, server.ids()[0] ?? '')).toContain('example.com/open');
     expect(await b.db.links.count()).toBe(1);
   });
