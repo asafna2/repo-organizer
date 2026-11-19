@@ -18,6 +18,8 @@ const EXTENSION_PAGES = ['extension-page'] as const;
 const countSchema = z.number().int().nonnegative();
 /** Binds a confirmation to one stopped plan (mass-delete.ts). */
 const MASS_DELETE_TOKEN = z.string().min(1).max(1000);
+/** The most waiting repositories the state and the status list (round 3 review L3-1). */
+export const MAX_WAITING_KEPT = 1000;
 
 export const messageKeySchema = z.custom<MessageKey>(
   (value) => typeof value === 'string' && Object.hasOwn(en, value),
@@ -51,11 +53,11 @@ export const gistStatusSchema = z.strictObject({
   /** Records whose far-future stamps were set to now at the last sync (a skew notice). */
   clampedRecords: countSchema,
   /** Repositories whose note waits: too many conflict copies (notice gist.notice.notesWaiting). */
-  waitingNotes: z.array(repoIdSchema).max(1000).readonly(),
+  waitingNotes: z.array(repoIdSchema).max(MAX_WAITING_KEPT).readonly(),
   /** How many notes wait; the list holds the first 1000 (round 3 review L3-1). */
   waitingNoteCount: countSchema,
   /** Notes that wait because their vector cannot be written (notice gist.notice.notesUnwritable). */
-  unwritableNotes: z.array(repoIdSchema).max(1000).readonly(),
+  unwritableNotes: z.array(repoIdSchema).max(MAX_WAITING_KEPT).readonly(),
   /** Other sync gists on the account; this device syncs with the oldest. */
   duplicateGists: countSchema,
   /**

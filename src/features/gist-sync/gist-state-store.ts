@@ -7,7 +7,10 @@ import { z } from 'zod';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { GistState } from '@/shared/db/gist-types';
 import { isoDateTimeSchema, repoIdSchema } from '@/shared/db/user-schema';
-import { messageKeySchema } from '@/shared/messaging/protocol-gist';
+import { MAX_WAITING_KEPT, messageKeySchema } from '@/shared/messaging/protocol-gist';
+
+/** The shared cap of the waiting lists (protocol-gist.ts); the counts say the rest. */
+export { MAX_WAITING_KEPT };
 
 export const INITIAL_GIST_STATE: GistState = {
   key: 'gist',
@@ -31,9 +34,6 @@ export const INITIAL_GIST_STATE: GistState = {
   waitingNoteCount: 0,
   unwritableNotes: [],
 };
-
-/** The most waiting repositories the state lists (round 3 review L3-1); the count says the rest. */
-export const MAX_WAITING_KEPT = 1000;
 
 export const gistStateSchema: z.ZodType<GistState> = z
   .object({
