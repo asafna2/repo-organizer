@@ -38,9 +38,6 @@ async function pair() {
   await notes(a).save(1, 'A1');
   synced(await enableGistSync(a.deps));
   synced(await enableGistSync(b.deps));
-  // A pulls B's write once, so A1 is shown back and agreed (note-bases.ts).
-  a.clock.advance(60_000);
-  synced(await runGistSync(a.deps));
   return { server, a, b, id: server.ids()[0] ?? '' };
 }
 
