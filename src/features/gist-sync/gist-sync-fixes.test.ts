@@ -231,9 +231,12 @@ describe('backups (code review M6, fix round decision 4)', () => {
     const { server, a, b, id } = await pair();
     const rolling = async () =>
       (await a.db.gistBackups.toArray()).filter((backup) => backup.pinned !== true).length;
+    // B writes first, so A's first attempt writes too; the race comes at A's check before its push.
+    await notes(b).save(4, 'B, for the first attempt to write');
+    await sync(b);
     const before = server.calls('GET /gists/:id');
     server.onRequest('GET /gists/:id', (count) => {
-      if ((count - before) % 2 === 0) {
+      if (count - before === 2) {
         writeAsOtherDevice(server, id, (data) => ({
           ...data,
           notes: [...data.notes, { ...data.notes[0], repoId: 100 + count, body: 'x' } as never],
@@ -241,8 +244,10 @@ describe('backups (code review M6, fix round decision 4)', () => {
       }
     });
     const start = await rolling();
+    await notes(a).save(3, 'A has something to push');
 
-    await runGistSync(a.deps);
+    const raced = await runGistSync(a.deps);
+    const afterRaced = await rolling();
     server.onRequest('GET /gists/:id', null);
     for (let i = 0; i < 5; i += 1) {
       await notes(b).save(2, `B ${String(i)}`);
@@ -251,6 +256,9 @@ describe('backups (code review M6, fix round decision 4)', () => {
     const pinned = (await a.db.gistBackups.toArray()).filter((backup) => backup.pinned === true);
 
     expect(start).toBe(0);
+    // N16 (M6): the raced run tried more than once and took exactly one rolling backup.
+    expect(raced.status === 'synced' ? raced.attempts : 0).toBeGreaterThan(1);
+    expect(afterRaced).toBe(1);
     expect(await rolling()).toBeLessThanOrEqual(3);
     expect(pinned).toHaveLength(1);
     expect(pinned[0]?.file.notes.map((n) => n.body)).toEqual(['A1']);

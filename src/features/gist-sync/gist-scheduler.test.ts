@@ -117,6 +117,31 @@ describe('the Gist scheduler', () => {
     expect(sync).toHaveBeenCalledTimes(1);
   });
 
+  it('arms the debounce again when its run finds another run under way (N16, M3)', async () => {
+    await turnOn(at(1));
+    let release: () => void = () => undefined;
+    const slow = vi.fn(
+      () =>
+        new Promise<GistSyncOutcome>((resolve) => {
+          release = () => resolve(SYNCED);
+        }),
+    );
+    const { made } = scheduler({ sync: slow });
+    made.register();
+    await testDb().meta.put({ key: 'lastStamp', value: at(2) });
+    const first = made.runNow();
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    await fakeBrowser.alarms.clear(ALARM_GIST_DEBOUNCE);
+
+    await fakeBrowser.alarms.onAlarm.trigger(fired(ALARM_GIST_DEBOUNCE));
+    await vi.waitFor(async () => expect(await alarmNames()).toContain(ALARM_GIST_DEBOUNCE));
+    release();
+    await first;
+    await made.idle();
+
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+
   it('runs on the hourly alarm and when the browser starts', async () => {
     await turnOn();
     const { made, sync } = scheduler();

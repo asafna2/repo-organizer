@@ -134,7 +134,7 @@ async function writePlan(db: RepoOrganizerDb, plan: LocalPlan, now: number): Pro
  */
 const UNTOUCHED_COLLECTIONS: ReadonlySet<SyncCollection> = new Set(['savedRepos']);
 
-interface TouchedInput {
+export interface TouchedInput {
   readonly final: SyncData;
   readonly merged: SyncData;
   readonly current: UserDataSnapshot;
@@ -159,7 +159,8 @@ function touchedVersion(
   return was !== undefined && sameRecord(pre, was) ? local : pre;
 }
 
-function withTouched(input: TouchedInput): SyncData {
+/** Exported for its tests: the version of each touched record the push sends (code review M4). */
+export function withTouched(input: TouchedInput): SyncData {
   const collections = SYNC_COLLECTIONS.filter((c) => !UNTOUCHED_COLLECTIONS.has(c));
   const changed = Object.fromEntries(
     collections.map((collection) => {
