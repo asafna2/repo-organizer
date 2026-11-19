@@ -136,7 +136,7 @@ describe('version 7 (fork status)', () => {
   it('keys fork statuses by repository and indexes checkedAt and parentKey (PRD 3.4)', async () => {
     await testDb().open();
 
-    expect(testDb().verno).toBe(7);
+    expect(testDb().verno).toBeGreaterThanOrEqual(7);
     expect(testDb().forkStatus.schema.primKey.keyPath).toBe('repoId');
     expect(indexPaths(testDb().forkStatus)).toEqual(['checkedAt', 'parentKey']);
   });
@@ -203,7 +203,10 @@ describe('version 7 (fork status)', () => {
     } as const;
     const tried = { ...row, attemptedAt: '2026-11-08T10:00:00.000Z' };
 
-    expect(DB_VERSIONS.map(({ version }) => version).at(-1)).toBe(7);
+    expect(DB_VERSIONS[6]).toEqual({
+      version: 7,
+      stores: { forkStatus: 'repoId, checkedAt, parentKey' },
+    });
     expect(forkStatusRecordSchema.safeParse(tried).success).toBe(true);
     expect(forkStatusRecordSchema.safeParse({ ...tried, attemptedAt: 'soon' }).success).toBe(false);
     await testDb().forkStatus.put(tried);
