@@ -38,7 +38,15 @@ async function pair() {
   await notes(a).save(1, 'A1');
   synced(await enableGistSync(a.deps));
   synced(await enableGistSync(b.deps));
+  // A pulls B's write once, so A1 is shown back and agreed (note-bases.ts).
+  a.clock.advance(60_000);
+  synced(await runGistSync(a.deps));
   return { server, a, b, id: server.ids()[0] ?? '' };
+}
+
+async function lastStampOf(device: TestDevice): Promise<string | null> {
+  const entry = await device.db.meta.get('lastStamp');
+  return entry?.key === 'lastStamp' ? entry.value : null;
 }
 
 async function sync(...devices: readonly TestDevice[]): Promise<void> {
@@ -49,12 +57,13 @@ async function sync(...devices: readonly TestDevice[]): Promise<void> {
 }
 
 describe('an edit made while a sync runs (code review H1, M3, M4)', () => {
-  it('keeps the other text as a conflict copy, and the next run sends the edit', async () => {
+  it('sends an edit made during the push with the next run, and notes the stamp it read', async () => {
     const { server, a, b, id } = await pair();
     await notes(b).save(1, 'B1');
     await sync(b);
     // Something of A's own to send, so its run writes the gist.
     await notes(a).save(2, 'A also');
+    const read = await lastStampOf(a);
     const patches = server.calls('PATCH /gists/:id');
     server.onRequest('PATCH /gists/:id', async (count) => {
       if (count === patches + 1) {
@@ -63,21 +72,42 @@ describe('an edit made while a sync runs (code review H1, M3, M4)', () => {
     });
     await sync(a);
     server.onRequest('PATCH /gists/:id', null);
-    const stamp = await a.db.meta.get('lastStamp');
 
-    expect((await loadGistState(a.db)).syncedStamp).not.toBe(
-      stamp?.key === 'lastStamp' ? stamp.value : null,
-    );
+    // N16 (M3): the mark is the stamp the merge read, so the debounce still sees the edit.
+    expect((await loadGistState(a.db)).syncedStamp).toBe(read);
+    expect(await lastStampOf(a)).not.toBe(read);
     await sync(b, a, b);
     const copies = [
       ...(await a.db.noteConflicts.toArray()),
       ...(await b.db.noteConflicts.toArray()),
     ];
 
+    // A2 was written on top of B1, which A held by then: nothing to keep.
     expect((await notes(a).get(1))?.body).toBe('A2');
     expect((await notes(b).get(1))?.body).toBe('A2');
-    expect(copies.map((copy) => copy.body)).toEqual(['B1']);
+    expect(copies).toEqual([]);
     expect(gistData(server, id).notes.map((n) => n.body)).toEqual(['A2', 'A also']);
+  });
+
+  it('keeps the other text when a lost update of the whole gist drops this edit (N4)', async () => {
+    const { server, a, b, id } = await pair();
+    const before = gistData(server, id);
+    await notes(a).save(1, 'A edit');
+    await sync(a, a);
+    // B never saw A's edit: its PATCH replaces the whole gist with its own older merge.
+    b.clock.advance(5 * 60_000);
+    await notes(b).save(1, 'B edit, newer');
+    const bNote = await b.db.notes.get(1);
+    writeAsOtherDevice(server, id, () => ({
+      ...before,
+      notes: bNote === undefined ? [] : [bNote],
+    }));
+
+    await sync(a);
+    const copies = (await a.db.noteConflicts.toArray()).map((copy) => copy.body);
+
+    expect((await notes(a).get(1))?.body).toBe('B edit, newer');
+    expect(copies).toEqual(['A edit']);
   });
 
   it('keeps the other text when the edit lands between the read and the write', async () => {
@@ -107,8 +137,8 @@ describe('an edit made while a sync runs (code review H1, M3, M4)', () => {
   });
 });
 
-describe('old part generations (decision 5)', () => {
-  it('stay one generation after many pushes in a few minutes', async () => {
+describe('stable part names (second fix round)', () => {
+  it('keep one set of files after many pushes in a few minutes', async () => {
     const { server, a, id } = await pair();
     for (let i = 0; i < 40; i += 1) {
       await notes(a).save(1, `Edit ${String(i)}`);

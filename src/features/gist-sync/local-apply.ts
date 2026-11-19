@@ -29,7 +29,7 @@ import {
 } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
 import { backUpUserData } from './gist-backups';
-import { newerRecord } from './lww';
+import { newerRecord, sameRecord } from './lww';
 import { PART_SCHEMAS } from './gist-schemas';
 import { readRepoRows } from './local-data';
 import { planLocalWrites, planSize, type LocalPlan } from './local-plan';
@@ -125,40 +125,60 @@ async function writePlan(db: RepoOrganizerDb, plan: LocalPlan, now: number): Pro
 /**
  * Code review M4: for a key whose local record changed during the sync, the push sends the newer
  * of that record and the merged one, not a rule's restamped version that would undo the edit.
- * Notes are left out: no rule restamps a note, and pushing the local edit would overwrite the
- * other device's text without a conflict copy; the next run compares both against the base and
- * keeps the losing text. Saved repositories are left out too: the local record carries a name the
- * gist may not (no `repos` row says the repository is public).
+ * A note goes out as edited only when this device's own version won the merge (re-review N10):
+ * the other side's text then lost already (and was kept as a copy) or was the base; when the
+ * other side's text won, the merged note goes out and the next run keeps the edit's loser as a
+ * copy. Saved repositories are left out: the local record carries a name the gist may not (no
+ * `repos` row says the repository is public).
  */
-const UNTOUCHED_COLLECTIONS: ReadonlySet<SyncCollection> = new Set(['notes', 'savedRepos']);
+const UNTOUCHED_COLLECTIONS: ReadonlySet<SyncCollection> = new Set(['savedRepos']);
 
-function withTouched(
-  final: SyncData,
-  merged: SyncData,
-  current: UserDataSnapshot,
-  touched: LocalPlan['touched'],
-): SyncData {
+interface TouchedInput {
+  readonly final: SyncData;
+  readonly merged: SyncData;
+  readonly current: UserDataSnapshot;
+  readonly read: UserDataSnapshot;
+  readonly touched: LocalPlan['touched'];
+}
+
+function byKey(collection: SyncCollection, records: unknown): ReadonlyMap<string, AnyRecord> {
+  const keyOf = KEY_OF[collection];
+  return new Map((records as readonly AnyRecord[]).map((r) => [keyOf(r), r]));
+}
+
+function touchedVersion(
+  collection: SyncCollection,
+  local: AnyRecord,
+  pre: AnyRecord,
+  was?: AnyRecord,
+) {
+  if (collection !== 'notes') {
+    return newerRecord(local, pre);
+  }
+  return was !== undefined && sameRecord(pre, was) ? local : pre;
+}
+
+function withTouched(input: TouchedInput): SyncData {
   const collections = SYNC_COLLECTIONS.filter((c) => !UNTOUCHED_COLLECTIONS.has(c));
   const changed = Object.fromEntries(
     collections.map((collection) => {
       const keyOf = KEY_OF[collection];
-      const keys = touched[collection];
-      const now = new Map(
-        (current[collection] as unknown as readonly AnyRecord[]).map((r) => [keyOf(r), r]),
-      );
-      const before = new Map(
-        (merged[collection] as unknown as readonly AnyRecord[]).map((r) => [keyOf(r), r]),
-      );
-      const records = (final[collection] as unknown as readonly AnyRecord[]).map((record) => {
+      const keys = input.touched[collection];
+      const now = byKey(collection, input.current[collection]);
+      const before = byKey(collection, input.merged[collection]);
+      const read = byKey(collection, input.read[collection]);
+      const records = (input.final[collection] as unknown as readonly AnyRecord[]).map((record) => {
         const key = keyOf(record);
         const local = now.get(key);
         const pre = before.get(key) ?? record;
-        return keys.has(key) && local !== undefined ? newerRecord(local, pre) : record;
+        return keys.has(key) && local !== undefined
+          ? touchedVersion(collection, local, pre, read.get(key))
+          : record;
       });
       return [collection, records];
     }),
   );
-  return sortSyncData({ ...final, ...changed });
+  return sortSyncData({ ...input.final, ...changed });
 }
 
 export interface ApplyInput {
@@ -200,7 +220,13 @@ export function applyMerged(
     }
     const conflicts = await recordLostNotes(db, input.lost, at, deps.newId);
     await retireUnsourcedRepos(db, at);
-    const final = withTouched(stampedFinal, merged.data, current, plan.touched);
+    const final = withTouched({
+      final: stampedFinal,
+      merged: merged.data,
+      current,
+      read: input.read,
+      touched: plan.touched,
+    });
     return { final, written, conflicts, unnamed: plan.unnamed };
   });
 }

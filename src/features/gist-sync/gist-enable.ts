@@ -38,7 +38,7 @@ import {
   type GistSyncOutcome,
 } from './gist-sync';
 import { readLocalSyncData } from './local-data';
-import { clearNoteBases, saveNoteBases } from './note-bases';
+import { clearNoteBases } from './note-bases';
 
 interface Created {
   readonly id: string;
@@ -68,7 +68,6 @@ async function createWithLocal(deps: GistSyncDeps): Promise<Result<Created, Sync
   if (back.data.payload.meta.writeId !== header.writeId) {
     return err(VERIFY_FAILURE);
   }
-  await saveNoteBases(deps.db, local.notes);
   return ok({ id, htmlUrl });
 }
 

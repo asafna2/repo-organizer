@@ -1,12 +1,12 @@
-// T8.03 (PRD 3.7, Gate G7 conservative branch, R12, R21; fix round): the payload is split into
-// files by entity inside one secret gist, named after the write that made them, and a large
-// collection into parts small enough that GitHub sends them whole, by bytes and by record count.
-// A single record too large for a part refuses the payload (the raw URL is never read). The meta
-// file names every part once and carries the devices map, capped to the newest. Reading checks the
-// format and version (a newer version is refused, never half-read), reads only the files the meta
-// file names, and passes every record through its store's schema: a bad record is kept aside and
-// written back unchanged, a far-future stamp is clamped, and a missing part fails, or is reported
-// missing in partial mode.
+// T8.03 (PRD 3.7, Gate G7 conservative branch, R12, R21; fix rounds): the payload is split into
+// files by entity inside one secret gist, under stable names, and a large collection into parts
+// small enough that GitHub sends them whole, by bytes and by record count. A single record too
+// large for a part, or a PATCH body over 4 MB, refuses the payload (the raw URL is never read). The
+// meta file names every part once and carries the devices map, capped to the newest with the
+// writer kept. Reading checks the format and version (a newer version is refused, never
+// half-read), reads only the files the meta file names, and passes every record through its
+// store's schema: a bad record is kept aside and written back unchanged, a far-future stamp is
+// clamped, and a missing part fails.
 import { describe, expect, it } from 'vitest';
 import {
   T0,
@@ -19,15 +19,11 @@ import {
   tag,
   tagging,
 } from '../../../tests/support/sync-data';
-import { GIST_MAX_BODY_BYTES } from '@/features/github-api/gist-api';
 import {
   FILE_MAX_RECORDS,
-  GIST_ANSWER_HEADROOM,
   GIST_FILE_MAX_BYTES,
-  GIST_GENERATIONS,
-  GIST_PAYLOAD_MAX_BYTES,
+  GIST_PATCH_MAX_BYTES,
   PART_FILE,
-  partWrittenAt,
   utf8Bytes,
 } from './gist-files';
 import { META_FILE, buildPayload, type PayloadHeader, type Passthrough } from './gist-payload';
@@ -76,14 +72,14 @@ const SAMPLE = data({
 });
 
 describe('buildPayload', () => {
-  it('writes the parts of each entity under names of this write, and a meta file naming them', () => {
+  it('writes each entity under a stable name, and a meta file naming them', () => {
     const files = built(SAMPLE);
     const metaFile = JSON.parse(files.get(META_FILE) ?? '{}') as Record<string, unknown>;
     const parts = [...files.keys()].filter((name) => name !== META_FILE);
 
     expect(parts).toHaveLength(10);
     expect(parts.every((name) => PART_FILE.test(name))).toBe(true);
-    expect(parts.every((name) => partWrittenAt(name) === Date.parse(at(10)))).toBe(true);
+    expect(parts).toContain('repo-organizer.notes.json');
     expect(metaFile).toMatchObject({
       format: 'repo-organizer-gist',
       schemaVersion: 2,
@@ -120,8 +116,8 @@ describe('buildPayload', () => {
     expect(parsed(files).data.repoTags).toHaveLength(FILE_MAX_RECORDS + 10);
   });
 
-  it('refuses a payload over its size, and a record too large for one part', () => {
-    const notes = Array.from({ length: Math.ceil(GIST_PAYLOAD_MAX_BYTES / 19_000) + 10 }, (_, i) =>
+  it('refuses a PATCH body over 4 MB, and a record too large for one part', () => {
+    const notes = Array.from({ length: Math.ceil(GIST_PATCH_MAX_BYTES / 19_000) + 10 }, (_, i) =>
       note(i + 1, 'y'.repeat(19_000), meta(1)),
     );
     const huge = [{ ...tagging(1, 't1', meta(1)), padding: 'z'.repeat(GIST_FILE_MAX_BYTES) }];
@@ -162,19 +158,35 @@ describe('buildPayload', () => {
     expect(text).not.toMatch(/stargazers|topics|undoLog|settings|outbox/u);
   });
 
-  it('allows only payloads whose gist answer, two generations of it, the client can read', () => {
-    const notes = Array.from({ length: 40 }, (_, index) =>
-      note(index + 1, `"${'quoted'.repeat(50)}" \\ "עברית"`.repeat(20), meta(1)),
+  it('counts the escaped PATCH body, not the plain text, against the cap', () => {
+    // Quotes and backslashes double inside the JSON body: a quote-heavy payload is larger there.
+    const quoted = `"${'q'.repeat(50)}" \\ `.repeat(1500);
+    const notes = Array.from(
+      { length: Math.floor(GIST_PATCH_MAX_BYTES / quoted.length / 1.5) },
+      (_, i) => note(i + 1, quoted.slice(0, 19_000), meta(1)),
     );
-    const files = [...built(data({ notes })).values()];
-    const plain = files.reduce((sum, text) => sum + utf8Bytes(text), 0);
-    // GitHub sends each content inside a JSON answer: quotes and backslashes are escaped.
-    const answer = utf8Bytes(JSON.stringify(files));
+    const result = buildPayload(data({ notes }), HEADER);
+    const plain = result.success
+      ? Object.values(result.data.files).reduce((sum, text) => sum + utf8Bytes(text), 0)
+      : 0;
 
-    expect(GIST_PAYLOAD_MAX_BYTES * GIST_ANSWER_HEADROOM * GIST_GENERATIONS).toBeLessThanOrEqual(
-      GIST_MAX_BODY_BYTES,
+    expect(result.success ? result.data.bytes : Infinity).toBeGreaterThan(plain);
+    expect(result.success ? result.data.bytes : 0).toBeLessThanOrEqual(GIST_PATCH_MAX_BYTES);
+  });
+
+  it('always keeps the writer in the devices map (re-review N7)', () => {
+    const ghosts = Array.from(
+      { length: MAX_DEVICES + 5 },
+      (_, i) => [`ghost-${String(i)}`, { lastSyncedAt: '2099-01-01T00:00:00.000Z' }] as const,
     );
-    expect(answer / plain).toBeLessThan(GIST_ANSWER_HEADROOM);
+    const devices = Object.fromEntries([['device-a', { lastSyncedAt: at(0) }] as const, ...ghosts]);
+
+    const metaFile = JSON.parse(built(data({ devices })).get(META_FILE) ?? '{}') as {
+      devices: Record<string, unknown>;
+    };
+
+    expect(Object.keys(metaFile.devices)).toHaveLength(MAX_DEVICES);
+    expect(metaFile.devices['device-a']).toEqual({ lastSyncedAt: at(0) });
   });
 });
 
@@ -252,16 +264,5 @@ describe('parsePayload', () => {
     expect(codeOf(partial)).toBe('incomplete');
     expect(codeOf(twice)).toBe('malformed');
     expect(codeOf(new Map([...files, [META_FILE, '{not json']]))).toBe('malformed');
-  });
-
-  it('reports a missing part instead of failing in partial mode', () => {
-    const files = built(SAMPLE);
-    const partial = new Map([...files].filter(([name]) => name !== partOf(files, 'notes')));
-
-    const result = parsed(partial, { partial: true });
-
-    expect(result.missing).toEqual(['notes']);
-    expect(result.data.tags.map((t) => t.id)).toEqual(['t1']);
-    expect(result.data.notes).toEqual([]);
   });
 });

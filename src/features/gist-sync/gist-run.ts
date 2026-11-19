@@ -2,15 +2,14 @@
 // this device's data in one transaction (local-data.ts), merge them in a pure function with the
 // tombstone cleanup (merge.ts), stop before writing when the merge would end many local records
 // (mass-delete.ts), find the note texts the merge drops (note-conflicts.ts), write the merge here
-// (local-apply.ts) and push it (gist-push.ts). `raced` means another write landed: the caller
-// starts again. After a push, the note versions both sides now hold become the bases of the next
-// conflict check.
+// (local-apply.ts) and push it in one PATCH (gist-push.ts). `raced` means another write landed
+// before the PATCH: the caller starts again. Note bases advance at the pull only (note-bases.ts).
 //
 // The cleanup runs only when this device is in the gist's devices map (code review M1): a device
 // on its first sync may hold live records whose tombstones the cleanup would drop, and they would
-// come back. A gist whose meta file names parts it lacks is treated as a race; on the last try it
-// is read in partial mode and this device recovers it (code review H5): the readable parts merge
-// with local data and a full write replaces it, without the cleanup and without saving bases.
+// come back. A gist whose meta file names parts it lacks is damaged: the run stops with
+// `errors.gist.incomplete`, writes nothing and keeps the sync on (second fix round: no recovery
+// that writes from one device over the others' data).
 import type { GitHubClient } from '@/features/github-api/http-client';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
@@ -26,7 +25,7 @@ import { applyMerged, type Applied } from './local-apply';
 import { readLocalSnapshot } from './local-data';
 import { findMassDeletion, type MassDeletion } from './mass-delete';
 import { mergeSyncData, type MergeResult } from './merge';
-import { loadNoteBases, saveNoteBases } from './note-bases';
+import { advanceNoteBases, loadNoteBases } from './note-bases';
 import { findLostNotes } from './note-conflicts';
 
 export interface GistSyncDeps {
@@ -81,22 +80,6 @@ export function payloadHeader(deps: GistSyncDeps, deviceId: string): PayloadHead
   };
 }
 
-const RACE_CODES: ReadonlySet<string> = new Set(['incomplete', 'malformed']);
-
-/** The pull, retried in partial mode on the last try of a gist that names missing parts. */
-async function pullFor(
-  deps: GistSyncDeps,
-  gistId: string,
-  plan: AttemptPlan,
-): Promise<Result<Pulled | 'raced', SyncFailure>> {
-  const now = deps.clock.now();
-  const pulled = await pullGist(deps.client, gistId, { now });
-  if (pulled.success || !RACE_CODES.has(pulled.error.code)) {
-    return pulled;
-  }
-  return plan.last ? pullGist(deps.client, gistId, { now, partial: true }) : ok('raced');
-}
-
 interface MergedHere {
   readonly merged: MergeResult;
   readonly applied: Applied;
@@ -112,9 +95,7 @@ async function mergeHere(
   const snapshot = await readLocalSnapshot(deps.db, {}, now);
   const remote = pulled.payload.data;
   const known = context.deviceId in pulled.payload.meta.devices;
-  const recovering = pulled.payload.missing.length > 0;
-  const options = known && !recovering ? { collectAt: now } : {};
-  const merged = mergeSyncData(snapshot.data, remote, options);
+  const merged = mergeSyncData(snapshot.data, remote, known ? { collectAt: now } : {});
   const found = findMassDeletion(snapshot.raw, merged.data);
   if (found !== null && !context.plan.allowMassDelete) {
     return ok(found);
@@ -125,6 +106,13 @@ async function mergeHere(
     remote: remote.notes,
     merged: merged.data.notes,
     bases,
+  });
+  // Re-review N4, N6: bases advance here, at the pull, and nowhere else (note-bases.ts).
+  await advanceNoteBases(deps.db, {
+    merged: merged.data.notes,
+    pulled: remote.notes,
+    writtenBy: pulled.payload.meta.deviceId,
+    deviceId: context.deviceId,
   });
   try {
     const input = {
@@ -152,9 +140,9 @@ export async function attemptSync(
   context: { readonly deviceId: string; readonly plan: AttemptPlan },
 ): Promise<Result<AttemptOutcome, SyncFailure>> {
   const pulledAt = nowIso(deps.clock);
-  const pulled = await pullFor(deps, gistId, context.plan);
-  if (!pulled.success || pulled.data === 'raced') {
-    return pulled.success ? ok({ kind: 'raced', backedUp: context.plan.backedUp }) : pulled;
+  const pulled = await pullGist(deps.client, gistId, { now: deps.clock.now() });
+  if (!pulled.success) {
+    return pulled;
   }
   const here = await mergeHere(deps, pulled.data, context);
   if (!here.success) {
@@ -174,9 +162,6 @@ export async function attemptSync(
   });
   if (!pushed.success || pushed.data.status === 'raced') {
     return pushed.success ? ok({ kind: 'raced', backedUp }) : pushed;
-  }
-  if (pulled.data.payload.missing.length === 0) {
-    await saveNoteBases(deps.db, applied.final.notes);
   }
   const { payload } = pulled.data;
   return ok({

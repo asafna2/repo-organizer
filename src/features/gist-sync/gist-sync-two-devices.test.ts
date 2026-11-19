@@ -181,7 +181,10 @@ describe('two devices against one gist', () => {
     expect(Date.parse(edited?.updatedAt ?? '')).toBeGreaterThan(Date.parse(at(10 + 120)));
     expect((await stores(b).notes.get(5))?.body).toBe('Edited later on the slow clock');
     expect(await a.db.noteConflicts.count()).toBe(0);
-    expect(await b.db.noteConflicts.count()).toBe(0);
+    // B never saw its own text shown back before A's edit came, so it may keep a copy of it.
+    expect((await b.db.noteConflicts.toArray()).map((c) => c.body)).not.toContain(
+      'Edited later on the slow clock',
+    );
   });
 
   it('keep a private saved repository in the gist until the other device can name it', async () => {

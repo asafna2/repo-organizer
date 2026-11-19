@@ -49,6 +49,8 @@ export interface GistServer {
   readonly onRequest: (kind: string, run: Hook | null) => void;
   /** How many requests of each kind were made, for example `PATCH /gists/:id`. */
   readonly calls: (kind: string) => number;
+  /** The file names of every PATCH body so far, null entries included, oldest first. */
+  readonly patchedNames: () => readonly (readonly string[])[];
 }
 
 /** A test's step before a request is answered; it may wait (an edit made while a sync runs). */
@@ -85,6 +87,7 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
   let failure: number | null = null;
   let hooks: ReadonlyMap<string, Hook> = new Map();
   let counts: ReadonlyMap<string, number> = new Map();
+  let patched: readonly (readonly string[])[] = [];
 
   const count = async (kind: string): Promise<void> => {
     const made = (counts.get(kind) ?? 0) + 1;
@@ -187,6 +190,7 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
         return HttpResponse.json({ message: 'Not Found' }, { status: 404 });
       }
       const body = updateSchema.parse(await request.json());
+      patched = [...patched, Object.keys(body.files)];
       const updated = { ...gist, files: applyFiles(gist.files, body.files), version: tick() };
       put(updated);
       return HttpResponse.json(gistJson(updated, true));
@@ -230,5 +234,6 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
       ]);
     },
     calls: (kind) => counts.get(kind) ?? 0,
+    patchedNames: () => patched,
   };
 }

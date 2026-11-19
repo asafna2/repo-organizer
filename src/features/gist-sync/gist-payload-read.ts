@@ -1,12 +1,12 @@
-// T8.03 (PRD 3.7, R21; fix round): reading the payload files of the sync gist (written by
+// T8.03 (PRD 3.7, R21; fix rounds): reading the payload files of the sync gist (written by
 // gist-payload.ts). The meta file comes first: another format is not sync data, and a newer version
 // is refused whole, never half-read. It must name each part file once. Only the files it names are
 // read, each with at most FILE_MAX_RECORDS records, each part with at most its record cap. A part
-// file the meta names but the gist lacks is `incomplete`; the sync treats that as a race and, on
-// its last try, reads in `partial` mode, where such parts are reported missing instead, so it can
-// recover by writing from this device (gist-run.ts). Every record passes its store's schema (a
-// `javascript:` link never gets in); one that fails is kept aside as it is (`passthrough`) and
-// written back unchanged, never erased. Stamps far in the future are clamped to now (gist-clamp.ts).
+// file the meta names but the gist lacks is `incomplete`: a damaged gist (every push is one PATCH
+// that carries the meta with all its parts, so no race leaves one), and the sync stops on it,
+// writing nothing. Every record passes its store's schema (a `javascript:` link never gets in); one
+// that fails is kept aside as it is (`passthrough`) and written back unchanged, never erased.
+// Stamps far in the future, records' and devices' marks alike, are clamped to now (gist-clamp.ts).
 import { z } from 'zod';
 import { MAX_FILE_RECORDS } from '@/features/export-import/export-file-schema';
 import { err, ok, type Result } from '@/shared/result';
@@ -24,13 +24,11 @@ import {
   type PayloadPart,
 } from './gist-payload';
 import { PART_SCHEMAS, devicesSchema } from './gist-schemas';
-import { EMPTY_SYNC_DATA, type SyncData } from './sync-data';
+import { EMPTY_SYNC_DATA, type DeviceSeen, type SyncData } from './sync-data';
 
 export interface ReadOptions {
   /** Clamps stamps more than a day after this time; none without it. */
   readonly now?: number;
-  /** Reports missing or damaged parts instead of failing (the recovery of a raced gist). */
-  readonly partial?: boolean;
 }
 
 export interface ParsedPayload {
@@ -41,8 +39,6 @@ export interface ParsedPayload {
   readonly passthrough: Passthrough;
   /** Records whose far-future stamps were clamped to now. */
   readonly clamped: number;
-  /** Parts that could not be read (partial mode only). */
-  readonly missing: readonly PayloadPart[];
   /** The texts of each entity's part files, in the meta file's order. */
   readonly texts: Readonly<Record<PayloadPart, readonly string[]>>;
 }
@@ -90,7 +86,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** The meta file, or why the gist is not readable sync data. */
+/** The meta file, or why the gist is not readable sync data. Devices come unclamped and uncapped. */
 export function readMeta(files: ReadonlyMap<string, string>): Result<PayloadMeta, PayloadError> {
   const text = files.get(META_FILE);
   if (text === undefined) {
@@ -105,20 +101,15 @@ export function readMeta(files: ReadonlyMap<string, string>): Result<PayloadMeta
     return err(payloadError('future-version'));
   }
   const meta = metaSchema.safeParse(value);
-  return meta.success
-    ? ok({ ...meta.data, devices: cappedDevices(meta.data.devices) })
-    : err(payloadError('malformed'));
+  return meta.success ? ok(meta.data) : err(payloadError('malformed'));
 }
 
 interface PartRead {
   readonly records: readonly unknown[];
   readonly passthrough: readonly unknown[];
   readonly clamped: number;
-  readonly missing: boolean;
   readonly texts: readonly string[];
 }
-
-const MISSING: PartRead = { records: [], passthrough: [], clamped: 0, missing: true, texts: [] };
 
 function readEnvelopes(
   part: PayloadPart,
@@ -150,7 +141,7 @@ function readPart(
 ): Result<PartRead, PayloadError> {
   const envelopes = readEnvelopes(part, names, files);
   if (!envelopes.success) {
-    return options.partial === true ? ok(MISSING) : envelopes;
+    return envelopes;
   }
   const schema = PART_SCHEMAS[part];
   const parsed = envelopes.data.raw.map((record) => ({ record, result: schema.safeParse(record) }));
@@ -161,17 +152,22 @@ function readPart(
     records,
     passthrough: parsed.flatMap(({ record, result }) => (result.success ? [] : [record])),
     clamped: records.filter((record, index) => record !== valid[index]).length,
-    missing: false,
     texts: envelopes.data.texts,
   });
 }
 
-function devicesOf(meta: PayloadMeta, now: number | undefined) {
-  return now === undefined
-    ? meta.devices
-    : Object.fromEntries(
-        Object.entries(meta.devices).map(([id, seen]) => [id, clampRecord(seen, now)]),
-      );
+/** Re-review N7: the marks clamped first, then the map capped to the newest. */
+function devicesOf(
+  devices: Readonly<Record<string, DeviceSeen>>,
+  now: number | undefined,
+): Readonly<Record<string, DeviceSeen>> {
+  const clamped =
+    now === undefined
+      ? devices
+      : Object.fromEntries(
+          Object.entries(devices).map(([id, seen]) => [id, clampRecord(seen, now)]),
+        );
+  return cappedDevices(clamped);
 }
 
 /** The sync data of the gist's files, or why they cannot be read. */
@@ -179,39 +175,28 @@ export function parsePayload(
   files: ReadonlyMap<string, string>,
   options: ReadOptions = {},
 ): Result<ParsedPayload, PayloadError> {
-  const meta = readMeta(files);
-  if (!meta.success) {
-    return meta;
+  const read = readMeta(files);
+  if (!read.success) {
+    return read;
   }
+  const meta = { ...read.data, devices: devicesOf(read.data.devices, options.now) };
   let reads: readonly (readonly [PayloadPart, PartRead])[] = [];
   for (const part of PAYLOAD_PARTS) {
-    const read = readPart(part, meta.data.files[part], files, options);
-    if (!read.success) {
-      return read;
+    const one = readPart(part, meta.files[part], files, options);
+    if (!one.success) {
+      return one;
     }
-    reads = [...reads, [part, read.data]];
+    reads = [...reads, [part, one.data]];
   }
-  const pick = <T>(field: (read: PartRead) => T) =>
-    Object.fromEntries(reads.map(([part, read]) => [part, field(read)]));
-  const skipped = Object.fromEntries(
-    reads
-      .filter(([, r]) => r.passthrough.length > 0)
-      .map(([part, r]) => [part, r.passthrough.length]),
-  );
-  const data = {
-    ...EMPTY_SYNC_DATA,
-    ...pick((r) => r.records),
-    devices: devicesOf(meta.data, options.now),
-  };
+  const pick = <T>(field: (part: PartRead) => T) =>
+    Object.fromEntries(reads.map(([part, value]) => [part, field(value)]));
+  const aside = reads.filter(([, r]) => r.passthrough.length > 0);
   return ok({
-    data: data,
-    meta: meta.data,
-    skipped,
-    passthrough: Object.fromEntries(
-      reads.filter(([, r]) => r.passthrough.length > 0).map(([part, r]) => [part, r.passthrough]),
-    ),
+    data: { ...EMPTY_SYNC_DATA, ...pick((r) => r.records), devices: meta.devices },
+    meta,
+    skipped: Object.fromEntries(aside.map(([part, r]) => [part, r.passthrough.length])),
+    passthrough: Object.fromEntries(aside.map(([part, r]) => [part, r.passthrough])),
     clamped: reads.reduce((sum, [, r]) => sum + r.clamped, 0),
-    missing: reads.filter(([, r]) => r.missing).map(([part]) => part),
     texts: pick((r) => r.texts) as Record<PayloadPart, readonly string[]>,
   });
 }

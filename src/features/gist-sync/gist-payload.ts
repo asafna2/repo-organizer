@@ -1,8 +1,8 @@
 // T8.03 (PRD 3.7, Gate G7 conservative branch, R12, R21): the payload files of the sync gist, and
 // how they are written (gist-payload-read.ts reads them). A meta file, `repo-organizer.meta.json`,
-// carries the format and version, who wrote it and when (`writeId`: the writer finds its own write
-// when it reads the gist back), the devices map and the names of every part; the parts carry the
-// records, named after the write (gist-files.ts). Writing passes every record of this device
+// carries the format and version, who wrote it and when (`writeId`: a write tells another apart
+// even within one second), the devices map and the names of every part; the parts carry the
+// records under stable names (gist-files.ts). Writing passes every record of this device
 // through its store's schema (gist-schemas.ts), so no field outside them goes out. Records of the
 // gist that this build cannot read (a newer writer, a damaged record) were kept as they are on
 // reading and are written back as they are (`passthrough`, code review H4): a full rewrite never
@@ -15,13 +15,12 @@ import { err, ok, type Result } from '@/shared/result';
 import {
   GIST_FILE_MAX_BYTES,
   GIST_MAX_FILES,
-  GIST_PAYLOAD_MAX_BYTES,
-  GIST_PAYLOAD_WARN_BYTES,
+  GIST_PATCH_MAX_BYTES,
+  GIST_PATCH_WARN_BYTES,
   PAYLOAD_PARTS,
   chunkRecords,
   partFileName,
   utf8Bytes,
-  writeKey,
 } from './gist-files';
 import { PART_SCHEMAS, MAX_DEVICES, deviceSeenSchema } from './gist-schemas';
 import type { DeviceSeen, SyncCollection, SyncData } from './sync-data';
@@ -124,17 +123,23 @@ function partTexts(part: PayloadPart, records: readonly unknown[]): readonly str
   });
 }
 
-/** The newest MAX_DEVICES devices with a valid mark; never a throw. */
+/**
+ * The newest MAX_DEVICES devices with a valid mark, never a throw; `keep` (the writer itself) always
+ * stays (re-review N7), so far-future marks of other devices can never push it out.
+ */
 export function cappedDevices(
   devices: Readonly<Record<string, DeviceSeen>>,
+  keep?: string,
 ): Readonly<Record<string, DeviceSeen>> {
   const valid = Object.entries(devices).filter(
     ([id, seen]) => id.length > 0 && id.length <= 64 && deviceSeenSchema.safeParse(seen).success,
   );
-  const newest = valid
+  const own = valid.filter(([id]) => id === keep);
+  const others = valid
+    .filter(([id]) => id !== keep)
     .toSorted(([, a], [, b]) => Date.parse(b.lastSyncedAt) - Date.parse(a.lastSyncedAt))
-    .slice(0, MAX_DEVICES);
-  return Object.fromEntries(newest);
+    .slice(0, MAX_DEVICES - own.length);
+  return Object.fromEntries([...own, ...others]);
 }
 
 function allTexts(data: SyncData, passthrough: Passthrough) {
@@ -159,23 +164,27 @@ export function buildPayload(
     }
     throw thrown;
   }
-  const key = writeKey(header.writeId, header.writtenAt);
   const named = texts.map(
     ([part, list]) =>
-      [part, list.map((text, i) => [partFileName(part, key, i), text] as const)] as const,
+      [part, list.map((text, i) => [partFileName(part, i), text] as const)] as const,
   );
   const files = Object.fromEntries(named.map(([part, list]) => [part, list.map(([n]) => n)]));
   const meta = JSON.stringify({
     format: GIST_FORMAT,
     schemaVersion: GIST_SCHEMA_VERSION,
     ...header,
-    devices: cappedDevices(data.devices),
+    devices: cappedDevices(data.devices, header.deviceId),
     files,
   });
   const parts = Object.fromEntries(named.flatMap(([, list]) => list));
   const all = { ...parts, [META_FILE]: meta };
-  const bytes = Object.values(all).reduce((sum, text) => sum + utf8Bytes(text), 0);
-  if (bytes > GIST_PAYLOAD_MAX_BYTES || Object.keys(all).length > GIST_MAX_FILES) {
+  // The PATCH body: every content escaped inside one JSON object (gist-files.ts).
+  const bytes = utf8Bytes(
+    JSON.stringify({
+      files: Object.fromEntries(Object.entries(all).map(([n, content]) => [n, { content }])),
+    }),
+  );
+  if (bytes > GIST_PATCH_MAX_BYTES || Object.keys(all).length > GIST_MAX_FILES) {
     return err(payloadError('too-large'));
   }
   return ok({
@@ -184,6 +193,6 @@ export function buildPayload(
     parts,
     texts: Object.fromEntries(texts) as Record<PayloadPart, readonly string[]>,
     bytes,
-    nearLimit: bytes > GIST_PAYLOAD_WARN_BYTES,
+    nearLimit: bytes > GIST_PATCH_WARN_BYTES,
   });
 }

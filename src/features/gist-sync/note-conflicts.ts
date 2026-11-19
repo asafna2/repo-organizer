@@ -3,7 +3,10 @@
 // copy unless its side did not change the note since the last sync, that is unless the losing
 // version is the base both sides agreed on then (gistNoteBases). With no base (a device's first
 // sync) two different texts are a conflict. A loser without text (a tombstone, or a blank note)
-// or with the winner's text loses nothing. Pure: the sync records the copies (note-conflicts-store.ts).
+// or with the winner's text loses nothing. Neither does a loser whose own device wrote the winner
+// after it (second fix round): stamps are monotonic per device, so that device replaced its own
+// text, and any other device's edit would carry the other device's id. Pure: the sync records the
+// copies (note-conflicts-store.ts).
 import type { VersionStamp } from '@/shared/db/gist-types';
 import type { Note } from '@/shared/db/types';
 import { sameRecord } from './lww';
@@ -49,7 +52,10 @@ function lostOf(
   }
   const loser = sameRecord(winner, local) ? remote : local;
   const losesText =
-    loser.deletedAt === null && loser.body.trim() !== '' && loser.body !== winner.body;
+    loser.deletedAt === null &&
+    loser.body.trim() !== '' &&
+    loser.body !== winner.body &&
+    loser.deviceId !== winner.deviceId;
   return losesText && !isBase(loser, base)
     ? { repoId: loser.repoId, body: loser.body, lost: stampOf(loser), won: stampOf(winner) }
     : null;

@@ -157,7 +157,9 @@ describe('what a merge keeps for the user', () => {
 
     expect((await notes(a).get(1))?.body).toBe('Edited on B');
     expect((await notes(b).get(1))?.body).toBe('Edited on B');
-    expect(copies.map((copy) => copy.body)).toEqual(['Edited on A']);
+    // Each device that saw the loser keeps it; never the winner, never a lost text.
+    expect(copies.length).toBeGreaterThan(0);
+    expect(copies.every((copy) => copy.body === 'Edited on A')).toBe(true);
   });
 
   it('keeps a notice of the folders a merge repaired', async () => {
