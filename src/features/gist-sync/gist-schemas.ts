@@ -10,14 +10,16 @@ import { linkRecordSchema } from '@/features/links/link-schema';
 import {
   fullNameSchema,
   importBatchRecordSchema,
+  USER_DATA_LIMITS,
   isoDateTimeSchema,
-  noteRecordSchema,
   recordIdSchema,
   repoIdSchema,
   repoTagRecordSchema,
   syncMetaShape,
   tagRecordSchema,
 } from '@/shared/db/user-schema';
+import type { VersionVector } from '@/shared/db/gist-types';
+import type { Note } from '@/shared/db/types';
 import type { PayloadPart } from './gist-payload';
 import type { DeviceSeen, GistRepoRef, GistSavedRepo } from './sync-data';
 
@@ -54,11 +56,35 @@ export const devicesSchema: z.ZodType<Readonly<Record<string, DeviceSeen>>> = z
   .refine((devices) => Object.keys(devices).length <= MAX_DEVICES * 10)
   .readonly();
 
+/** The highest counter a version vector holds. */
+export const MAX_VECTOR_COUNT = 2 ** 31 - 1;
+
+/** A note's version vector (third fix round, R3-5): one counter per device, capped. */
+export const vectorSchema: z.ZodType<VersionVector> = z
+  .record(z.string().min(1).max(64), z.number().int().min(0).max(MAX_VECTOR_COUNT))
+  .refine((vv) => Object.keys(vv).length <= MAX_DEVICES)
+  .readonly();
+
+/** A note as the gist carries it: the stored note and its vector. */
+export interface GistNote extends Note {
+  readonly vv: VersionVector;
+}
+
+export const gistNoteSchema: z.ZodType<GistNote> = z
+  .object({
+    repoId: repoIdSchema,
+    body: z.string().max(USER_DATA_LIMITS.noteBody),
+    ...syncMetaShape,
+    vv: vectorSchema.default({}),
+  })
+  .readonly();
+
+/** The schema of each part as the gist carries it; notes add their vector (R3-5). */
 export const PART_SCHEMAS: Readonly<Record<PayloadPart, z.ZodType>> = {
   repoRefs: gistRepoRefSchema,
   tags: tagRecordSchema,
   repoTags: repoTagRecordSchema,
-  notes: noteRecordSchema,
+  notes: gistNoteSchema,
   followUps: followUpRecordSchema,
   folders: folderRecordSchema,
   folderItems: folderItemRecordSchema,

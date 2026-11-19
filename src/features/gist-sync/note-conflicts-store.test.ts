@@ -7,7 +7,7 @@ import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { at, meta, note } from '../../../tests/support/sync-data';
 import { idSequence, testStoreDeps } from '../../../tests/support/user-data';
 import { createNoteConflictStore, recordLostNotes } from './note-conflicts-store';
-import type { LostNote } from './note-conflicts';
+import type { LostNote } from './note-vectors';
 
 const testDb = setupTestDb();
 

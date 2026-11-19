@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { gistText } from '../../../tests/support/gist-payload-access';
 import { testDevice } from '../../../tests/support/gist-sync';
-import { at } from '../../../tests/support/sync-data';
 import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
 import { META_FILE } from './gist-payload';
@@ -42,15 +41,21 @@ describe('the device mark (code review L1)', () => {
 });
 
 describe('turning the sync on (code review L6, M5)', () => {
-  it('forgets the note bases of an earlier gist', async () => {
-    setupGistServer();
+  it('keeps the note rows of the same gist, and forgets those of another (R3-6)', async () => {
+    const server = setupGistServer();
     const a = testDevice('device-a');
     await enableGistSync(a.deps);
     await disableGistSync(a.db);
-    await a.db.gistNoteBases.put({ repoId: 999, updatedAt: at(1), deviceId: 'device-b' });
+    const row = { repoId: 999, vv: { 'device-b': 1 }, textHash: 'x' };
+    await a.db.gistNoteBases.put(row);
 
     await enableGistSync(a.deps);
+    const kept = await a.db.gistNoteBases.get(999);
+    await disableGistSync(a.db);
+    server.remove(server.ids()[0] ?? '');
+    await enableGistSync(a.deps);
 
+    expect(kept).toEqual(row);
     expect(await a.db.gistNoteBases.get(999)).toBeUndefined();
   });
 

@@ -1,7 +1,7 @@
 // Records of the Gist sync tables (Phase 8, version 8; PRD 3.3, 3.4, 3.7). All four are device
 // state: never exported and never synced. `noteConflicts` keeps the text of a note that lost a
-// merge, for manual merging (T8.05); `gistNoteBases` remembers which version of each note this
-// device and the gist agreed on at the last sync, so a merge can tell an edit on both sides from
+// merge, for manual merging (T8.05); `gistNoteBases` keeps the version vector of each note as this
+// device last synced it, so a merge can tell an edit on both sides from
 // an edit on one; `gistBackups` holds the user data as it was before a sync wrote merged data
 // (the newest three, apart from the import's backups); `gistState` is the one row of the sync's
 // own state.
@@ -26,9 +26,18 @@ export interface NoteConflict {
   readonly detectedAt: IsoDateTime;
 }
 
-/** A row of `gistNoteBases` (key `repoId`): the note version both sides had after a sync. */
-export interface NoteBase extends VersionStamp {
+/** A per-note version vector: how many edits of the note each device made (third fix round). */
+export type VersionVector = Readonly<Record<string, number>>;
+
+/**
+ * A row of `gistNoteBases` (key `repoId`): the version vector of the note as this device last
+ * synced it, and the hash of the text it had then. A text that no longer matches the hash is an
+ * edit of this device since (note-vectors.ts).
+ */
+export interface NoteBase {
   readonly repoId: number;
+  readonly vv: VersionVector;
+  readonly textHash: string;
 }
 
 /** A row of `gistBackups` (key `id`; index `createdAt`): the user data before a sync wrote. */
@@ -82,4 +91,9 @@ export interface GistState {
   } | null;
   /** The token the user confirmed; the next run uses it up, and only that plan may pass. */
   readonly allowMassDeleteToken: string | null;
+  /**
+   * The gist the rows of `gistNoteBases` belong to (third fix round, R3-6): kept when the sync
+   * is turned off, so turning it on again against the same gist keeps the note vectors.
+   */
+  readonly vectorGistId: string | null;
 }

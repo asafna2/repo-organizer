@@ -9,6 +9,8 @@
 // Stamps far in the future, records' and devices' marks alike, are clamped to now (gist-clamp.ts).
 import { z } from 'zod';
 import { MAX_FILE_RECORDS } from '@/features/export-import/export-file-schema';
+import type { VersionStamp } from '@/shared/db/gist-types';
+import type { Note } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
 import { clampRecord } from './gist-clamp';
 import { FILE_MAX_RECORDS, GIST_MAX_FILES, PART_FILE, PAYLOAD_PARTS } from './gist-files';
@@ -23,7 +25,8 @@ import {
   type PayloadMeta,
   type PayloadPart,
 } from './gist-payload';
-import { PART_SCHEMAS, devicesSchema } from './gist-schemas';
+import { PART_SCHEMAS, devicesSchema, type GistNote } from './gist-schemas';
+import type { NoteVectors } from './note-vectors';
 import { EMPTY_SYNC_DATA, type DeviceSeen, type SyncData } from './sync-data';
 
 export interface ReadOptions {
@@ -41,6 +44,29 @@ export interface ParsedPayload {
   readonly clamped: number;
   /** The texts of each entity's part files, in the meta file's order. */
   readonly texts: Readonly<Record<PayloadPart, readonly string[]>>;
+  /** Each note's version vector, by repository (the notes of `data` carry none). */
+  readonly vectors: NoteVectors;
+  /** Each note's stamp as written, before clamping: the tie-break of note-vectors.ts. */
+  readonly rawNoteStamps: ReadonlyMap<number, VersionStamp>;
+}
+
+/** The notes without their vectors, the vectors, and the stamps as written (R3-3, R3-5). */
+function splitNotes(records: readonly unknown[], unclamped: readonly unknown[]) {
+  const wire = records as readonly GistNote[];
+  const raw = unclamped as readonly GistNote[];
+  return {
+    notes: wire.map((note): Note => ({
+      repoId: note.repoId,
+      body: note.body,
+      updatedAt: note.updatedAt,
+      deletedAt: note.deletedAt,
+      deviceId: note.deviceId,
+    })),
+    vectors: new Map(wire.map((note) => [note.repoId, note.vv])) as NoteVectors,
+    raw: new Map(
+      raw.map((note) => [note.repoId, { updatedAt: note.updatedAt, deviceId: note.deviceId }]),
+    ) as ReadonlyMap<number, VersionStamp>,
+  };
 }
 
 const fileNameSchema = z.string().regex(PART_FILE);
@@ -106,6 +132,8 @@ export function readMeta(files: ReadonlyMap<string, string>): Result<PayloadMeta
 
 interface PartRead {
   readonly records: readonly unknown[];
+  /** The valid records before clamping. */
+  readonly unclamped: readonly unknown[];
   readonly passthrough: readonly unknown[];
   readonly clamped: number;
   readonly texts: readonly string[];
@@ -150,6 +178,7 @@ function readPart(
     options.now === undefined ? valid : valid.map((r) => clampRecord(r, options.now ?? 0));
   return ok({
     records,
+    unclamped: valid,
     passthrough: parsed.flatMap(({ record, result }) => (result.success ? [] : [record])),
     clamped: records.filter((record, index) => record !== valid[index]).length,
     texts: envelopes.data.texts,
@@ -191,8 +220,17 @@ export function parsePayload(
   const pick = <T>(field: (part: PartRead) => T) =>
     Object.fromEntries(reads.map(([part, value]) => [part, field(value)]));
   const aside = reads.filter(([, r]) => r.passthrough.length > 0);
+  const noteRead = reads.find(([part]) => part === 'notes')?.[1];
+  const notes = splitNotes(noteRead?.records ?? [], noteRead?.unclamped ?? []);
   return ok({
-    data: { ...EMPTY_SYNC_DATA, ...pick((r) => r.records), devices: meta.devices },
+    data: {
+      ...EMPTY_SYNC_DATA,
+      ...pick((r) => r.records),
+      notes: notes.notes,
+      devices: meta.devices,
+    },
+    vectors: notes.vectors,
+    rawNoteStamps: notes.raw,
     meta,
     skipped: Object.fromEntries(aside.map(([part, r]) => [part, r.passthrough.length])),
     passthrough: Object.fromEntries(aside.map(([part, r]) => [part, r.passthrough])),

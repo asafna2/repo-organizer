@@ -1,7 +1,7 @@
 // The live check of the enable button (T8.06, decision of 2026-11-19; fix round): a real action of
 // the user, never run on its own. First a pinned backup of the user data as it is (fix round
-// decision 4: rolling backups never push it out), and the note bases of any earlier gist are
-// forgotten (code review L6). Then it looks for the extension's gists by description and meta
+// decision 4: rolling backups never push it out). The note rows of an earlier gist are forgotten
+// only when the gist changes (R3-6). Then it looks for the extension's gists by description and meta
 // file and takes the oldest, so two devices that each made one agree on it (code review M7; the
 // count of the others is kept for a notice). A public one is refused. When one is found, the
 // device syncs with it (a full run: pull, merge, push, read back); when none is found, a secret
@@ -39,8 +39,9 @@ import {
   runGistSync,
   type GistSyncOutcome,
 } from './gist-sync';
-import { readLocalSyncData } from './local-data';
-import { clearNoteBases } from './note-bases';
+import { readLocalSnapshot } from './local-data';
+import { claimNoteRows } from './note-rows';
+import { decideNotes } from './note-vectors';
 
 interface Created {
   readonly id: string;
@@ -52,8 +53,19 @@ async function createWithLocal(deps: GistSyncDeps): Promise<Result<Created, Sync
   const { deviceId } = await deps.meta.forWrite();
   const header = payloadHeader(deps, deviceId);
   const devices = { [deviceId]: { lastSyncedAt: header.writtenAt } };
-  const local = await readLocalSyncData(deps.db, devices);
-  const built = buildPayload(local, header, await readPrivacyFacts(deps.db));
+  const snapshot = await readLocalSnapshot(deps.db, devices);
+  // A new gist: no note row counts (they belong to another gist), every note is this device's.
+  const decided = decideNotes({
+    local: snapshot.data.notes,
+    localRaw: snapshot.raw.notes,
+    rows: new Map(),
+    remote: [],
+    remoteRaw: new Map(),
+    remoteVectors: new Map(),
+    deviceId,
+  });
+  const privacy = await readPrivacyFacts(deps.db);
+  const built = buildPayload(snapshot.data, header, privacy, decided.vectors);
   if (!built.success) {
     return err(payloadFailure(built.error));
   }
@@ -70,6 +82,8 @@ async function createWithLocal(deps: GistSyncDeps): Promise<Result<Created, Sync
   if (back.data.payload.meta.writeId !== header.writeId) {
     return err(VERIFY_FAILURE);
   }
+  await claimNoteRows(deps.db, id);
+  await deps.db.gistNoteBases.bulkPut([...decided.rows]);
   return ok({ id, htmlUrl });
 }
 
@@ -139,7 +153,10 @@ async function enableChecked(deps: GistSyncDeps): Promise<GistSyncOutcome> {
   const current = await readUserData(deps.db);
   const at = nowIso(deps.clock);
   await backUpUserData({ ...deps, newId: newIdOf(deps) }, current, { at, pinned: true });
-  await clearNoteBases(deps.db);
+  if (oldest !== undefined) {
+    // R3-6: the note rows stay when this is the gist they belong to; another gist clears them.
+    await claimNoteRows(deps.db, oldest.id);
+  }
   return oldest === undefined ? startFresh(deps) : joinFound(deps, oldest, found.data.length - 1);
 }
 
@@ -176,6 +193,6 @@ export async function deleteSyncGist(deps: GistSyncDeps): Promise<Result<void, S
     }
   }
   await disableGistSync(deps.db);
-  await clearNoteBases(deps.db);
+  await claimNoteRows(deps.db, null);
   return ok(undefined);
 }

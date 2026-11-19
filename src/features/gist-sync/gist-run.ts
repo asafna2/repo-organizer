@@ -1,9 +1,10 @@
 // One attempt of a Gist sync (PRD 3.7, R7, T8.06; fix round): pull the gist (gist-pull.ts), read
 // this device's data in one transaction (local-data.ts), merge them in a pure function with the
 // tombstone cleanup (merge.ts), stop before writing when the merge would end many local records
-// (mass-delete.ts), find the note texts the merge drops (note-conflicts.ts), write the merge here
-// (local-apply.ts) and push it in one PATCH (gist-push.ts). `raced` means another write landed
-// before the PATCH: the caller starts again. Note bases advance at the pull only (note-bases.ts).
+// (mass-delete.ts), write the merge here (local-apply.ts) and push it in one PATCH (gist-push.ts).
+// The notes are decided first, by their version vectors (note-vectors.ts, third fix round), and the
+// merge sees the decided note on both sides. `raced` means another write landed before the PATCH:
+// the caller starts again.
 //
 // The cleanup runs only when this device is in the gist's devices map (code review M1): a device
 // on its first sync may hold live records whose tombstones the cleanup would drop, and they would
@@ -26,8 +27,7 @@ import { readLocalSnapshot } from './local-data';
 import { MassDeletionStop, type MassDeletion } from './mass-delete';
 import { ConflictsFullStop } from './note-conflicts-store';
 import { mergeSyncData, type MergeResult } from './merge';
-import { advanceNoteBases, loadNoteBases } from './note-bases';
-import { findLostNotes } from './note-conflicts';
+import { decideNotes, type NoteVectors } from './note-vectors';
 
 export interface GistSyncDeps {
   readonly db: RepoOrganizerDb;
@@ -86,6 +86,7 @@ interface MergedHere {
   readonly merged: MergeResult;
   readonly applied: Applied;
   readonly syncedStamp: string | null;
+  readonly vectors: NoteVectors;
 }
 
 async function mergeHere(
@@ -97,16 +98,23 @@ async function mergeHere(
   const snapshot = await readLocalSnapshot(deps.db, {}, now);
   const remote = pulled.payload.data;
   const known = context.deviceId in pulled.payload.meta.devices;
-  const merged = mergeSyncData(snapshot.data, remote, known ? { collectAt: now } : {});
-  const bases = await loadNoteBases(deps.db);
-  const lost = findLostNotes({
+  const decided = decideNotes({
     local: snapshot.data.notes,
+    localRaw: snapshot.raw.notes,
+    rows: snapshot.rows,
     remote: remote.notes,
-    merged: merged.data.notes,
-    bases,
+    remoteRaw: pulled.payload.rawNoteStamps,
+    remoteVectors: pulled.payload.vectors,
+    deviceId: context.deviceId,
   });
+  const merged = mergeSyncData(
+    { ...snapshot.data, notes: decided.notes },
+    { ...remote, notes: decided.notes },
+    known ? { collectAt: now } : {},
+  );
   const input = {
-    lost,
+    lost: decided.lost,
+    rows: decided.rows,
     read: snapshot.raw,
     deviceId: context.deviceId,
     backup: !context.plan.backedUp,
@@ -126,14 +134,7 @@ async function mergeHere(
     (deps.logger ?? sharedLogger).warn('A Gist merge could not be written and was rolled back.');
     return err(STORAGE_FAILURE);
   }
-  // Re-review N4, N6: bases advance with this pull's data, once the merge is here (note-bases.ts).
-  await advanceNoteBases(deps.db, {
-    merged: merged.data.notes,
-    pulled: remote.notes,
-    writtenBy: pulled.payload.meta.deviceId,
-    deviceId: context.deviceId,
-  });
-  return ok({ merged, applied, syncedStamp: snapshot.lastStamp });
+  return ok({ merged, applied, syncedStamp: snapshot.lastStamp, vectors: decided.vectors });
 }
 
 function isMassDeletion(value: MergedHere | MassDeletion): value is MassDeletion {
@@ -158,11 +159,12 @@ export async function attemptSync(
   if (isMassDeletion(here.data)) {
     return ok({ kind: 'mass-delete', found: here.data });
   }
-  const { merged, applied, syncedStamp } = here.data;
+  const { merged, applied, syncedStamp, vectors } = here.data;
   const backedUp = context.plan.backedUp || applied.written > 0;
   const pushed = await pushMerged(deps.client, {
     pulled: pulled.data,
     final: applied.final,
+    vectors,
     header: payloadHeader(deps, context.deviceId),
     pulledAt,
     privacy: await readPrivacyFacts(deps.db),

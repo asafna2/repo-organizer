@@ -40,7 +40,7 @@ const HEADER: PayloadHeader = {
 };
 
 function built(input: SyncData, passthrough: Passthrough = {}): ReadonlyMap<string, string> {
-  const result = buildPayload(input, HEADER, NO_PRIVACY_FACTS, passthrough);
+  const result = buildPayload(input, HEADER, NO_PRIVACY_FACTS, new Map(), passthrough);
   if (!result.success) {
     throw new Error(`The payload failed: ${result.error.code}`);
   }
@@ -83,7 +83,7 @@ describe('buildPayload', () => {
     expect(parts).toContain('repo-organizer.notes.json');
     expect(metaFile).toMatchObject({
       format: 'repo-organizer-gist',
-      schemaVersion: 2,
+      schemaVersion: 3,
       writeId: 'write-1',
       deviceId: 'device-a',
       devices: { 'device-a': { lastSyncedAt: at(5) } },
@@ -125,10 +125,12 @@ describe('buildPayload', () => {
     const code = (result: ReturnType<typeof buildPayload>) =>
       result.success ? null : result.error.code;
 
-    expect(code(buildPayload(data({ notes }), HEADER, NO_PRIVACY_FACTS))).toBe('too-large');
-    expect(code(buildPayload(SAMPLE, HEADER, NO_PRIVACY_FACTS, { repoTags: huge }))).toBe(
+    expect(code(buildPayload(data({ notes }), HEADER, NO_PRIVACY_FACTS, new Map()))).toBe(
       'too-large',
     );
+    expect(
+      code(buildPayload(SAMPLE, HEADER, NO_PRIVACY_FACTS, new Map(), { repoTags: huge })),
+    ).toBe('too-large');
   });
 
   it('keeps the newest devices only, and never throws on too many (code review M2)', () => {
@@ -168,7 +170,7 @@ describe('buildPayload', () => {
       { length: Math.floor(GIST_PATCH_MAX_BYTES / quoted.length / 1.5) },
       (_, i) => note(i + 1, quoted.slice(0, 19_000), meta(1)),
     );
-    const result = buildPayload(data({ notes }), HEADER, NO_PRIVACY_FACTS);
+    const result = buildPayload(data({ notes }), HEADER, NO_PRIVACY_FACTS, new Map());
     const plain = result.success
       ? Object.values(result.data.files).reduce((sum, text) => sum + utf8Bytes(text), 0)
       : 0;
@@ -244,7 +246,7 @@ describe('parsePayload', () => {
     const notesName = partOf(files, 'notes');
     const newer = new Map([
       ...files,
-      [META_FILE, JSON.stringify({ ...metaJson, schemaVersion: 3 })],
+      [META_FILE, JSON.stringify({ ...metaJson, schemaVersion: 4 })],
     ]);
     const twice = new Map([
       ...files,

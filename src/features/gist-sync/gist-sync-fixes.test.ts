@@ -8,7 +8,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupGistServer } from '../../../tests/support/gist-server';
-import { gistData, gistText, writeAsOtherDevice } from '../../../tests/support/gist-payload-access';
+import {
+  gistData,
+  gistText,
+  gistVectors,
+  writeAsOtherDevice,
+} from '../../../tests/support/gist-payload-access';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { folder, item, meta } from '../../../tests/support/sync-data';
 import { GIST_DESCRIPTION } from '@/features/github-api/gist-api';
@@ -89,48 +94,26 @@ describe('an edit made while a sync runs (code review H1, M3, M4)', () => {
   it('keeps the other text when a lost update of the whole gist drops this edit (N4)', async () => {
     const { server, a, b, id } = await pair();
     const before = gistData(server, id);
+    const beforeVv = gistVectors(server, id).get(1) ?? {};
     await notes(a).save(1, 'A edit');
     await sync(a, a);
     // B never saw A's edit: its PATCH replaces the whole gist with its own older merge.
     b.clock.advance(5 * 60_000);
     await notes(b).save(1, 'B edit, newer');
     const bNote = await b.db.notes.get(1);
-    writeAsOtherDevice(server, id, () => ({
-      ...before,
-      notes: bNote === undefined ? [] : [bNote],
-    }));
+    writeAsOtherDevice(
+      server,
+      id,
+      () => ({ ...before, notes: bNote === undefined ? [] : [bNote] }),
+      {},
+      new Map([[1, { ...beforeVv, 'device-b': 1 }]]),
+    );
 
     await sync(a);
     const copies = (await a.db.noteConflicts.toArray()).map((copy) => copy.body);
 
     expect((await notes(a).get(1))?.body).toBe('B edit, newer');
     expect(copies).toEqual(['A edit']);
-  });
-
-  it('keeps the other text when the edit lands between the read and the write', async () => {
-    const { a, b } = await pair();
-    await notes(b).save(1, 'B1');
-    await sync(b);
-    // The bases are read after the local read and before the local write: edit there.
-    const read = a.db.gistNoteBases.toArray.bind(a.db.gistNoteBases);
-    const editThenRead = async () => {
-      a.clock.advance(120_000);
-      await notes(a).save(1, 'A2');
-      return read();
-    };
-    const spy = vi
-      .spyOn(a.db.gistNoteBases, 'toArray')
-      .mockImplementationOnce(editThenRead as unknown as typeof read);
-    await sync(a);
-    spy.mockRestore();
-    await sync(b, a, b);
-    const copies = [
-      ...(await a.db.noteConflicts.toArray()),
-      ...(await b.db.noteConflicts.toArray()),
-    ];
-
-    expect((await notes(b).get(1))?.body).toBe('A2');
-    expect(copies.map((copy) => copy.body)).toEqual(['B1']);
   });
 });
 
@@ -191,23 +174,23 @@ describe('a record this build cannot read (code review H4, T6)', () => {
 });
 
 describe('the tombstone cleanup and a new device (code review M1)', () => {
-  it('never runs on a device the gist does not know yet, so a deleted note stays deleted', async () => {
+  it('never runs on a device the gist does not know yet, so a deleted folder stays deleted', async () => {
+    // Folders merge by last write wins; notes by their vectors, where an edit beats a deletion.
     const server = setupGistServer();
     const b = testDevice('device-b', 5);
-    await notes(b).save(5, 'Old text on B');
+    await b.db.folders.put(folder('f-5', 'Old on B', null, meta(1, 'device-b')));
     const a = testDevice('device-a');
-    await notes(a).save(5, 'On A');
+    await a.db.folders.put(folder('f-5', 'On A', null, meta(2, 'device-a')));
     synced(await enableGistSync(a.deps));
-    a.clock.advance(10 * 60_000);
-    await notes(a).save(5, '');
+    await a.db.folders.put(folder('f-5', 'On A', null, meta(20, 'device-a', true)));
     await sync(a, a);
     b.clock.set(a.clock.now() + 100 * DAY);
 
     synced(await enableGistSync(b.deps));
     const [id = ''] = server.ids();
 
-    expect(await notes(b).get(5)).toBeNull();
-    expect(gistData(server, id).notes.map((n) => n.deletedAt !== null)).toEqual([true]);
+    expect((await b.db.folders.get('f-5'))?.deletedAt).not.toBeNull();
+    expect(gistData(server, id).folders.map((f) => f.deletedAt !== null)).toEqual([true]);
   });
 });
 

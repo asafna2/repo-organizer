@@ -188,5 +188,7 @@ export async function disableGistSync(db: RepoOrganizerDb): Promise<void> {
   await updateGistState(db, (state) => ({
     ...INITIAL_GIST_STATE,
     lastSyncedAt: state.lastSyncedAt,
+    // R3-6: the note vectors stay with their gist, for turning the sync on again.
+    vectorGistId: state.vectorGistId,
   }));
 }

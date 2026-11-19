@@ -13,7 +13,6 @@ import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import type { Clock } from '@/shared/time/clock';
 import { disableGistSync } from './gist-sync';
-import { clearNoteBases } from './note-bases';
 
 export interface SyncBackupSummary {
   readonly id: string;
@@ -50,7 +49,6 @@ export async function restoreSyncBackup(
       [...userDataTables(db), db.repos, db.gistState, db.gistNoteBases],
       async (): Promise<Result<void, MessageKey>> => {
         await disableGistSync(db);
-        await clearNoteBases(db);
         const restored = await restoreStoredFile(db, backup.file, at);
         if (!restored.success) {
           throw new Error('The backup file failed its check.');

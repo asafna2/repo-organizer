@@ -10,8 +10,8 @@
 // again: a meta file other than the pulled one means another device wrote, and the caller merges
 // again. What remains is a lost update of the whole gist when another PATCH lands between that
 // check and this one: this device's records are not in the gist then, but they are still here and
-// go out with the next run (last write wins per record), and note texts cannot be lost because
-// note bases only advance at a pull that shows another device's merge (note-bases.ts).
+// go out with the next run (last write wins per record), and a note text cannot be lost: its
+// vector then stands concurrent to the gist's, and the next run keeps both (note-vectors.ts).
 import { updateGist, type GistFileWrites } from '@/features/github-api/gist-api';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { err, ok, type Result } from '@/shared/result';
@@ -19,6 +19,7 @@ import { apiFailure, payloadFailure, type SyncFailure } from './gist-errors';
 import { buildPayload, type PayloadFiles, type PayloadHeader } from './gist-payload';
 import type { PrivacyFacts } from './gist-privacy';
 import { fetchGist, metaWriteId, type Pulled } from './gist-pull';
+import type { NoteVectors } from './note-vectors';
 import type { SyncData } from './sync-data';
 
 /** The devices map keeps a device's mark at least this fresh. */
@@ -31,6 +32,8 @@ export type PushOutcome =
 export interface PushInput {
   readonly pulled: Pulled;
   readonly final: SyncData;
+  /** Each note's version vector (note-vectors.ts). */
+  readonly vectors: NoteVectors;
   readonly header: PayloadHeader;
   /** When the pull ran: this device's mark in the devices map. */
   readonly pulledAt: string;
@@ -66,7 +69,13 @@ export async function pushMerged(
   const { pulled, header } = input;
   const devices = { ...input.final.devices, [header.deviceId]: { lastSyncedAt: input.pulledAt } };
   const data = { ...input.final, devices };
-  const built = buildPayload(data, header, input.privacy, pulled.payload.passthrough);
+  const built = buildPayload(
+    data,
+    header,
+    input.privacy,
+    input.vectors,
+    pulled.payload.passthrough,
+  );
   if (!built.success) {
     return err(payloadFailure(built.error));
   }

@@ -1,7 +1,8 @@
 // What a Gist merge writes on this device (PRD 3.7, T8.06; fix round), planned against the user
 // data as it is now, read again inside the write transaction. A merged record is put when this
 // device lacks it or holds an older version (a local stamp far in the future never counts as
-// newer: gist-clamp.ts). A local record that changed since the merge read it (an edit made while
+// newer: gist-clamp.ts); a note is put whenever it differs, since its vector decided it already
+// (R3-4, note-vectors.ts). A local record that changed since the merge read it (an edit made while
 // the sync was on the network) is left as it is, never overwritten or deleted; its key is reported
 // `touched`, so the push sends the local version (code review M4). Rules of the device on top:
 // - one tag per name: of the tags the merge keeps for one name, only the one `nameKeeper` picks is
@@ -100,7 +101,13 @@ function planCollection(input: CollectionInput) {
     const key = keyOf(record);
     const local = current.get(key);
     const stored = input.storable(record) ? input.adapt(record, local) : null;
-    return stored !== null && isNewer(local, stored, input.now) && untouched(key) ? [stored] : [];
+    // R3-4: a note is written by the vector decision, whatever the stamps (note-vectors.ts).
+    const wanted =
+      stored !== null &&
+      (input.collection === 'notes'
+        ? local === undefined || !sameRecord(local, stored)
+        : isNewer(local, stored, input.now));
+    return wanted && untouched(key) ? [stored] : [];
   });
   const unstorable = input.final.flatMap((record) => {
     const local = current.get(keyOf(record));

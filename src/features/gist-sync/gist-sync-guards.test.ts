@@ -7,7 +7,12 @@
 import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupGistServer } from '../../../tests/support/gist-server';
-import { gistData, gistText, writeAsOtherDevice } from '../../../tests/support/gist-payload-access';
+import {
+  gistData,
+  gistText,
+  gistVectors,
+  writeAsOtherDevice,
+} from '../../../tests/support/gist-payload-access';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { at, batch, meta, note } from '../../../tests/support/sync-data';
 import { idSequence } from '../../../tests/support/user-data';
@@ -177,15 +182,19 @@ describe('conflict copies (security review L3, re-review N11)', () => {
       );
     }
     const before = gistData(server, id);
+    const beforeVv = gistVectors(server, id).get(1) ?? {};
     await notes(a).save(1, 'A edit');
     await sync(a, a);
     b.clock.advance(5 * 60_000);
     await notes(b).save(1, 'B edit, newer');
     const bNote = await b.db.notes.get(1);
-    writeAsOtherDevice(server, id, () => ({
-      ...before,
-      notes: bNote === undefined ? [] : [bNote],
-    }));
+    writeAsOtherDevice(
+      server,
+      id,
+      () => ({ ...before, notes: bNote === undefined ? [] : [bNote] }),
+      {},
+      new Map([[1, { ...beforeVv, 'device-b': 1 }]]),
+    );
 
     a.clock.advance(60_000);
     const stopped = await runGistSync(a.deps);

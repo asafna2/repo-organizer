@@ -8,7 +8,7 @@ import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { createFolderStore } from '@/features/folders/folder-store';
 import { createNoteStore } from '@/features/notes/note-store';
-import { META_FILE } from './gist-payload';
+import { GIST_SCHEMA_VERSION, META_FILE } from './gist-payload';
 import { loadGistState } from './gist-state-store';
 import { enableGistSync } from './gist-enable';
 import { runGistSync, type GistSyncOutcome } from './gist-sync';
@@ -91,7 +91,8 @@ describe('a sync that cannot go on', () => {
   it('never writes over a gist of a newer version', async () => {
     const { server, a, id } = await enabledDevice();
     const metaFile = JSON.parse(server.files(id)?.get(META_FILE) ?? '{}') as object;
-    server.write(id, { [META_FILE]: JSON.stringify({ ...metaFile, schemaVersion: 3 }) });
+    const newer = GIST_SCHEMA_VERSION + 1;
+    server.write(id, { [META_FILE]: JSON.stringify({ ...metaFile, schemaVersion: newer }) });
     const patches = server.calls('PATCH /gists/:id');
     await notes(a).save(2, 'Not sent');
 

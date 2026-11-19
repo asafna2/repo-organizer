@@ -24,11 +24,12 @@ import {
 } from './gist-files';
 import { withLocalPrivacy, type PrivacyFacts } from './gist-privacy';
 import { PART_SCHEMAS, MAX_DEVICES, deviceSeenSchema } from './gist-schemas';
+import type { NoteVectors } from './note-vectors';
 import type { DeviceSeen, SyncCollection, SyncData } from './sync-data';
 
 export const GIST_FORMAT = 'repo-organizer-gist';
 /** Raise it whenever a record gains a field: an older build then refuses instead of dropping it. */
-export const GIST_SCHEMA_VERSION = 2;
+export const GIST_SCHEMA_VERSION = 3;
 export const META_FILE = 'repo-organizer.meta.json';
 
 export type PayloadPart = SyncCollection | 'repoRefs';
@@ -143,9 +144,13 @@ export function cappedDevices(
   return Object.fromEntries([...own, ...others]);
 }
 
-function allTexts(data: SyncData, passthrough: Passthrough) {
+function allTexts(data: SyncData, passthrough: Passthrough, vectors: NoteVectors) {
   return PAYLOAD_PARTS.map((part) => {
-    const records = [...validated(part, data[part]), ...(passthrough[part] ?? [])];
+    const own =
+      part === 'notes'
+        ? data.notes.map((note) => ({ ...note, vv: vectors.get(note.repoId) ?? {} }))
+        : data[part];
+    const records = [...validated(part, own), ...(passthrough[part] ?? [])];
     return [part, partTexts(part, records)] as const;
   });
 }
@@ -158,12 +163,14 @@ export function buildPayload(
   input: SyncData,
   header: PayloadHeader,
   privacy: PrivacyFacts,
+  /** Each note's version vector (third fix round): required, so no write path sends none. */
+  vectors: NoteVectors,
   passthrough: Passthrough = {},
 ): Result<PayloadFiles, PayloadError> {
   const data = withLocalPrivacy(input, privacy);
   let texts: readonly (readonly [PayloadPart, readonly string[]])[];
   try {
-    texts = allTexts(data, passthrough);
+    texts = allTexts(data, passthrough, vectors);
   } catch (thrown) {
     if (thrown instanceof PayloadRefusal) {
       return err(payloadError(thrown.code));

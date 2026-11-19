@@ -76,6 +76,7 @@ describe('readLocalSyncData', () => {
         appVersion: '0.1.0',
       },
       await readPrivacyFacts(testDb()),
+      new Map(),
     );
     const text = built.success ? Object.values(built.data.files).join('\n') : '';
 

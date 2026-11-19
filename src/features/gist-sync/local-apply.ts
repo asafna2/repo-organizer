@@ -18,8 +18,9 @@ import {
   type UserDataSnapshot,
 } from '@/features/export-import/user-data-snapshot';
 import type { RepoOrganizerDb } from '@/shared/db/db';
+import type { NoteBase } from '@/shared/db/gist-types';
 import type { FollowUp, SyncMeta } from '@/shared/db/types';
-import { savedRepoRecordSchema } from '@/shared/db/user-schema';
+import { noteRecordSchema, savedRepoRecordSchema } from '@/shared/db/user-schema';
 import {
   liveMeta,
   stampedTransaction,
@@ -29,12 +30,12 @@ import {
 } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
 import { backUpUserData } from './gist-backups';
-import { newerRecord, sameRecord } from './lww';
+import { newerRecord } from './lww';
 import { PART_SCHEMAS } from './gist-schemas';
 import { readRepoRows } from './local-data';
 import { planLocalWrites, planSize, type LocalPlan } from './local-plan';
 import type { KeysByCollection, MergeResult } from './merge';
-import type { LostNote } from './note-conflicts';
+import { hashOf, type LostNote } from './note-vectors';
 import { ConflictsFullStop, copiesOverflow, recordLostNotes } from './note-conflicts-store';
 import { MassDeletionStop, findMassDeletion } from './mass-delete';
 import {
@@ -105,6 +106,10 @@ function dexieKey(collection: SyncCollection, record: AnyRecord): unknown {
 }
 
 function checked(collection: SyncCollection, record: AnyRecord): unknown {
+  // Notes are stored without their vector (R3-5): the store's schema, not the gist's.
+  if (collection === 'notes') {
+    return noteRecordSchema.parse(record);
+  }
   return collection === 'savedRepos'
     ? savedRepoRecordSchema.parse(record)
     : PART_SCHEMAS[collection].parse(record);
@@ -126,13 +131,26 @@ async function writePlan(db: RepoOrganizerDb, plan: LocalPlan, now: number): Pro
 /**
  * Code review M4: for a key whose local record changed during the sync, the push sends the newer
  * of that record and the merged one, not a rule's restamped version that would undo the edit.
- * A note goes out as edited only when this device's own version won the merge (re-review N10):
- * the other side's text then lost already (and was kept as a copy) or was the base; when the
- * other side's text won, the merged note goes out and the next run keeps the edit's loser as a
- * copy. Saved repositories are left out: the local record carries a name the gist may not (no
- * `repos` row says the repository is public).
+ * Saved repositories are left out: the local record carries a name the gist may not (no `repos`
+ * row says the repository is public). So are notes (third fix round): the decided note goes out
+ * with its vector, and the edit, whose row stays as it was, goes out with the next run
+ * (note-vectors.ts).
  */
-const UNTOUCHED_COLLECTIONS: ReadonlySet<SyncCollection> = new Set(['savedRepos']);
+const UNTOUCHED_COLLECTIONS: ReadonlySet<SyncCollection> = new Set(['savedRepos', 'notes']);
+
+/**
+ * Keeps the row of each decided note this device now stores as decided (re-review 2 H-2): a note
+ * edited while the sync ran keeps its old row, so the next run counts the edit against what this
+ * device had, not against a text it never saw.
+ */
+async function keepNoteRows(db: RepoOrganizerDb, rows: readonly NoteBase[]): Promise<void> {
+  const stored = await db.notes.bulkGet(rows.map((row) => row.repoId));
+  const kept = rows.filter((row, index) => {
+    const note = stored[index];
+    return note !== undefined && hashOf(note) === row.textHash;
+  });
+  await db.gistNoteBases.bulkPut([...kept]);
+}
 
 export interface TouchedInput {
   readonly final: SyncData;
@@ -147,18 +165,6 @@ function byKey(collection: SyncCollection, records: unknown): ReadonlyMap<string
   return new Map((records as readonly AnyRecord[]).map((r) => [keyOf(r), r]));
 }
 
-function touchedVersion(
-  collection: SyncCollection,
-  local: AnyRecord,
-  pre: AnyRecord,
-  was?: AnyRecord,
-) {
-  if (collection !== 'notes') {
-    return newerRecord(local, pre);
-  }
-  return was !== undefined && sameRecord(pre, was) ? local : pre;
-}
-
 /** Exported for its tests: the version of each touched record the push sends (code review M4). */
 export function withTouched(input: TouchedInput): SyncData {
   const collections = SYNC_COLLECTIONS.filter((c) => !UNTOUCHED_COLLECTIONS.has(c));
@@ -168,14 +174,11 @@ export function withTouched(input: TouchedInput): SyncData {
       const keys = input.touched[collection];
       const now = byKey(collection, input.current[collection]);
       const before = byKey(collection, input.merged[collection]);
-      const read = byKey(collection, input.read[collection]);
       const records = (input.final[collection] as unknown as readonly AnyRecord[]).map((record) => {
         const key = keyOf(record);
         const local = now.get(key);
         const pre = before.get(key) ?? record;
-        return keys.has(key) && local !== undefined
-          ? touchedVersion(collection, local, pre, read.get(key))
-          : record;
+        return keys.has(key) && local !== undefined ? newerRecord(local, pre) : record;
       });
       return [collection, records];
     }),
@@ -185,6 +188,8 @@ export function withTouched(input: TouchedInput): SyncData {
 
 export interface ApplyInput {
   readonly lost: readonly LostNote[];
+  /** The note rows of the decision, kept for the notes stored as decided (note-rows.ts). */
+  readonly rows: readonly NoteBase[];
   /** The local records the merge read. */
   readonly read: UserDataSnapshot;
   readonly deviceId: string;
@@ -223,7 +228,13 @@ export function applyMerged(
   input: ApplyInput,
 ): Promise<Applied> {
   const { db } = deps;
-  const tables = [...userDataTables(db), db.repos, db.gistBackups, db.noteConflicts];
+  const tables = [
+    ...userDataTables(db),
+    db.repos,
+    db.gistBackups,
+    db.noteConflicts,
+    db.gistNoteBases,
+  ];
   return stampedTransaction(db, deps.meta, tables, async (meta) => {
     const now = deps.clock.now();
     const at = new Date(now).toISOString();
@@ -246,6 +257,7 @@ export function applyMerged(
       await writePlan(db, plan, now);
     }
     const conflicts = await recordLostNotes(db, input.lost, at, deps.newId);
+    await keepNoteRows(db, input.rows);
     await retireUnsourcedRepos(db, at);
     const final = withTouched({
       final: stampedFinal,

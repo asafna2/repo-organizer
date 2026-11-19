@@ -16,7 +16,7 @@ import {
 } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
-import type { LostNote } from './note-conflicts';
+import type { LostNote } from './note-vectors';
 
 export type ConflictChoice =
   | { readonly kind: 'keep-current' }

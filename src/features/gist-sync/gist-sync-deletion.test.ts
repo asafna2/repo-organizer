@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { gistData, writeAsOtherDevice } from '../../../tests/support/gist-payload-access';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
-import { note, meta } from '../../../tests/support/sync-data';
+import { folder, note, meta } from '../../../tests/support/sync-data';
 import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
 import { loadGistState } from './gist-state-store';
@@ -73,29 +73,25 @@ describe('a confirmation names one plan (re-review N3)', () => {
 
 describe('the first sync of an enable (re-review N9)', () => {
   it('stops with the sync off, and the enable can carry the confirmation', async () => {
-    const server = setupGistServer();
+    // Folders merge by last write wins: B's later deletions end A's older copies.
+    setupGistServer();
+    const ids = Array.from({ length: 60 }, (_, i) => `f-${String(i)}`);
     const b = testDevice('device-b');
-    await withNotes(b, 60);
+    await b.db.folders.bulkPut(ids.map((id) => folder(id, id, null, meta(1, 'device-b'))));
     synced(await enableGistSync(b.deps));
-    await emptyNotes(b, 1, 60);
+    await b.db.folders.bulkPut(ids.map((id) => folder(id, id, null, meta(5, 'device-b', true))));
     b.clock.advance(60_000);
     synced(await runGistSync(b.deps));
     const a = testDevice('device-a');
-    await a.db.notes.bulkPut(
-      gistData(server, server.ids()[0] ?? '').notes.map((n) => ({
-        ...n,
-        body: 'Kept on A',
-        ...meta(-60, 'device-a'),
-      })),
-    );
+    await a.db.folders.bulkPut(ids.map((id) => folder(id, id, null, meta(-60, 'device-a'))));
 
     expect(messageOf(await enableGistSync(a.deps))).toBe('errors.gist.massDelete');
     const stopped = await loadGistState(a.db);
-    expect(stopped).toMatchObject({ enabled: false, massDelete: { counts: { notes: 60 } } });
+    expect(stopped).toMatchObject({ enabled: false, massDelete: { counts: { folders: 60 } } });
 
     expect(await allowMassDeletion(a.db, stopped.massDelete?.token ?? '')).toBe(true);
     synced(await enableGistSync(a.deps));
-    expect(await notes(a).listLive()).toEqual([]);
+    expect((await a.db.folders.toArray()).filter((f) => f.deletedAt === null)).toEqual([]);
   });
 });
 
