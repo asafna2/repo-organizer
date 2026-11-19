@@ -60,6 +60,20 @@ describe('a link one device knows to be private (re-review 2, M-1)', () => {
     expect(server.calls('PATCH /gists/:id') - patches).toBeLessThanOrEqual(1);
   });
 
+  it('stops the pushes once the other device learns the repository is private too', async () => {
+    const { server, a, b, gistId } = await setup();
+    await sync(b, a);
+    await b.db.repos.put(sampleRepo({ id: 5, fullName: SECRET, isPrivate: true }));
+    await sync(b, a);
+    const patches = server.calls('PATCH /gists/:id');
+    for (let round = 0; round < 3; round += 1) {
+      await sync(a, b);
+    }
+
+    expect(textOf(server, gistId)).not.toContain('secret-plans');
+    expect(server.calls('PATCH /gists/:id') - patches).toBeLessThanOrEqual(1);
+  });
+
   it('keeps the link on the device that has it, and gives a third device no bogus link', async () => {
     const { a, b, id } = await setup();
     const c = testDevice('device-c');
