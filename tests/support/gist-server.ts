@@ -1,0 +1,212 @@
+import { http, HttpResponse, type JsonBodyType } from 'msw';
+import { z } from 'zod';
+import { TEST_API } from '../msw/handlers/github-rest';
+import { server } from '../msw/server';
+
+// An in-memory mock of the Gist endpoints (Phase 8, T8.02, T8.06, T8.10): list, create, read and
+// update of secret gists, with GitHub's truncation of large file contents and the raw file host.
+// Synthetic hosts only: nothing here ever reaches api.github.com or gist.githubusercontent.com.
+
+export const TEST_RAW_ORIGIN = 'https://gist.example.test';
+
+interface StoredGist {
+  readonly id: string;
+  readonly description: string | null;
+  readonly isPublic: boolean;
+  readonly files: ReadonlyMap<string, string>;
+  readonly version: number;
+}
+
+export interface GistServerOptions {
+  /** Contents longer than this many characters come back truncated, as GitHub does past 1 MB. */
+  readonly truncateAt?: number;
+  /** The first `updated_at`; every write moves it on by one second. */
+  readonly start?: number;
+}
+
+export interface GistServer {
+  /** The stored files of a gist, or null when it does not exist. */
+  readonly files: (id: string) => ReadonlyMap<string, string> | null;
+  readonly ids: () => readonly string[];
+  /** Adds a gist as another client would; returns its id. */
+  readonly seed: (input: {
+    readonly description: string | null;
+    readonly files: Readonly<Record<string, string>>;
+    readonly isPublic?: boolean;
+  }) => string;
+  /** Replaces files as another device would, between two requests of the code under test. */
+  readonly write: (id: string, files: Readonly<Record<string, string | null>>) => void;
+  readonly remove: (id: string) => void;
+  /** Every gist request answers this status until cleared (null). */
+  readonly failWith: (status: number | null) => void;
+  /** Runs before the next PATCH is applied (a race with another device). */
+  readonly beforeNextPatch: (run: () => void) => void;
+  /** How many requests of each kind were made, for example `PATCH /gists/:id`. */
+  readonly calls: (kind: string) => number;
+}
+
+const writeFilesSchema = z.record(
+  z.string(),
+  z.union([z.object({ content: z.string() }), z.null()]),
+);
+const createSchema = z.object({
+  description: z.string().nullable().optional(),
+  public: z.boolean().optional(),
+  files: writeFilesSchema,
+});
+const updateSchema = z.object({ description: z.string().optional(), files: writeFilesSchema });
+
+function applyFiles(
+  current: ReadonlyMap<string, string>,
+  changes: z.output<typeof writeFilesSchema>,
+): ReadonlyMap<string, string> {
+  const entries = [...current].filter(([name]) => !(name in changes));
+  const written = Object.entries(changes).flatMap(([name, change]) =>
+    change === null ? [] : [[name, change.content] as const],
+  );
+  return new Map([...entries, ...written]);
+}
+
+export function setupGistServer(options: GistServerOptions = {}): GistServer {
+  const truncateAt = options.truncateAt ?? 1024 * 1024;
+  const start = options.start ?? Date.parse('2026-11-19T09:00:00Z');
+  let gists: ReadonlyMap<string, StoredGist> = new Map();
+  let next = 1;
+  let clockTick = 0;
+  let failure: number | null = null;
+  let racer: (() => void) | null = null;
+  let counts: ReadonlyMap<string, number> = new Map();
+
+  const count = (kind: string) => {
+    counts = new Map([...counts, [kind, (counts.get(kind) ?? 0) + 1]]);
+  };
+  const tick = () => {
+    clockTick += 1;
+    return clockTick;
+  };
+  const updatedAt = (version: number) =>
+    new Date(start + version * 1000).toISOString().replace('.000', '');
+  const put = (gist: StoredGist) => {
+    gists = new Map([...gists, [gist.id, gist]]);
+  };
+  const newGist = (
+    description: string | null,
+    isPublic: boolean,
+    files: ReadonlyMap<string, string>,
+  ) => {
+    const id = `${String(next).padStart(4, '0')}abcdef0123456789abcdef0123456`.slice(0, 32);
+    next += 1;
+    const gist = { id, description, isPublic, files, version: tick() };
+    put(gist);
+    return gist;
+  };
+  const fileJson = (gist: StoredGist, name: string, content: string, withContent: boolean) => {
+    const truncated = content.length > truncateAt;
+    return {
+      filename: name,
+      type: 'application/json',
+      language: 'JSON',
+      raw_url: `${TEST_RAW_ORIGIN}/example-user/${gist.id}/raw/${String(gist.version)}/${name}`,
+      size: new TextEncoder().encode(content).byteLength,
+      ...(withContent
+        ? { truncated, content: truncated ? content.slice(0, truncateAt) : content }
+        : {}),
+    };
+  };
+  const gistJson = (gist: StoredGist, withContent: boolean): JsonBodyType => ({
+    id: gist.id,
+    html_url: `https://gist.example.test/example-user/${gist.id}`,
+    description: gist.description,
+    public: gist.isPublic,
+    created_at: updatedAt(1),
+    updated_at: updatedAt(gist.version),
+    truncated: false,
+    files: Object.fromEntries(
+      [...gist.files].map(([name, content]) => [name, fileJson(gist, name, content, withContent)]),
+    ),
+  });
+  const failed = () =>
+    failure === null ? null : HttpResponse.json({ message: 'Failure' }, { status: failure });
+
+  server.use(
+    http.get(`${TEST_API}/gists`, () => {
+      count('GET /gists');
+      return failed() ?? HttpResponse.json([...gists.values()].map((g) => gistJson(g, false)));
+    }),
+    http.post(`${TEST_API}/gists`, async ({ request }) => {
+      count('POST /gists');
+      const refused = failed();
+      if (refused !== null) {
+        return refused;
+      }
+      const body = createSchema.parse(await request.json());
+      const files = applyFiles(new Map(), body.files);
+      const gist = newGist(body.description ?? null, body.public ?? false, files);
+      return HttpResponse.json(gistJson(gist, true), { status: 201 });
+    }),
+    http.get(`${TEST_API}/gists/:id`, ({ params }) => {
+      count('GET /gists/:id');
+      const gist = gists.get(String(params.id));
+      return (
+        failed() ??
+        (gist === undefined
+          ? HttpResponse.json({ message: 'Not Found' }, { status: 404 })
+          : HttpResponse.json(gistJson(gist, true)))
+      );
+    }),
+    http.patch(`${TEST_API}/gists/:id`, async ({ params, request }) => {
+      count('PATCH /gists/:id');
+      const refused = failed();
+      if (refused !== null) {
+        return refused;
+      }
+      const run = racer;
+      racer = null;
+      run?.();
+      const gist = gists.get(String(params.id));
+      if (gist === undefined) {
+        return HttpResponse.json({ message: 'Not Found' }, { status: 404 });
+      }
+      const body = updateSchema.parse(await request.json());
+      const updated = { ...gist, files: applyFiles(gist.files, body.files), version: tick() };
+      put(updated);
+      return HttpResponse.json(gistJson(updated, true));
+    }),
+    http.get(`${TEST_RAW_ORIGIN}/:user/:id/raw/:version/:name`, ({ params }) => {
+      count('GET raw');
+      const content = gists.get(String(params.id))?.files.get(String(params.name));
+      return content === undefined
+        ? new HttpResponse('Not Found', { status: 404 })
+        : new HttpResponse(content, { headers: { 'content-type': 'text/plain' } });
+    }),
+  );
+
+  return {
+    files: (id) => gists.get(id)?.files ?? null,
+    ids: () => [...gists.keys()],
+    seed: (input) =>
+      newGist(input.description, input.isPublic ?? false, new Map(Object.entries(input.files))).id,
+    write: (id, files) => {
+      const gist = gists.get(id);
+      if (gist !== undefined) {
+        const changes = Object.fromEntries(
+          Object.entries(files).map(([name, content]) => [
+            name,
+            content === null ? null : { content },
+          ]),
+        );
+        put({ ...gist, files: applyFiles(gist.files, changes), version: tick() });
+      }
+    },
+    remove: (id) => {
+      gists = new Map([...gists].filter(([key]) => key !== id));
+    },
+    failWith: (status) => {
+      failure = status;
+    },
+    beforeNextPatch: (run) => {
+      racer = run;
+    },
+    calls: (kind) => counts.get(kind) ?? 0,
+  };
+}
