@@ -4,13 +4,14 @@
 // user resolves a copy, the next run settles the note.
 import { describe, expect, it } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
-import { gistData } from '../../../tests/support/gist-payload-access';
+import { gistData, writeAsOtherDevice } from '../../../tests/support/gist-payload-access';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { at } from '../../../tests/support/sync-data';
 import { idSequence } from '../../../tests/support/user-data';
 import { createFolderStore } from '@/features/folders/folder-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
+import { MAX_VECTOR_COUNT } from './gist-schemas';
 import { loadGistState } from './gist-state-store';
 import { runGistSync, type GistSyncOutcome } from './gist-sync';
 import { MAX_CONFLICTS_PER_REPO, recordLostNotes } from './note-conflicts-store';
@@ -80,5 +81,34 @@ describe('a note at the conflict cap (re-review 2, M-2)', () => {
       ...(await a.db.noteConflicts.toArray()).map((copy) => copy.body),
     ];
     expect(texts).toEqual(expect.arrayContaining(['A side', 'B side']));
+  });
+});
+
+describe('a note whose vector cannot be written (round 3 review, LOW c)', () => {
+  it('waits alone, and the rest of the run still syncs', async () => {
+    const server = setupGistServer();
+    const a = testDevice('device-a');
+    await notes(a).save(1, 'Agreed');
+    synced(await enableGistSync(a.deps));
+    const id = server.ids()[0] ?? '';
+    // A broken or hostile writer puts this device's counter at its maximum.
+    writeAsOtherDevice(
+      server,
+      id,
+      (data) => data,
+      {},
+      new Map([[1, { 'device-a': MAX_VECTOR_COUNT }]]),
+    );
+    await notes(a).save(1, 'A edit');
+    await createFolderStore(a.db, { meta: a.deps.meta }).create({ name: 'Also from A' });
+
+    a.clock.advance(60_000);
+    const outcome = await runGistSync(a.deps);
+
+    expect(outcome.status).toBe('synced');
+    expect((await a.db.notes.get(1))?.body).toBe('A edit');
+    expect(gistData(server, id).notes.map((n) => n.body)).toEqual(['Agreed']);
+    expect(gistData(server, id).folders.map((f) => f.name)).toEqual(['Also from A']);
+    expect(await loadGistState(a.db)).toMatchObject({ waitingNotes: [1] });
   });
 });

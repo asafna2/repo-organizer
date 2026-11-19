@@ -13,6 +13,7 @@
 // There is no same-device rule any more (R3-7): the vectors decide.
 import type { NoteBase, NoteConflict, VersionStamp, VersionVector } from '@/shared/db/gist-types';
 import type { Note } from '@/shared/db/types';
+import { MAX_DEVICES, MAX_VECTOR_COUNT } from './gist-schemas';
 import { MAX_CONFLICTS, MAX_CONFLICTS_PER_REPO } from './note-conflicts-store';
 import { compareText } from './sync-data';
 
@@ -85,8 +86,42 @@ export interface NoteDecision {
   readonly localVv: VersionVector;
   /** The text that lost, kept as a copy here; null when nothing was lost. */
   readonly lost: LostNote | null;
-  /** For a concurrent pair: what goes out and is kept when the copy does not fit (R3-14). */
-  readonly waiting?: { readonly note: Note; readonly vv: VersionVector; readonly row: NoteBase };
+  /**
+   * What goes out and is kept when the note waits (R3-14): the gist's version (none when the gist
+   * has no note), and the row to keep (none: the row stays as it is).
+   */
+  readonly waiting?: {
+    readonly note: Note | null;
+    readonly vv: VersionVector;
+    readonly row: NoteBase | null;
+  };
+  /** The note waits whatever the copies: its vector cannot be written (round 3 review LOW c). */
+  readonly mustWait?: boolean;
+}
+
+/** Whether the gist schema can carry the vector (gist-schemas.ts vectorSchema). */
+function writable(vv: VersionVector): boolean {
+  return (
+    Object.keys(vv).length <= MAX_DEVICES &&
+    Object.values(vv).every((count) => count <= MAX_VECTOR_COUNT)
+  );
+}
+
+/**
+ * Round 3 review LOW c: a vector this device cannot write (a counter past the maximum, or too
+ * many devices, which only a hostile or broken writer makes) leaves that note waiting, alone:
+ * the gist's version goes back out, this device keeps its text and its row, and the rest syncs.
+ */
+function guarded(decision: NoteDecision | null, sides: NoteSides): NoteDecision | null {
+  if (decision === null || writable(decision.vv)) {
+    return decision;
+  }
+  return {
+    ...decision,
+    lost: null,
+    mustWait: true,
+    waiting: { note: sides.remote ?? null, vv: sides.remoteVv, row: null },
+  };
 }
 
 /** This device's vector for its note, with its own edit counted (R3-1, R3-2). */
@@ -192,6 +227,9 @@ function fitCopies(decided: readonly NoteDecision[], copies: readonly NoteConfli
   };
   return decided.reduce((acc, one): Fitted => {
     const { lost } = one;
+    if (one.mustWait === true) {
+      return { ...acc, decided: [...acc.decided, { ...one, waits: true }] };
+    }
     if (lost === null || copies.some((kept) => sameLost(kept, lost))) {
       return { ...acc, decided: [...acc.decided, { ...one, waits: false }] };
     }
@@ -214,23 +252,22 @@ export function decideNotes(input: NotesInput): NotesDecided {
   const remote = new Map(input.remote.map((note) => [note.repoId, note]));
   const ids = [...new Set([...local.keys(), ...remote.keys()])].toSorted((a, b) => a - b);
   const decided = ids.flatMap((repoId) => {
-    const one = decideNote(
-      {
-        local: local.get(repoId),
-        localRaw: raw.get(repoId),
-        row: input.rows.get(repoId),
-        remote: remote.get(repoId),
-        remoteRaw: input.remoteRaw.get(repoId),
-        remoteVv: input.remoteVectors.get(repoId) ?? {},
-      },
-      input.deviceId,
-    );
+    const sides: NoteSides = {
+      local: local.get(repoId),
+      localRaw: raw.get(repoId),
+      row: input.rows.get(repoId),
+      remote: remote.get(repoId),
+      remoteRaw: input.remoteRaw.get(repoId),
+      remoteVv: input.remoteVectors.get(repoId) ?? {},
+    };
+    const one = guarded(decideNote(sides, input.deviceId), sides);
     return one === null ? [] : [one];
   });
   const fitted = fitCopies(decided, input.copies ?? []).map((one) =>
     one.waits && one.waiting !== undefined
-      ? { ...one.waiting, lost: null, waits: true }
+      ? { repoId: one.note.repoId, ...one.waiting, lost: null, waits: true }
       : {
+          repoId: one.note.repoId,
           note: one.note,
           vv: one.vv,
           row: { repoId: one.note.repoId, vv: one.vv, textHash: hashOf(one.note) },
@@ -238,12 +275,13 @@ export function decideNotes(input: NotesInput): NotesDecided {
           waits: false,
         },
   );
+  const sent = fitted.flatMap((one) => (one.note === null ? [] : [{ ...one, note: one.note }]));
   return {
-    notes: fitted.map((one) => one.note),
-    vectors: new Map(fitted.map((one) => [one.note.repoId, one.vv])),
-    rows: fitted.map((one) => one.row),
+    notes: sent.map((one) => one.note),
+    vectors: new Map(sent.map((one) => [one.repoId, one.vv])),
+    rows: fitted.flatMap((one) => (one.row === null ? [] : [one.row])),
     lost: fitted.flatMap((one) => (one.lost === null ? [] : [one.lost])),
-    waiting: fitted.filter((one) => one.waits).map((one) => one.note.repoId),
+    waiting: fitted.filter((one) => one.waits).map((one) => one.repoId),
   };
 }
 

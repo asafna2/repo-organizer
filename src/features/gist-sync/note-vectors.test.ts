@@ -7,7 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { at, meta, note } from '../../../tests/support/sync-data';
 import type { NoteBase } from '@/shared/db/gist-types';
 import type { Note } from '@/shared/db/types';
-import { compareVectors, decideNote, hashOf, localVector, type NoteSides } from './note-vectors';
+import {
+  compareVectors,
+  decideNote,
+  decideNotes,
+  hashOf,
+  localVector,
+  type NoteSides,
+} from './note-vectors';
 
 const A = 'device-a';
 const B = 'device-b';
@@ -126,5 +133,25 @@ describe('decideNote', () => {
     );
 
     expect(decided?.lost?.body).toBe('A edit');
+  });
+});
+
+describe('decideNotes with a vector it cannot write (round 3 review, LOW c)', () => {
+  it('lets the note wait, sends nothing for it, and keeps its row', () => {
+    const others = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`d-${String(i)}`, 1]));
+    const base = note(1, 'Base', meta(1, B));
+    const decided = decideNotes({
+      local: [note(1, 'Edited here', meta(5, A))],
+      localRaw: [],
+      rows: new Map([[1, row(base, others)]]),
+      remote: [],
+      remoteRaw: new Map(),
+      remoteVectors: new Map(),
+      deviceId: A,
+    });
+
+    expect(decided.waiting).toEqual([1]);
+    expect(decided.notes).toEqual([]);
+    expect(decided.rows).toEqual([]);
   });
 });
