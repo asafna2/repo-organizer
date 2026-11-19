@@ -129,8 +129,9 @@ function privateLinks(data: SyncData, facts: PrivacyFacts, deviceId: string) {
         : neutralTombstone(link);
     }
     if (namesPrivateRepo(link, facts)) {
-      // Two devices that both filter it write one marker: a pulled one of this very version stays.
-      const same = pulled !== undefined && compareSyncMeta(pulled, link) === 0;
+      // Two devices that both filter it write one marker (M3-1): a pulled one of this version or a
+      // newer one stays; this device writes its own only when its link is newer.
+      const same = pulled !== undefined && compareSyncMeta(pulled, link) >= 0;
       return same ? pulled : markerOf(link, deviceId);
     }
     return pulled ?? link;
