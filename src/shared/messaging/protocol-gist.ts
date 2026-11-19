@@ -118,6 +118,8 @@ export const syncBackupSummarySchema = z.strictObject({
   createdAt: isoDateTimeSchema,
   /** Taken when the sync was turned on. */
   pinned: z.boolean(),
+  /** The data as it was before a restore (third fix round). */
+  beforeRestore: z.boolean(),
 });
 
 export const gistMessages = {

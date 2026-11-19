@@ -4,10 +4,12 @@
 import { getDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
+import { getSyncMeta } from '@/shared/sync-meta/sync-meta';
 import { systemClock } from '@/shared/time/clock';
+import { browser } from 'wxt/browser';
 import { storedGistDeps } from './gist-clients';
 import { deleteSyncGist } from './gist-enable';
-import { restoreSyncBackup } from './gist-restore';
+import { restoreSyncBackup, type RestoreDeps } from './gist-restore';
 import type { GistControl } from './gist-handlers';
 import type { GistScheduler } from './gist-scheduler';
 
@@ -20,6 +22,15 @@ async function deleteWithToken(): Promise<Result<void, MessageKey>> {
   return deleted.success ? ok(undefined) : err(deleted.error.messageKey);
 }
 
+function restoreDeps(): RestoreDeps {
+  return {
+    db: getDb(),
+    clock: systemClock,
+    meta: getSyncMeta(),
+    appVersion: browser.runtime.getManifest().version,
+  };
+}
+
 export function gistControl(scheduler: GistScheduler): GistControl {
   return {
     runNow: () => scheduler.runNow(),
@@ -28,8 +39,7 @@ export function gistControl(scheduler: GistScheduler): GistControl {
     deleteGist: async () => (await scheduler.exclusive(deleteWithToken)) ?? err('errors.gist.busy'),
     // No token needed: a restore makes no network call. The alarms follow the state after it.
     restoreBackup: async (id) =>
-      (await scheduler.exclusive(() =>
-        restoreSyncBackup({ db: getDb(), clock: systemClock }, id),
-      )) ?? err('errors.gist.busy'),
+      (await scheduler.exclusive(() => restoreSyncBackup(restoreDeps(), id))) ??
+      err('errors.gist.busy'),
   };
 }

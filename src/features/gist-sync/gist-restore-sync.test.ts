@@ -5,7 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
-import { at } from '../../../tests/support/sync-data';
+import { at, batch, folder, meta, tag, tagging } from '../../../tests/support/sync-data';
+import { readExportFile } from '@/features/export-import/export';
+import { validateExportFile } from '@/features/export-import/export-file-schema';
+import { createFolderStore } from '@/features/folders/folder-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
 import { listSyncBackups, restoreSyncBackup } from './gist-restore';
@@ -40,9 +43,11 @@ describe('a restore with two devices (R3-13)', () => {
     const b = testDevice('device-b');
     await notes(a).save(1, 'Before the sync');
     await notes(a).save(2, 'Note 2');
+    await a.db.folders.put(folder('f-r', 'Before', null, meta(1, 'device-a')));
     synced(await enableGistSync(a.deps));
     synced(await enableGistSync(b.deps));
     await notes(a).save(1, 'Edited after the backup');
+    await a.db.folders.put(folder('f-r', 'After', null, meta(5, 'device-a')));
     await sync(a, b);
     const [pinned] = (await listSyncBackups(a.db)).filter((backup) => backup.pinned);
 
@@ -60,6 +65,7 @@ describe('a restore with two devices (R3-13)', () => {
       expect(await bodyOf(device, 1)).toBe('Before the sync');
       expect(await bodyOf(device, 2)).toBe('B edit after the restore');
       expect(await bodyOf(device, 3)).toBe('B new note after the restore');
+      expect((await device.db.folders.get('f-r'))?.name).toBe('Before');
     }
   });
 
@@ -82,5 +88,58 @@ describe('a restore with two devices (R3-13)', () => {
       true,
     );
     expect((await a.db.noteConflicts.toArray()).map((copy) => copy.body)).toEqual(['A copy']);
+  });
+});
+
+describe('what a restore restamps (R3-12)', () => {
+  it('leaves a record it does not change, so an edit made elsewhere meanwhile stays', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    const b = testDevice('device-b');
+    await a.db.folders.put(folder('f-1', 'Work', null, meta(1, 'device-a')));
+    await notes(a).save(1, 'Before the sync');
+    synced(await enableGistSync(a.deps));
+    synced(await enableGistSync(b.deps));
+    await notes(a).save(1, 'Changed on A');
+    await sync(a, b);
+    await createFolderStore(b.db, { meta: b.deps.meta }).rename('f-1', 'Renamed on B');
+    await sync(b);
+    const [pinned] = (await listSyncBackups(a.db)).filter((backup) => backup.pinned);
+
+    a.clock.set(b.clock.now() + 10 * 60_000);
+    expect((await restoreSyncBackup(a.deps, pinned?.id ?? '')).success).toBe(true);
+    a.clock.advance(60_000);
+    synced(await enableGistSync(a.deps));
+    await sync(b);
+
+    for (const device of [a, b]) {
+      expect((await device.db.folders.get('f-1'))?.name).toBe('Renamed on B');
+      expect(await bodyOf(device, 1)).toBe('Before the sync');
+    }
+  });
+
+  it('never restamps import batches, survives a tag name held by another id, and exports', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    const own = batch('b-1', 'device-a', meta(1, 'device-a'));
+    await a.db.importBatches.put(own);
+    await a.db.tags.put(tag('t-1', 'React', meta(1, 'device-a')));
+    synced(await enableGistSync(a.deps));
+    // A batch another device moved on since the backup: a restore leaves it as it is now.
+    const later = { ...own, ...meta(2, 'device-b'), ownerLogin: 'example-org-2' };
+    await a.db.importBatches.put(later);
+    await a.db.tags.delete('t-1');
+    await a.db.tags.put(tag('t-2', 'react', meta(2, 'device-a')));
+    await a.db.repoTags.put(tagging(7, 't-2', meta(2, 'device-a')));
+    const [pinned] = await listSyncBackups(a.db);
+
+    a.clock.advance(60_000);
+    expect((await restoreSyncBackup(a.deps, pinned?.id ?? '')).success).toBe(true);
+    const exported = await readExportFile(a.db, { exportedAt: at(99), appVersion: '0.1.0' });
+
+    expect(await a.db.importBatches.get('b-1')).toEqual(later);
+    expect((await a.db.tags.toArray()).map((t) => t.id)).toEqual(['t-1']);
+    expect(await a.db.repoTags.count()).toBe(0);
+    expect(exported.success && validateExportFile(exported.data).success).toBe(true);
   });
 });

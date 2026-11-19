@@ -243,7 +243,9 @@ describe('the Gist sync messages', () => {
 
     expect(listed).toEqual({
       success: true,
-      data: { backups: [{ id: 'backup-1', createdAt: at(1), pinned: true }] },
+      data: {
+        backups: [{ id: 'backup-1', createdAt: at(1), pinned: true, beforeRestore: false }],
+      },
     });
     expect(refused).toEqual({ success: false, error: 'errors.messaging.invalid' });
     expect(restored).toMatchObject({ success: true, data: { status: { enabled: false } } });

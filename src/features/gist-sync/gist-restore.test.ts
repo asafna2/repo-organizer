@@ -30,7 +30,12 @@ describe('listSyncBackups', () => {
     const list = await listSyncBackups(a.db);
 
     expect(list.map((entry) => entry.pinned)).toEqual([false, true]);
-    expect(Object.keys(list[0] ?? {}).toSorted()).toEqual(['createdAt', 'id', 'pinned']);
+    expect(Object.keys(list[0] ?? {}).toSorted()).toEqual([
+      'beforeRestore',
+      'createdAt',
+      'id',
+      'pinned',
+    ]);
     expect((list[0]?.createdAt ?? '') > (list[1]?.createdAt ?? '')).toBe(true);
   });
 });
@@ -51,7 +56,10 @@ describe('restoreSyncBackup', () => {
     expect((await loadGistState(a.db)).enabled).toBe(false);
     expect((await notes(a).get(1))?.body).toBe('Before sync');
     expect(await notes(a).get(2)).toBeNull();
-    expect(await listSyncBackups(a.db)).toHaveLength(1);
+    expect((await listSyncBackups(a.db)).map((entry) => entry.beforeRestore)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it('changes nothing for an unknown id or a damaged file', async () => {

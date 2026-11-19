@@ -45,6 +45,8 @@ export interface GistBackup {
   readonly id: string;
   readonly createdAt: IsoDateTime;
   readonly file: ExportFile;
+  /** Taken before a restore (third fix round): the data as it was; kept apart from the others. */
+  readonly reason?: 'restore';
   /** Taken when the sync was turned on; rolling backups never push it out. */
   readonly pinned?: boolean;
 }
