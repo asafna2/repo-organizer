@@ -40,6 +40,12 @@ function control(overrides: Partial<GistControl> = {}): GistControl {
     }),
     disable: vi.fn(() => saveGistState(testDb(), INITIAL_GIST_STATE).then(() => undefined)),
     deleteGist: vi.fn(() => Promise.resolve({ success: true as const, data: undefined })),
+    restoreBackup: vi.fn(() =>
+      saveGistState(testDb(), INITIAL_GIST_STATE).then(() => ({
+        success: true as const,
+        data: undefined,
+      })),
+    ),
     ...overrides,
   };
 }
@@ -214,6 +220,35 @@ describe('the Gist sync messages', () => {
     expect(deleted).toMatchObject({ success: true, data: { status: { enabled: false } } });
     expect(gist.deleteGist).toHaveBeenCalledTimes(1);
     expect(refused).toEqual({ success: false, error: 'errors.gist.noGist' });
+  });
+
+  it('lists the sync backups without their files, and restores one on confirmation', async () => {
+    const db = testDb();
+    await db.gistBackups.put({
+      id: 'backup-1',
+      createdAt: at(1),
+      file: { format: 'example' } as never,
+      pinned: true,
+    });
+    const gist = control();
+    const app = router(gist);
+
+    const listed = await ask(app, DASHBOARD_SENDER, 'gist/listBackups', {});
+    const refused = await ask(app, DASHBOARD_SENDER, 'gist/restoreBackup', { id: 'backup-1' });
+    const restored = await ask(app, DASHBOARD_SENDER, 'gist/restoreBackup', {
+      id: 'backup-1',
+      confirmed: true,
+    });
+    const foreign = await ask(app, githubSender('/example-org/tool'), 'gist/listBackups', {});
+
+    expect(listed).toEqual({
+      success: true,
+      data: { backups: [{ id: 'backup-1', createdAt: at(1), pinned: true }] },
+    });
+    expect(refused).toEqual({ success: false, error: 'errors.messaging.invalid' });
+    expect(restored).toMatchObject({ success: true, data: { status: { enabled: false } } });
+    expect(gist.restoreBackup).toHaveBeenCalledWith('backup-1');
+    expect(foreign).toEqual({ success: false, error: 'errors.messaging.forbidden' });
   });
 
   it('syncs now, disables, and clears the repair notice', async () => {

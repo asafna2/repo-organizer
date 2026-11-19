@@ -6,7 +6,9 @@
 // Enabling, disabling, "Sync now", the confirmation of a mass deletion and deleting the gist go
 // through the scheduler's lock (gist-scheduler.ts), so they never overlap a scheduled run. The
 // conflict copies come with the current note and the repository's name (from this device's
-// `repos` row or saved record) and end through the conflict store (note-conflicts-store.ts).
+// `repos` row or saved record) and end through the conflict store (note-conflicts-store.ts). The
+// sync backups are listed without their files, and one is restored under the lock with the sync
+// turned off first (gist-restore.ts).
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UserStoreDeps } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -21,6 +23,7 @@ import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok, type Result } from '@/shared/result';
 import type { ScheduledOutcome } from './gist-scheduler';
 import { loadGistState, updateGistState } from './gist-state-store';
+import { listSyncBackups } from './gist-restore';
 import { allowMassDeletion } from './gist-sync';
 import { createNoteConflictStore } from './note-conflicts-store';
 
@@ -30,6 +33,8 @@ export interface GistControl {
   readonly disable: () => Promise<void>;
   /** Deletes the gist on GitHub and turns the sync off; a message key when it cannot. */
   readonly deleteGist: () => Promise<Result<void, MessageKey>>;
+  /** Turns the sync off and restores one sync backup (gist-restore.ts). */
+  readonly restoreBackup: (id: string) => Promise<Result<void, MessageKey>>;
 }
 
 export interface GistHandlerDeps {
@@ -92,6 +97,13 @@ async function confirmedRun(
   return outcome;
 }
 
+async function withStatus(
+  db: RepoOrganizerDb,
+  done: Result<void, MessageKey>,
+): Promise<Result<{ readonly status: GistStatusView }, MessageKey>> {
+  return done.success ? ok({ status: await statusOf(db) }) : done;
+}
+
 export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<MessageDefinitions> {
   const db = deps.db ?? getDb();
   const { control } = deps;
@@ -114,19 +126,16 @@ export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<Messa
     },
     'gist/syncNow': () => withOutcome(control.runNow),
     'gist/confirmMassDelete': async ({ token }) => {
-      const state = await loadGistState(db);
-      if (state.massDelete === null) {
+      if ((await loadGistState(db)).massDelete === null) {
         return err('errors.gist.nothingToConfirm');
       }
-      if (!(await allowMassDeletion(db, token))) {
-        return err('errors.gist.confirmChanged');
-      }
-      return withOutcome(() => confirmedRun(db, control.runNow, true));
+      return (await allowMassDeletion(db, token))
+        ? withOutcome(() => confirmedRun(db, control.runNow, true))
+        : err('errors.gist.confirmChanged');
     },
-    'gist/deleteGist': async () => {
-      const deleted = await control.deleteGist();
-      return deleted.success ? ok({ status: await statusOf(db) }) : deleted;
-    },
+    'gist/deleteGist': async () => withStatus(db, await control.deleteGist()),
+    'gist/listBackups': async () => ok({ backups: await listSyncBackups(db) }),
+    'gist/restoreBackup': async ({ id }) => withStatus(db, await control.restoreBackup(id)),
     'gist/dismissNotice': async () => {
       await updateGistState(db, (state) => ({ ...state, repairNotice: null }));
       return ok({ status: await statusOf(db) });

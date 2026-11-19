@@ -1,8 +1,9 @@
 // Backups of Gist sync (PRD 3.7, R7, T8.06; fix round decision 4, code review M6): the user data
 // as it was, a whole export file, in `gistBackups` (version 8). Two kinds:
 // - rolling: taken before a merge writes, at most once a run; the newest three stay;
-// - pinned: taken when the user turns the sync on, before the first sync; the newest two stay and
-//   rolling backups never push it out, so the data from before the sync is always there.
+// - pinned: taken when the user turns the sync on, before the first sync; the oldest stays for
+//   ever and the newest two with it (re-review N13), and rolling backups never push one out, so
+//   the data from before the first sync is always there. Listed and restored by gist-restore.ts.
 // They live apart from the import's backups (export-import/backup-store.ts), so syncs never push
 // out the backup an import's undo needs. Run inside the transaction of the write a backup
 // protects, so both commit or roll back together. `createdAt` is a stamp after the newest backup,
@@ -16,8 +17,8 @@ import { nextStamp } from '@/shared/sync-meta/stamp';
 import type { Clock } from '@/shared/time/clock';
 
 export const MAX_GIST_BACKUPS = 3;
-/** The pinned backups kept: turning sync off and on after a bad merge keeps the one before. */
-export const MAX_PINNED_BACKUPS = 2;
+/** The pinned backups kept: the oldest for ever, and the newest two (re-review N13). */
+export const MAX_PINNED_BACKUPS = 3;
 
 export async function putGistBackup(
   db: RepoOrganizerDb,
@@ -33,8 +34,12 @@ export async function putGistBackup(
   const kind = (await db.gistBackups.orderBy('createdAt').toArray()).filter(
     (each) => (each.pinned === true) === pinned,
   );
-  const keep = pinned ? MAX_PINNED_BACKUPS : MAX_GIST_BACKUPS;
-  await db.gistBackups.bulkDelete(kind.slice(0, Math.max(0, kind.length - keep)).map((b) => b.id));
+  // Re-review N13: the oldest pinned backup (the data from before the first sync) stays for ever.
+  const later = kind.slice(1);
+  const candidates = pinned ? later : kind;
+  const keep = pinned ? MAX_PINNED_BACKUPS - 1 : MAX_GIST_BACKUPS;
+  const dropped = candidates.slice(0, Math.max(0, candidates.length - keep));
+  await db.gistBackups.bulkDelete(dropped.map((b) => b.id));
   return backup;
 }
 

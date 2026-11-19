@@ -113,6 +113,13 @@ export const conflictChoiceSchema = z.discriminatedUnion('kind', [
 
 const withStatus = z.strictObject({ status: gistStatusSchema });
 
+export const syncBackupSummarySchema = z.strictObject({
+  id: recordIdSchema,
+  createdAt: isoDateTimeSchema,
+  /** Taken when the sync was turned on. */
+  pinned: z.boolean(),
+});
+
 export const gistMessages = {
   'gist/status': { request: z.strictObject({}), response: withStatus, senders: EXTENSION_PAGES },
   /** The live check: find or create the secret gist, write, read back. Never automatic. */
@@ -160,6 +167,18 @@ export const gistMessages = {
   /** Security review L5: deletes the sync gist on GitHub (its history too) and turns sync off. */
   'gist/deleteGist': {
     request: z.strictObject({ confirmed: z.literal(true) }),
+    response: withStatus,
+    senders: EXTENSION_PAGES,
+  },
+  /** The sync backups, newest first, without their files (gist-restore.ts). */
+  'gist/listBackups': {
+    request: z.strictObject({}),
+    response: z.strictObject({ backups: z.array(syncBackupSummarySchema).max(20).readonly() }),
+    senders: EXTENSION_PAGES,
+  },
+  /** Turns the sync off, then puts back the data of one sync backup. */
+  'gist/restoreBackup': {
+    request: z.strictObject({ id: recordIdSchema, confirmed: z.literal(true) }),
     response: withStatus,
     senders: EXTENSION_PAGES,
   },
