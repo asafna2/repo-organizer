@@ -23,6 +23,7 @@ import { guardBatch } from './batch-guard';
 import { isFarFuture } from './gist-clamp';
 import { sameRecord } from './lww';
 import type { KeysByCollection } from './merge';
+import { isListMarker } from './gist-privacy';
 import { danglingFolders } from './merge-folders';
 import { nameKeeper } from './merge-tags';
 import { KEY_OF, SYNC_COLLECTIONS, type SyncCollection, type SyncData } from './sync-data';
@@ -163,7 +164,9 @@ function rulesFor(final: SyncData, context: PlanContext) {
       ) as AnyRecord | null,
     folders: (record, local) => {
       const mapped = (local as Folder | undefined)?.githubList;
-      return record.githubList === null && mapped?.isPrivate === true
+      const remote = record.githubList as Folder['githubList'];
+      const stripped = remote === null || isListMarker(remote);
+      return stripped && mapped?.isPrivate === true && !isListMarker(mapped)
         ? { ...record, githubList: mapped }
         : record;
     },

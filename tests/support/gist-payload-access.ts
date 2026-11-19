@@ -4,6 +4,7 @@ import {
   type Passthrough,
 } from '../../src/features/gist-sync/gist-payload';
 import { parsePayload } from '../../src/features/gist-sync/gist-payload-read';
+import { NO_PRIVACY_FACTS } from '../../src/features/gist-sync/gist-privacy';
 import type { SyncData } from '../../src/features/gist-sync/sync-data';
 import type { GistServer } from './gist-server';
 
@@ -41,7 +42,7 @@ export function writeAsOtherDevice(
     writtenAt: new Date(Date.parse('2026-11-19T09:00:00.000Z') + writes).toISOString(),
     appVersion: '0.1.0',
   };
-  const built = buildPayload(change(gistData(server, id)), header, unreadable);
+  const built = buildPayload(change(gistData(server, id)), header, NO_PRIVACY_FACTS, unreadable);
   if (!built.success) {
     throw new Error(`The other device's payload failed: ${built.error.code}`);
   }

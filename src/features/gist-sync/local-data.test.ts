@@ -7,6 +7,7 @@ import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { at, meta, note, saved, tag, tagging } from '../../../tests/support/sync-data';
 import { buildPayload } from './gist-payload';
+import { readPrivacyFacts } from './gist-privacy';
 import { readLocalSyncData } from './local-data';
 
 const testDb = setupTestDb();
@@ -66,12 +67,16 @@ describe('readLocalSyncData', () => {
     await seed();
     const local = await readLocalSyncData(testDb(), {});
 
-    const built = buildPayload(local, {
-      writeId: 'w',
-      deviceId: 'device-a',
-      writtenAt: at(10),
-      appVersion: '0.1.0',
-    });
+    const built = buildPayload(
+      local,
+      {
+        writeId: 'w',
+        deviceId: 'device-a',
+        writtenAt: at(10),
+        appVersion: '0.1.0',
+      },
+      await readPrivacyFacts(testDb()),
+    );
     const text = built.success ? Object.values(built.data.files).join('\n') : '';
 
     expect(text).toContain('About the plans.');

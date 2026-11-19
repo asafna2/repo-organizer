@@ -27,6 +27,7 @@ import {
   type SyncFailure,
 } from './gist-errors';
 import { META_FILE, buildPayload } from './gist-payload';
+import { readPrivacyFacts } from './gist-privacy';
 import { pullGist } from './gist-pull';
 import { newIdOf, nowIso, payloadHeader, type GistSyncDeps } from './gist-run';
 import { loadGistState, updateGistState } from './gist-state-store';
@@ -51,7 +52,7 @@ async function createWithLocal(deps: GistSyncDeps): Promise<Result<Created, Sync
   const header = payloadHeader(deps, deviceId);
   const devices = { [deviceId]: { lastSyncedAt: header.writtenAt } };
   const local = await readLocalSyncData(deps.db, devices);
-  const built = buildPayload(local, header);
+  const built = buildPayload(local, header, await readPrivacyFacts(deps.db));
   if (!built.success) {
     return err(payloadFailure(built.error));
   }

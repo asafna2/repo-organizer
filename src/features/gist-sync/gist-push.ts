@@ -17,7 +17,7 @@ import type { GitHubClient } from '@/features/github-api/http-client';
 import { err, ok, type Result } from '@/shared/result';
 import { apiFailure, payloadFailure, type SyncFailure } from './gist-errors';
 import { buildPayload, type PayloadFiles, type PayloadHeader } from './gist-payload';
-import { withLocalPrivacy, type PrivacyFacts } from './gist-privacy';
+import type { PrivacyFacts } from './gist-privacy';
 import { fetchGist, metaWriteId, type Pulled } from './gist-pull';
 import type { SyncData } from './sync-data';
 
@@ -65,8 +65,8 @@ export async function pushMerged(
 ): Promise<Result<PushOutcome, SyncFailure>> {
   const { pulled, header } = input;
   const devices = { ...input.final.devices, [header.deviceId]: { lastSyncedAt: input.pulledAt } };
-  const data = { ...withLocalPrivacy(input.final, input.privacy), devices };
-  const built = buildPayload(data, header, pulled.payload.passthrough);
+  const data = { ...input.final, devices };
+  const built = buildPayload(data, header, input.privacy, pulled.payload.passthrough);
   if (!built.success) {
     return err(payloadFailure(built.error));
   }

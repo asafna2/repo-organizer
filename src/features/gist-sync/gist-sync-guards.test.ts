@@ -16,6 +16,7 @@ import { createLinkStore } from '@/features/links/link-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { createImportBatchStore } from '@/features/owners/import-batch-store';
 import { deleteSyncGist, enableGistSync } from './gist-enable';
+import { isListMarker } from './gist-privacy';
 import { loadGistState } from './gist-state-store';
 import { allowMassDeletion, runGistSync, type GistSyncOutcome } from './gist-sync';
 import { MAX_CONFLICTS_PER_REPO, recordLostNotes } from './note-conflicts-store';
@@ -157,7 +158,7 @@ describe('private names (decision 3, security review M4)', () => {
     expect(gistText(server, id)).not.toContain('Hidden list');
     expect(gistText(server, id)).toContain('example.com/open');
     expect(await a.db.folders.get(folderId)).toMatchObject({ name: 'Renamed', githubList: list });
-    expect(gistData(server, id).folders[0]?.githubList).toBeNull();
+    expect(isListMarker(gistData(server, id).folders[0]?.githubList ?? null)).toBe(true);
   });
 });
 

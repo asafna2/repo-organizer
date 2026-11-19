@@ -28,6 +28,7 @@ import {
 } from './gist-files';
 import { META_FILE, buildPayload, type PayloadHeader, type Passthrough } from './gist-payload';
 import { parsePayload, type ReadOptions } from './gist-payload-read';
+import { NO_PRIVACY_FACTS } from './gist-privacy';
 import { MAX_DEVICES } from './gist-schemas';
 import type { SyncData } from './sync-data';
 
@@ -39,7 +40,7 @@ const HEADER: PayloadHeader = {
 };
 
 function built(input: SyncData, passthrough: Passthrough = {}): ReadonlyMap<string, string> {
-  const result = buildPayload(input, HEADER, passthrough);
+  const result = buildPayload(input, HEADER, NO_PRIVACY_FACTS, passthrough);
   if (!result.success) {
     throw new Error(`The payload failed: ${result.error.code}`);
   }
@@ -124,8 +125,10 @@ describe('buildPayload', () => {
     const code = (result: ReturnType<typeof buildPayload>) =>
       result.success ? null : result.error.code;
 
-    expect(code(buildPayload(data({ notes }), HEADER))).toBe('too-large');
-    expect(code(buildPayload(SAMPLE, HEADER, { repoTags: huge }))).toBe('too-large');
+    expect(code(buildPayload(data({ notes }), HEADER, NO_PRIVACY_FACTS))).toBe('too-large');
+    expect(code(buildPayload(SAMPLE, HEADER, NO_PRIVACY_FACTS, { repoTags: huge }))).toBe(
+      'too-large',
+    );
   });
 
   it('keeps the newest devices only, and never throws on too many (code review M2)', () => {
@@ -165,7 +168,7 @@ describe('buildPayload', () => {
       { length: Math.floor(GIST_PATCH_MAX_BYTES / quoted.length / 1.5) },
       (_, i) => note(i + 1, quoted.slice(0, 19_000), meta(1)),
     );
-    const result = buildPayload(data({ notes }), HEADER);
+    const result = buildPayload(data({ notes }), HEADER, NO_PRIVACY_FACTS);
     const plain = result.success
       ? Object.values(result.data.files).reduce((sum, text) => sum + utf8Bytes(text), 0)
       : 0;

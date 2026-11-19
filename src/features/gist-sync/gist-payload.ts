@@ -22,6 +22,7 @@ import {
   partFileName,
   utf8Bytes,
 } from './gist-files';
+import { withLocalPrivacy, type PrivacyFacts } from './gist-privacy';
 import { PART_SCHEMAS, MAX_DEVICES, deviceSeenSchema } from './gist-schemas';
 import type { DeviceSeen, SyncCollection, SyncData } from './sync-data';
 
@@ -149,12 +150,17 @@ function allTexts(data: SyncData, passthrough: Passthrough) {
   });
 }
 
-/** The files of the payload, or the reason it cannot be written. */
+/**
+ * The files of the payload, or the reason it cannot be written. The only way a payload is
+ * serialized: the privacy filter always runs here first (re-review N1, gist-privacy.ts).
+ */
 export function buildPayload(
-  data: SyncData,
+  input: SyncData,
   header: PayloadHeader,
+  privacy: PrivacyFacts,
   passthrough: Passthrough = {},
 ): Result<PayloadFiles, PayloadError> {
+  const data = withLocalPrivacy(input, privacy);
   let texts: readonly (readonly [PayloadPart, readonly string[]])[];
   try {
     texts = allTexts(data, passthrough);
