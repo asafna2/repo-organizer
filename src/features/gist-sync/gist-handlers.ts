@@ -1,28 +1,35 @@
-// Phase 8 (FR-13, PRD 3.2, 3.7): the background's Gist sync messages (protocol-gist.ts), for
-// extension pages only. Every answer carries the state the settings screen shows: whether the
-// sync is on, the gist's page, the last success and error (i18n keys), the size guard, the
-// repair notice and how many conflict copies wait. Enabling, disabling and "Sync now" go through
-// the scheduler's lock (gist-scheduler.ts), so they never overlap a scheduled run. The conflict
-// copies come with the current note and the repository's name (from this device's `repos` row
-// or saved record) and end through the conflict store (note-conflicts-store.ts).
+// Phase 8 (FR-13, PRD 3.2, 3.7; fix round): the background's Gist sync messages
+// (protocol-gist.ts), for extension pages only. Every answer carries the state the settings screen
+// shows: whether the sync is on, the gist's page (on gist.github.com only, security review L4),
+// the last success and error (i18n keys), the size guard, the notices (repairs, clamped dates,
+// other sync gists), what the mass-deletion guard stopped, and how many conflict copies wait.
+// Enabling, disabling, "Sync now", the confirmation of a mass deletion and deleting the gist go
+// through the scheduler's lock (gist-scheduler.ts), so they never overlap a scheduled run. The
+// conflict copies come with the current note and the repository's name (from this device's
+// `repos` row or saved record) and end through the conflict store (note-conflicts-store.ts).
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UserStoreDeps } from '@/shared/db/user-store';
+import type { MessageKey } from '@/shared/i18n/en';
 import type { MessageDefinitions } from '@/shared/messaging/protocol';
 import {
   CONFLICTS_PAGE_LIMIT,
+  GIST_PAGE,
   type GistStatusView,
   type NoteConflictView,
 } from '@/shared/messaging/protocol-gist';
 import type { MessageHandlers } from '@/shared/messaging/router';
-import { err, ok } from '@/shared/result';
+import { err, ok, type Result } from '@/shared/result';
 import type { ScheduledOutcome } from './gist-scheduler';
 import { loadGistState, updateGistState } from './gist-state-store';
+import { allowMassDeletion } from './gist-sync';
 import { createNoteConflictStore } from './note-conflicts-store';
 
 export interface GistControl {
   readonly runNow: () => Promise<ScheduledOutcome>;
   readonly enable: () => Promise<ScheduledOutcome>;
   readonly disable: () => Promise<void>;
+  /** Deletes the gist on GitHub and turns the sync off; a message key when it cannot. */
+  readonly deleteGist: () => Promise<Result<void, MessageKey>>;
 }
 
 export interface GistHandlerDeps {
@@ -33,16 +40,20 @@ export interface GistHandlerDeps {
 
 async function statusOf(db: RepoOrganizerDb): Promise<GistStatusView> {
   const state = await loadGistState(db);
+  const url = state.htmlUrl;
   return {
     enabled: state.enabled,
     phase: state.phase,
-    gistUrl: state.enabled ? state.htmlUrl : null,
+    gistUrl: state.enabled && url !== null && GIST_PAGE.test(url) ? url : null,
     lastSyncedAt: state.lastSyncedAt,
     lastAttemptAt: state.lastAttemptAt,
     lastError: state.lastError,
     nearLimit: state.nearLimit,
     repairNotice: state.repairNotice,
     skippedRecords: state.skippedRecords,
+    clampedRecords: state.clampedRecords,
+    duplicateGists: state.duplicateGists,
+    massDelete: state.massDelete,
     conflicts: await db.noteConflicts.count(),
   };
 }
@@ -68,19 +79,26 @@ async function conflictViews(db: RepoOrganizerDb): Promise<readonly NoteConflict
 export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<MessageDefinitions> {
   const db = deps.db ?? getDb();
   const { control } = deps;
+  const withOutcome = async (run: () => Promise<ScheduledOutcome>) => {
+    const outcome = await run();
+    return ok({ outcome, status: await statusOf(db) });
+  };
   return {
     'gist/status': async () => ok({ status: await statusOf(db) }),
-    'gist/enable': async () => {
-      const outcome = await control.enable();
-      return ok({ outcome, status: await statusOf(db) });
-    },
+    'gist/enable': () => withOutcome(control.enable),
     'gist/disable': async () => {
       await control.disable();
       return ok({ status: await statusOf(db) });
     },
-    'gist/syncNow': async () => {
-      const outcome = await control.runNow();
-      return ok({ outcome, status: await statusOf(db) });
+    'gist/syncNow': () => withOutcome(control.runNow),
+    'gist/confirmMassDelete': () =>
+      withOutcome(async () => {
+        await allowMassDeletion(db);
+        return control.runNow();
+      }),
+    'gist/deleteGist': async () => {
+      const deleted = await control.deleteGist();
+      return deleted.success ? ok({ status: await statusOf(db) }) : deleted;
     },
     'gist/dismissNotice': async () => {
       await updateGistState(db, (state) => ({ ...state, repairNotice: null }));

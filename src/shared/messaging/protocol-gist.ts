@@ -27,15 +27,15 @@ const gistErrorSchema = z.strictObject({
   at: isoDateTimeSchema,
 });
 
+/** A gist page on github.com, nothing else. */
+export const GIST_PAGE = /^https:\/\/gist\.github\.com\/[\w.-]+\/[A-Za-z\d]{1,64}$/u;
+
 /** What the settings screen shows of the sync (T8.09 builds the screen). */
 export const gistStatusSchema = z.strictObject({
   enabled: z.boolean(),
   phase: z.enum(['off', 'idle', 'running', 'error']),
-  /** The gist's page on GitHub, to open it; null while off. */
-  gistUrl: z
-    .url({ protocol: /^https?$/ })
-    .max(2048)
-    .nullable(),
+  /** The gist's page on github.com only (security review L4), to open it; null while off. */
+  gistUrl: z.string().max(2048).regex(GIST_PAGE).nullable(),
   lastSyncedAt: isoDateTimeSchema.nullable(),
   lastAttemptAt: isoDateTimeSchema.nullable(),
   lastError: gistErrorSchema.nullable(),
@@ -46,6 +46,14 @@ export const gistStatusSchema = z.strictObject({
     .strictObject({ count: z.number().int().positive(), at: isoDateTimeSchema })
     .nullable(),
   skippedRecords: countSchema,
+  /** Records whose far-future stamps were set to now at the last sync (a skew notice). */
+  clampedRecords: countSchema,
+  /** Other sync gists on the account; this device syncs with the oldest. */
+  duplicateGists: countSchema,
+  /** What the mass-deletion guard stopped: confirm with `gist/confirmMassDelete`. */
+  massDelete: z
+    .strictObject({ collection: z.string().max(32), count: countSchema, at: isoDateTimeSchema })
+    .nullable(),
   /** Conflict copies of notes waiting for the user. */
   conflicts: countSchema,
 });
@@ -128,6 +136,18 @@ export const gistMessages = {
   'gist/resolveConflict': {
     request: z.strictObject({ id: recordIdSchema, choice: conflictChoiceSchema }),
     response: z.strictObject({ remaining: countSchema }),
+    senders: EXTENSION_PAGES,
+  },
+  /** Fix round decision 4: lets one run end the records the mass-deletion guard stopped. */
+  'gist/confirmMassDelete': {
+    request: z.strictObject({ confirmed: z.literal(true) }),
+    response: z.strictObject({ outcome: gistOutcomeSchema, status: gistStatusSchema }),
+    senders: EXTENSION_PAGES,
+  },
+  /** Security review L5: deletes the sync gist on GitHub (its history too) and turns sync off. */
+  'gist/deleteGist': {
+    request: z.strictObject({ confirmed: z.literal(true) }),
+    response: withStatus,
     senders: EXTENSION_PAGES,
   },
 } as const satisfies Readonly<Record<string, MessageDefinition>>;

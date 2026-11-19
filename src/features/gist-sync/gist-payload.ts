@@ -1,17 +1,19 @@
-// T8.03 (PRD 3.7, Gate G7 conservative branch, R12, R21): the payload files of the sync gist. A
-// meta file, `repo-organizer.meta.json`, carries the format and version, who wrote it and when
-// (`writeId` lets the writer find its own write when it reads the gist back), the devices map and
-// the names of every part; each entity has its own files (gist-files.ts). Writing passes every
-// record through its schema (gist-schemas.ts), so no field outside them goes out, and refuses a
-// payload over the size guard. Reading checks the meta file first: another format is not sync
-// data, and a newer version is refused whole, never half-read. Every part the meta file names
-// must be there. A record that fails its schema is skipped and counted (a `javascript:` link
-// never gets in), and fields outside the schema are dropped.
-import { z } from 'zod';
+// T8.03 (PRD 3.7, Gate G7 conservative branch, R12, R21): the payload files of the sync gist, and
+// how they are written (gist-payload-read.ts reads them). A meta file, `repo-organizer.meta.json`,
+// carries the format and version, who wrote it and when (`writeId`: the writer finds its own write
+// when it reads the gist back), the devices map and the names of every part; the parts carry the
+// records, named after the write (gist-files.ts). Writing passes every record of this device
+// through its store's schema (gist-schemas.ts), so no field outside them goes out. Records of the
+// gist that this build cannot read (a newer writer, a damaged record) were kept as they are on
+// reading and are written back as they are (`passthrough`, code review H4): a full rewrite never
+// erases what another build wrote. Fields are only ever added with a new GIST_SCHEMA_VERSION, so
+// an older build refuses a newer gist instead of dropping its fields. The size guard refuses a
+// payload over its limits (gist-files.ts) and never throws.
 import { MAX_FILE_RECORDS } from '@/features/export-import/export-file-schema';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
 import {
+  GIST_FILE_MAX_BYTES,
   GIST_MAX_FILES,
   GIST_PAYLOAD_MAX_BYTES,
   GIST_PAYLOAD_WARN_BYTES,
@@ -19,15 +21,20 @@ import {
   chunkRecords,
   partFileName,
   utf8Bytes,
+  writeKey,
 } from './gist-files';
-import { PART_SCHEMAS, devicesSchema } from './gist-schemas';
-import { EMPTY_SYNC_DATA, type DeviceSeen, type SyncCollection, type SyncData } from './sync-data';
+import { PART_SCHEMAS, MAX_DEVICES, deviceSeenSchema } from './gist-schemas';
+import type { DeviceSeen, SyncCollection, SyncData } from './sync-data';
 
 export const GIST_FORMAT = 'repo-organizer-gist';
-export const GIST_SCHEMA_VERSION = 1;
+/** Raise it whenever a record gains a field: an older build then refuses instead of dropping it. */
+export const GIST_SCHEMA_VERSION = 2;
 export const META_FILE = 'repo-organizer.meta.json';
 
 export type PayloadPart = SyncCollection | 'repoRefs';
+
+/** Records of the gist this build could not read, by part, written back unchanged. */
+export type Passthrough = Readonly<Partial<Record<PayloadPart, readonly unknown[]>>>;
 
 export interface PayloadHeader {
   readonly writeId: string;
@@ -42,25 +49,30 @@ export interface PayloadMeta extends PayloadHeader {
 }
 
 export interface PayloadFiles {
+  /** The meta file and every part, by name. */
   readonly files: Readonly<Record<string, string>>;
+  readonly meta: string;
+  /** The part files only, by name. */
+  readonly parts: Readonly<Record<string, string>>;
+  /** The texts of each entity's parts in order: equal texts mean equal data, whatever the names. */
+  readonly texts: Readonly<Record<PayloadPart, readonly string[]>>;
   readonly bytes: number;
   /** The payload passed 80% of the size the sync allows. */
   readonly nearLimit: boolean;
 }
 
 export type PayloadErrorCode =
-  'not-sync-data' | 'future-version' | 'malformed' | 'incomplete' | 'too-large' | 'invalid-data';
+  | 'not-sync-data'
+  | 'future-version'
+  | 'malformed'
+  | 'incomplete'
+  | 'too-large'
+  | 'invalid-data'
+  | 'file-cut';
 
 export interface PayloadError {
   readonly code: PayloadErrorCode;
   readonly messageKey: MessageKey;
-}
-
-export interface ParsedPayload {
-  readonly data: SyncData;
-  readonly meta: PayloadMeta;
-  /** Records that failed their schema and were skipped, by collection. */
-  readonly skipped: Readonly<Partial<Record<PayloadPart, number>>>;
 }
 
 const ERROR_KEYS: Readonly<Record<PayloadErrorCode, MessageKey>> = {
@@ -70,178 +82,108 @@ const ERROR_KEYS: Readonly<Record<PayloadErrorCode, MessageKey>> = {
   incomplete: 'errors.gist.incomplete',
   'too-large': 'errors.gist.tooLarge',
   'invalid-data': 'errors.gist.invalidData',
+  'file-cut': 'errors.gist.fileCut',
 };
 
 export function payloadError(code: PayloadErrorCode): PayloadError {
   return { code, messageKey: ERROR_KEYS[code] };
 }
 
-const fileNameSchema = z.string().regex(/^repo-organizer\.[a-z-]+(?:\.\d{1,3})?\.json$/u);
-const writeIdSchema = z.string().regex(/^[\w-]{1,64}$/u);
-
-const metaSchema = z.object({
-  format: z.literal(GIST_FORMAT),
-  schemaVersion: z.literal(GIST_SCHEMA_VERSION),
-  writeId: writeIdSchema,
-  deviceId: z.string().min(1).max(64),
-  writtenAt: z.iso.datetime(),
-  appVersion: z.string().min(1).max(64),
-  devices: devicesSchema,
-  files: z.object(
-    Object.fromEntries(
-      PAYLOAD_PARTS.map((part) => [part, z.array(fileNameSchema).min(1).max(GIST_MAX_FILES)]),
-    ) as Record<PayloadPart, z.ZodArray<typeof fileNameSchema>>,
-  ),
-});
-
-const headerSchema = z.object({ format: z.literal(GIST_FORMAT), schemaVersion: z.number() });
-
-const partSchema = (part: PayloadPart) =>
-  z.object({
-    format: z.literal(GIST_FORMAT),
-    schemaVersion: z.literal(GIST_SCHEMA_VERSION),
-    part: z.literal(part),
-    records: z.array(z.unknown()).max(MAX_FILE_RECORDS[part]),
-  });
-
-class InvalidRecord extends Error {}
+class PayloadRefusal extends Error {
+  constructor(readonly code: PayloadErrorCode) {
+    super('The payload cannot be written.');
+  }
+}
 
 function validated(part: PayloadPart, records: readonly unknown[]): readonly unknown[] {
   const schema = PART_SCHEMAS[part];
   return records.map((record) => {
     const parsed = schema.safeParse(record);
     if (!parsed.success) {
-      throw new InvalidRecord('A record of this device failed its schema.');
+      throw new PayloadRefusal('invalid-data');
     }
     return parsed.data;
   });
 }
 
-function partFiles(part: PayloadPart, records: readonly unknown[]): readonly [string, string][] {
-  return chunkRecords(validated(part, records)).map((run, index) => [
-    partFileName(part, index),
-    JSON.stringify({
+function partTexts(part: PayloadPart, records: readonly unknown[]): readonly string[] {
+  if (records.length > MAX_FILE_RECORDS[part]) {
+    throw new PayloadRefusal('too-large');
+  }
+  return chunkRecords(records).map((run) => {
+    const text = JSON.stringify({
       format: GIST_FORMAT,
       schemaVersion: GIST_SCHEMA_VERSION,
       part,
       records: run,
-    }),
-  ]);
+    });
+    if (utf8Bytes(text) > GIST_FILE_MAX_BYTES) {
+      throw new PayloadRefusal('too-large');
+    }
+    return text;
+  });
+}
+
+/** The newest MAX_DEVICES devices with a valid mark; never a throw. */
+export function cappedDevices(
+  devices: Readonly<Record<string, DeviceSeen>>,
+): Readonly<Record<string, DeviceSeen>> {
+  const valid = Object.entries(devices).filter(
+    ([id, seen]) => id.length > 0 && id.length <= 64 && deviceSeenSchema.safeParse(seen).success,
+  );
+  const newest = valid
+    .toSorted(([, a], [, b]) => Date.parse(b.lastSyncedAt) - Date.parse(a.lastSyncedAt))
+    .slice(0, MAX_DEVICES);
+  return Object.fromEntries(newest);
+}
+
+function allTexts(data: SyncData, passthrough: Passthrough) {
+  return PAYLOAD_PARTS.map((part) => {
+    const records = [...validated(part, data[part]), ...(passthrough[part] ?? [])];
+    return [part, partTexts(part, records)] as const;
+  });
 }
 
 /** The files of the payload, or the reason it cannot be written. */
 export function buildPayload(
   data: SyncData,
   header: PayloadHeader,
+  passthrough: Passthrough = {},
 ): Result<PayloadFiles, PayloadError> {
-  let parts: readonly (readonly [PayloadPart, readonly [string, string][]])[];
+  let texts: readonly (readonly [PayloadPart, readonly string[]])[];
   try {
-    parts = PAYLOAD_PARTS.map((part) => [part, partFiles(part, data[part])] as const);
+    texts = allTexts(data, passthrough);
   } catch (thrown) {
-    if (thrown instanceof InvalidRecord) {
-      return err(payloadError('invalid-data'));
+    if (thrown instanceof PayloadRefusal) {
+      return err(payloadError(thrown.code));
     }
     throw thrown;
   }
-  const files = Object.fromEntries(parts.map(([part, named]) => [part, named.map(([n]) => n)]));
-  const metaText = JSON.stringify({
+  const key = writeKey(header.writeId, header.writtenAt);
+  const named = texts.map(
+    ([part, list]) =>
+      [part, list.map((text, i) => [partFileName(part, key, i), text] as const)] as const,
+  );
+  const files = Object.fromEntries(named.map(([part, list]) => [part, list.map(([n]) => n)]));
+  const meta = JSON.stringify({
     format: GIST_FORMAT,
     schemaVersion: GIST_SCHEMA_VERSION,
     ...header,
-    devices: devicesSchema.parse(data.devices),
+    devices: cappedDevices(data.devices),
     files,
   });
-  const all: readonly [string, string][] = [
-    [META_FILE, metaText],
-    ...parts.flatMap(([, named]) => named),
-  ];
-  const bytes = all.reduce((sum, [, text]) => sum + utf8Bytes(text), 0);
-  if (bytes > GIST_PAYLOAD_MAX_BYTES || all.length > GIST_MAX_FILES) {
+  const parts = Object.fromEntries(named.flatMap(([, list]) => list));
+  const all = { ...parts, [META_FILE]: meta };
+  const bytes = Object.values(all).reduce((sum, text) => sum + utf8Bytes(text), 0);
+  if (bytes > GIST_PAYLOAD_MAX_BYTES || Object.keys(all).length > GIST_MAX_FILES) {
     return err(payloadError('too-large'));
   }
-  return ok({ files: Object.fromEntries(all), bytes, nearLimit: bytes > GIST_PAYLOAD_WARN_BYTES });
-}
-
-function parseJson(text: string): Result<unknown, PayloadError> {
-  try {
-    return ok(JSON.parse(text) as unknown);
-  } catch {
-    return err(payloadError('malformed'));
-  }
-}
-
-function readMeta(files: ReadonlyMap<string, string>): Result<PayloadMeta, PayloadError> {
-  const text = files.get(META_FILE);
-  if (text === undefined) {
-    return err(payloadError('not-sync-data'));
-  }
-  const value = parseJson(text);
-  if (!value.success) {
-    return value;
-  }
-  const header = headerSchema.safeParse(value.data);
-  if (!header.success) {
-    return err(payloadError('not-sync-data'));
-  }
-  if (header.data.schemaVersion > GIST_SCHEMA_VERSION) {
-    return err(payloadError('future-version'));
-  }
-  const meta = metaSchema.safeParse(value.data);
-  return meta.success ? ok(meta.data) : err(payloadError('malformed'));
-}
-
-interface PartRead {
-  readonly records: readonly unknown[];
-  readonly skipped: number;
-}
-
-function readPart(
-  part: PayloadPart,
-  names: readonly string[],
-  files: ReadonlyMap<string, string>,
-): Result<PartRead, PayloadError> {
-  let raw: readonly (readonly unknown[])[] = [];
-  for (const name of names) {
-    const text = files.get(name);
-    if (text === undefined) {
-      return err(payloadError('incomplete'));
-    }
-    const value = parseJson(text);
-    const envelope = value.success ? partSchema(part).safeParse(value.data) : null;
-    if (envelope === null || !envelope.success) {
-      return err(payloadError('malformed'));
-    }
-    raw = [...raw, envelope.data.records];
-  }
-  const schema = PART_SCHEMAS[part];
-  const parsed = raw.flat().map((record) => schema.safeParse(record));
-  const records = parsed.flatMap((result) => (result.success ? [result.data] : []));
-  return ok({ records, skipped: parsed.length - records.length });
-}
-
-/** The sync data of the gist's files, or why they cannot be read. */
-export function parsePayload(
-  files: ReadonlyMap<string, string>,
-): Result<ParsedPayload, PayloadError> {
-  const meta = readMeta(files);
-  if (!meta.success) {
-    return meta;
-  }
-  let reads: readonly (readonly [PayloadPart, PartRead])[] = [];
-  for (const part of PAYLOAD_PARTS) {
-    const read = readPart(part, meta.data.files[part], files);
-    if (!read.success) {
-      return read;
-    }
-    reads = [...reads, [part, read.data]];
-  }
-  const data = Object.fromEntries(reads.map(([part, read]) => [part, read.records]));
-  const skipped = Object.fromEntries(
-    reads.filter(([, read]) => read.skipped > 0).map(([part, read]) => [part, read.skipped]),
-  );
   return ok({
-    data: { ...EMPTY_SYNC_DATA, ...data, devices: meta.data.devices },
-    meta: meta.data,
-    skipped,
+    files: all,
+    meta,
+    parts,
+    texts: Object.fromEntries(texts) as Record<PayloadPart, readonly string[]>,
+    bytes,
+    nearLimit: bytes > GIST_PAYLOAD_WARN_BYTES,
   });
 }

@@ -22,6 +22,10 @@ export const INITIAL_GIST_STATE: GistState = {
   nearLimit: false,
   repairNotice: null,
   skippedRecords: 0,
+  clampedRecords: 0,
+  duplicateGists: 0,
+  massDelete: null,
+  allowMassDelete: false,
 };
 
 export const gistStateSchema: z.ZodType<GistState> = z
@@ -51,12 +55,37 @@ export const gistStateSchema: z.ZodType<GistState> = z
       .readonly()
       .nullable(),
     skippedRecords: z.number().int().nonnegative(),
+    // Fix round: fields added later read as their defaults on an older row.
+    clampedRecords: z.number().int().nonnegative().default(0),
+    duplicateGists: z.number().int().nonnegative().default(0),
+    massDelete: z
+      .object({
+        collection: z.string().max(32),
+        count: z.number().int().positive(),
+        at: isoDateTimeSchema,
+      })
+      .readonly()
+      .nullable()
+      .default(null),
+    allowMassDelete: z.boolean().default(false),
   })
   .readonly();
 
+/**
+ * The row, or "off" when there is none. A row of a wrong shape also reads as off, with an error
+ * the screen shows (code review L7), so the sync never turns itself off without a word.
+ */
 export async function loadGistState(db: RepoOrganizerDb): Promise<GistState> {
-  const parsed = gistStateSchema.safeParse(await db.gistState.get('gist'));
-  return parsed.success ? parsed.data : INITIAL_GIST_STATE;
+  const row: unknown = await db.gistState.get('gist');
+  const parsed = gistStateSchema.safeParse(row);
+  if (parsed.success || row === undefined) {
+    return parsed.success ? parsed.data : INITIAL_GIST_STATE;
+  }
+  const at = new Date().toISOString();
+  return {
+    ...INITIAL_GIST_STATE,
+    lastError: { code: 'state', messageKey: 'errors.gist.unexpected', at },
+  };
 }
 
 export async function saveGistState(db: RepoOrganizerDb, state: GistState): Promise<GistState> {

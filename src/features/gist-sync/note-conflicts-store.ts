@@ -48,9 +48,26 @@ const sameStamp = (conflict: NoteConflict, lost: LostNote) =>
   conflict.lost.deviceId === lost.lost.deviceId &&
   Date.parse(conflict.lost.updatedAt) === Date.parse(lost.lost.updatedAt);
 
+/** Security review L3: the most copies kept for one repository, and in all. */
+export const MAX_CONFLICTS_PER_REPO = 5;
+export const MAX_CONFLICTS = 1000;
+
+/** The ids past the caps, oldest first: the newest copies stay. */
+function overCap(all: readonly NoteConflict[]): readonly string[] {
+  const newestFirst = all.toSorted(
+    (a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt) || (a.id < b.id ? 1 : -1),
+  );
+  const perRepo = [...Map.groupBy(newestFirst, (c) => c.repoId).values()].flatMap((group) =>
+    group.slice(MAX_CONFLICTS_PER_REPO),
+  );
+  const dropped: ReadonlySet<string> = new Set(perRepo.map((c) => c.id));
+  const total = newestFirst.filter((c) => !dropped.has(c.id)).slice(MAX_CONFLICTS);
+  return [...dropped, ...total.map((c) => c.id)];
+}
+
 /**
- * Stores a copy for each lost text this device does not keep yet; returns how many it added.
- * Run it in the sync's transaction (it must cover `noteConflicts`).
+ * Stores a copy for each lost text this device does not keep yet; returns how many it added. The
+ * oldest copies past the caps go. Run it in the sync's transaction (it must cover `noteConflicts`).
  */
 export async function recordLostNotes(
   db: RepoOrganizerDb,
@@ -64,6 +81,9 @@ export async function recordLostNotes(
     (entry) => !existing.some((kept) => kept.repoId === entry.repoId && sameStamp(kept, entry)),
   );
   await db.noteConflicts.bulkPut(fresh.map((entry) => ({ id: newId(), ...entry, detectedAt })));
+  if (fresh.length > 0) {
+    await db.noteConflicts.bulkDelete([...overCap(await db.noteConflicts.toArray())]);
+  }
   return fresh.length;
 }
 

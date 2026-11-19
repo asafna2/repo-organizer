@@ -10,7 +10,7 @@
 // without a source or a live save are retired (unsourced-repos.ts). A failure anywhere rolls
 // everything back, the backup included.
 import { retireUnsourcedRepos } from '@/features/corpus/unsourced-repos';
-import { buildExportFile, readRepoRefs } from '@/features/export-import/export';
+
 import { importedFollowUps } from '@/features/export-import/import-follow-ups';
 import {
   readUserData,
@@ -28,7 +28,8 @@ import {
   type WriteMeta,
 } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
-import { putGistBackup } from './gist-backups';
+import { backUpUserData } from './gist-backups';
+import { newerRecord } from './lww';
 import { PART_SCHEMAS } from './gist-schemas';
 import { readRepoRows } from './local-data';
 import { planLocalWrites, planSize, type LocalPlan } from './local-plan';
@@ -121,40 +122,78 @@ async function writePlan(db: RepoOrganizerDb, plan: LocalPlan, now: number): Pro
   }
 }
 
-async function backUp(deps: ApplyDeps, current: UserDataSnapshot, at: string): Promise<void> {
-  const file = buildExportFile(current, await readRepoRefs(deps.db, current), {
-    exportedAt: at,
-    appVersion: deps.appVersion,
-  });
-  if (!file.success) {
-    throw new Error('The user data failed its schema; the sync writes nothing.');
-  }
-  await putGistBackup(deps.db, deps.newId(), file.data, deps.clock);
+/**
+ * Code review M4: for a key whose local record changed during the sync, the push sends the newer
+ * of that record and the merged one, not a rule's restamped version that would undo the edit.
+ */
+function withTouched(
+  final: SyncData,
+  merged: SyncData,
+  current: UserDataSnapshot,
+  touched: LocalPlan['touched'],
+): SyncData {
+  const changed = Object.fromEntries(
+    SYNC_COLLECTIONS.map((collection) => {
+      const keyOf = KEY_OF[collection];
+      const keys = touched[collection];
+      const now = new Map(
+        (current[collection] as unknown as readonly AnyRecord[]).map((r) => [keyOf(r), r]),
+      );
+      const before = new Map(
+        (merged[collection] as unknown as readonly AnyRecord[]).map((r) => [keyOf(r), r]),
+      );
+      const records = (final[collection] as unknown as readonly AnyRecord[]).map((record) => {
+        const key = keyOf(record);
+        const local = now.get(key);
+        const pre = before.get(key) ?? record;
+        return keys.has(key) && local !== undefined ? newerRecord(local, pre) : record;
+      });
+      return [collection, records];
+    }),
+  );
+  return sortSyncData({ ...final, ...changed });
+}
+
+export interface ApplyInput {
+  readonly lost: readonly LostNote[];
+  /** The local records the merge read. */
+  readonly read: UserDataSnapshot;
+  readonly deviceId: string;
+  /** Takes a rolling backup before writing (code review M6: at most one a run). */
+  readonly backup: boolean;
 }
 
 /** Writes the merge on this device; see the file comment. */
 export function applyMerged(
   deps: ApplyDeps,
   merged: MergeResult,
-  input: { readonly lost: readonly LostNote[]; readonly read: UserDataSnapshot },
+  input: ApplyInput,
 ): Promise<Applied> {
   const { db } = deps;
   const tables = [...userDataTables(db), db.repos, db.gistBackups, db.noteConflicts];
   return stampedTransaction(db, deps.meta, tables, async (meta) => {
     const now = deps.clock.now();
     const at = new Date(now).toISOString();
-    const final = stampDerived(merged.data, merged.derived, meta);
+    const stampedFinal = stampDerived(merged.data, merged.derived, meta);
     const current = await readUserData(db);
-    const ids = [...new Set(final.savedRepos.map((record) => record.repoId))];
-    const rows = await readRepoRows(db, ids);
-    const plan = planLocalWrites(current, input.read, { final, removed: merged.removed }, rows);
+    const ids = [...new Set(stampedFinal.savedRepos.map((record) => record.repoId))];
+    const context = { rows: await readRepoRows(db, ids), deviceId: input.deviceId, now };
+    const plan = planLocalWrites(
+      current,
+      input.read,
+      { final: stampedFinal, removed: merged.removed },
+      context,
+    );
     const written = planSize(plan);
     if (written > 0) {
-      await backUp(deps, current, at);
+      if (input.backup) {
+        await backUpUserData(deps, current, { at, pinned: false });
+      }
       await writePlan(db, plan, now);
     }
     const conflicts = await recordLostNotes(db, input.lost, at, deps.newId);
     await retireUnsourcedRepos(db, at);
+    const final = withTouched(stampedFinal, merged.data, current, plan.touched);
     return { final, written, conflicts, unnamed: plan.unnamed };
   });
 }

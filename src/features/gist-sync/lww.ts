@@ -33,7 +33,16 @@ export function sameRecord(a: unknown, b: unknown): boolean {
   return a === b || stableStringify(a) === stableStringify(b);
 }
 
-/** The version that wins: the newer, then the tombstone, then the larger canonical JSON. */
+/** How many fields of the record hold null: a version that leaves a value out carries less. */
+function nullFields(record: object): number {
+  return Object.values(record).filter((value) => value === null).length;
+}
+
+/**
+ * The version that wins: the newer, then the tombstone, then the one with fewer nulls (code
+ * review H2: a version a device sent without a value it could not see, such as a private name or
+ * a notification mark, never beats the version that has it), then the larger canonical JSON.
+ */
 export function newerRecord<T extends SyncMeta>(a: T, b: T): T {
   const order = compareSyncMeta(a, b);
   if (order !== 0) {
@@ -41,6 +50,10 @@ export function newerRecord<T extends SyncMeta>(a: T, b: T): T {
   }
   if ((a.deletedAt === null) !== (b.deletedAt === null)) {
     return a.deletedAt === null ? b : a;
+  }
+  const nulls = nullFields(a) - nullFields(b);
+  if (nulls !== 0) {
+    return nulls < 0 ? a : b;
   }
   return stableStringify(a) >= stableStringify(b) ? a : b;
 }

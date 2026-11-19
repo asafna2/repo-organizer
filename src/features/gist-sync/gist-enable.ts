@@ -1,12 +1,26 @@
-// The live check of the enable button (T8.06, decision of 2026-11-19): a real action of the user,
-// never run on its own. It looks for the extension's gist by its description and meta file. A
-// public one is refused. When one is found, the device syncs with it (a full run: pull, merge,
-// push, read back); when none is found, a secret gist is created with this device's data, read
-// back and checked by its write id. Any failure leaves the sync off, with the reason kept.
-import { GIST_DESCRIPTION, createGist, findGistByFile } from '@/features/github-api/gist-api';
+// The live check of the enable button (T8.06, decision of 2026-11-19; fix round): a real action of
+// the user, never run on its own. First a pinned backup of the user data as it is (fix round
+// decision 4: rolling backups never push it out), and the note bases of any earlier gist are
+// forgotten (code review L6). Then it looks for the extension's gists by description and meta
+// file and takes the oldest, so two devices that each made one agree on it (code review M7; the
+// count of the others is kept for a notice). A public one is refused. When one is found, the
+// device syncs with it (a full run: pull, merge, push, read back); when none is found, a secret
+// gist is created with this device's data, read back and checked by its write id. Any failure,
+// an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist` deletes the
+// gist on GitHub (with its revision history, security review L5) and turns the sync off.
+import {
+  GIST_DESCRIPTION,
+  createGist,
+  deleteGist,
+  findSyncGists,
+  type Gist,
+} from '@/features/github-api/gist-api';
+import { readUserData } from '@/features/export-import/user-data-snapshot';
 import { err, ok, type Result } from '@/shared/result';
+import { backUpUserData } from './gist-backups';
 import {
   PUBLIC_FAILURE,
+  UNEXPECTED_FAILURE,
   VERIFY_FAILURE,
   apiFailure,
   payloadFailure,
@@ -14,11 +28,17 @@ import {
 } from './gist-errors';
 import { META_FILE, buildPayload } from './gist-payload';
 import { pullGist } from './gist-pull';
-import { nowIso, payloadHeader, type GistSyncDeps } from './gist-run';
-import { updateGistState } from './gist-state-store';
-import { recordFailure, recordSuccess, runGistSync, type GistSyncOutcome } from './gist-sync';
+import { newIdOf, nowIso, payloadHeader, type GistSyncDeps } from './gist-run';
+import { loadGistState, updateGistState } from './gist-state-store';
+import {
+  disableGistSync,
+  recordFailure,
+  recordSuccess,
+  runGistSync,
+  type GistSyncOutcome,
+} from './gist-sync';
 import { readLocalSyncData } from './local-data';
-import { saveNoteBases } from './note-bases';
+import { clearNoteBases, saveNoteBases } from './note-bases';
 
 interface Created {
   readonly id: string;
@@ -41,7 +61,7 @@ async function createWithLocal(deps: GistSyncDeps): Promise<Result<Created, Sync
     return err(apiFailure(created.error));
   }
   const { id, htmlUrl } = created.data.data;
-  const back = await pullGist(deps.client, deps.raw, id);
+  const back = await pullGist(deps.client, id);
   if (!back.success) {
     return back;
   }
@@ -52,39 +72,38 @@ async function createWithLocal(deps: GistSyncDeps): Promise<Result<Created, Sync
   return ok({ id, htmlUrl });
 }
 
-async function joinFound(deps: GistSyncDeps, found: Created): Promise<GistSyncOutcome> {
+async function turnOff(deps: GistSyncDeps): Promise<void> {
+  await updateGistState(deps.db, (state) => ({
+    ...state,
+    enabled: false,
+    phase: 'off',
+    gistId: null,
+    htmlUrl: null,
+  }));
+}
+
+async function joinFound(
+  deps: GistSyncDeps,
+  found: Gist,
+  others: number,
+): Promise<GistSyncOutcome> {
   await updateGistState(deps.db, (state) => ({
     ...state,
     enabled: true,
     phase: 'idle',
     gistId: found.id,
     htmlUrl: found.htmlUrl,
+    duplicateGists: others,
   }));
   const outcome = await runGistSync(deps);
   if (outcome.status === 'failed' && !outcome.disabled) {
     // The first sync is part of the check: it must succeed for the sync to stay on.
-    await updateGistState(deps.db, (state) => ({
-      ...state,
-      enabled: false,
-      phase: 'off',
-      gistId: null,
-      htmlUrl: null,
-    }));
+    await turnOff(deps);
   }
   return outcome;
 }
 
-export async function enableGistSync(deps: GistSyncDeps): Promise<GistSyncOutcome> {
-  const found = await findGistByFile(deps.client, META_FILE, GIST_DESCRIPTION);
-  if (!found.success) {
-    return recordFailure(deps, apiFailure(found.error));
-  }
-  if (found.data?.isPublic === true) {
-    return recordFailure(deps, PUBLIC_FAILURE);
-  }
-  if (found.data !== null) {
-    return joinFound(deps, found.data);
-  }
+async function startFresh(deps: GistSyncDeps): Promise<GistSyncOutcome> {
   const created = await createWithLocal(deps);
   if (!created.success) {
     return recordFailure(deps, { ...created.error, disable: true });
@@ -94,8 +113,60 @@ export async function enableGistSync(deps: GistSyncDeps): Promise<GistSyncOutcom
     enabled: true,
     gistId: created.data.id,
     htmlUrl: created.data.htmlUrl,
+    duplicateGists: 0,
     lastAttemptAt: nowIso(deps.clock),
   }));
   const summary = { pushed: true, written: 0, conflicts: 0, repairs: 0, attempts: 1 };
-  return recordSuccess(deps, { ...summary, nearLimit: false, skipped: 0 });
+  return recordSuccess(deps, {
+    ...summary,
+    nearLimit: false,
+    skipped: 0,
+    clamped: 0,
+    syncedStamp: (await loadGistState(deps.db)).syncedStamp,
+  });
+}
+
+async function enableChecked(deps: GistSyncDeps): Promise<GistSyncOutcome> {
+  const found = await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION);
+  if (!found.success) {
+    return recordFailure(deps, apiFailure(found.error));
+  }
+  const [oldest] = found.data;
+  if (oldest?.isPublic === true) {
+    return recordFailure(deps, PUBLIC_FAILURE);
+  }
+  const current = await readUserData(deps.db);
+  const at = nowIso(deps.clock);
+  await backUpUserData({ ...deps, newId: newIdOf(deps) }, current, { at, pinned: true });
+  await clearNoteBases(deps.db);
+  return oldest === undefined ? startFresh(deps) : joinFound(deps, oldest, found.data.length - 1);
+}
+
+export async function enableGistSync(deps: GistSyncDeps): Promise<GistSyncOutcome> {
+  try {
+    return await enableChecked(deps);
+  } catch {
+    await turnOff(deps);
+    return recordFailure(deps, UNEXPECTED_FAILURE);
+  }
+}
+
+/** Deletes the sync gist on GitHub, and turns the sync off; local data stays as it is. */
+export async function deleteSyncGist(deps: GistSyncDeps): Promise<Result<void, SyncFailure>> {
+  const state = await loadGistState(deps.db);
+  const found =
+    state.gistId === null ? await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION) : null;
+  const id = state.gistId ?? (found?.success === true ? found.data[0]?.id : undefined);
+  if (id === undefined) {
+    return found?.success === false
+      ? err(apiFailure(found.error))
+      : err({ code: 'no-gist', messageKey: 'errors.gist.noGist', disable: false });
+  }
+  const deleted = await deleteGist(deps.client, id);
+  if (!deleted.success) {
+    return err(apiFailure(deleted.error));
+  }
+  await disableGistSync(deps.db);
+  await clearNoteBases(deps.db);
+  return ok(undefined);
 }

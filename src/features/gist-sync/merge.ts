@@ -27,6 +27,7 @@ import {
   sortSyncData,
   type DeviceSeen,
   type GistRepoRef,
+  type GistSavedRepo,
   type SyncCollection,
   type SyncData,
   type SyncRecords,
@@ -56,7 +57,7 @@ function recordsOf(data: SyncRecords, collection: SyncCollection): AnyRecords {
 }
 
 function unionRecords(a: SyncRecords, b: SyncRecords): SyncRecords {
-  return Object.fromEntries(
+  const union = Object.fromEntries(
     SYNC_COLLECTIONS.map((collection) => [
       collection,
       [
@@ -68,6 +69,30 @@ function unionRecords(a: SyncRecords, b: SyncRecords): SyncRecords {
       ],
     ]),
   ) as unknown as SyncRecords;
+  return { ...union, savedRepos: namedSaved(union.savedRepos, [...a.savedRepos, ...b.savedRepos]) };
+}
+
+/**
+ * Code review H2: a saved repository keeps a name over none, like a repository reference. A
+ * device without a `repos` row sends it nameless; the name any version had stays (the smallest,
+ * so every order gives the same), and each device leaves private ones out when it pushes.
+ */
+function namedSaved(
+  winners: readonly GistSavedRepo[],
+  versions: readonly GistSavedRepo[],
+): readonly GistSavedRepo[] {
+  const names = Map.groupBy(
+    versions.filter((saved) => saved.fullName !== null),
+    (saved) => saved.repoId,
+  );
+  return winners.map((saved) => {
+    const known = (names.get(saved.repoId) ?? [])
+      .map((v) => v.fullName ?? '')
+      .toSorted(compareText);
+    return saved.fullName === null && known[0] !== undefined
+      ? { ...saved, fullName: known[0] }
+      : saved;
+  });
 }
 
 /** A name over none, then the smaller name and node id: the same answer in any order. */
@@ -140,14 +165,14 @@ export function mergeSyncData(a: SyncData, b: SyncData, options: MergeOptions = 
   const devices = mergeDevices(a.devices, b.devices);
   const collected =
     options.collectAt === undefined
-      ? union
+      ? { ...union, repoRefs: [], devices }
       : collectTombstones({ ...union, repoRefs: [], devices }, options.collectAt);
   const { records, repairs } = applyRules(collected);
   const { derived, removed } = diffKeys(union, records);
   const data = sortSyncData({
     ...records,
     repoRefs: mergeRefs(a.repoRefs, b.repoRefs),
-    devices,
+    devices: collected.devices,
   });
   return { data, derived, removed, repairs };
 }

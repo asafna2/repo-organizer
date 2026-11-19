@@ -50,6 +50,18 @@ export const VERIFY_FAILURE: SyncFailure = {
   messageKey: 'errors.gist.verifyFailed',
   disable: true,
 };
+/** Fix round decision 4: one pull would end many local records; the user must confirm first. */
+export const MASS_DELETE_FAILURE: SyncFailure = {
+  code: 'mass-delete',
+  messageKey: 'errors.gist.massDelete',
+  disable: false,
+};
+/** Code review M5: anything unexpected (a database error, a bug) ends the run in order. */
+export const UNEXPECTED_FAILURE: SyncFailure = {
+  code: 'unexpected',
+  messageKey: 'errors.gist.unexpected',
+  disable: false,
+};
 
 /** Whether a failure of a gist endpoint looks like a missing gist (to check against the list). */
 export function isNotFound(error: GitHubApiError): boolean {

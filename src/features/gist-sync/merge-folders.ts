@@ -6,8 +6,12 @@
 // 2. `repairTree` (folders/folder-tree.ts): a folder whose parent is deleted or missing moves to
 //    the top level, the folder of a cycle updated last moves to the top level, a level 5 folder
 //    moves to the top level with its subtree, and of two siblings that keep one name (a mapped
-//    twin, or a folder a repair moved) one gets " (2)". Deterministic and idempotent.
-// 3. A live membership or folder link whose folder is deleted or missing ends.
+//    twin, or a folder a repair moved) one gets " (2)". Deterministic and idempotent. A folder
+//    whose parent chain reaches a missing folder (unreadable here, or not here yet) is left out of
+//    the repair and left as it is (code review H4).
+// 3. A live membership or folder link whose folder is deleted ends; a deleted twin with a live
+//    twin of its name and place sends its live children there instead, whenever they show up
+//    (code review H3). A missing folder ends nothing.
 // Every record a step changes gets `updatedAt + 1 ms` (lww.ts), so the changed version wins over
 // the one it came from; the sync stamps them as changes of the device that merged (gist-sync.ts).
 import { folderNameKey } from '@/features/folders/folder-name';
@@ -45,7 +49,7 @@ function twinMoves(folders: readonly Folder[]): ReadonlyMap<string, string> {
 function applyMoves(folders: readonly Folder[], moves: ReadonlyMap<string, string>) {
   return folders.map((folder) => {
     if (moves.has(folder.id)) {
-      return ended(folder);
+      return isLive(folder) ? ended(folder) : folder;
     }
     const parent = folder.parentId === null ? undefined : moves.get(folder.parentId);
     return parent !== undefined && isLive(folder) ? bumped(folder, { parentId: parent }) : folder;
@@ -65,7 +69,53 @@ function mergeTwins(folders: readonly Folder[]) {
     const follow = (id: string) => found.get(id) ?? id;
     moves = new Map([...[...moves].map(([from, to]) => [from, follow(to)] as const), ...found]);
   }
-  return { folders: current, moves };
+  const redirects = tombstoneRedirects(current, moves);
+  return { folders: applyMoves(current, redirects), moves: new Map([...moves, ...redirects]) };
+}
+
+/**
+ * Code review H3: a deleted folder with a live unmapped folder of its name and place sends its
+ * live children there, whenever they show up: a repository added to a twin after another device
+ * merged that twin away moves into the folder that stayed instead of leaving it.
+ */
+function tombstoneRedirects(
+  folders: readonly Folder[],
+  moves: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  const live = folders.filter((folder) => isLive(folder) && folder.githubList === null);
+  const keepers = new Map(
+    [...Map.groupBy(live, twinKey)].map(([key, group]) => [
+      key,
+      group.toSorted((a, b) => compareText(a.id, b.id))[0]?.id ?? '',
+    ]),
+  );
+  return new Map(
+    folders.flatMap((folder) => {
+      const keeper = keepers.get(twinKey(folder));
+      return isLive(folder) || moves.has(folder.id) || keeper === undefined || keeper === ''
+        ? []
+        : [[folder.id, keeper] as const];
+    }),
+  );
+}
+
+/**
+ * Code review H4: the live folders whose parent chain reaches a folder this data lacks (a record
+ * this build could not read, or one not here yet). They are left as they are: no repair moves
+ * them, and a device stores them only once the parent is there (local-plan.ts).
+ */
+export function danglingFolders(folders: readonly Folder[]): ReadonlySet<string> {
+  const present = new Map(folders.map((folder) => [folder.id, folder]));
+  const dangling = (folder: Folder, depth: number): boolean => {
+    if (folder.parentId === null || depth > folders.length) {
+      return false;
+    }
+    const parent = present.get(folder.parentId);
+    return parent === undefined || dangling(parent, depth + 1);
+  };
+  return new Set(
+    folders.filter((folder) => isLive(folder) && dangling(folder, 0)).map((f) => f.id),
+  );
 }
 
 function moveItems(items: readonly FolderItem[], moves: ReadonlyMap<string, string>) {
@@ -88,15 +138,19 @@ function moveLinks(links: readonly Link[], moves: ReadonlyMap<string, string>) {
 /** The folder rules of the merge; see the file comment. */
 export function normalizeFolders(sets: FolderSets): FolderMergeResult {
   const twins = mergeTwins(sets.folders);
-  const repaired = repairTree(twins.folders);
+  const dangling = danglingFolders(twins.folders);
+  const settled = twins.folders.filter((folder) => !dangling.has(folder.id));
+  const repaired = repairTree(settled);
   const changed: ReadonlySet<Folder> = new Set(repaired.changed);
-  const folders = repaired.folders.map((folder) => (changed.has(folder) ? bumped(folder) : folder));
-  const live: ReadonlySet<string> = new Set(folders.filter(isLive).map((folder) => folder.id));
+  const fixed = new Map(repaired.folders.map((f) => [f.id, changed.has(f) ? bumped(f) : f]));
+  const folders = twins.folders.map((folder) => fixed.get(folder.id) ?? folder);
+  // Only a known deletion ends a child; a missing folder may be unreadable here, or still coming.
+  const dead: ReadonlySet<string> = new Set(folders.filter((f) => !isLive(f)).map((f) => f.id));
   const folderItems = moveItems(sets.folderItems, twins.moves).map((item) =>
-    isLive(item) && !live.has(item.folderId) ? ended(item) : item,
+    isLive(item) && dead.has(item.folderId) ? ended(item) : item,
   );
   const links = moveLinks(sets.links, twins.moves).map((link) =>
-    isLive(link) && link.folderId !== null && !live.has(link.folderId) ? ended(link) : link,
+    isLive(link) && link.folderId !== null && dead.has(link.folderId) ? ended(link) : link,
   );
   return { folders, folderItems, links, repairs: repaired.repairs };
 }

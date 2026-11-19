@@ -8,6 +8,12 @@ import { planLocalWrites } from './local-plan';
 import type { KeysByCollection } from './merge';
 import { EMPTY_SYNC_DATA, SYNC_COLLECTIONS } from './sync-data';
 
+const CONTEXT = {
+  rows: new Map(),
+  deviceId: 'device-a',
+  now: Date.parse('2026-11-19T10:00:00.000Z'),
+};
+
 const NONE = Object.fromEntries(
   SYNC_COLLECTIONS.map((c) => [c, [] as readonly string[]]),
 ) as unknown as KeysByCollection;
@@ -23,7 +29,7 @@ describe('planLocalWrites', () => {
       notes: [note(1, 'From the gist', meta(4)), note(2, 'From the gist', meta(2))],
     });
 
-    const plan = planLocalWrites(current, read, { final, removed: NONE }, new Map());
+    const plan = planLocalWrites(current, read, { final, removed: NONE }, CONTEXT);
 
     expect(plan.puts.notes.map((n) => n.repoId)).toEqual([2]);
   });
@@ -40,7 +46,7 @@ describe('planLocalWrites', () => {
       current,
       EMPTY_SNAPSHOT,
       { final: EMPTY_SYNC_DATA, removed },
-      new Map(),
+      CONTEXT,
     );
 
     expect(plan.deletes.repoTags).toEqual([]);

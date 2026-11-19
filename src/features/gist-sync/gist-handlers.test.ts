@@ -33,12 +33,13 @@ function control(overrides: Partial<GistControl> = {}): GistControl {
         enabled: true,
         phase: 'idle',
         gistId: 'abc123',
-        htmlUrl: 'https://gist.example.test/example-user/abc123',
+        htmlUrl: 'https://gist.github.com/example-user/abc123',
         lastSyncedAt: at(1),
       });
       return SYNCED;
     }),
     disable: vi.fn(() => saveGistState(testDb(), INITIAL_GIST_STATE).then(() => undefined)),
+    deleteGist: vi.fn(() => Promise.resolve({ success: true as const, data: undefined })),
     ...overrides,
   };
 }
@@ -67,6 +68,9 @@ describe('the Gist sync messages', () => {
           nearLimit: false,
           repairNotice: null,
           skippedRecords: 0,
+          clampedRecords: 0,
+          duplicateGists: 0,
+          massDelete: null,
           conflicts: 0,
         },
       },
@@ -88,7 +92,7 @@ describe('the Gist sync messages', () => {
       success: true,
       data: {
         outcome: SYNCED,
-        status: { enabled: true, gistUrl: 'https://gist.example.test/example-user/abc123' },
+        status: { enabled: true, gistUrl: 'https://gist.github.com/example-user/abc123' },
       },
     });
   });
@@ -105,6 +109,57 @@ describe('the Gist sync messages', () => {
       });
     }
     expect(gist.enable).not.toHaveBeenCalled();
+  });
+
+  it('shows the gist page only on gist.github.com (security review L4)', async () => {
+    await saveGistState(testDb(), {
+      ...INITIAL_GIST_STATE,
+      enabled: true,
+      phase: 'idle',
+      gistId: 'abc123',
+      htmlUrl: 'https://evil.example.test/abc123',
+    });
+
+    const answer = await ask(router(), DASHBOARD_SENDER, 'gist/status', {});
+
+    expect(answer).toMatchObject({ success: true, data: { status: { gistUrl: null } } });
+  });
+
+  it('lets one run through after the user confirms a mass deletion (decision 4)', async () => {
+    const gist = control({
+      runNow: vi.fn(async () => {
+        expect((await loadGistState(testDb())).allowMassDelete).toBe(true);
+        return SYNCED;
+      }),
+    });
+    const app = router(gist);
+
+    const refused = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', {});
+    const answer = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
+
+    expect(refused).toEqual({ success: false, error: 'errors.messaging.invalid' });
+    expect(answer).toMatchObject({ success: true, data: { outcome: SYNCED } });
+    expect(gist.runNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes the gist on confirmation, and says why when it cannot (security review L5)', async () => {
+    const gist = control();
+    const failing = control({
+      deleteGist: vi.fn(() =>
+        Promise.resolve({ success: false as const, error: 'errors.gist.noGist' as const }),
+      ),
+    });
+
+    const deleted = await ask(router(gist), DASHBOARD_SENDER, 'gist/deleteGist', {
+      confirmed: true,
+    });
+    const refused = await ask(router(failing), DASHBOARD_SENDER, 'gist/deleteGist', {
+      confirmed: true,
+    });
+
+    expect(deleted).toMatchObject({ success: true, data: { status: { enabled: false } } });
+    expect(gist.deleteGist).toHaveBeenCalledTimes(1);
+    expect(refused).toEqual({ success: false, error: 'errors.gist.noGist' });
   });
 
   it('syncs now, disables, and clears the repair notice', async () => {

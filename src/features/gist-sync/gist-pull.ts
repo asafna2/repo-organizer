@@ -1,14 +1,14 @@
-// The pull of a Gist sync (PRD 3.7, T8.06): `GET /gists/{id}`, then the whole text of every
-// payload file (a file GitHub cut is read through its raw URL, gist-api.ts), then the payload
-// checks (gist-payload.ts). A 404 is checked against the gist list: when the list answers, the
-// gist was deleted; when it does not, the token lacks the Gists permission. A public gist is
-// refused. Nothing is written here.
+// The pull of a Gist sync (PRD 3.7, T8.06; fix round): `GET /gists/{id}`, then the payload checks
+// (gist-payload-read.ts) on the files the meta file names. A 404 is checked against the gist list:
+// when the list answers, the gist was deleted; when it does not, the token lacks the Gists
+// permission. A public gist is refused. A named file GitHub cut (`truncated`) is a clean failure
+// with its own key: the raw URL is never read (decision of the fix round: the release CSP allows
+// only the API host), and nothing changes on this device. Nothing is written here.
 import {
+  GIST_DESCRIPTION,
   findGistByFile,
   getGist,
-  readGistFile,
   type Gist,
-  type RawReader,
 } from '@/features/github-api/gist-api';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { err, ok, type Result } from '@/shared/result';
@@ -20,17 +20,13 @@ import {
   payloadFailure,
   type SyncFailure,
 } from './gist-errors';
-import { META_FILE, parsePayload, type ParsedPayload } from './gist-payload';
-import { GIST_DESCRIPTION } from '@/features/github-api/gist-api';
+import { META_FILE, payloadError } from './gist-payload';
+import { parsePayload, readMeta, type ParsedPayload, type ReadOptions } from './gist-payload-read';
 
 export interface Pulled {
   readonly gist: Gist;
-  /** The whole text of every payload file, by name. */
-  readonly texts: ReadonlyMap<string, string>;
   readonly payload: ParsedPayload;
 }
-
-const PAYLOAD_FILE = /^repo-organizer\./u;
 
 /** Why the gist is missing: deleted (the list answers) or out of the token's reach. */
 async function missing(client: GitHubClient): Promise<SyncFailure> {
@@ -50,19 +46,37 @@ export async function fetchGist(
   return answer.data.data.isPublic ? err(PUBLIC_FAILURE) : ok(answer.data.data);
 }
 
-async function readTexts(
-  gist: Gist,
-  raw: RawReader,
-): Promise<Result<ReadonlyMap<string, string>, SyncFailure>> {
-  let texts: ReadonlyMap<string, string> = new Map();
-  for (const file of gist.files.values()) {
-    if (PAYLOAD_FILE.test(file.filename)) {
-      const text = await readGistFile(file, raw);
-      if (!text.success) {
-        // The raw host never sees the token: its failures say nothing about the permission.
-        return err({ code: text.error.code, messageKey: text.error.messageKey, disable: false });
-      }
-      texts = new Map([...texts, [file.filename, text.data]]);
+/** The write id in the gist's meta file when it came whole; else null. */
+export function metaWriteId(gist: Gist): string | null {
+  const file = gist.files.get(META_FILE);
+  if (file === undefined || file.truncated || file.content === null) {
+    return null;
+  }
+  const meta = readMeta(new Map([[META_FILE, file.content]]));
+  return meta.success ? meta.data.writeId : null;
+}
+
+/** The texts of the meta file and the files it names, or a failure for a cut one. */
+export function namedTexts(gist: Gist): Result<ReadonlyMap<string, string>, SyncFailure> {
+  const file = gist.files.get(META_FILE);
+  if (file === undefined) {
+    return err(payloadFailure(payloadError('not-sync-data')));
+  }
+  if (file.truncated || file.content === null) {
+    return err(payloadFailure(payloadError('file-cut')));
+  }
+  const meta = readMeta(new Map([[META_FILE, file.content]]));
+  if (!meta.success) {
+    return err(payloadFailure(meta.error));
+  }
+  let texts: ReadonlyMap<string, string> = new Map([[META_FILE, file.content]]);
+  for (const name of Object.values(meta.data.files).flat()) {
+    const part = gist.files.get(name);
+    if (part !== undefined && (part.truncated || part.content === null)) {
+      return err(payloadFailure(payloadError('file-cut')));
+    }
+    if (part?.content !== undefined && part.content !== null) {
+      texts = new Map([...texts, [name, part.content]]);
     }
   }
   return ok(texts);
@@ -70,19 +84,19 @@ async function readTexts(
 
 export async function pullGist(
   client: GitHubClient,
-  raw: RawReader,
   id: string,
+  options: ReadOptions = {},
 ): Promise<Result<Pulled, SyncFailure>> {
   const gist = await fetchGist(client, id);
   if (!gist.success) {
     return gist;
   }
-  const texts = await readTexts(gist.data, raw);
+  const texts = namedTexts(gist.data);
   if (!texts.success) {
     return texts;
   }
-  const payload = parsePayload(texts.data);
+  const payload = parsePayload(texts.data, options);
   return payload.success
-    ? ok({ gist: gist.data, texts: texts.data, payload: payload.data })
+    ? ok({ gist: gist.data, payload: payload.data })
     : err(payloadFailure(payload.error));
 }

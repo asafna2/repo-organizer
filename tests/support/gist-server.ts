@@ -15,6 +15,7 @@ interface StoredGist {
   readonly isPublic: boolean;
   readonly files: ReadonlyMap<string, string>;
   readonly version: number;
+  readonly created: number;
 }
 
 export interface GistServerOptions {
@@ -45,10 +46,13 @@ export interface GistServer {
    * Runs `run` with the request's number (1 first) before each request of `kind` is answered, so a
    * test can write as another device in between (a race); null removes it.
    */
-  readonly onRequest: (kind: string, run: ((count: number) => void) | null) => void;
+  readonly onRequest: (kind: string, run: Hook | null) => void;
   /** How many requests of each kind were made, for example `PATCH /gists/:id`. */
   readonly calls: (kind: string) => number;
 }
+
+/** A test's step before a request is answered; it may wait (an edit made while a sync runs). */
+type Hook = (count: number) => void | Promise<void>;
 
 const writeFilesSchema = z.record(
   z.string(),
@@ -79,13 +83,13 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
   let next = 1;
   let clockTick = 0;
   let failure: number | null = null;
-  let hooks: ReadonlyMap<string, (count: number) => void> = new Map();
+  let hooks: ReadonlyMap<string, Hook> = new Map();
   let counts: ReadonlyMap<string, number> = new Map();
 
-  const count = (kind: string) => {
+  const count = async (kind: string): Promise<void> => {
     const made = (counts.get(kind) ?? 0) + 1;
     counts = new Map([...counts, [kind, made]]);
-    hooks.get(kind)?.(made);
+    await hooks.get(kind)?.(made);
   };
   const tick = () => {
     clockTick += 1;
@@ -104,7 +108,8 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
   ) => {
     const id = `${String(next).padStart(4, '0')}abcdef0123456789abcdef0123456`.slice(0, 32);
     next += 1;
-    const gist = { id, description, isPublic, files, version: tick() };
+    const version = tick();
+    const gist = { id, description, isPublic, files, version, created: version };
     put(gist);
     return gist;
   };
@@ -123,10 +128,10 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
   };
   const gistJson = (gist: StoredGist, withContent: boolean): JsonBodyType => ({
     id: gist.id,
-    html_url: `https://gist.example.test/example-user/${gist.id}`,
+    html_url: `https://gist.github.com/example-user/${gist.id}`,
     description: gist.description,
     public: gist.isPublic,
-    created_at: updatedAt(1),
+    created_at: new Date(start + gist.created * 1000).toISOString().replace('.000', ''),
     updated_at: updatedAt(gist.version),
     truncated: false,
     files: Object.fromEntries(
@@ -137,12 +142,12 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
     failure === null ? null : HttpResponse.json({ message: 'Failure' }, { status: failure });
 
   server.use(
-    http.get(`${TEST_API}/gists`, () => {
-      count('GET /gists');
+    http.get(`${TEST_API}/gists`, async () => {
+      await count('GET /gists');
       return failed() ?? HttpResponse.json([...gists.values()].map((g) => gistJson(g, false)));
     }),
     http.post(`${TEST_API}/gists`, async ({ request }) => {
-      count('POST /gists');
+      await count('POST /gists');
       const refused = failed();
       if (refused !== null) {
         return refused;
@@ -152,8 +157,8 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
       const gist = newGist(body.description ?? null, body.public ?? false, files);
       return HttpResponse.json(gistJson(gist, true), { status: 201 });
     }),
-    http.get(`${TEST_API}/gists/:id`, ({ params }) => {
-      count('GET /gists/:id');
+    http.get(`${TEST_API}/gists/:id`, async ({ params }) => {
+      await count('GET /gists/:id');
       const gist = gists.get(String(params.id));
       return (
         failed() ??
@@ -162,8 +167,17 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
           : HttpResponse.json(gistJson(gist, true)))
       );
     }),
+    http.delete(`${TEST_API}/gists/:id`, async ({ params }) => {
+      await count('DELETE /gists/:id');
+      const id = String(params.id);
+      if (!gists.has(id)) {
+        return HttpResponse.json({ message: 'Not Found' }, { status: 404 });
+      }
+      gists = new Map([...gists].filter(([key]) => key !== id));
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.patch(`${TEST_API}/gists/:id`, async ({ params, request }) => {
-      count('PATCH /gists/:id');
+      await count('PATCH /gists/:id');
       const refused = failed();
       if (refused !== null) {
         return refused;
@@ -177,8 +191,8 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
       put(updated);
       return HttpResponse.json(gistJson(updated, true));
     }),
-    http.get(`${TEST_RAW_ORIGIN}/:user/:id/raw/:version/:name`, ({ params }) => {
-      count('GET raw');
+    http.get(`${TEST_RAW_ORIGIN}/:user/:id/raw/:version/:name`, async ({ params }) => {
+      await count('GET raw');
       const content = gists.get(String(params.id))?.files.get(String(params.name));
       return content === undefined
         ? new HttpResponse('Not Found', { status: 404 })

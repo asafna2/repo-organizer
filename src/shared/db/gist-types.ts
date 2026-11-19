@@ -36,6 +36,8 @@ export interface GistBackup {
   readonly id: string;
   readonly createdAt: IsoDateTime;
   readonly file: ExportFile;
+  /** Taken when the sync was turned on; rolling backups never push it out. */
+  readonly pinned?: boolean;
 }
 
 export type GistPhase = 'off' | 'idle' | 'running' | 'error';
@@ -66,4 +68,16 @@ export interface GistState {
   readonly repairNotice: { readonly count: number; readonly at: IsoDateTime } | null;
   /** Records of the gist that failed their schema at the last sync, skipped. */
   readonly skippedRecords: number;
+  /** Records of the gist whose far-future stamps were set to now at the last sync. */
+  readonly clampedRecords: number;
+  /** Other sync gists on the account (this device syncs with the oldest). */
+  readonly duplicateGists: number;
+  /** What the mass-deletion guard stopped (fix round decision 4); null when nothing waits. */
+  readonly massDelete: {
+    readonly collection: string;
+    readonly count: number;
+    readonly at: IsoDateTime;
+  } | null;
+  /** The user confirmed the next run may delete that much; one run uses it up. */
+  readonly allowMassDelete: boolean;
 }

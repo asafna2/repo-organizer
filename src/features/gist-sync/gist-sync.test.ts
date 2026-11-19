@@ -1,44 +1,37 @@
-// T8.06 (PRD 3.7, R7, R12): the sync run against a mock Gist server. Enabling is the live check of
-// the user's button: it finds the extension's gist or creates a secret one, writes, reads back and
-// verifies. A run pulls, merges (a backup of the user data first, when the merge writes), pushes
-// and reads back; when another device wrote in between, it merges again, at most three times. A
-// file GitHub cut is read through its raw URL.
+// T8.06 (PRD 3.7, R7, R12; fix round): the sync run against a mock Gist server. Enabling is the
+// live check of the user's button: it finds the extension's gist or creates a secret one, writes,
+// reads back and verifies. A run pulls, merges (a backup of the user data first, when the merge
+// writes), writes every part under new names, checks no other meta landed, writes the meta, and
+// reads back; when another device wrote in between (before the parts, between parts and meta, or
+// between meta and read-back) it merges again, at most three times. A gist whose meta names a
+// missing part is recovered from this device on the last try. A file GitHub cut fails cleanly:
+// the raw URL is never read.
 import { describe, expect, it } from 'vitest';
-import {
-  setupGistServer,
-  type GistServer,
-  type GistServerOptions,
-} from '../../../tests/support/gist-server';
+import { setupGistServer, type GistServerOptions } from '../../../tests/support/gist-server';
+import { gistData, gistText, writeAsOtherDevice } from '../../../tests/support/gist-payload-access';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { meta, note } from '../../../tests/support/sync-data';
-import type { Note } from '@/shared/db/types';
 import { createNoteStore } from '@/features/notes/note-store';
 import { createTagStore } from '@/features/tags/tag-store';
 import { GIST_DESCRIPTION } from '@/features/github-api/gist-api';
 import { META_FILE } from './gist-payload';
+import { readMeta } from './gist-payload-read';
 import { loadGistState } from './gist-state-store';
 import { enableGistSync } from './gist-enable';
 import { runGistSync, type GistSyncOutcome } from './gist-sync';
+import type { SyncData } from './sync-data';
 
 function notes(device: TestDevice) {
   return createNoteStore(device.db, { meta: device.deps.meta });
 }
 
-/** Adds a note to the gist as a third device would, with a write id of its own. */
-function writeAsOtherDevice(server: GistServer, id: string, added: Note): void {
-  const files = server.files(id) ?? new Map<string, string>();
-  const notesFile = JSON.parse(files.get('repo-organizer.notes.json') ?? '{}') as {
-    readonly records: readonly unknown[];
-  };
-  const metaFile = JSON.parse(files.get(META_FILE) ?? '{}') as object;
-  server.write(id, {
-    'repo-organizer.notes.json': JSON.stringify({
-      ...notesFile,
-      records: [...notesFile.records.filter((r) => (r as Note).repoId !== added.repoId), added],
-    }),
-    [META_FILE]: JSON.stringify({ ...metaFile, writeId: `other-${String(added.repoId)}` }),
-  });
-}
+const addNote = (repoId: number, body: string) => (data: SyncData) => ({
+  ...data,
+  notes: [
+    ...data.notes.filter((n) => n.repoId !== repoId),
+    note(repoId, body, meta(11, 'device-c')),
+  ],
+});
 
 function synced(outcome: GistSyncOutcome) {
   if (outcome.status !== 'synced') {
@@ -54,7 +47,14 @@ async function enabledPair(options: GistServerOptions = {}) {
   await notes(a).save(1, 'From A');
   synced(await enableGistSync(a.deps));
   synced(await enableGistSync(b.deps));
-  return { server, a, b };
+  return { server, a, b, id: server.ids()[0] ?? '' };
+}
+
+/** Every part file of the gist is named by its meta file: no write was left half done. */
+function allNamed(files: ReadonlyMap<string, string>): boolean {
+  const metaFile = readMeta(files);
+  const named = new Set(metaFile.success ? Object.values(metaFile.data.files).flat() : []);
+  return [...files.keys()].every((name) => name === META_FILE || named.has(name));
 }
 
 describe('enableGistSync', () => {
@@ -65,13 +65,13 @@ describe('enableGistSync', () => {
 
     const outcome = synced(await enableGistSync(a.deps));
     const state = await loadGistState(a.db);
-    const [id] = server.ids();
+    const [id = ''] = server.ids();
 
     expect(outcome.pushed).toBe(true);
     expect(server.ids()).toHaveLength(1);
     expect(state).toMatchObject({ enabled: true, phase: 'idle', gistId: id, lastError: null });
     expect(state.lastSyncedAt).not.toBeNull();
-    expect(server.files(id ?? '')?.get('repo-organizer.notes.json')).toContain('A note');
+    expect(gistData(server, id).notes.map((n) => n.body)).toEqual(['A note']);
     expect(server.calls('POST /gists')).toBe(1);
   });
 
@@ -122,59 +122,106 @@ describe('runGistSync', () => {
     synced(await runGistSync(b.deps));
 
     synced(await runGistSync(a.deps));
-    const backups = await a.db.gistBackups.toArray();
+    const rolling = (await a.db.gistBackups.toArray()).filter((backup) => backup.pinned !== true);
 
-    expect(backups.at(-1)?.file.notes.map((n) => n.body)).toEqual(['From A']);
+    expect(rolling.at(-1)?.file.notes.map((n) => n.body)).toEqual(['From A']);
     expect((await notes(a).get(1))?.body).toBe('Changed by B');
   });
 
-  it('merges again when another device wrote between the pull and the push', async () => {
-    const { server, a } = await enabledPair();
-    const [id = ''] = server.ids();
+  it('merges again when another device wrote between the parts and the meta', async () => {
+    const { server, a, id } = await enabledPair();
     await notes(a).save(3, 'A edits');
     const before = server.calls('GET /gists/:id');
-    // A run reads the gist twice before it writes: the pull, then the check right before the push.
+    // A run reads the gist twice before its meta: the pull, then the check after the parts.
     server.onRequest('GET /gists/:id', (count) => {
       if (count === before + 2) {
-        writeAsOtherDevice(server, id, note(4, 'C edits', meta(11, 'device-c')));
+        writeAsOtherDevice(server, id, addNote(4, 'C edits'));
       }
     });
 
     const outcome = synced(await runGistSync(a.deps));
-    const stored = server.files(id)?.get('repo-organizer.notes.json') ?? '';
+    const bodies = gistData(server, id).notes.map((n) => n.body);
 
     expect(outcome.attempts).toBe(2);
     expect((await notes(a).get(4))?.body).toBe('C edits');
-    expect(stored).toContain('C edits');
-    expect(stored).toContain('A edits');
+    expect(bodies).toContain('C edits');
+    expect(bodies).toContain('A edits');
+  });
+
+  it('deletes parts no meta names only once their write is half an hour old', async () => {
+    const { server, a, id } = await enabledPair();
+    const now = a.clock.now();
+    const old = `repo-organizer.notes.${(now - 60 * 60_000).toString(36)}.gone.1.json`;
+    const fresh = `repo-organizer.notes.${(now - 60_000).toString(36)}.inflight.1.json`;
+    server.write(id, { [old]: '{}', [fresh]: '{}' });
+    await notes(a).save(3, 'A edits');
+
+    synced(await runGistSync(a.deps));
+    const names = [...(server.files(id)?.keys() ?? [])];
+
+    expect(names).not.toContain(old);
+    expect(names).toContain(fresh);
   });
 
   it('sees another write within the same second by its write id', async () => {
-    const { server, a } = await enabledPair({ sameSecond: true });
-    const [id = ''] = server.ids();
+    const { server, a, id } = await enabledPair({ sameSecond: true });
     await notes(a).save(3, 'A edits');
     const before = server.calls('GET /gists/:id');
     server.onRequest('GET /gists/:id', (count) => {
       if (count === before + 2) {
-        writeAsOtherDevice(server, id, note(4, 'C edits', meta(11, 'device-c')));
+        writeAsOtherDevice(server, id, addNote(4, 'C edits'));
       }
     });
 
     const outcome = synced(await runGistSync(a.deps));
 
     expect(outcome.attempts).toBe(2);
-    expect(server.files(id)?.get('repo-organizer.notes.json')).toContain('C edits');
+    expect(gistData(server, id).notes.map((n) => n.body)).toContain('C edits');
   });
 
-  it('gives up after three tries when the gist keeps changing, and stays on', async () => {
-    const { server, a } = await enabledPair();
-    const [id = ''] = server.ids();
+  it('merges again when another device wrote just before the parts went in (T2)', async () => {
+    const { server, a, id } = await enabledPair();
+    await notes(a).save(3, 'A edits');
+    const patches = server.calls('PATCH /gists/:id');
+    server.onRequest('PATCH /gists/:id', (count) => {
+      if (count === patches + 1) {
+        writeAsOtherDevice(server, id, addNote(4, 'C edits'));
+      }
+    });
+
+    const outcome = synced(await runGistSync(a.deps));
+    const bodies = gistData(server, id).notes.map((n) => n.body);
+
+    expect(outcome.attempts).toBe(2);
+    expect(bodies).toEqual(expect.arrayContaining(['A edits', 'C edits', 'From A']));
+  });
+
+  it('merges again when another meta won between the meta write and the read-back (T2)', async () => {
+    const { server, a, id } = await enabledPair();
     await notes(a).save(3, 'A edits');
     const before = server.calls('GET /gists/:id');
-    const patches = server.calls('PATCH /gists/:id');
+    // The pull, the check, then the read-back after the meta: the other device writes before it.
+    server.onRequest('GET /gists/:id', (count) => {
+      if (count === before + 3) {
+        writeAsOtherDevice(server, id, addNote(4, 'C edits'));
+      }
+    });
+
+    const outcome = synced(await runGistSync(a.deps));
+    const bodies = gistData(server, id).notes.map((n) => n.body);
+
+    expect(outcome.attempts).toBe(2);
+    expect(bodies).toEqual(expect.arrayContaining(['A edits', 'C edits']));
+    expect(allNamed(server.files(id) ?? new Map())).toBe(true);
+  });
+
+  it('gives up after three tries when the gist keeps changing, stays on, leaves no parts', async () => {
+    const { server, a, id } = await enabledPair();
+    await notes(a).save(3, 'A edits');
+    const before = server.calls('GET /gists/:id');
     server.onRequest('GET /gists/:id', (count) => {
       if ((count - before) % 2 === 0) {
-        writeAsOtherDevice(server, id, note(count, 'C edits', meta(11, 'device-c')));
+        writeAsOtherDevice(server, id, addNote(count, 'C edits'));
       }
     });
 
@@ -183,19 +230,33 @@ describe('runGistSync', () => {
     expect(outcome.status === 'failed' && outcome.error.messageKey).toBe('errors.gist.race');
     expect(outcome.status === 'failed' && outcome.disabled).toBe(false);
     expect((await loadGistState(a.db)).enabled).toBe(true);
-    expect(server.calls('PATCH /gists/:id')).toBe(patches);
+    expect(allNamed(server.files(id) ?? new Map())).toBe(true);
   });
 
-  it('reads a file GitHub cut through its raw URL', async () => {
+  it('recovers a gist whose meta names a missing part, from this device (code review H5)', async () => {
+    const { server, a, id } = await enabledPair();
+    const metaFile = readMeta(server.files(id) ?? new Map());
+    const [notesPart = ''] = metaFile.success ? metaFile.data.files.notes : [];
+    server.write(id, { [notesPart]: null });
+
+    const outcome = synced(await runGistSync(a.deps));
+
+    expect(outcome.attempts).toBe(3);
+    expect((await notes(a).get(1))?.body).toBe('From A');
+    expect(gistData(server, id).notes.map((n) => n.body)).toEqual(['From A']);
+  });
+
+  it('fails cleanly on a file GitHub cut, and never reads its raw URL', async () => {
     const server = setupGistServer({ truncateAt: 200 });
     const a = testDevice('device-a');
-    const b = testDevice('device-b');
     await notes(a).save(1, 'Long '.repeat(100));
-    synced(await enableGistSync(a.deps));
 
-    synced(await enableGistSync(b.deps));
+    const outcome = await enableGistSync(a.deps);
 
-    expect((await notes(b).get(1))?.body).toBe('Long '.repeat(100));
-    expect(server.calls('GET raw')).toBeGreaterThan(0);
+    expect(outcome.status === 'failed' && outcome.error.messageKey).toBe('errors.gist.fileCut');
+    expect((await loadGistState(a.db)).enabled).toBe(false);
+    expect(server.calls('GET raw')).toBe(0);
+    expect((await notes(a).get(1))?.body).toBe('Long '.repeat(100));
+    expect(gistText(server, server.ids()[0] ?? '')).toContain('Long');
   });
 });

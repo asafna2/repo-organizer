@@ -118,7 +118,7 @@ describe('the same tag name on two devices (PRD 3.7)', () => {
     ]);
   });
 
-  it('ends a live tagging whose tag was deleted, and drops one whose tag is missing', () => {
+  it('ends a live tagging whose tag was deleted, and leaves one whose tag is missing', () => {
     const a = data({
       tags: [tag('t1', 'React', meta(4, 'device-a', true))],
       repoTags: [tagging(1, 't1', meta(5)), tagging(2, 'gone', meta(1))],
@@ -126,9 +126,12 @@ describe('the same tag name on two devices (PRD 3.7)', () => {
 
     const result = mergeSyncData(a, EMPTY_SYNC_DATA);
 
-    expect(result.data.repoTags.map((t) => [t.repoId, t.deletedAt !== null])).toEqual([[1, true]]);
+    expect(result.data.repoTags.map((t) => [t.repoId, t.deletedAt !== null])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
     expect(result.derived.repoTags).toEqual(['1:t1']);
-    expect(result.removed.repoTags).toEqual(['2:gone']);
+    expect(result.removed.repoTags).toEqual([]);
   });
 });
 

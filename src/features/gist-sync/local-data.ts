@@ -15,14 +15,18 @@ import {
 } from '@/features/export-import/user-data-snapshot';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
+import { metaEntrySchema } from '@/shared/db/schema';
+import { clampAll } from './gist-clamp';
 import type { DeviceSeen, GistRepoRef, GistSavedRepo, SyncData } from './sync-data';
-import { sortSyncData } from './sync-data';
+import { SYNC_COLLECTIONS, sortSyncData } from './sync-data';
 
 export interface LocalSnapshot {
   /** The sync data, private names left out. */
   readonly data: SyncData;
   /** The records as stored, for the check of what changed since the read. */
   readonly raw: UserDataSnapshot;
+  /** `meta.lastStamp` in the same read. */
+  readonly lastStamp: string | null;
 }
 
 /** A name only for a repository this device knows to be public. */
@@ -57,14 +61,30 @@ function toSyncData(
   return sortSyncData({ ...raw, savedRepos, repoRefs, devices });
 }
 
+/** Every record with a stamp far in the future clamped to `now` (gist-clamp.ts). */
+function clamped(data: SyncData, now: number): SyncData {
+  const records = Object.fromEntries(
+    SYNC_COLLECTIONS.map((collection) => [
+      collection,
+      clampAll(data[collection] as readonly object[], now).records,
+    ]),
+  );
+  return { ...data, ...records };
+}
+
 export function readLocalSnapshot(
   db: RepoOrganizerDb,
   devices: Readonly<Record<string, DeviceSeen>>,
+  now?: number,
 ): Promise<LocalSnapshot> {
-  return db.transaction('r', [...userDataTables(db), db.repos], async () => {
+  return db.transaction('r', [...userDataTables(db), db.repos, db.meta], async () => {
     const raw = await readUserData(db);
     const rows = await readRepoRows(db, referencedRepoIds(raw));
-    return { data: toSyncData(raw, rows, devices), raw };
+    const data = toSyncData(raw, rows, devices);
+    // Code review M3: the stamp mark as of this read; an edit after it is sent by the next run.
+    const stored = metaEntrySchema.safeParse(await db.meta.get('lastStamp'));
+    const lastStamp = stored.success && stored.data.key === 'lastStamp' ? stored.data.value : null;
+    return { data: now === undefined ? data : clamped(data, now), raw, lastStamp };
   });
 }
 

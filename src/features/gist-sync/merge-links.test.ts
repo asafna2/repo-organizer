@@ -60,7 +60,7 @@ describe('links in the merge', () => {
     expect(mergeSyncData(a, b).data.links.map((l) => l.deletedAt)).toEqual([null, null]);
   });
 
-  it('ends a live folder link whose folder is deleted or missing', () => {
+  it('ends a live folder link whose folder is deleted, and leaves one whose folder is missing', () => {
     const a = data({
       folders: [folder('f1', 'Work', null, meta(3, 'device-a', true))],
       links: [
@@ -71,8 +71,8 @@ describe('links in the merge', () => {
 
     const result = mergeSyncData(a, data({}));
 
-    expect(result.data.links.map((l) => l.deletedAt !== null)).toEqual([true, true]);
-    expect(result.derived.links).toEqual(['l1', 'l2']);
+    expect(result.data.links.map((l) => l.deletedAt !== null)).toEqual([true, false]);
+    expect(result.derived.links).toEqual(['l1']);
   });
 
   it('gives both devices the same links in the same order', () => {

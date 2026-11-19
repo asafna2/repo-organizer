@@ -53,6 +53,8 @@ export interface GistScheduler {
   readonly enable: () => Promise<ScheduledOutcome>;
   /** Turns the sync off and clears its alarms. */
   readonly disable: () => Promise<void>;
+  /** Runs `task` under the sync lock (delete the gist); null when a run holds the lock. */
+  readonly exclusive: <T>(task: () => Promise<T>) => Promise<T | null>;
   /** Moves the debounce alarm to 30 seconds from now, while the sync is on. */
   readonly notifyChange: () => Promise<void>;
   /** The hourly alarm while the sync is on; no alarm while it is off. */
@@ -104,6 +106,13 @@ async function enable(ctx: Context): Promise<ScheduledOutcome> {
   return outcome.acquired ? outcome.value : { status: 'busy' };
 }
 
+/** Any task under the sync lock, then the alarms follow the state; null when a run holds it. */
+async function exclusive<T>(ctx: Context, task: () => Promise<T>): Promise<T | null> {
+  const outcome = await ctx.lock.runExclusive(task);
+  await ensureAlarms(ctx);
+  return outcome.acquired ? outcome.value : null;
+}
+
 async function disable(ctx: Context): Promise<void> {
   await disableGistSync(ctx.db);
   await ensureAlarms(ctx);
@@ -125,7 +134,11 @@ async function hasLocalEdits(ctx: Context): Promise<boolean> {
 
 async function onDebounce(ctx: Context): Promise<void> {
   if (await hasLocalEdits(ctx)) {
-    await runNow(ctx);
+    const outcome = await runNow(ctx);
+    if (outcome.status === 'busy') {
+      // Code review M3: a run is under way; the edit goes with the next one.
+      await notifyChange(ctx);
+    }
   }
 }
 
@@ -173,6 +186,7 @@ export function createGistScheduler(deps: GistSchedulerDeps = {}): GistScheduler
     runNow: () => runNow(ctx),
     enable: () => enable(ctx),
     disable: () => disable(ctx),
+    exclusive: (task) => exclusive(ctx, task),
     notifyChange: () => notifyChange(ctx),
     ensureAlarms: () => ensureAlarms(ctx),
     register: () => {

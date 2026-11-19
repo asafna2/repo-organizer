@@ -1,26 +1,26 @@
 // T8.02 (PRD 3.7, Gate G7 conservative branch, D61): the Gist endpoints of the sync. Create a
 // secret gist (201), read it (200), update it, find the extension's gist by its description and
-// meta file, and read a file whose content GitHub truncated through its raw URL, without the token
-// and only on the allowed raw host. 401, 403 and 404 come back as typed errors.
+// meta file (the oldest when there are several), and delete it. A file GitHub cut comes back marked
+// `truncated`; the fix round removed the raw read, so nothing ever fetches its raw URL (the release
+// CSP allows only the API). 401, 403 and 404 come back as typed errors.
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
-import { TEST_RAW_ORIGIN, setupGistServer } from '../../../tests/support/gist-server';
+import { setupGistServer } from '../../../tests/support/gist-server';
 import { failureOf, successOf, testClient } from '../../../tests/support/github-client';
 import { GitHubAuthError, GitHubHttpError, GitHubValidationError } from './errors';
 import {
   GIST_DESCRIPTION,
   createGist,
-  createRawReader,
+  deleteGist,
   findGistByFile,
+  findSyncGists,
   getGist,
-  readGistFile,
   updateGist,
 } from './gist-api';
 
 const META = 'repo-organizer.meta.json';
-const raw = () => createRawReader({ origins: [TEST_RAW_ORIGIN] });
 
 describe('createGist', () => {
   it('creates a secret gist with the description and files, and reads the answer (201)', async () => {
@@ -93,16 +93,19 @@ describe('getGist and updateGist', () => {
   });
 });
 
-describe('findGistByFile', () => {
-  it('finds the gist with the description and the meta file, and ignores others', async () => {
+describe('findSyncGists and findGistByFile', () => {
+  it('finds the gists with the description and the meta file, oldest first, and ignores others', async () => {
     const gists = setupGistServer();
     gists.seed({ description: 'Something else', files: { [META]: '{}' } });
     gists.seed({ description: GIST_DESCRIPTION, files: { 'notes.txt': 'x' } });
-    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+    const oldest = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+    const newer = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
 
+    const all = await successOf(findSyncGists(testClient(), META, GIST_DESCRIPTION));
     const found = await successOf(findGistByFile(testClient(), META, GIST_DESCRIPTION));
 
-    expect(found?.id).toBe(id);
+    expect(all.map((gist) => gist.id)).toEqual([oldest, newer]);
+    expect(found?.id).toBe(oldest);
   });
 
   it('gives null when there is no such gist, and a 403 as an HTTP error', async () => {
@@ -115,75 +118,28 @@ describe('findGistByFile', () => {
   });
 });
 
-describe('readGistFile', () => {
-  it('uses the content when it is whole', async () => {
-    const gists = setupGistServer();
-    const id = gists.seed({ description: null, files: { [META]: '{"whole":true}' } });
-    const gist = await successOf(getGist(testClient(), id));
-    const file = gist.data.files.get(META);
-    if (file === undefined) {
-      throw new Error('The file is missing.');
-    }
+describe('a file GitHub cut', () => {
+  it('comes back marked truncated, with no raw read anywhere (decision of the fix round)', async () => {
+    const gists = setupGistServer({ truncateAt: 10 });
+    const id = gists.seed({ description: null, files: { [META]: 'x'.repeat(50) } });
 
-    expect(await successOf(readGistFile(file, raw()))).toBe('{"whole":true}');
+    const gist = await successOf(getGist(testClient(), id));
+
+    expect(gist.data.files.get(META)?.truncated).toBe(true);
     expect(gists.calls('GET raw')).toBe(0);
   });
+});
 
-  it('reads a truncated file through its raw URL, never trusting the truncated content', async () => {
-    const gists = setupGistServer({ truncateAt: 10 });
-    const content = JSON.stringify({ body: 'x'.repeat(50) });
-    const id = gists.seed({ description: null, files: { [META]: content } });
-    let authorization: string | null = 'unset';
-    server.events.on('request:start', ({ request }) => {
-      if (request.url.startsWith(TEST_RAW_ORIGIN)) {
-        authorization = request.headers.get('authorization');
-      }
-    });
-    const gist = await successOf(getGist(testClient(), id));
-    const file = gist.data.files.get(META);
-    if (file === undefined) {
-      throw new Error('The file is missing.');
-    }
+describe('deleteGist', () => {
+  it('deletes the gist (204), and gives a 404 as an HTTP error', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
 
-    expect(file.truncated).toBe(true);
-    expect(await successOf(readGistFile(file, raw()))).toBe(content);
-    expect(authorization).toBeNull();
-    server.events.removeAllListeners();
-  });
+    await successOf(deleteGist(testClient(), id));
+    const again = await failureOf(deleteGist(testClient(), id));
 
-  it('refuses a raw URL on another host, and a raw body over the cap', async () => {
-    const file = {
-      filename: META,
-      size: 10,
-      truncated: true,
-      content: null,
-      rawUrl: 'https://evil.example.test/raw/x',
-    };
-    const gists = setupGistServer({ truncateAt: 1 });
-    const id = gists.seed({ description: null, files: { [META]: 'x'.repeat(100) } });
-    const gist = await successOf(getGist(testClient(), id));
-    const big = gist.data.files.get(META);
-    if (big === undefined) {
-      throw new Error('The file is missing.');
-    }
-
-    expect(await failureOf(readGistFile(file, raw()))).toBeInstanceOf(GitHubValidationError);
-    const capped = createRawReader({ origins: [TEST_RAW_ORIGIN], maxBytes: 20 });
-    expect(await failureOf(readGistFile(big, capped))).toBeInstanceOf(GitHubValidationError);
-  });
-
-  it('gives a raw 404 as an HTTP error', async () => {
-    setupGistServer();
-    const file = {
-      filename: META,
-      size: 10,
-      truncated: true,
-      content: null,
-      rawUrl: `${TEST_RAW_ORIGIN}/example-user/gone/raw/1/${META}`,
-    };
-
-    const error = await failureOf(readGistFile(file, raw()));
-
-    expect((error as GitHubHttpError).status).toBe(404);
+    expect(gists.ids()).toEqual([]);
+    expect((again as GitHubHttpError).status).toBe(404);
+    expect(await failureOf(deleteGist(testClient(), '../x'))).toBeInstanceOf(GitHubValidationError);
   });
 });

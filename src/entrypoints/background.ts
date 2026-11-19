@@ -11,6 +11,7 @@ import { createAnnotationHandlers } from '@/features/inject/annotation-handlers'
 import { createInjectHandlers } from '@/features/inject/inject-handlers';
 import { createCaptureHandlers, listenForCaptureCleanup } from '@/features/links/capture';
 import { createForkHandlers } from '@/features/forks/fork-handlers';
+import { gistControl } from '@/features/gist-sync/gist-control';
 import { createGistHandlers } from '@/features/gist-sync/gist-handlers';
 import { createGistScheduler } from '@/features/gist-sync/gist-scheduler';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
@@ -84,7 +85,7 @@ export default defineBackground(() => {
         ...createOwnerHandlers(),
         ...createImportHandlers({ imports }),
         // Phase 8: the Gist sync state, enable (the live check), disable, sync now, conflicts.
-        ...createGistHandlers({ control: gist }),
+        ...createGistHandlers({ control: gistControl(gist) }),
       },
     }),
   );

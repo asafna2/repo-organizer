@@ -43,9 +43,15 @@ export const gistSavedRepoSchema: z.ZodType<GistSavedRepo> = z
 /** The most devices the map keeps; more than any one user syncs. */
 export const MAX_DEVICES = 100;
 
+export const deviceSeenSchema = z.object({ lastSyncedAt: isoDateTimeSchema }).readonly();
+
+/**
+ * The devices map as read: at most ten times MAX_DEVICES entries (more is not a sync gist); the
+ * reader and the writer keep the newest MAX_DEVICES (gist-payload.ts `cappedDevices`).
+ */
 export const devicesSchema: z.ZodType<Readonly<Record<string, DeviceSeen>>> = z
-  .record(z.string().min(1).max(64), z.object({ lastSyncedAt: isoDateTimeSchema }).readonly())
-  .refine((devices) => Object.keys(devices).length <= MAX_DEVICES)
+  .record(z.string().min(1).max(64), deviceSeenSchema)
+  .refine((devices) => Object.keys(devices).length <= MAX_DEVICES * 10)
   .readonly();
 
 export const PART_SCHEMAS: Readonly<Record<PayloadPart, z.ZodType>> = {

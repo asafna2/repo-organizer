@@ -91,7 +91,7 @@ describe('a sync that cannot go on', () => {
   it('never writes over a gist of a newer version', async () => {
     const { server, a, id } = await enabledDevice();
     const metaFile = JSON.parse(server.files(id)?.get(META_FILE) ?? '{}') as object;
-    server.write(id, { [META_FILE]: JSON.stringify({ ...metaFile, schemaVersion: 2 }) });
+    server.write(id, { [META_FILE]: JSON.stringify({ ...metaFile, schemaVersion: 3 }) });
     const patches = server.calls('PATCH /gists/:id');
     await notes(a).save(2, 'Not sent');
 
@@ -123,14 +123,18 @@ describe('a write that fails', () => {
     await enableGistSync(b.deps);
     await notes(b).save(1, 'Changed by B');
     await runGistSync(b.deps);
-    vi.spyOn(a.db.gistBackups, 'put').mockRejectedValue(new Error('Disk full'));
+    const backups = await a.db.gistBackups.count();
+    const stamp = await a.db.meta.get('lastStamp');
+    // T1: the step after the backup and the record writes fails, so a rollback must undo them.
+    vi.spyOn(a.db.noteConflicts, 'bulkPut').mockRejectedValue(new Error('Disk full'));
 
     const outcome = failure(await runGistSync(a.deps));
 
     expect(outcome.error.messageKey).toBe('errors.gist.storage');
     expect(outcome.disabled).toBe(false);
     expect((await notes(a).get(1))?.body).toBe('Keep me');
-    expect(await a.db.gistBackups.count()).toBe(0);
+    expect(await a.db.gistBackups.count()).toBe(backups);
+    expect(await a.db.meta.get('lastStamp')).toEqual(stamp);
   });
 });
 

@@ -1,20 +1,28 @@
-// T8.06 (PRD 3.7, R7, R12; Gate G7 conservative branch, decision of 2026-11-19): the Gist sync.
-// A run of an enabled device makes attempts (gist-run.ts: pull, merge, write here with a backup,
-// push and read back) until one is not raced, at most MAX_ATTEMPTS times. The outcome is recorded
-// in the state row: a success clears the error, notes the stamp high-water mark (local edits after
-// it make the debounce run), the size guard and the folders repaired for a one-time notice; a
-// failure is kept with its i18n key, and one that means the token lacks the Gists permission or
-// the gist is gone or public turns the sync off (gist-errors.ts). Local data is never harmed: a
-// failure before the write changes nothing, and the write is one transaction. Enabling (the live
-// check of the user's button) lives in gist-enable.ts.
+// T8.06 (PRD 3.7, R7, R12; Gate G7 conservative branch, decision of 2026-11-19; fix round): the
+// Gist sync. A run of an enabled device makes attempts (gist-run.ts: pull, merge, write here, push
+// and read back) until one is not raced, at most MAX_ATTEMPTS times, with at most one rolling
+// backup a run. The outcome is recorded in the state row: a success clears the error, notes the
+// stamp mark the merge read (local edits after it make the debounce run, code review M3), the
+// size guard, the far-future stamps it clamped and the folders repaired for a one-time notice. A
+// mass deletion stops before any write and waits for the user's confirmation, which one run uses
+// up (fix round decision 4). A failure is kept with its i18n key; one that means the token lacks
+// the Gists permission or the gist is gone or public turns the sync off (gist-errors.ts). Anything
+// unexpected ends the run the same way, never leaving it "running" (code review M5). Local data is
+// never harmed: a failure before the write changes nothing, and the write is one transaction.
+// Enabling (the live check of the user's button) lives in gist-enable.ts.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { GistState, GistSyncError } from '@/shared/db/gist-types';
-import { metaEntrySchema } from '@/shared/db/schema';
 import { logger as sharedLogger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
-import { RACE_FAILURE, type SyncFailure } from './gist-errors';
+import {
+  MASS_DELETE_FAILURE,
+  RACE_FAILURE,
+  UNEXPECTED_FAILURE,
+  type SyncFailure,
+} from './gist-errors';
 import { attemptSync, nowIso, type AttemptSummary, type GistSyncDeps } from './gist-run';
 import { INITIAL_GIST_STATE, loadGistState, updateGistState } from './gist-state-store';
+import type { MassDeletion } from './mass-delete';
 
 export type { GistSyncDeps } from './gist-run';
 
@@ -40,24 +48,28 @@ export interface RunSummary extends AttemptSummary {
   readonly attempts: number;
 }
 
-async function lastStamp(db: RepoOrganizerDb): Promise<string | null> {
-  const entry = metaEntrySchema.safeParse(await db.meta.get('lastStamp'));
-  return entry.success && entry.data.key === 'lastStamp' ? entry.data.value : null;
-}
+type LoopResult = Result<RunSummary | MassDeletion, SyncFailure>;
 
-async function syncLoop(
-  deps: GistSyncDeps,
-  gistId: string,
-): Promise<Result<RunSummary, SyncFailure>> {
+async function syncLoop(deps: GistSyncDeps, state: GistState): Promise<LoopResult> {
   const { deviceId } = await deps.meta.forWrite();
+  let backedUp = false;
   for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts += 1) {
-    const result = await attemptSync(deps, gistId, deviceId);
+    const plan = {
+      last: attempts === MAX_ATTEMPTS,
+      backedUp,
+      allowMassDelete: state.allowMassDelete,
+    };
+    const result = await attemptSync(deps, state.gistId ?? '', { deviceId, plan });
     if (!result.success) {
       return result;
     }
-    if (result.data !== 'raced') {
-      return ok({ ...result.data, attempts });
+    if (result.data.kind === 'done') {
+      return ok({ ...result.data.summary, attempts });
     }
+    if (result.data.kind === 'mass-delete') {
+      return ok(result.data.found);
+    }
+    backedUp = result.data.backedUp;
   }
   return err(RACE_FAILURE);
 }
@@ -77,23 +89,36 @@ export async function recordFailure(
   return { status: 'failed', error, disabled: failure.disable };
 }
 
-/** Keeps the success in the state row, with the repair notice and the size guard. */
+async function recordMassDeletion(
+  deps: GistSyncDeps,
+  found: MassDeletion,
+): Promise<GistSyncOutcome> {
+  const at = nowIso(deps.clock);
+  await updateGistState(deps.db, (state) => ({
+    ...state,
+    massDelete: { collection: found.collection, count: found.count, at },
+  }));
+  return recordFailure(deps, MASS_DELETE_FAILURE);
+}
+
+/** Keeps the success in the state row, with the notices and the size guard. */
 export async function recordSuccess(
   deps: GistSyncDeps,
   summary: RunSummary,
 ): Promise<GistSyncOutcome> {
   const at = nowIso(deps.clock);
-  const syncedStamp = await lastStamp(deps.db);
-  const { repairs, skipped } = summary;
+  const { repairs, skipped, clamped } = summary;
   await updateGistState(deps.db, (state): GistState => ({
     ...state,
     // A run the user turned off meanwhile stays off.
     phase: state.enabled ? 'idle' : 'off',
     lastSyncedAt: at,
     lastError: null,
-    syncedStamp,
+    syncedStamp: summary.syncedStamp,
     nearLimit: summary.nearLimit,
     skippedRecords: skipped,
+    clampedRecords: clamped,
+    massDelete: null,
     repairNotice:
       repairs === 0
         ? state.repairNotice
@@ -103,11 +128,20 @@ export async function recordSuccess(
   if (repairs > 0) {
     log.info('Gist sync repaired the folder tree.', { repairs });
   }
-  if (skipped > 0) {
-    log.warn('Gist sync skipped records that failed their schema.', { skipped });
+  if (skipped + clamped > 0) {
+    log.warn('Gist sync kept aside or clamped records of the gist.', { skipped, clamped });
   }
   const { pushed, written, conflicts, attempts } = summary;
   return { status: 'synced', pushed, written, conflicts, repairs, attempts };
+}
+
+/** The loop, with anything unexpected turned into a failure (code review M5). */
+export async function guardedLoop(deps: GistSyncDeps, state: GistState): Promise<LoopResult> {
+  try {
+    return await syncLoop(deps, state);
+  } catch {
+    return err(UNEXPECTED_FAILURE);
+  }
 }
 
 /** One sync of an enabled device; `off` when the user has not turned it on. */
@@ -116,15 +150,26 @@ export async function runGistSync(deps: GistSyncDeps): Promise<GistSyncOutcome> 
   if (!state.enabled || state.gistId === null) {
     return { status: 'off' };
   }
-  const { gistId } = state;
   const attemptAt = nowIso(deps.clock);
+  // One run uses up the user's confirmation of a mass deletion, whatever its outcome.
   await updateGistState(deps.db, (current) => ({
     ...current,
     phase: 'running',
     lastAttemptAt: attemptAt,
+    allowMassDelete: false,
   }));
-  const result = await syncLoop(deps, gistId);
-  return result.success ? recordSuccess(deps, result.data) : recordFailure(deps, result.error);
+  const result = await guardedLoop(deps, state);
+  if (!result.success) {
+    return recordFailure(deps, result.error);
+  }
+  return 'collection' in result.data
+    ? recordMassDeletion(deps, result.data)
+    : recordSuccess(deps, result.data);
+}
+
+/** Lets the next run end as many local records as the guard stopped (one run only). */
+export async function allowMassDeletion(db: RepoOrganizerDb): Promise<void> {
+  await updateGistState(db, (state) => ({ ...state, allowMassDelete: true }));
 }
 
 /** Turns the sync off; the gist stays on GitHub, and turning on again finds it. */

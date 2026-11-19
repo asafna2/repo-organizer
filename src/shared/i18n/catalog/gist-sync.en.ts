@@ -25,8 +25,24 @@ export const gistSyncEn = {
   'errors.gist.off': 'Gist sync is off.',
   'errors.gist.busy': 'A Gist sync is already running.',
   'errors.gist.conflictNotFound': 'This conflict copy is no longer here.',
+  'errors.gist.fileCut':
+    'GitHub sent part of the gist data cut short, so it could not be read. Nothing was changed on this device.',
+  'errors.gist.massDelete':
+    'This sync would delete many of your items on this device. Nothing was changed: open the dashboard and confirm to let it run once.',
+  'errors.gist.unexpected':
+    'Gist sync stopped on an unexpected error. Nothing was changed on this device.',
+  'errors.gist.noGist': 'There is no sync gist to delete.',
   'gist.warning.secretNotPrivate':
-    'A secret gist is not private: anyone who has its address can read it, with your tags, notes, folders and links, including share links that anyone with the link can open. Names of private repositories are never written to it.',
+    'A secret gist is not private: anyone who has its address can read it. That includes your notes, tag names, folder names and descriptions, and your links with their titles, including share links that anyone with the link can open. GitHub also keeps every earlier version of the gist until you delete it. Names of private repositories, links to them and private GitHub Lists are never written to it.',
+  'gist.notice.clamped': {
+    one: '1 item in the gist had a date far in the future; it was set to now.',
+    other: '{count} items in the gist had a date far in the future; they were set to now.',
+  },
+  'gist.notice.duplicates': {
+    one: 'Another sync gist was found on your account; this device syncs with the oldest.',
+    other:
+      '{count} other sync gists were found on your account; this device syncs with the oldest.',
+  },
   'gist.notice.treeRepaired': {
     one: 'Sync fixed 1 folder whose place no longer fit the tree.',
     other: 'Sync fixed {count} folders whose place no longer fit the tree.',
