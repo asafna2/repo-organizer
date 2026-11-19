@@ -15,6 +15,7 @@ import { createFolderStore } from '@/features/folders/folder-store';
 import { createLinkStore } from '@/features/links/link-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { createImportBatchStore } from '@/features/owners/import-batch-store';
+import { GIST_DESCRIPTION } from '@/features/github-api/gist-api';
 import { deleteSyncGist, enableGistSync } from './gist-enable';
 import { isListMarker } from './gist-privacy';
 import { loadGistState } from './gist-state-store';
@@ -211,5 +212,22 @@ describe('deleting the gist (security review L5)', () => {
     expect(server.ids()).toEqual([]);
     expect((await loadGistState(a.db)).enabled).toBe(false);
     expect((await notes(a).get(1))?.body).toBe('Stays here');
+  });
+
+  it('deletes every sync gist, and counts one already gone as deleted (re-review N12)', async () => {
+    const { server, a, id } = await pair();
+    const files = Object.fromEntries(server.files(id) ?? new Map<string, string>());
+    const other = server.seed({ description: GIST_DESCRIPTION, files });
+    const unrelated = server.seed({ description: 'Mine', files: { 'a.txt': 'x' } });
+    server.remove(id);
+
+    const deleted = await deleteSyncGist(a.deps);
+    const again = await deleteSyncGist(a.deps);
+
+    expect(deleted.success).toBe(true);
+    expect(server.ids()).toEqual([unrelated]);
+    expect(server.ids()).not.toContain(other);
+    expect((await loadGistState(a.db)).enabled).toBe(false);
+    expect(again.success ? null : again.error.messageKey).toBe('errors.gist.noGist');
   });
 });

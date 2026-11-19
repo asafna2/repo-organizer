@@ -6,8 +6,8 @@
 // count of the others is kept for a notice). A public one is refused. When one is found, the
 // device syncs with it (a full run: pull, merge, push, read back); when none is found, a secret
 // gist is created with this device's data, read back and checked by its write id. Any failure,
-// an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist` deletes the
-// gist on GitHub (with its revision history, security review L5) and turns the sync off.
+// an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist` deletes every
+// sync gist on GitHub (with its revision history, security review L5) and turns the sync off.
 import {
   GIST_DESCRIPTION,
   createGist,
@@ -23,6 +23,7 @@ import {
   UNEXPECTED_FAILURE,
   VERIFY_FAILURE,
   apiFailure,
+  isNotFound,
   payloadFailure,
   type SyncFailure,
 } from './gist-errors';
@@ -151,20 +152,28 @@ export async function enableGistSync(deps: GistSyncDeps): Promise<GistSyncOutcom
   }
 }
 
-/** Deletes the sync gist on GitHub, and turns the sync off; local data stays as it is. */
+/**
+ * Deletes every sync gist on GitHub (re-review N12: the one this device uses and any other the
+ * account holds), and turns the sync off; local data stays as it is. A gist already gone (404)
+ * counts as deleted; any other failure stops with the state unchanged, so a retry is safe.
+ */
 export async function deleteSyncGist(deps: GistSyncDeps): Promise<Result<void, SyncFailure>> {
   const state = await loadGistState(deps.db);
-  const found =
-    state.gistId === null ? await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION) : null;
-  const id = state.gistId ?? (found?.success === true ? found.data[0]?.id : undefined);
-  if (id === undefined) {
-    return found?.success === false
-      ? err(apiFailure(found.error))
-      : err({ code: 'no-gist', messageKey: 'errors.gist.noGist', disable: false });
+  const found = await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION);
+  if (!found.success) {
+    return err(apiFailure(found.error));
   }
-  const deleted = await deleteGist(deps.client, id);
-  if (!deleted.success) {
-    return err(apiFailure(deleted.error));
+  const ids = [...new Set([...found.data.map((gist) => gist.id), state.gistId ?? ''])].filter(
+    (id) => id !== '',
+  );
+  if (found.data.length === 0 && !state.enabled) {
+    return err({ code: 'no-gist', messageKey: 'errors.gist.noGist', disable: false });
+  }
+  for (const id of ids) {
+    const deleted = await deleteGist(deps.client, id);
+    if (!deleted.success && !isNotFound(deleted.error)) {
+      return err(apiFailure(deleted.error));
+    }
   }
   await disableGistSync(deps.db);
   await clearNoteBases(deps.db);
