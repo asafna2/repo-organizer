@@ -1,0 +1,146 @@
+// T8.06 (PRD 3.7, decision of 2026-11-19): a failed sync never harms the local database. A gist
+// deleted on GitHub, or a token without the Gists permission (401, 403, 404), turns the sync off
+// with a clear message; a network failure or a server error leaves it on for the next try; a gist
+// written by a newer version is never written over. Both sides editing one note keep the losing
+// text as a conflict copy, and a tree repair is kept for a one-time notice.
+import { describe, expect, it } from 'vitest';
+import { setupGistServer } from '../../../tests/support/gist-server';
+import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
+import { createFolderStore } from '@/features/folders/folder-store';
+import { createNoteStore } from '@/features/notes/note-store';
+import { META_FILE } from './gist-payload';
+import { loadGistState } from './gist-state-store';
+import { enableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
+
+function notes(device: TestDevice) {
+  return createNoteStore(device.db, { meta: device.deps.meta });
+}
+
+function failure(outcome: GistSyncOutcome) {
+  if (outcome.status !== 'failed') {
+    throw new Error(`Expected a failure, got ${outcome.status}`);
+  }
+  return outcome;
+}
+
+async function enabledDevice() {
+  const server = setupGistServer();
+  const a = testDevice('device-a');
+  await notes(a).save(1, 'Keep me');
+  await enableGistSync(a.deps);
+  const [id = ''] = server.ids();
+  return { server, a, id };
+}
+
+describe('a sync that cannot go on', () => {
+  it('turns off in order when the gist was deleted, and leaves local data alone', async () => {
+    const { server, a, id } = await enabledDevice();
+    server.remove(id);
+
+    const outcome = failure(await runGistSync(a.deps));
+    const state = await loadGistState(a.db);
+
+    expect(outcome.error.messageKey).toBe('errors.gist.deleted');
+    expect(outcome.disabled).toBe(true);
+    expect(state).toMatchObject({ enabled: false, phase: 'off' });
+    expect(state.lastError?.messageKey).toBe('errors.gist.deleted');
+    expect((await notes(a).get(1))?.body).toBe('Keep me');
+  });
+
+  it.each([401, 403])('turns off and asks for the Gists permission on %i', async (status) => {
+    const { server, a } = await enabledDevice();
+    server.failWith(status);
+
+    const outcome = failure(await runGistSync(a.deps));
+
+    expect(outcome.error.messageKey).toBe('errors.gist.permission');
+    expect((await loadGistState(a.db)).enabled).toBe(false);
+  });
+
+  it('asks for the Gists permission when even the gist list answers 404', async () => {
+    const { server, a } = await enabledDevice();
+    server.failWith(404);
+
+    expect(failure(await runGistSync(a.deps)).error.messageKey).toBe('errors.gist.permission');
+  });
+
+  it('never turns on, and makes no gist, when the token lacks the permission', async () => {
+    const server = setupGistServer();
+    const a = testDevice('device-a');
+    server.failWith(403);
+
+    const outcome = failure(await enableGistSync(a.deps));
+
+    expect(outcome.error.messageKey).toBe('errors.gist.permission');
+    expect(server.calls('POST /gists')).toBe(0);
+    expect((await loadGistState(a.db)).enabled).toBe(false);
+  });
+
+  it('stays on after a server error, for the next try', async () => {
+    const { server, a } = await enabledDevice();
+    server.failWith(502);
+
+    const outcome = failure(await runGistSync(a.deps));
+
+    expect(outcome.disabled).toBe(false);
+    expect(outcome.error.messageKey).toBe('errors.github.http');
+    expect(await loadGistState(a.db)).toMatchObject({ enabled: true, phase: 'error' });
+  });
+
+  it('never writes over a gist of a newer version', async () => {
+    const { server, a, id } = await enabledDevice();
+    const metaFile = JSON.parse(server.files(id)?.get(META_FILE) ?? '{}') as object;
+    server.write(id, { [META_FILE]: JSON.stringify({ ...metaFile, schemaVersion: 2 }) });
+    const patches = server.calls('PATCH /gists/:id');
+    await notes(a).save(2, 'Not sent');
+
+    const outcome = failure(await runGistSync(a.deps));
+
+    expect(outcome.error.messageKey).toBe('errors.gist.futureVersion');
+    expect(server.calls('PATCH /gists/:id')).toBe(patches);
+    expect((await notes(a).get(2))?.body).toBe('Not sent');
+  });
+});
+
+describe('what a merge keeps for the user', () => {
+  it('keeps the losing text of a note both devices edited as a conflict copy', async () => {
+    const { a } = await enabledDevice();
+    const b = testDevice('device-b');
+    await enableGistSync(b.deps);
+    await notes(a).save(1, 'Edited on A');
+    b.clock.advance(60_000);
+    await notes(b).save(1, 'Edited on B');
+    await runGistSync(a.deps);
+
+    await runGistSync(b.deps);
+    await runGistSync(a.deps);
+    const copies = [
+      ...(await a.db.noteConflicts.toArray()),
+      ...(await b.db.noteConflicts.toArray()),
+    ];
+
+    expect((await notes(a).get(1))?.body).toBe('Edited on B');
+    expect((await notes(b).get(1))?.body).toBe('Edited on B');
+    expect(copies.map((copy) => copy.body)).toEqual(['Edited on A']);
+  });
+
+  it('keeps a notice of the folders a merge repaired', async () => {
+    const { a } = await enabledDevice();
+    const b = testDevice('device-b');
+    const foldersA = createFolderStore(a.db, { meta: a.deps.meta });
+    const parent = await foldersA.create({ name: 'Parent', parentId: null });
+    const parentId = parent.success ? parent.data.id : '';
+    await runGistSync(a.deps);
+    await enableGistSync(b.deps);
+    const foldersB = createFolderStore(b.db, { meta: b.deps.meta });
+    await foldersB.create({ name: 'Child', parentId });
+    await foldersA.remove(parentId);
+    await runGistSync(a.deps);
+
+    await runGistSync(b.deps);
+    const state = await loadGistState(b.db);
+
+    expect(state.repairNotice?.count).toBeGreaterThanOrEqual(1);
+    expect((await b.db.folders.toArray()).find((f) => f.name === 'Child')?.parentId).toBeNull();
+  });
+});

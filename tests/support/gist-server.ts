@@ -39,8 +39,11 @@ export interface GistServer {
   readonly remove: (id: string) => void;
   /** Every gist request answers this status until cleared (null). */
   readonly failWith: (status: number | null) => void;
-  /** Runs before the next PATCH is applied (a race with another device). */
-  readonly beforeNextPatch: (run: () => void) => void;
+  /**
+   * Runs `run` with the request's number (1 first) before each request of `kind` is answered, so a
+   * test can write as another device in between (a race); null removes it.
+   */
+  readonly onRequest: (kind: string, run: ((count: number) => void) | null) => void;
   /** How many requests of each kind were made, for example `PATCH /gists/:id`. */
   readonly calls: (kind: string) => number;
 }
@@ -74,11 +77,13 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
   let next = 1;
   let clockTick = 0;
   let failure: number | null = null;
-  let racer: (() => void) | null = null;
+  let hooks: ReadonlyMap<string, (count: number) => void> = new Map();
   let counts: ReadonlyMap<string, number> = new Map();
 
   const count = (kind: string) => {
-    counts = new Map([...counts, [kind, (counts.get(kind) ?? 0) + 1]]);
+    const made = (counts.get(kind) ?? 0) + 1;
+    counts = new Map([...counts, [kind, made]]);
+    hooks.get(kind)?.(made);
   };
   const tick = () => {
     clockTick += 1;
@@ -160,9 +165,6 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
       if (refused !== null) {
         return refused;
       }
-      const run = racer;
-      racer = null;
-      run?.();
       const gist = gists.get(String(params.id));
       if (gist === undefined) {
         return HttpResponse.json({ message: 'Not Found' }, { status: 404 });
@@ -204,8 +206,11 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
     failWith: (status) => {
       failure = status;
     },
-    beforeNextPatch: (run) => {
-      racer = run;
+    onRequest: (kind, run) => {
+      hooks = new Map([
+        ...[...hooks].filter(([key]) => key !== kind),
+        ...(run === null ? [] : [[kind, run] as const]),
+      ]);
     },
     calls: (kind) => counts.get(kind) ?? 0,
   };
