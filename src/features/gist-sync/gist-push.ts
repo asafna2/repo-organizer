@@ -6,7 +6,13 @@
 // means another device wrote, and the caller merges again. The write changes only the files that
 // differ and deletes payload parts no longer used; then the gist is read back, and the meta file
 // must carry this write's id (else another write won, and the caller merges again).
-import { updateGist, type GistFileWrites } from '@/features/github-api/gist-api';
+import {
+  readGistFile,
+  updateGist,
+  type Gist,
+  type GistFileWrites,
+  type RawReader,
+} from '@/features/github-api/gist-api';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import type { Repo } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
@@ -62,37 +68,57 @@ function fileWrites(pulled: Pulled, built: PayloadFiles): GistFileWrites {
   ]);
 }
 
-function writeIdOf(text: string | null | undefined): string | null {
+/** The write id in the gist's meta file (read whole, raw when GitHub cut it); else null. */
+async function metaWriteId(gist: Gist, raw: RawReader): Promise<string | null> {
+  const meta = gist.files.get(META_FILE);
+  const text = meta === undefined ? null : await readGistFile(meta, raw);
+  if (text === null || !text.success) {
+    return null;
+  }
   try {
-    const value = JSON.parse(text ?? 'null') as { readonly writeId?: unknown } | null;
+    const value = JSON.parse(text.data) as { readonly writeId?: unknown } | null;
     return typeof value?.writeId === 'string' ? value.writeId : null;
   } catch {
     return null;
   }
 }
 
-/** Sends the merged data; see the file comment. */
-export async function pushMerged(
+/**
+ * The gist as it is now, or `moved` when another write landed since the pull. `updated_at` has
+ * a precision of one second, so the meta file's write id tells two writes apart too.
+ */
+async function hasMoved(
   client: GitHubClient,
-  input: PushInput,
-): Promise<Result<PushOutcome, SyncFailure>> {
-  const { pulled, header } = input;
-  const now = Date.parse(header.writtenAt);
-  const devices = { ...input.final.devices, [header.deviceId]: { lastSyncedAt: header.writtenAt } };
-  const data = { ...withLocalPrivacy(input.final, input.rows), devices };
-  const built = buildPayload(data, header);
-  if (!built.success) {
-    return err(payloadFailure(built.error));
-  }
-  if (!needsPush(pulled, built.data, header.deviceId, now)) {
-    return ok({ status: 'unchanged', nearLimit: built.data.nearLimit });
-  }
+  raw: RawReader,
+  pulled: Pulled,
+): Promise<Result<boolean, SyncFailure>> {
   const check = await fetchGist(client, pulled.gist.id);
   if (!check.success) {
     return check;
   }
-  if (check.data.updatedAt !== pulled.gist.updatedAt) {
-    return ok({ status: 'raced' });
+  const sameTime = check.data.updatedAt === pulled.gist.updatedAt;
+  return ok(!sameTime || (await metaWriteId(check.data, raw)) !== pulled.payload.meta.writeId);
+}
+
+/** Sends the merged data; see the file comment. */
+export async function pushMerged(
+  client: GitHubClient,
+  raw: RawReader,
+  input: PushInput,
+): Promise<Result<PushOutcome, SyncFailure>> {
+  const { pulled, header } = input;
+  const devices = { ...input.final.devices, [header.deviceId]: { lastSyncedAt: header.writtenAt } };
+  const built = buildPayload({ ...withLocalPrivacy(input.final, input.rows), devices }, header);
+  if (!built.success) {
+    return err(payloadFailure(built.error));
+  }
+  const { nearLimit } = built.data;
+  if (!needsPush(pulled, built.data, header.deviceId, Date.parse(header.writtenAt))) {
+    return ok({ status: 'unchanged', nearLimit });
+  }
+  const moved = await hasMoved(client, raw, pulled);
+  if (!moved.success || moved.data) {
+    return moved.success ? ok({ status: 'raced' }) : moved;
   }
   const written = await updateGist(client, pulled.gist.id, fileWrites(pulled, built.data));
   if (!written.success) {
@@ -102,7 +128,6 @@ export async function pushMerged(
   if (!back.success) {
     return back;
   }
-  const meta = back.data.files.get(META_FILE);
-  const ours = writeIdOf(meta?.truncated === true ? null : meta?.content) === header.writeId;
-  return ok(ours ? { status: 'pushed', nearLimit: built.data.nearLimit } : { status: 'raced' });
+  const ours = (await metaWriteId(back.data, raw)) === header.writeId;
+  return ok(ours ? { status: 'pushed', nearLimit } : { status: 'raced' });
 }

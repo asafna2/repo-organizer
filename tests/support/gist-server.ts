@@ -22,6 +22,8 @@ export interface GistServerOptions {
   readonly truncateAt?: number;
   /** The first `updated_at`; every write moves it on by one second. */
   readonly start?: number;
+  /** `updated_at` never moves, as for writes within one second (it has a one-second precision). */
+  readonly sameSecond?: boolean;
 }
 
 export interface GistServer {
@@ -89,8 +91,9 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
     clockTick += 1;
     return clockTick;
   };
+  const step = options.sameSecond === true ? 0 : 1000;
   const updatedAt = (version: number) =>
-    new Date(start + version * 1000).toISOString().replace('.000', '');
+    new Date(start + version * step).toISOString().replace('.000', '');
   const put = (gist: StoredGist) => {
     gists = new Map([...gists, [gist.id, gist]]);
   };

@@ -6,7 +6,13 @@
 // link, a tag of a wrong shape) is skipped and counted, and fields outside the schema are dropped.
 import { describe, expect, it } from 'vitest';
 import { at, data, link, meta, note, saved, tag } from '../../../tests/support/sync-data';
-import { GIST_FILE_TARGET_BYTES, GIST_PAYLOAD_MAX_BYTES } from './gist-files';
+import { GIST_MAX_BODY_BYTES } from '@/features/github-api/gist-api';
+import {
+  GIST_ANSWER_HEADROOM,
+  GIST_FILE_TARGET_BYTES,
+  GIST_PAYLOAD_MAX_BYTES,
+  utf8Bytes,
+} from './gist-files';
 import { META_FILE, buildPayload, parsePayload, type PayloadHeader } from './gist-payload';
 import type { SyncData } from './sync-data';
 
@@ -111,6 +117,20 @@ describe('buildPayload', () => {
     expect(text).not.toContain('fake_token_for_tests_0001');
     expect(text).not.toContain('Private stuff');
     expect(text).not.toMatch(/stargazers|topics|undoLog|settings|outbox/u);
+  });
+
+  it('allows only payloads whose gist answer the client can read back', () => {
+    const notes = Array.from({ length: 40 }, (_, index) =>
+      note(index + 1, `"${'quoted'.repeat(50)}" \\ "עברית"`.repeat(20), meta(1)),
+    );
+    const built = buildPayload(data({ notes }), HEADER);
+    const files = built.success ? Object.values(built.data.files) : [];
+    const plain = files.reduce((sum, text) => sum + utf8Bytes(text), 0);
+    // GitHub sends each content inside a JSON answer: quotes and backslashes are escaped.
+    const answer = utf8Bytes(JSON.stringify(files));
+
+    expect(GIST_PAYLOAD_MAX_BYTES * GIST_ANSWER_HEADROOM).toBeLessThanOrEqual(GIST_MAX_BODY_BYTES);
+    expect(answer / plain).toBeLessThan(GIST_ANSWER_HEADROOM);
   });
 });
 

@@ -4,7 +4,11 @@
 // and reads back; when another device wrote in between, it merges again, at most three times. A
 // file GitHub cut is read through its raw URL.
 import { describe, expect, it } from 'vitest';
-import { setupGistServer, type GistServer } from '../../../tests/support/gist-server';
+import {
+  setupGistServer,
+  type GistServer,
+  type GistServerOptions,
+} from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { meta, note } from '../../../tests/support/sync-data';
 import type { Note } from '@/shared/db/types';
@@ -43,8 +47,8 @@ function synced(outcome: GistSyncOutcome) {
   return outcome;
 }
 
-async function enabledPair() {
-  const server = setupGistServer();
+async function enabledPair(options: GistServerOptions = {}) {
+  const server = setupGistServer(options);
   const a = testDevice('device-a');
   const b = testDevice('device-b');
   await notes(a).save(1, 'From A');
@@ -143,6 +147,23 @@ describe('runGistSync', () => {
     expect((await notes(a).get(4))?.body).toBe('C edits');
     expect(stored).toContain('C edits');
     expect(stored).toContain('A edits');
+  });
+
+  it('sees another write within the same second by its write id', async () => {
+    const { server, a } = await enabledPair({ sameSecond: true });
+    const [id = ''] = server.ids();
+    await notes(a).save(3, 'A edits');
+    const before = server.calls('GET /gists/:id');
+    server.onRequest('GET /gists/:id', (count) => {
+      if (count === before + 2) {
+        writeAsOtherDevice(server, id, note(4, 'C edits', meta(11, 'device-c')));
+      }
+    });
+
+    const outcome = synced(await runGistSync(a.deps));
+
+    expect(outcome.attempts).toBe(2);
+    expect(server.files(id)?.get('repo-organizer.notes.json')).toContain('C edits');
   });
 
   it('gives up after three tries when the gist keeps changing, and stays on', async () => {

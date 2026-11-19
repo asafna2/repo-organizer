@@ -3,12 +3,18 @@
 // GIST_FILE_TARGET_BYTES goes on in parts `repo-organizer.<entity>.2.json`, `.3.json`, ...: GitHub
 // sends a file's content inline only up to about 1 MB and cuts larger ones (`truncated`), so parts
 // under that size come back whole and the raw URL is a fallback only. The size guard: a payload
-// over GIST_PAYLOAD_MAX_BYTES (the import's limit) or GIST_MAX_FILES files is refused before
-// anything is written, and one past 80% of it is reported, so the screen can warn in time.
+// over GIST_PAYLOAD_MAX_BYTES or GIST_MAX_FILES files is refused before anything is written, and
+// one past 80% of it is reported, so the screen can warn in time. The limit is derived from what
+// a gist answer may hold (GIST_MAX_BODY_BYTES): GitHub sends every file's content inside one JSON
+// answer, escaped (every quote and backslash doubles; UTF-8 text is sent as it is), so the limit
+// keeps 2.5 times headroom and every gist a device writes can be read back.
+import { GIST_MAX_BODY_BYTES } from '@/features/github-api/gist-api';
 import type { PayloadPart } from './gist-payload';
 
 export const GIST_FILE_TARGET_BYTES = 800 * 1024;
-export const GIST_PAYLOAD_MAX_BYTES = 32 * 1024 * 1024;
+/** How much larger a gist answer may be than the payload in it (JSON escaping, metadata). */
+export const GIST_ANSWER_HEADROOM = 2.5;
+export const GIST_PAYLOAD_MAX_BYTES = Math.floor(GIST_MAX_BODY_BYTES / GIST_ANSWER_HEADROOM);
 export const GIST_PAYLOAD_WARN_BYTES = Math.floor(GIST_PAYLOAD_MAX_BYTES * 0.8);
 /** GitHub lists at most 300 files of a gist in one answer; stay well below. */
 export const GIST_MAX_FILES = 200;

@@ -112,7 +112,7 @@ export async function attemptSync(
   const { merged, applied } = here.data;
   const rows = await readRepoRows(deps.db, referencedIds(applied.final));
   const header = payloadHeader(deps, deviceId);
-  const pushed = await pushMerged(deps.client, {
+  const pushed = await pushMerged(deps.client, deps.raw, {
     pulled: pulled.data,
     final: applied.final,
     header,
