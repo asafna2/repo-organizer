@@ -1,0 +1,62 @@
+// Zod schemas of the sync payload (PRD 3.7, T8.03): every record passes the schema its store
+// writes with, so the payload holds no field outside them (no token, settings or GitHub metadata
+// can ride along), and a link passes the one link schema of every boundary (R21: http and https
+// only). Repository references and saved repositories have their own schemas: their `fullName`
+// may be null, for a private repository. The devices map is capped.
+import { z } from 'zod';
+import { folderItemRecordSchema, folderRecordSchema } from '@/features/folders/folder-schema';
+import { followUpRecordSchema } from '@/features/follow-ups/follow-up-schema';
+import { linkRecordSchema } from '@/features/links/link-schema';
+import {
+  fullNameSchema,
+  importBatchRecordSchema,
+  isoDateTimeSchema,
+  noteRecordSchema,
+  recordIdSchema,
+  repoIdSchema,
+  repoTagRecordSchema,
+  syncMetaShape,
+  tagRecordSchema,
+} from '@/shared/db/user-schema';
+import type { PayloadPart } from './gist-payload';
+import type { DeviceSeen, GistRepoRef, GistSavedRepo } from './sync-data';
+
+export const gistRepoRefSchema: z.ZodType<GistRepoRef> = z
+  .object({
+    id: repoIdSchema,
+    nodeId: z.string().min(1).max(100).nullable(),
+    fullName: fullNameSchema.nullable(),
+  })
+  .readonly();
+
+export const gistSavedRepoSchema: z.ZodType<GistSavedRepo> = z
+  .object({
+    repoId: repoIdSchema,
+    nodeId: z.string().min(1).max(100).nullable(),
+    fullName: fullNameSchema.nullable(),
+    savedAt: isoDateTimeSchema,
+    importBatchId: recordIdSchema.nullable(),
+    ...syncMetaShape,
+  })
+  .readonly();
+
+/** The most devices the map keeps; more than any one user syncs. */
+export const MAX_DEVICES = 100;
+
+export const devicesSchema: z.ZodType<Readonly<Record<string, DeviceSeen>>> = z
+  .record(z.string().min(1).max(64), z.object({ lastSyncedAt: isoDateTimeSchema }).readonly())
+  .refine((devices) => Object.keys(devices).length <= MAX_DEVICES)
+  .readonly();
+
+export const PART_SCHEMAS: Readonly<Record<PayloadPart, z.ZodType>> = {
+  repoRefs: gistRepoRefSchema,
+  tags: tagRecordSchema,
+  repoTags: repoTagRecordSchema,
+  notes: noteRecordSchema,
+  followUps: followUpRecordSchema,
+  folders: folderRecordSchema,
+  folderItems: folderItemRecordSchema,
+  links: linkRecordSchema,
+  savedRepos: gistSavedRepoSchema,
+  importBatches: importBatchRecordSchema,
+};

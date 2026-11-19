@@ -91,14 +91,19 @@ describe('the same tag name on two devices (PRD 3.7)', () => {
 
     const result = mergeSyncData(a, b);
 
-    expect(result.data.tags.map((t) => t.id)).toEqual(['t1']);
+    const live = (records: readonly { readonly deletedAt: string | null }[]) =>
+      records.map((record) => record.deletedAt === null);
+    expect(result.data.tags.map((t) => t.id)).toEqual(['t1', 't2']);
+    expect(live(result.data.tags)).toEqual([true, false]);
     expect(result.data.repoTags.map((t) => `${String(t.repoId)}:${t.tagId}`)).toEqual([
       '7:t1',
+      '7:t2',
       '8:t1',
     ]);
-    expect(result.removed.tags).toEqual(['t2']);
-    expect(result.removed.repoTags).toEqual(['7:t2']);
-    expect(result.derived.repoTags).toEqual(['7:t1']);
+    expect(live(result.data.repoTags)).toEqual([true, false, true]);
+    expect(result.derived.tags).toEqual(['t2']);
+    expect(result.derived.repoTags).toEqual(['7:t1', '7:t2']);
+    expect(Object.values(result.removed).flat()).toEqual([]);
   });
 
   it('keeps a live tag over a smaller deleted one of the same name', () => {
@@ -107,7 +112,10 @@ describe('the same tag name on two devices (PRD 3.7)', () => {
 
     const merged = mergeSyncData(a, b).data;
 
-    expect(merged.tags.map((t) => [t.id, t.deletedAt])).toEqual([['t2', null]]);
+    expect(merged.tags.map((t) => [t.id, t.deletedAt])).toEqual([
+      ['t1', at(3)],
+      ['t2', null],
+    ]);
   });
 
   it('ends a live tagging whose tag was deleted, and drops one whose tag is missing', () => {

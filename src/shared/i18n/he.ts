@@ -21,6 +21,7 @@ import { injectUiHe } from './catalog/inject-ui.he';
 import { captureUiHe } from './catalog/capture-ui.he';
 import { forksHe } from './catalog/forks.he';
 import { popupBootHe } from './catalog/popup-boot.he';
+import { gistSyncHe } from './catalog/gist-sync.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -46,4 +47,5 @@ export const he: Messages = {
   ...captureUiHe,
   ...forksHe,
   ...popupBootHe,
+  ...gistSyncHe,
 };
