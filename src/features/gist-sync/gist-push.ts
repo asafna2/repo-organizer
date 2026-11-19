@@ -11,9 +11,11 @@
 // 2. the gist is read again: when its meta file is no longer the one pulled, another device
 //    wrote; this write's parts are deleted and the caller merges again;
 // 3. a second PATCH writes the meta file that names the new parts;
-// 4. the gist is read back and parsed whole: it must carry this write's id and read cleanly.
-// A reader therefore always finds a meta file whose parts are all there, unless a cleanup removed
-// them, which only happens to parts of a meta file replaced at least half an hour before.
+// 4. the gist is read back and parsed whole: it must carry this write's id and read cleanly;
+//    then one more PATCH deletes the parts the replaced meta file named.
+// A gist answer carries the meta file and its parts together, so a reader always finds a meta
+// file whose parts are all there; only orphans (parts of a write that lost its race and could not
+// clean up) wait for the age rule.
 import { updateGist, type Gist, type GistFileWrites } from '@/features/github-api/gist-api';
 import type { GitHubClient } from '@/features/github-api/http-client';
 import { err, ok, type Result } from '@/shared/result';
@@ -124,6 +126,9 @@ export async function pushMerged(
   }
   const back = await pullGist(client, pulled.gist.id);
   if (back.success && back.data.payload.meta.writeId === header.writeId) {
+    // The read-back shows this write: the parts the pulled meta named are named by nothing now.
+    const replaced = [...named].filter((name) => !(name in built.data.parts));
+    await patch(client, pulled.gist.id, deletions(replaced));
     return ok({ status: 'pushed', nearLimit });
   }
   if (back.success) {

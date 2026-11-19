@@ -133,13 +133,35 @@ describe('the Gist sync messages', () => {
       }),
     });
     const app = router(gist);
+    const nothing = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
+    await saveGistState(testDb(), {
+      ...INITIAL_GIST_STATE,
+      enabled: true,
+      gistId: 'abc123',
+      massDelete: { collection: 'notes', count: 60, at: at(1) },
+    });
 
     const refused = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', {});
     const answer = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
 
+    expect(nothing).toEqual({ success: false, error: 'errors.gist.nothingToConfirm' });
     expect(refused).toEqual({ success: false, error: 'errors.messaging.invalid' });
     expect(answer).toMatchObject({ success: true, data: { outcome: SYNCED } });
     expect(gist.runNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the confirmation when no run could use it', async () => {
+    const gist = control({ runNow: vi.fn(() => Promise.resolve({ status: 'busy' as const })) });
+    await saveGistState(testDb(), {
+      ...INITIAL_GIST_STATE,
+      enabled: true,
+      gistId: 'abc123',
+      massDelete: { collection: 'notes', count: 60, at: at(1) },
+    });
+
+    await ask(router(gist), DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
+
+    expect((await loadGistState(testDb())).allowMassDelete).toBe(false);
   });
 
   it('deletes the gist on confirmation, and says why when it cannot (security review L5)', async () => {

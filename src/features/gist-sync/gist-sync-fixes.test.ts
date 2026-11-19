@@ -79,6 +79,48 @@ describe('an edit made while a sync runs (code review H1, M3, M4)', () => {
     expect(copies.map((copy) => copy.body)).toEqual(['B1']);
     expect(gistData(server, id).notes.map((n) => n.body)).toEqual(['A2', 'A also']);
   });
+
+  it('keeps the other text when the edit lands between the read and the write', async () => {
+    const { a, b } = await pair();
+    await notes(b).save(1, 'B1');
+    await sync(b);
+    // The bases are read after the local read and before the local write: edit there.
+    const read = a.db.gistNoteBases.toArray.bind(a.db.gistNoteBases);
+    const editThenRead = async () => {
+      a.clock.advance(120_000);
+      await notes(a).save(1, 'A2');
+      return read();
+    };
+    const spy = vi
+      .spyOn(a.db.gistNoteBases, 'toArray')
+      .mockImplementationOnce(editThenRead as unknown as typeof read);
+    await sync(a);
+    spy.mockRestore();
+    await sync(b, a, b);
+    const copies = [
+      ...(await a.db.noteConflicts.toArray()),
+      ...(await b.db.noteConflicts.toArray()),
+    ];
+
+    expect((await notes(b).get(1))?.body).toBe('A2');
+    expect(copies.map((copy) => copy.body)).toEqual(['B1']);
+  });
+});
+
+describe('old part generations (decision 5)', () => {
+  it('stay one generation after many pushes in a few minutes', async () => {
+    const { server, a, id } = await pair();
+    for (let i = 0; i < 40; i += 1) {
+      await notes(a).save(1, `Edit ${String(i)}`);
+      a.clock.advance(5_000);
+      synced(await runGistSync(a.deps));
+    }
+    const metaFile = gistData(server, id);
+    const files = [...(server.files(id)?.keys() ?? [])];
+
+    expect(metaFile.notes.map((n) => n.body)).toEqual(['Edit 39']);
+    expect(files).toHaveLength(11);
+  });
 });
 
 describe('saved repositories (code review H2, T3)', () => {

@@ -125,15 +125,22 @@ async function writePlan(db: RepoOrganizerDb, plan: LocalPlan, now: number): Pro
 /**
  * Code review M4: for a key whose local record changed during the sync, the push sends the newer
  * of that record and the merged one, not a rule's restamped version that would undo the edit.
+ * Notes are left out: no rule restamps a note, and pushing the local edit would overwrite the
+ * other device's text without a conflict copy; the next run compares both against the base and
+ * keeps the losing text. Saved repositories are left out too: the local record carries a name the
+ * gist may not (no `repos` row says the repository is public).
  */
+const UNTOUCHED_COLLECTIONS: ReadonlySet<SyncCollection> = new Set(['notes', 'savedRepos']);
+
 function withTouched(
   final: SyncData,
   merged: SyncData,
   current: UserDataSnapshot,
   touched: LocalPlan['touched'],
 ): SyncData {
+  const collections = SYNC_COLLECTIONS.filter((c) => !UNTOUCHED_COLLECTIONS.has(c));
   const changed = Object.fromEntries(
-    SYNC_COLLECTIONS.map((collection) => {
+    collections.map((collection) => {
       const keyOf = KEY_OF[collection];
       const keys = touched[collection];
       const now = new Map(

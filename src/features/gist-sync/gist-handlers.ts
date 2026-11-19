@@ -91,11 +91,20 @@ export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<Messa
       return ok({ status: await statusOf(db) });
     },
     'gist/syncNow': () => withOutcome(control.runNow),
-    'gist/confirmMassDelete': () =>
-      withOutcome(async () => {
+    'gist/confirmMassDelete': async () => {
+      if ((await loadGistState(db)).massDelete === null) {
+        return err('errors.gist.nothingToConfirm');
+      }
+      return withOutcome(async () => {
         await allowMassDeletion(db);
-        return control.runNow();
-      }),
+        const outcome = await control.runNow();
+        if (outcome.status === 'busy' || outcome.status === 'off') {
+          // No run used the confirmation: it must not wait for a later automatic one.
+          await updateGistState(db, (state) => ({ ...state, allowMassDelete: false }));
+        }
+        return outcome;
+      });
+    },
     'gist/deleteGist': async () => {
       const deleted = await control.deleteGist();
       return deleted.success ? ok({ status: await statusOf(db) }) : deleted;

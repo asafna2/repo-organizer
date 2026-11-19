@@ -1,7 +1,7 @@
 // Backups of Gist sync (PRD 3.7, R7, T8.06; fix round decision 4, code review M6): the user data
 // as it was, a whole export file, in `gistBackups` (version 8). Two kinds:
 // - rolling: taken before a merge writes, at most once a run; the newest three stay;
-// - pinned: taken when the user turns the sync on, before the first sync; the newest one stays and
+// - pinned: taken when the user turns the sync on, before the first sync; the newest two stay and
 //   rolling backups never push it out, so the data from before the sync is always there.
 // They live apart from the import's backups (export-import/backup-store.ts), so syncs never push
 // out the backup an import's undo needs. Run inside the transaction of the write a backup
@@ -16,7 +16,8 @@ import { nextStamp } from '@/shared/sync-meta/stamp';
 import type { Clock } from '@/shared/time/clock';
 
 export const MAX_GIST_BACKUPS = 3;
-export const MAX_PINNED_BACKUPS = 1;
+/** The pinned backups kept: turning sync off and on after a bad merge keeps the one before. */
+export const MAX_PINNED_BACKUPS = 2;
 
 export async function putGistBackup(
   db: RepoOrganizerDb,

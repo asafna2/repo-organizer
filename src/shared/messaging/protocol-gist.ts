@@ -28,7 +28,7 @@ const gistErrorSchema = z.strictObject({
 });
 
 /** A gist page on github.com, nothing else. */
-export const GIST_PAGE = /^https:\/\/gist\.github\.com\/[\w.-]+\/[A-Za-z\d]{1,64}$/u;
+export const GIST_PAGE = /^https:\/\/gist\.github\.com\/(?:[\w.-]+\/)?[A-Za-z\d]{1,64}$/u;
 
 /** What the settings screen shows of the sync (T8.09 builds the screen). */
 export const gistStatusSchema = z.strictObject({
