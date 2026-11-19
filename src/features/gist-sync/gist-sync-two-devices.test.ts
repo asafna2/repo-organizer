@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
-import { batch, meta } from '../../../tests/support/sync-data';
+import { at, batch, meta } from '../../../tests/support/sync-data';
 import { findTreeIssue } from '@/features/folders/folder-tree';
 import { createFolderItemStore } from '@/features/folders/folder-item-store';
 import { createFolderStore } from '@/features/folders/folder-store';
@@ -163,6 +163,23 @@ describe('two devices against one gist', () => {
     ]);
     expect(gistText(server)).toContain('example-org/kept');
     expect(gistText(server)).not.toContain('secret-plans');
+  });
+
+  it('keep stamps monotonic under clock skew: an edit after a sync wins over what it saw', async () => {
+    const { a, b } = await pair();
+    // B's clock runs two hours ahead of A's.
+    b.clock.advance(2 * 60 * 60_000);
+    await stores(b).notes.save(5, 'Written on the fast clock');
+    await roundTrip(a, b);
+
+    await stores(a).notes.save(5, 'Edited later on the slow clock');
+    const edited = await a.db.notes.get(5);
+    await roundTrip(a, b);
+
+    expect(Date.parse(edited?.updatedAt ?? '')).toBeGreaterThan(Date.parse(at(10 + 120)));
+    expect((await stores(b).notes.get(5))?.body).toBe('Edited later on the slow clock');
+    expect(await a.db.noteConflicts.count()).toBe(0);
+    expect(await b.db.noteConflicts.count()).toBe(0);
   });
 
   it('keep a private saved repository in the gist until the other device can name it', async () => {
