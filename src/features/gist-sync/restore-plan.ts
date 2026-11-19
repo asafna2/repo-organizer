@@ -6,7 +6,10 @@
 // version, so an edit another device made since is not beaten by a restore that never touched it.
 // A current record the backup lacks ends (a tombstone stamped now) when this device created or
 // last changed it (round 3 review M3-2); one another device created or changed stays alive, so
-// a restore never deletes what other devices did since. Also kept:
+// a restore never deletes what other devices added since. A folder or tag of this device that
+// holds another device's live item (a subfolder, membership, link or tagging) stays alive too, with
+// every folder above it (follow-up review F-1), so the merge never ends that item. "Last changed"
+// is the last stamp: a merge repair this device made counts as its change (F-2). Also kept:
 // - import batches: they stay as they are, never restamped (who wrote a batch is what the batch
 //   guard and the undo check, batch-guard.ts);
 // - a tag whose name a backup tag holds under another id, and its taggings: they leave the device,
@@ -58,7 +61,12 @@ function planCollection(
   collection: SyncCollection,
   current: readonly AnyRecord[],
   backup: readonly AnyRecord[],
-  context: { readonly meta: WriteMeta; readonly dropped: ReadonlySet<string> },
+  context: {
+    readonly meta: WriteMeta;
+    readonly dropped: ReadonlySet<string>;
+    /** Keys of this device's records another device still needs alive (F-1). */
+    readonly needed: ReadonlySet<string>;
+  },
 ): readonly AnyRecord[] {
   const keyOf = KEY_OF[collection];
   const now = new Map(current.map((record) => [keyOf(record), record]));
@@ -73,7 +81,9 @@ function planCollection(
     .filter((record) => !inBackup.has(keyOf(record)) && !context.dropped.has(keyOf(record)))
     .map((record) =>
       // M3-2: only this device's own later records end; another device's stay alive.
-      record.deletedAt === null && record.deviceId === context.meta.deviceId
+      record.deletedAt === null &&
+      record.deviceId === context.meta.deviceId &&
+      !context.needed.has(keyOf(record))
         ? ended(collection, record, context.meta)
         : record,
     );
@@ -96,6 +106,31 @@ function droppedKeys(current: UserDataSnapshot, file: ExportFile) {
   };
 }
 
+/**
+ * Follow-up review F-1: the folders and tags another device still needs alive: those that hold
+ * another device's live subfolder, membership, link or tagging, and every folder above them.
+ * Ending one would let the merge end the other device's items on every device.
+ */
+function neededKeys(current: UserDataSnapshot, deviceId: string) {
+  const foreign = <T extends SyncMeta>(records: readonly T[]) =>
+    records.filter((record) => record.deletedAt === null && record.deviceId !== deviceId);
+  const direct = [
+    ...foreign(current.folders).map((f) => f.parentId),
+    ...foreign(current.folderItems).map((i) => i.folderId),
+    ...foreign(current.links).map((l) => l.folderId),
+  ].flatMap((id) => (id === null ? [] : [id]));
+  const parents = new Map(current.folders.map((f) => [f.id, f.parentId]));
+  const climb = (id: string, seen: ReadonlySet<string>): ReadonlySet<string> => {
+    const parent = parents.get(id) ?? null;
+    return parent === null || seen.has(parent) ? seen : climb(parent, new Set([...seen, parent]));
+  };
+  const folders = direct.reduce<ReadonlySet<string>>(
+    (seen, id) => (seen.has(id) ? seen : climb(id, new Set([...seen, id]))),
+    new Set(),
+  );
+  return { folders, tags: new Set(foreign(current.repoTags).map((t) => t.tagId)) };
+}
+
 /** The records of each restored collection after the restore; see the file comment. */
 export function planRestore(
   current: UserDataSnapshot,
@@ -103,6 +138,7 @@ export function planRestore(
   meta: WriteMeta,
 ): Readonly<Partial<Record<SyncCollection, readonly AnyRecord[]>>> {
   const dropped = droppedKeys(current, file);
+  const needed = neededKeys(current, meta.deviceId);
   return Object.fromEntries(
     RESTORED_COLLECTIONS.map((collection) => [
       collection,
@@ -114,6 +150,8 @@ export function planRestore(
           meta,
           dropped:
             collection === 'tags' || collection === 'repoTags' ? dropped[collection] : new Set(),
+          needed:
+            collection === 'folders' || collection === 'tags' ? needed[collection] : new Set(),
         },
       ),
     ]),
