@@ -176,8 +176,8 @@ describe('a stale writer (re-review N4, L-3)', () => {
   });
 });
 
-describe('a device that joins with an old note (decision for the coordinator)', () => {
-  it('brings back a note deleted elsewhere: its text was never seen, so the edit wins', async () => {
+describe('a device that joins with an old note (round 3 review, LOW b)', () => {
+  it('respects a later deletion elsewhere, and keeps its own text as a copy', async () => {
     setupGistServer();
     const b = testDevice('device-b', 5);
     await notes(b).save(5, 'Old text on B, never synced');
@@ -190,8 +190,26 @@ describe('a device that joins with an old note (decision for the coordinator)', 
     synced(await enableGistSync(b.deps));
     await sync(a);
 
-    expect(await bodyOf(a, 5)).toBe('Old text on B, never synced');
-    expect(await bodyOf(b, 5)).toBe('Old text on B, never synced');
+    expect(await bodyOf(a, 5)).toBeNull();
+    expect(await bodyOf(b, 5)).toBeNull();
+    expect(await copiesOf(b)).toEqual(['Old text on B, never synced']);
+  });
+
+  it('keeps its text when it was written after the deletion elsewhere', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    await notes(a).save(5, 'On A');
+    synced(await enableGistSync(a.deps));
+    await notes(a).save(5, '');
+    await sync(a);
+    const b = testDevice('device-b', 60);
+    await notes(b).save(5, 'Written on B after the deletion');
+
+    synced(await enableGistSync(b.deps));
+    await sync(a);
+
+    expect(await bodyOf(a, 5)).toBe('Written on B after the deletion');
+    expect(await copiesOf(a, b)).toEqual([]);
   });
 });
 

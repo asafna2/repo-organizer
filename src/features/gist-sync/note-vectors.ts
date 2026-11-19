@@ -117,7 +117,15 @@ function laterOf(a: Note, aRaw: VersionStamp, b: Note, bRaw: VersionStamp): 'a' 
 
 function concurrent(local: Note, remote: Note, sides: NoteSides): { winner: Note; loser: Note } {
   if ((local.deletedAt === null) !== (remote.deletedAt === null)) {
-    return local.deletedAt === null
+    // Round 3 review LOW b: a text this device never synced (no row) yields to a deletion made
+    // after it elsewhere; the text stays here as a copy. Otherwise an edit beats a deletion.
+    const remoteRaw = sides.remoteRaw ?? stampOf(remote);
+    const localRaw = sides.localRaw ?? stampOf(local);
+    const laterDeletion =
+      sides.row === undefined &&
+      remote.deletedAt !== null &&
+      Date.parse(remoteRaw.updatedAt) > Date.parse(localRaw.updatedAt);
+    return local.deletedAt === null && !laterDeletion
       ? { winner: local, loser: remote }
       : { winner: remote, loser: local };
   }
