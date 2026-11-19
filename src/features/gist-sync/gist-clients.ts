@@ -49,7 +49,11 @@ export async function noTokenOutcome(): Promise<GistSyncOutcome> {
     messageKey: 'errors.sync.noToken',
     at: new Date(systemClock.now()).toISOString(),
   } as const;
-  await updateGistState(getDb(), (state) => ({ ...state, phase: 'error', lastError: error }));
+  await updateGistState(getDb(), (state) => ({
+    ...state,
+    phase: state.enabled ? 'error' : 'off',
+    lastError: error,
+  }));
   return { status: 'failed', error, disabled: false };
 }
 

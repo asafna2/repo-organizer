@@ -71,7 +71,7 @@ export async function recordFailure(
   await updateGistState(deps.db, (state) =>
     failure.disable
       ? { ...state, enabled: false, phase: 'off', gistId: null, htmlUrl: null, lastError: error }
-      : { ...state, phase: 'error', lastError: error },
+      : { ...state, phase: state.enabled ? 'error' : 'off', lastError: error },
   );
   (deps.logger ?? sharedLogger).warn('A Gist sync failed.', { code: failure.code });
   return { status: 'failed', error, disabled: failure.disable };
@@ -87,7 +87,8 @@ export async function recordSuccess(
   const { repairs, skipped } = summary;
   await updateGistState(deps.db, (state): GistState => ({
     ...state,
-    phase: 'idle',
+    // A run the user turned off meanwhile stays off.
+    phase: state.enabled ? 'idle' : 'off',
     lastSyncedAt: at,
     lastError: null,
     syncedStamp,

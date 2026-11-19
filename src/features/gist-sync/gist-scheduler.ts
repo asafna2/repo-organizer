@@ -20,11 +20,12 @@ import { storedGistSync } from './gist-clients';
 import { loadGistState } from './gist-state-store';
 import { enableGistSync } from './gist-enable';
 import { disableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
+import { ALARM_GIST_DEBOUNCE, armGistDebounce } from './gist-debounce';
 import { watchUserData } from './gist-watch';
 
+export { ALARM_GIST_DEBOUNCE, GIST_DEBOUNCE_MS } from './gist-debounce';
+
 export const ALARM_GIST_HOURLY = 'gist:hourly';
-export const ALARM_GIST_DEBOUNCE = 'gist:debounce';
-export const GIST_DEBOUNCE_MS = 30_000;
 export const GIST_HOURLY_MINUTES = 60;
 export const GIST_LOCK_NAME = 'gist-sync';
 export const GIST_LOCK_KEY = 'gist.lock';
@@ -108,12 +109,9 @@ async function disable(ctx: Context): Promise<void> {
   await ensureAlarms(ctx);
 }
 
-async function notifyChange(ctx: Context): Promise<void> {
-  if ((await loadGistState(ctx.db)).enabled) {
-    await ctx.alarms.create(ALARM_GIST_DEBOUNCE, { when: ctx.clock.now() + GIST_DEBOUNCE_MS });
-  }
+function notifyChange(ctx: Context): Promise<void> {
+  return armGistDebounce({ db: ctx.db, alarms: ctx.alarms, clock: ctx.clock });
 }
-
 /** Whether a stamp was given after the last sync: an edit of the user to send. */
 async function hasLocalEdits(ctx: Context): Promise<boolean> {
   const state = await loadGistState(ctx.db);
