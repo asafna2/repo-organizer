@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
-import { at, batch, meta } from '../../../tests/support/sync-data';
+import { at, batch, followUp, meta } from '../../../tests/support/sync-data';
 import { findTreeIssue } from '@/features/folders/folder-tree';
 import { createFolderItemStore } from '@/features/folders/folder-item-store';
 import { createFolderStore } from '@/features/folders/folder-store';
@@ -81,6 +81,7 @@ describe('two devices against one gist', () => {
     await onB.notes.save(2, 'Try the CLI');
     const work = idOf(await onB.folders.create({ name: 'Work' }));
     await onB.items.add(work, 2);
+    await a.db.followUps.put(followUp(3, meta(9, 'device-a')));
     await roundTrip(a, b);
 
     await onB.repoTags.remove(1, react);
@@ -90,6 +91,7 @@ describe('two devices against one gist', () => {
     expect(await userData(a)).toEqual(await userData(b));
     expect((await onB.notes.get(1))?.body).toBe('Read the docs');
     expect(await onB.notes.get(2)).toBeNull();
+    expect((await b.db.followUps.get(3))?.dueAt).toBe(followUp(3).dueAt);
     expect((await a.db.repoTags.toArray()).map((t) => t.deletedAt !== null)).toEqual([true]);
     expect((await a.db.folderItems.toArray()).map((i) => [i.folderId, i.repoId])).toEqual([
       [work, 2],

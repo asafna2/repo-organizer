@@ -3,7 +3,7 @@
 // with a clear message; a network failure or a server error leaves it on for the next try; a gist
 // written by a newer version is never written over. Both sides editing one note keep the losing
 // text as a conflict copy, and a tree repair is kept for a one-time notice.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { createFolderStore } from '@/features/folders/folder-store';
@@ -100,6 +100,37 @@ describe('a sync that cannot go on', () => {
     expect(outcome.error.messageKey).toBe('errors.gist.futureVersion');
     expect(server.calls('PATCH /gists/:id')).toBe(patches);
     expect((await notes(a).get(2))?.body).toBe('Not sent');
+  });
+});
+
+describe('a write that fails', () => {
+  it('leaves the sync off when the gist cannot be created', async () => {
+    const server = setupGistServer();
+    server.onRequest('POST /gists', () => {
+      server.failWith(500);
+    });
+    const a = testDevice('device-a');
+
+    const outcome = failure(await enableGistSync(a.deps));
+
+    expect(outcome.error.messageKey).toBe('errors.github.http');
+    expect((await loadGistState(a.db)).enabled).toBe(false);
+  });
+
+  it('rolls the local write back, backup included, and keeps the sync on', async () => {
+    const { a } = await enabledDevice();
+    const b = testDevice('device-b');
+    await enableGistSync(b.deps);
+    await notes(b).save(1, 'Changed by B');
+    await runGistSync(b.deps);
+    vi.spyOn(a.db.gistBackups, 'put').mockRejectedValue(new Error('Disk full'));
+
+    const outcome = failure(await runGistSync(a.deps));
+
+    expect(outcome.error.messageKey).toBe('errors.gist.storage');
+    expect(outcome.disabled).toBe(false);
+    expect((await notes(a).get(1))?.body).toBe('Keep me');
+    expect(await a.db.gistBackups.count()).toBe(0);
   });
 });
 

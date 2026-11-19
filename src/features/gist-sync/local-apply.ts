@@ -65,8 +65,8 @@ function stamped(record: AnyRecord, meta: WriteMeta): AnyRecord {
   if (record.deletedAt === null) {
     return { ...record, ...liveMeta(meta, record) };
   }
-  const ended = { ...record, ...tombstoneMeta(meta, record) };
-  return 'body' in ended ? { ...ended, body: '' } : ended;
+  // No merge rule changes a note, so a derived tombstone never has text to clear.
+  return { ...record, ...tombstoneMeta(meta, record) };
 }
 
 /** The data with a fresh stamp of this device on every derived record. */

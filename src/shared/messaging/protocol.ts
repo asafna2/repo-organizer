@@ -131,7 +131,8 @@ const coreMessages = {
 /**
  * The parts of the protocol. Phase 7: the github.com content script (protocol-inject.ts), the
  * links, saved state and tab capture of one repository (protocol-library.ts), and the
- * repositories of an owner page (FR-19, protocol-owners.ts). Security review L9: no two parts
+ * repositories of an owner page (FR-19, protocol-owners.ts). Phase 8: Gist sync, for extension
+ * pages only (FR-13, protocol-gist.ts). Security review L9: no two parts
  * define the same type (a test checks it), so no spread silently replaces another's senders.
  */
 export const PROTOCOL_PARTS = {
