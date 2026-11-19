@@ -69,9 +69,11 @@ export interface GitHubClientOptions {
 export interface RequestOptions {
   /**
    * GET by default; PUT and DELETE only for a write that answers with a status: starring (T3.25)
-   * and unstarring (T6.07).
+   * and unstarring (T6.07); POST and PATCH with a JSON `body` for the Gist sync (T8.02).
    */
-  readonly method?: 'GET' | 'PUT' | 'DELETE';
+  readonly method?: 'GET' | 'PUT' | 'DELETE' | 'POST' | 'PATCH';
+  /** Sent as JSON, with its Content-Type. */
+  readonly body?: unknown;
   /** The Accept header; GitHub's JSON media type by default. */
   readonly accept?: string;
   /** Sends `If-None-Match`; a 304 answer becomes `GitHubNotModifiedError`. */
@@ -147,7 +149,9 @@ function requestInit(token: string, options: RequestOptions, signal: AbortSignal
       Authorization: `Bearer ${token}`,
       'X-GitHub-Api-Version': GITHUB_API_VERSION,
       ...(options.etag === undefined ? {} : { 'If-None-Match': options.etag }),
+      ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     // Gate G6 interim default (spike not run yet): no conditional requests, so the browser
     // cache must not revalidate with ETags on its own either.
     cache: 'no-store',
