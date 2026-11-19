@@ -91,6 +91,31 @@ describe('a restore with two devices (R3-13)', () => {
   });
 });
 
+describe('what a restore ends (round 3 review M3-2)', () => {
+  it('keeps an item another device added after the backup, and ends this device own', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    const b = testDevice('device-b');
+    synced(await enableGistSync(a.deps));
+    synced(await enableGistSync(b.deps));
+    const [pinned] = (await listSyncBackups(a.db)).filter((backup) => backup.pinned);
+    await createFolderStore(b.db, { meta: b.deps.meta }).create({ name: 'Added on B' });
+    await createFolderStore(a.db, { meta: a.deps.meta }).create({ name: 'Added on A' });
+    await sync(b, a);
+
+    a.clock.advance(60_000);
+    expect((await restoreSyncBackup(a.deps, pinned?.id ?? '')).success).toBe(true);
+    a.clock.advance(60_000);
+    synced(await enableGistSync(a.deps));
+    await sync(b, a);
+
+    for (const device of [a, b]) {
+      const live = (await device.db.folders.toArray()).filter((f) => f.deletedAt === null);
+      expect(live.map((f) => f.name)).toEqual(['Added on B']);
+    }
+  });
+});
+
 describe('what a restore restamps (R3-12)', () => {
   it('leaves a record it does not change, so an edit made elsewhere meanwhile stays', async () => {
     setupGistServer();

@@ -39,7 +39,7 @@ export const gistSyncEn = {
     'The backup could not be restored. Nothing was changed on this device.',
   'errors.gist.backupNotFound': 'This backup is no longer here.',
   'gist.restore.notice':
-    'Restoring turns Gist sync off and first keeps your current data in a backup. When you turn sync on again, the restored data goes to your other devices, and what they changed since on other items stays. A device whose clock is behind may undo part of the restore.',
+    'Restoring turns Gist sync off and first keeps your current data in a backup. It puts back the items of the backup and deletes the items this device added or changed since, but not those another device added or changed. When you turn sync on again, the restored items go to your other devices. A device whose clock is behind may undo part of the restore.',
   'gist.warning.secretNotPrivate':
     'A secret gist is not private: anyone who has its address can read it. That includes your notes, tag names, folder names and descriptions, and your links with their titles, including share links that anyone with the link can open. GitHub also keeps every earlier version of the gist until you delete it. Names of private repositories, links to them and private GitHub Lists are left out by every device that knows the repository is private. A link added on a device that does not know it yet is written once, until a device that knows syncs.',
   'gist.notice.clamped': {

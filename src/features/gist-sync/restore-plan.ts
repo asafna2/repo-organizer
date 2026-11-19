@@ -4,7 +4,9 @@
 // deletion guard there counts what the restore ends. Only records whose content differs from the
 // current one are restamped (R3-12): a record the restore does not change keeps its current
 // version, so an edit another device made since is not beaten by a restore that never touched it.
-// A current record the backup lacks ends (a tombstone stamped now), except:
+// A current record the backup lacks ends (a tombstone stamped now) when this device created or
+// last changed it (round 3 review M3-2); one another device created or changed stays alive, so
+// a restore never deletes what other devices did since. Also kept:
 // - import batches: they stay as they are, never restamped (who wrote a batch is what the batch
 //   guard and the undo check, batch-guard.ts);
 // - a tag whose name a backup tag holds under another id, and its taggings: they leave the device,
@@ -70,7 +72,10 @@ function planCollection(
   const extra = current
     .filter((record) => !inBackup.has(keyOf(record)) && !context.dropped.has(keyOf(record)))
     .map((record) =>
-      record.deletedAt === null ? ended(collection, record, context.meta) : record,
+      // M3-2: only this device's own later records end; another device's stay alive.
+      record.deletedAt === null && record.deviceId === context.meta.deviceId
+        ? ended(collection, record, context.meta)
+        : record,
     );
   return [...restored, ...extra];
 }
