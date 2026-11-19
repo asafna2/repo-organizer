@@ -10,7 +10,8 @@ import { createFolderStore } from '@/features/folders/folder-store';
 import { createNoteStore } from '@/features/notes/note-store';
 import { META_FILE } from './gist-payload';
 import { loadGistState } from './gist-state-store';
-import { enableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
+import { enableGistSync } from './gist-enable';
+import { runGistSync, type GistSyncOutcome } from './gist-sync';
 
 function notes(device: TestDevice) {
   return createNoteStore(device.db, { meta: device.deps.meta });

@@ -13,7 +13,8 @@ import { createTagStore } from '@/features/tags/tag-store';
 import { GIST_DESCRIPTION } from '@/features/github-api/gist-api';
 import { META_FILE } from './gist-payload';
 import { loadGistState } from './gist-state-store';
-import { enableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
+import { enableGistSync } from './gist-enable';
+import { runGistSync, type GistSyncOutcome } from './gist-sync';
 
 function notes(device: TestDevice) {
   return createNoteStore(device.db, { meta: device.deps.meta });
