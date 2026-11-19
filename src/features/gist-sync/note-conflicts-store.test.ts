@@ -39,7 +39,9 @@ describe('the conflict store', () => {
     const db = testDb();
     await db.notes.put(note(1, 'Edited there', meta(4, 'device-b')));
     await recordLostNotes(db, [LOST], at(5), idSequence('conflict'));
-    return { db, store: createNoteConflictStore(db, testStoreDeps(db)) };
+    const deps = testStoreDeps(db);
+    deps.clock.set(Date.parse(at(10)));
+    return { db, store: createNoteConflictStore(db, deps) };
   }
 
   it('keeps the current note and drops the copy', async () => {

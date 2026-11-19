@@ -1,10 +1,21 @@
-// T8.05 (PRD 3.7): the conflict copies of notes. Not built yet.
+// T8.05 (PRD 3.7, R7): the conflict copies of notes, in `noteConflicts` (version 8; device state,
+// never exported or synced). The sync records a copy for every text a merge drops
+// (note-conflicts.ts), in its own transaction and once per lost version, so a sync that runs again
+// adds nothing. The screen lists them, newest first, and ends each one: keep the current note, or
+// write the copy or a merged text as the note. That write is an ordinary note edit (stamped by
+// this device, note-store.ts), so the next sync spreads it; the copy goes in the same transaction.
+import { noteTooLong, writeNote } from '@/features/notes/note-store';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { NoteConflict } from '@/shared/db/gist-types';
 import type { Note } from '@/shared/db/types';
-import type { UserStoreDeps, UserStoreError } from '@/shared/db/user-store';
+import {
+  guardedWrite,
+  userStoreContext,
+  type UserStoreDeps,
+  type UserStoreError,
+} from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
-import type { Result } from '@/shared/result';
+import { err, ok, type Result } from '@/shared/result';
 import type { LostNote } from './note-conflicts';
 
 export type ConflictChoice =
@@ -28,16 +39,79 @@ export interface NoteConflictStore {
   ) => Promise<Result<Note | null, ConflictError>>;
 }
 
-export const recordLostNotes: (
+const NOT_FOUND: ConflictError = {
+  code: 'not-found',
+  messageKey: 'errors.gist.conflictNotFound',
+};
+
+const sameStamp = (conflict: NoteConflict, lost: LostNote) =>
+  conflict.lost.deviceId === lost.lost.deviceId &&
+  Date.parse(conflict.lost.updatedAt) === Date.parse(lost.lost.updatedAt);
+
+/**
+ * Stores a copy for each lost text this device does not keep yet; returns how many it added.
+ * Run it in the sync's transaction (it must cover `noteConflicts`).
+ */
+export async function recordLostNotes(
   db: RepoOrganizerDb,
   lost: readonly LostNote[],
   detectedAt: string,
-  newId?: () => string,
-) => Promise<number> = () => Promise.reject(new Error('Not built yet.'));
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<number> {
+  const repoIds = [...new Set(lost.map((entry) => entry.repoId))];
+  const existing = await db.noteConflicts.where('repoId').anyOf(repoIds).toArray();
+  const fresh = lost.filter(
+    (entry) => !existing.some((kept) => kept.repoId === entry.repoId && sameStamp(kept, entry)),
+  );
+  await db.noteConflicts.bulkPut(fresh.map((entry) => ({ id: newId(), ...entry, detectedAt })));
+  return fresh.length;
+}
 
-export const createNoteConflictStore: (
+function resolveWith(
   db: RepoOrganizerDb,
-  deps?: UserStoreDeps,
-) => NoteConflictStore = () => {
-  throw new Error('Not built yet.');
-};
+  deps: UserStoreDeps,
+  id: string,
+  body: (conflict: NoteConflict) => string | null,
+): Promise<Result<Note | null, ConflictError>> {
+  const ctx = userStoreContext(db, deps);
+  return guardedWrite(ctx, 'noteConflicts.resolve', (meta) =>
+    db.transaction('rw', [db.notes, db.noteConflicts], async () => {
+      const conflict = await db.noteConflicts.get(id);
+      if (conflict === undefined) {
+        return err(NOT_FOUND);
+      }
+      const text = body(conflict);
+      const note =
+        text === null
+          ? ((await db.notes.get(conflict.repoId)) ?? null)
+          : await writeNote(db, meta, conflict.repoId, text);
+      await db.noteConflicts.delete(id);
+      return ok(note);
+    }),
+  );
+}
+
+export function createNoteConflictStore(
+  db: RepoOrganizerDb,
+  deps: UserStoreDeps = {},
+): NoteConflictStore {
+  return {
+    list: () => db.noteConflicts.orderBy('detectedAt').reverse().toArray(),
+    count: () => db.noteConflicts.count(),
+    resolve: (id, choice) => {
+      if (choice.kind === 'use-text') {
+        const tooLong = noteTooLong(choice.body);
+        if (tooLong !== null) {
+          return Promise.resolve(err({ code: 'too-long', messageKey: tooLong.messageKey }));
+        }
+      }
+      return resolveWith(db, deps, id, (conflict) =>
+        choice.kind === 'keep-current'
+          ? null
+          : choice.kind === 'use-copy'
+            ? conflict.body
+            : choice.body,
+      );
+    },
+  };
+}
