@@ -18,7 +18,8 @@ import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { storedGistSync } from './gist-clients';
 import { loadGistState } from './gist-state-store';
-import { runGistSync, type GistSyncOutcome } from './gist-sync';
+import { enableGistSync } from './gist-enable';
+import { disableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
 import { watchUserData } from './gist-watch';
 
 export const ALARM_GIST_HOURLY = 'gist:hourly';
@@ -36,6 +37,8 @@ export interface GistSchedulerDeps {
   readonly lock?: SyncLock;
   /** One sync run (gist-sync.ts) with the stored token. */
   readonly sync?: () => Promise<GistSyncOutcome>;
+  /** The live check of the enable button (gist-enable.ts) with the stored token. */
+  readonly enable?: () => Promise<GistSyncOutcome>;
   /** Calls back on every change of user data, from any context; returns a stop function. */
   readonly watch?: (onChange: () => void) => () => void;
   readonly clock?: Clock;
@@ -45,6 +48,10 @@ export interface GistSchedulerDeps {
 export interface GistScheduler {
   /** A sync now, unless one is running (`busy`) or the sync is off (`off`, nothing requested). */
   readonly runNow: () => Promise<ScheduledOutcome>;
+  /** The live check of the enable button, under the lock; then the alarms follow the state. */
+  readonly enable: () => Promise<ScheduledOutcome>;
+  /** Turns the sync off and clears its alarms. */
+  readonly disable: () => Promise<void>;
   /** Moves the debounce alarm to 30 seconds from now, while the sync is on. */
   readonly notifyChange: () => Promise<void>;
   /** The hourly alarm while the sync is on; no alarm while it is off. */
@@ -60,6 +67,7 @@ interface Context {
   readonly alarms: AlarmsApi;
   readonly lock: SyncLock;
   readonly sync: () => Promise<GistSyncOutcome>;
+  readonly enable: () => Promise<GistSyncOutcome>;
   readonly clock: Clock;
   readonly log: Logger;
 }
@@ -87,6 +95,17 @@ async function runNow(ctx: Context): Promise<ScheduledOutcome> {
   const outcome = await ctx.lock.runExclusive(() => ctx.sync());
   await ensureAlarms(ctx);
   return outcome.acquired ? outcome.value : { status: 'busy' };
+}
+
+async function enable(ctx: Context): Promise<ScheduledOutcome> {
+  const outcome = await ctx.lock.runExclusive(() => ctx.enable());
+  await ensureAlarms(ctx);
+  return outcome.acquired ? outcome.value : { status: 'busy' };
+}
+
+async function disable(ctx: Context): Promise<void> {
+  await disableGistSync(ctx.db);
+  await ensureAlarms(ctx);
 }
 
 async function notifyChange(ctx: Context): Promise<void> {
@@ -142,6 +161,7 @@ function contextOf(deps: GistSchedulerDeps): Context {
         clock,
       }),
     sync: deps.sync ?? (() => storedGistSync(runGistSync)),
+    enable: deps.enable ?? (() => storedGistSync(enableGistSync)),
     clock,
     log: deps.logger ?? sharedLogger,
   };
@@ -153,6 +173,8 @@ export function createGistScheduler(deps: GistSchedulerDeps = {}): GistScheduler
   const watch = deps.watch ?? watchUserData;
   return {
     runNow: () => runNow(ctx),
+    enable: () => enable(ctx),
+    disable: () => disable(ctx),
     notifyChange: () => notifyChange(ctx),
     ensureAlarms: () => ensureAlarms(ctx),
     register: () => {

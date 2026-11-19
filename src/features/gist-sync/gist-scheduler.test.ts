@@ -180,4 +180,19 @@ describe('the Gist scheduler', () => {
     expect(await made.runNow()).toEqual(off);
     expect(await alarmNames()).toEqual([]);
   });
+
+  it('enables through the live check, then keeps the hourly alarm; disabling clears it', async () => {
+    const enable = vi.fn(async () => {
+      await turnOn();
+      return SYNCED;
+    });
+    const { made } = scheduler({ enable });
+
+    expect(await made.enable()).toEqual(SYNCED);
+    expect(await alarmNames()).toEqual([ALARM_GIST_HOURLY]);
+    await made.disable();
+
+    expect(await alarmNames()).toEqual([]);
+    expect(await made.runNow()).toEqual({ status: 'off' });
+  });
 });

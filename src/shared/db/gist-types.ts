@@ -5,6 +5,7 @@
 // an edit on one; `gistBackups` holds the user data as it was before a sync wrote merged data
 // (the newest three, apart from the import's backups); `gistState` is the one row of the sync's
 // own state.
+import type { MessageKey } from '@/shared/i18n/en';
 import type { ExportFile, IsoDateTime } from './types';
 
 /** A version of a record, by its stamp. */
@@ -42,7 +43,7 @@ export type GistPhase = 'off' | 'idle' | 'running' | 'error';
 export interface GistSyncError {
   readonly code: string;
   /** The i18n key the screen shows, never text from GitHub. */
-  readonly messageKey: string;
+  readonly messageKey: MessageKey;
   readonly at: IsoDateTime;
 }
 

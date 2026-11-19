@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { GistState } from '@/shared/db/gist-types';
 import { isoDateTimeSchema } from '@/shared/db/user-schema';
+import { messageKeySchema } from '@/shared/messaging/protocol-gist';
 
 export const INITIAL_GIST_STATE: GistState = {
   key: 'gist',
@@ -38,7 +39,7 @@ export const gistStateSchema: z.ZodType<GistState> = z
     lastError: z
       .object({
         code: z.string().max(64),
-        messageKey: z.string().max(100),
+        messageKey: messageKeySchema,
         at: isoDateTimeSchema,
       })
       .readonly()
