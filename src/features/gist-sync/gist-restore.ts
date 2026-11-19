@@ -6,10 +6,11 @@
 // backup, then the backup's records come back as this device's edits, only where they differ
 // from the current ones (restore-plan.ts). When the sync is on again, the restored data reaches
 // the other devices by last write wins and the note vectors, and their edits made since, on other
-// records, stay; items another device added or changed are never ended (M3-2). A device whose clock
-// is behind may undo part of the restore with edits it never saw. The note rows are kept (R3-6)
-// and the conflict copies too (R3-11). An unknown id, a file
-// that fails its check, or a failed write changes nothing.
+// records, stay; an item another device added is never ended, nor is this device's folder or tag
+// that holds one (M3-2, F-1), while an item in the backup goes back to its backup version. A device
+// whose clock is behind may undo part of the restore with edits it never saw. The note rows are
+// kept (R3-6) and the conflict copies too (R3-11). An unknown id, a file that fails its check, or
+// a failed write changes nothing.
 import { validateExportFile } from '@/features/export-import/export-file-schema';
 import { importedFollowUps } from '@/features/export-import/import-follow-ups';
 import { readUserData, userDataTables } from '@/features/export-import/user-data-snapshot';
