@@ -136,7 +136,7 @@ async function backUp(deps: ApplyDeps, current: UserDataSnapshot, at: string): P
 export function applyMerged(
   deps: ApplyDeps,
   merged: MergeResult,
-  lost: readonly LostNote[],
+  input: { readonly lost: readonly LostNote[]; readonly read: UserDataSnapshot },
 ): Promise<Applied> {
   const { db } = deps;
   const tables = [...userDataTables(db), db.repos, db.gistBackups, db.noteConflicts];
@@ -146,13 +146,14 @@ export function applyMerged(
     const final = stampDerived(merged.data, merged.derived, meta);
     const current = await readUserData(db);
     const ids = [...new Set(final.savedRepos.map((record) => record.repoId))];
-    const plan = planLocalWrites(current, final, merged.removed, await readRepoRows(db, ids));
+    const rows = await readRepoRows(db, ids);
+    const plan = planLocalWrites(current, input.read, { final, removed: merged.removed }, rows);
     const written = planSize(plan);
     if (written > 0) {
       await backUp(deps, current, at);
       await writePlan(db, plan, now);
     }
-    const conflicts = await recordLostNotes(db, lost, at, deps.newId);
+    const conflicts = await recordLostNotes(db, input.lost, at, deps.newId);
     await retireUnsourcedRepos(db, at);
     return { final, written, conflicts, unnamed: plan.unnamed };
   });

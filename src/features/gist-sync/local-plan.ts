@@ -1,7 +1,8 @@
 // What a Gist merge writes on this device (PRD 3.7, T8.06), planned against the user data as it
 // is now, read again inside the write transaction. A merged record is put when this device lacks
-// it or holds an older version; a local version that is newer (an edit made while the sync was on
-// the network) is kept, and the next sync sends it. Three rules of the device apply on top:
+// it or holds an older version. A local record that changed since the merge read it (an edit made
+// while the sync was on the network) is left as it is, never overwritten or deleted, and the next
+// sync sends it. Three rules of the device apply on top:
 // - one tag per name: of the tags the merge keeps for one name, only the one `nameKeeper` picks is
 //   stored (the `&normalized` index covers tombstones too); the others leave the device, and so
 //   do the taggings of tags it does not store;
@@ -45,6 +46,8 @@ export function storableTags(tags: readonly Tag[]): ReadonlySet<string> {
 interface CollectionInput {
   readonly collection: SyncCollection;
   readonly current: readonly AnyRecord[];
+  /** The local records the merge read. */
+  readonly read: readonly AnyRecord[];
   readonly final: readonly AnyRecord[];
   readonly removed: readonly string[];
   /** Whether a merged record may be stored here. */
@@ -56,20 +59,29 @@ interface CollectionInput {
 function planCollection(input: CollectionInput) {
   const keyOf = KEY_OF[input.collection];
   const current = new Map(input.current.map((record) => [keyOf(record), record]));
+  const read = new Map(input.read.map((record) => [keyOf(record), record]));
+  /** The local record is as the merge read it: no edit landed in between. */
+  const untouched = (key: string) => {
+    const now = current.get(key);
+    const was = read.get(key);
+    return now === undefined ? was === undefined : was !== undefined && sameRecord(was, now);
+  };
   const puts = input.final.filter((record) => {
-    const local = current.get(keyOf(record));
-    return (
-      input.storable(record) &&
-      (local === undefined || (!sameRecord(local, record) && compareSyncMeta(local, record) <= 0))
-    );
+    const key = keyOf(record);
+    const local = current.get(key);
+    const newer =
+      local === undefined || (!sameRecord(local, record) && compareSyncMeta(local, record) <= 0);
+    return input.storable(record) && newer && untouched(key);
   });
   const unstorable = input.final.flatMap((record) => {
     const local = current.get(keyOf(record));
-    return local !== undefined && !input.storable(record) ? [local] : [];
+    return local !== undefined && !input.storable(record) && untouched(keyOf(record))
+      ? [local]
+      : [];
   });
   const dropped = input.removed.flatMap((key) => {
     const local = current.get(key);
-    return local !== undefined && input.dropLocal(local) ? [local] : [];
+    return local !== undefined && input.dropLocal(local) && untouched(key) ? [local] : [];
   });
   return { puts, deletes: [...unstorable, ...dropped] };
 }
@@ -92,10 +104,11 @@ function namedSaved(
 /** The puts and deletes that bring this device to the merged data. */
 export function planLocalWrites(
   current: UserDataSnapshot,
-  final: SyncData,
-  removed: KeysByCollection,
+  read: UserDataSnapshot,
+  merged: { readonly final: SyncData; readonly removed: KeysByCollection },
   rows: ReadonlyMap<number, Repo>,
 ): LocalPlan {
+  const { final, removed } = merged;
   const tagIds = storableTags(final.tags);
   const finalTagIds: ReadonlySet<string> = new Set(final.tags.map((tag) => tag.id));
   const saved = namedSaved(final, current, rows);
@@ -113,6 +126,7 @@ export function planLocalWrites(
     const plan = planCollection({
       collection,
       current: recordsOf(current, collection),
+      read: recordsOf(read, collection),
       final: recordsOf(resolved, collection),
       removed: removed[collection],
       storable,

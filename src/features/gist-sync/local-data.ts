@@ -2,14 +2,28 @@
 // included (user-data-snapshot.ts), and a reference for each repository they name. A private
 // repository's name never leaves the device: its reference, and a saved repository of it, carry
 // `fullName: null`. So does a repository this device has no `repos` row for, whose privacy it
-// cannot know. Read inside a transaction over the user tables and `repos` for one consistent
-// view. Nothing of the device's own state is read: not the undo log, note versions, the Lists
-// snapshot, fork status, settings or the token (which lives in storage.local).
-import { readUserData, referencedRepoIds } from '@/features/export-import/user-data-snapshot';
+// cannot know. Read in one read transaction over the user tables and `repos`, so the view is
+// consistent (a tag and its tagging made in between are both in it, or both out); the raw records
+// come back too, so the write can tell which ones changed since (local-plan.ts). Nothing of the
+// device's own state is read: not the undo log, note versions, the Lists snapshot, fork status,
+// settings or the token (which lives in storage.local).
+import {
+  readUserData,
+  referencedRepoIds,
+  userDataTables,
+  type UserDataSnapshot,
+} from '@/features/export-import/user-data-snapshot';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
 import type { DeviceSeen, GistRepoRef, GistSavedRepo, SyncData } from './sync-data';
 import { sortSyncData } from './sync-data';
+
+export interface LocalSnapshot {
+  /** The sync data, private names left out. */
+  readonly data: SyncData;
+  /** The records as stored, for the check of what changed since the read. */
+  readonly raw: UserDataSnapshot;
+}
 
 /** A name only for a repository this device knows to be public. */
 export function publicName(row: Repo | undefined): string | null {
@@ -25,22 +39,38 @@ export async function readRepoRows(
   return new Map(rows.flatMap((row) => (row === undefined ? [] : [[row.id, row] as const])));
 }
 
+function toSyncData(
+  raw: UserDataSnapshot,
+  rows: ReadonlyMap<number, Repo>,
+  devices: Readonly<Record<string, DeviceSeen>>,
+): SyncData {
+  const saved = new Map(raw.savedRepos.map((record) => [record.repoId, record]));
+  const repoRefs: readonly GistRepoRef[] = referencedRepoIds(raw).map((id) => ({
+    id,
+    nodeId: rows.get(id)?.nodeId ?? saved.get(id)?.nodeId ?? null,
+    fullName: publicName(rows.get(id)),
+  }));
+  const savedRepos: readonly GistSavedRepo[] = raw.savedRepos.map((record) => ({
+    ...record,
+    fullName: publicName(rows.get(record.repoId)),
+  }));
+  return sortSyncData({ ...raw, savedRepos, repoRefs, devices });
+}
+
+export function readLocalSnapshot(
+  db: RepoOrganizerDb,
+  devices: Readonly<Record<string, DeviceSeen>>,
+): Promise<LocalSnapshot> {
+  return db.transaction('r', [...userDataTables(db), db.repos], async () => {
+    const raw = await readUserData(db);
+    const rows = await readRepoRows(db, referencedRepoIds(raw));
+    return { data: toSyncData(raw, rows, devices), raw };
+  });
+}
+
 export async function readLocalSyncData(
   db: RepoOrganizerDb,
   devices: Readonly<Record<string, DeviceSeen>>,
 ): Promise<SyncData> {
-  const snapshot = await readUserData(db);
-  const ids = referencedRepoIds(snapshot);
-  const rows = await readRepoRows(db, ids);
-  const repoRefs: readonly GistRepoRef[] = ids.map((id) => ({
-    id,
-    nodeId:
-      rows.get(id)?.nodeId ?? snapshot.savedRepos.find((s) => s.repoId === id)?.nodeId ?? null,
-    fullName: publicName(rows.get(id)),
-  }));
-  const savedRepos: readonly GistSavedRepo[] = snapshot.savedRepos.map((record) => ({
-    ...record,
-    fullName: publicName(rows.get(record.repoId)),
-  }));
-  return sortSyncData({ ...snapshot, savedRepos, repoRefs, devices });
+  return (await readLocalSnapshot(db, devices)).data;
 }

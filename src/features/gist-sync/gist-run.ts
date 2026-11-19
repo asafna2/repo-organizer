@@ -16,7 +16,7 @@ import type { PayloadHeader } from './gist-payload';
 import { pullGist, type Pulled } from './gist-pull';
 import { pushMerged } from './gist-push';
 import { applyMerged, type Applied } from './local-apply';
-import { readLocalSyncData, readRepoRows } from './local-data';
+import { readLocalSnapshot, readRepoRows } from './local-data';
 import { mergeSyncData, type MergeResult } from './merge';
 import { loadNoteBases, saveNoteBases } from './note-bases';
 import { findLostNotes } from './note-conflicts';
@@ -73,7 +73,8 @@ async function mergeHere(
   deps: GistSyncDeps,
   pulled: Pulled,
 ): Promise<Result<MergedHere, SyncFailure>> {
-  const local = await readLocalSyncData(deps.db, {});
+  const snapshot = await readLocalSnapshot(deps.db, {});
+  const local = snapshot.data;
   const remote = pulled.payload.data;
   const merged = mergeSyncData(local, remote, { collectAt: deps.clock.now() });
   const lost = findLostNotes({
@@ -83,9 +84,10 @@ async function mergeHere(
     bases: await loadNoteBases(deps.db),
   });
   try {
+    const input = { lost, read: snapshot.raw };
     return ok({
       merged,
-      applied: await applyMerged({ ...deps, newId: newIdOf(deps) }, merged, lost),
+      applied: await applyMerged({ ...deps, newId: newIdOf(deps) }, merged, input),
     });
   } catch {
     (deps.logger ?? sharedLogger).warn('A Gist merge could not be written and was rolled back.');
