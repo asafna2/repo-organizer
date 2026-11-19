@@ -103,4 +103,6 @@ export interface GistState {
    * the note was left as it is here and in the gist until the user resolves copies.
    */
   readonly waitingNotes: readonly number[];
+  /** How many notes wait, also past the ones listed. */
+  readonly waitingNoteCount: number;
 }

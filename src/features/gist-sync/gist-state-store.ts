@@ -28,7 +28,11 @@ export const INITIAL_GIST_STATE: GistState = {
   allowMassDeleteToken: null,
   vectorGistId: null,
   waitingNotes: [],
+  waitingNoteCount: 0,
 };
+
+/** The most waiting repositories the state lists (round 3 review L3-1); the count says the rest. */
+export const MAX_WAITING_KEPT = 1000;
 
 export const gistStateSchema: z.ZodType<GistState> = z
   .object({
@@ -71,7 +75,8 @@ export const gistStateSchema: z.ZodType<GistState> = z
       .catch(null)
       .default(null),
     allowMassDeleteToken: z.string().max(1000).nullable().default(null),
-    waitingNotes: z.array(repoIdSchema).max(1000).readonly().default([]),
+    waitingNotes: z.array(repoIdSchema).max(MAX_WAITING_KEPT).readonly().default([]),
+    waitingNoteCount: z.number().int().nonnegative().default(0),
     vectorGistId: z
       .string()
       .regex(/^[A-Za-z\d]{1,64}$/u)

@@ -21,7 +21,12 @@ import {
   type SyncFailure,
 } from './gist-errors';
 import { attemptSync, nowIso, type AttemptSummary, type GistSyncDeps } from './gist-run';
-import { INITIAL_GIST_STATE, loadGistState, updateGistState } from './gist-state-store';
+import {
+  INITIAL_GIST_STATE,
+  MAX_WAITING_KEPT,
+  loadGistState,
+  updateGistState,
+} from './gist-state-store';
 import type { MassDeletion } from './mass-delete';
 
 export type { GistSyncDeps } from './gist-run';
@@ -123,7 +128,9 @@ export async function recordSuccess(
     nearLimit: summary.nearLimit,
     skippedRecords: skipped,
     clampedRecords: clamped,
-    waitingNotes: summary.waitingNotes,
+    // L3-1: the first ones and the count; more never makes the save throw.
+    waitingNotes: summary.waitingNotes.slice(0, MAX_WAITING_KEPT),
+    waitingNoteCount: summary.waitingNotes.length,
     massDelete: null,
     repairNotice:
       repairs === 0
