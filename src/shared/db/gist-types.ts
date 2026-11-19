@@ -105,4 +105,9 @@ export interface GistState {
   readonly waitingNotes: readonly number[];
   /** How many notes wait, also past the ones listed. */
   readonly waitingNoteCount: number;
+  /**
+   * Repositories whose note waits because its vector cannot be written (a broken or hostile
+   * writer; follow-up review F-4): resolving copies does not clear it.
+   */
+  readonly unwritableNotes: readonly number[];
 }

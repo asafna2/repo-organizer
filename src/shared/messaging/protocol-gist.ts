@@ -54,6 +54,8 @@ export const gistStatusSchema = z.strictObject({
   waitingNotes: z.array(repoIdSchema).max(1000).readonly(),
   /** How many notes wait; the list holds the first 1000 (round 3 review L3-1). */
   waitingNoteCount: countSchema,
+  /** Notes that wait because their vector cannot be written (notice gist.notice.notesUnwritable). */
+  unwritableNotes: z.array(repoIdSchema).max(1000).readonly(),
   /** Other sync gists on the account; this device syncs with the oldest. */
   duplicateGists: countSchema,
   /**

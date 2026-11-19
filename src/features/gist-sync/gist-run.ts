@@ -54,6 +54,8 @@ export interface AttemptSummary {
   readonly syncedStamp: string | null;
   /** Repositories whose note waits for the user to resolve copies (re-review 2 M-2). */
   readonly waitingNotes: readonly number[];
+  /** Repositories whose note waits because its vector cannot be written (follow-up review F-4). */
+  readonly unwritableNotes: readonly number[];
 }
 
 /** How this attempt runs: which try it is, and whether the user let a mass deletion through. */
@@ -90,6 +92,7 @@ interface MergedHere {
   readonly syncedStamp: string | null;
   readonly vectors: NoteVectors;
   readonly waiting: readonly number[];
+  readonly unwritable: readonly number[];
 }
 
 /** The notes decided by their vectors (note-vectors.ts), before the merge. */
@@ -124,7 +127,8 @@ async function mergeHere(
   const input = {
     lost: decided.lost,
     rows: decided.rows,
-    waiting: decided.waiting,
+    // Both kinds of waiting note stay as they are here (M-2, LOW c).
+    waiting: [...decided.waiting, ...decided.unwritable],
     read: snapshot.raw,
     deviceId: context.deviceId,
     backup: !context.plan.backedUp,
@@ -147,6 +151,7 @@ async function mergeHere(
     syncedStamp: snapshot.lastStamp,
     vectors: decided.vectors,
     waiting: decided.waiting,
+    unwritable: decided.unwritable,
   });
 }
 
@@ -172,7 +177,7 @@ export async function attemptSync(
   if (isMassDeletion(here.data)) {
     return ok({ kind: 'mass-delete', found: here.data });
   }
-  const { merged, applied, syncedStamp, vectors, waiting } = here.data;
+  const { merged, applied, syncedStamp, vectors, waiting, unwritable } = here.data;
   const backedUp = context.plan.backedUp || applied.written > 0;
   const pushed = await pushMerged(deps.client, {
     pulled: pulled.data,
@@ -201,6 +206,7 @@ export async function attemptSync(
       clamped: payload.clamped,
       syncedStamp,
       waitingNotes: waiting,
+      unwritableNotes: unwritable,
     },
   });
 }

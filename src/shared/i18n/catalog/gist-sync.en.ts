@@ -56,6 +56,11 @@ export const gistSyncEn = {
     other: 'Sync fixed {count} folders whose place no longer fit the tree.',
   },
   'gist.notice.sizeNear': 'The sync data is near the size the gist allows.',
+  'gist.notice.notesUnwritable': {
+    one: 'The note of 1 repository waits: the gist holds a version of it this extension cannot write back. Its text stays on this device. Deleting the sync gist and turning sync on again clears it.',
+    other:
+      'The notes of {count} repositories wait: the gist holds versions of them this extension cannot write back. Their texts stay on this device. Deleting the sync gist and turning sync on again clears it.',
+  },
   'gist.notice.notesWaiting': {
     one: 'The note of 1 repository waits: it has too many conflict copies. Resolve some copies and it syncs again.',
     other:

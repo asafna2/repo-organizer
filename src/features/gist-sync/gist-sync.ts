@@ -131,6 +131,7 @@ export async function recordSuccess(
     // L3-1: the first ones and the count; more never makes the save throw.
     waitingNotes: summary.waitingNotes.slice(0, MAX_WAITING_KEPT),
     waitingNoteCount: summary.waitingNotes.length,
+    unwritableNotes: summary.unwritableNotes.slice(0, MAX_WAITING_KEPT),
     massDelete: null,
     repairNotice:
       repairs === 0

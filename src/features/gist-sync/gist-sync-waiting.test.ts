@@ -23,6 +23,7 @@ describe('recordSuccess with many waiting notes (L3-1)', () => {
       clamped: 0,
       syncedStamp: null,
       waitingNotes,
+      unwritableNotes: [],
     });
     const state = await loadGistState(a.db);
 

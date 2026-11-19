@@ -109,6 +109,7 @@ describe('a note whose vector cannot be written (round 3 review, LOW c)', () => 
     expect((await a.db.notes.get(1))?.body).toBe('A edit');
     expect(gistData(server, id).notes.map((n) => n.body)).toEqual(['Agreed']);
     expect(gistData(server, id).folders.map((f) => f.name)).toEqual(['Also from A']);
-    expect(await loadGistState(a.db)).toMatchObject({ waitingNotes: [1] });
+    // Follow-up review F-4: its own reason, not the copy cap.
+    expect(await loadGistState(a.db)).toMatchObject({ waitingNotes: [], unwritableNotes: [1] });
   });
 });

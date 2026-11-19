@@ -150,7 +150,8 @@ describe('decideNotes with a vector it cannot write (round 3 review, LOW c)', ()
       deviceId: A,
     });
 
-    expect(decided.waiting).toEqual([1]);
+    expect(decided.waiting).toEqual([]);
+    expect(decided.unwritable).toEqual([1]);
     expect(decided.notes).toEqual([]);
     expect(decided.rows).toEqual([]);
   });

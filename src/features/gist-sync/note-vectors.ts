@@ -205,6 +205,8 @@ export interface NotesDecided {
   readonly lost: readonly LostNote[];
   /** Repositories whose note waits: its new copy would pass a cap (re-review 2 M-2, R3-14). */
   readonly waiting: readonly number[];
+  /** Repositories whose note waits: its vector cannot be written (LOW c, follow-up review F-4). */
+  readonly unwritable: readonly number[];
 }
 
 const sameLost = (kept: NoteConflict, lost: LostNote) =>
@@ -265,7 +267,13 @@ export function decideNotes(input: NotesInput): NotesDecided {
   });
   const fitted = fitCopies(decided, input.copies ?? []).map((one) =>
     one.waits && one.waiting !== undefined
-      ? { repoId: one.note.repoId, ...one.waiting, lost: null, waits: true }
+      ? {
+          repoId: one.note.repoId,
+          ...one.waiting,
+          lost: null,
+          waits: true,
+          unwritable: one.mustWait === true,
+        }
       : {
           repoId: one.note.repoId,
           note: one.note,
@@ -273,6 +281,7 @@ export function decideNotes(input: NotesInput): NotesDecided {
           row: { repoId: one.note.repoId, vv: one.vv, textHash: hashOf(one.note) },
           lost: one.lost,
           waits: false,
+          unwritable: false,
         },
   );
   const sent = fitted.flatMap((one) => (one.note === null ? [] : [{ ...one, note: one.note }]));
@@ -281,7 +290,8 @@ export function decideNotes(input: NotesInput): NotesDecided {
     vectors: new Map(sent.map((one) => [one.repoId, one.vv])),
     rows: fitted.flatMap((one) => (one.row === null ? [] : [one.row])),
     lost: fitted.flatMap((one) => (one.lost === null ? [] : [one.lost])),
-    waiting: fitted.filter((one) => one.waits).map((one) => one.repoId),
+    waiting: fitted.filter((one) => one.waits && !one.unwritable).map((one) => one.repoId),
+    unwritable: fitted.filter((one) => one.unwritable).map((one) => one.repoId),
   };
 }
 
