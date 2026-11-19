@@ -12,6 +12,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
 import { injectMessages } from './protocol-inject';
 import { libraryMessages } from './protocol-library';
+import { gistMessages } from './protocol-gist';
 import { ownerMessages } from './protocol-owners';
 
 /** The most repositories one `repos/list` answer carries. */
@@ -138,6 +139,7 @@ export const PROTOCOL_PARTS = {
   inject: injectMessages,
   library: libraryMessages,
   owners: ownerMessages,
+  gist: gistMessages,
 } as const;
 
 export const messageDefinitions = {
@@ -145,6 +147,7 @@ export const messageDefinitions = {
   ...injectMessages,
   ...libraryMessages,
   ...ownerMessages,
+  ...gistMessages,
 } as const satisfies Protocol;
 
 export type MessageDefinitions = typeof messageDefinitions;

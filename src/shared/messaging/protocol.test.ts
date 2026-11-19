@@ -130,7 +130,7 @@ describe('messageDefinitions', () => {
     const parts = Object.values(PROTOCOL_PARTS).map((part) => Object.keys(part));
     const all = parts.flat();
 
-    expect(Object.keys(PROTOCOL_PARTS)).toEqual(['core', 'inject', 'library', 'owners']);
+    expect(Object.keys(PROTOCOL_PARTS)).toEqual(['core', 'inject', 'library', 'owners', 'gist']);
     expect(new Set(all).size).toBe(all.length);
     expect(all.toSorted()).toEqual(Object.keys(messageDefinitions).toSorted());
   });

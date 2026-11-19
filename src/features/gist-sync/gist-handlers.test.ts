@@ -1,0 +1,172 @@
+// Phase 8 (PRD 3.2, 3.7): the Gist sync messages of the background, for extension pages only.
+// Enabling needs the acknowledgement of the "a secret gist is not private" warning; every answer
+// carries the state the screen shows (with i18n keys only), and the conflict copies come with the
+// current note and the repository's name, and end through the conflict store.
+import { describe, expect, it, vi } from 'vitest';
+import { sampleRepo } from '../../../tests/fixtures/repos';
+import { setupTestDb } from '../../../tests/support/corpus-sync';
+import { DASHBOARD_SENDER, appRouter, ask, githubSender } from '../../../tests/support/inject';
+import { at, meta, note } from '../../../tests/support/sync-data';
+import { idSequence, testStoreDeps } from '../../../tests/support/user-data';
+import { createGistHandlers, type GistControl } from './gist-handlers';
+import type { ScheduledOutcome } from './gist-scheduler';
+import { INITIAL_GIST_STATE, loadGistState, saveGistState } from './gist-state-store';
+import { recordLostNotes } from './note-conflicts-store';
+
+const testDb = setupTestDb();
+
+const SYNCED: ScheduledOutcome = {
+  status: 'synced',
+  pushed: true,
+  written: 2,
+  conflicts: 0,
+  repairs: 0,
+  attempts: 1,
+};
+
+function control(overrides: Partial<GistControl> = {}): GistControl {
+  return {
+    runNow: vi.fn(() => Promise.resolve(SYNCED)),
+    enable: vi.fn(async () => {
+      await saveGistState(testDb(), {
+        ...INITIAL_GIST_STATE,
+        enabled: true,
+        phase: 'idle',
+        gistId: 'abc123',
+        htmlUrl: 'https://gist.example.test/example-user/abc123',
+        lastSyncedAt: at(1),
+      });
+      return SYNCED;
+    }),
+    disable: vi.fn(() => saveGistState(testDb(), INITIAL_GIST_STATE).then(() => undefined)),
+    ...overrides,
+  };
+}
+
+function router(gist: GistControl = control()) {
+  const db = testDb();
+  const deps = testStoreDeps(db);
+  deps.clock.set(Date.parse(at(10)));
+  return appRouter(createGistHandlers({ control: gist, db, storeDeps: deps }));
+}
+
+describe('the Gist sync messages', () => {
+  it('answers the state of a device that never turned the sync on', async () => {
+    const answer = await ask(router(), DASHBOARD_SENDER, 'gist/status', {});
+
+    expect(answer).toEqual({
+      success: true,
+      data: {
+        status: {
+          enabled: false,
+          phase: 'off',
+          gistUrl: null,
+          lastSyncedAt: null,
+          lastAttemptAt: null,
+          lastError: null,
+          nearLimit: false,
+          repairNotice: null,
+          skippedRecords: 0,
+          conflicts: 0,
+        },
+      },
+    });
+  });
+
+  it('enables only with the acknowledgement of the warning, and answers the new state', async () => {
+    const gist = control();
+    const app = router(gist);
+
+    const refused = await ask(app, DASHBOARD_SENDER, 'gist/enable', {});
+    const enabled = await ask(app, DASHBOARD_SENDER, 'gist/enable', {
+      acknowledgedSecretNotPrivate: true,
+    });
+
+    expect(refused).toEqual({ success: false, error: 'errors.messaging.invalid' });
+    expect(gist.enable).toHaveBeenCalledTimes(1);
+    expect(enabled).toMatchObject({
+      success: true,
+      data: {
+        outcome: SYNCED,
+        status: { enabled: true, gistUrl: 'https://gist.example.test/example-user/abc123' },
+      },
+    });
+  });
+
+  it('refuses every Gist message from a github.com page', async () => {
+    const gist = control();
+    const app = router(gist);
+
+    for (const type of ['gist/status', 'gist/enable', 'gist/syncNow', 'gist/conflicts']) {
+      const payload = type === 'gist/enable' ? { acknowledgedSecretNotPrivate: true } : {};
+      expect(await ask(app, githubSender('/example-org/tool'), type, payload)).toEqual({
+        success: false,
+        error: 'errors.messaging.forbidden',
+      });
+    }
+    expect(gist.enable).not.toHaveBeenCalled();
+  });
+
+  it('syncs now, disables, and clears the repair notice', async () => {
+    const gist = control();
+    const app = router(gist);
+    await saveGistState(testDb(), {
+      ...INITIAL_GIST_STATE,
+      repairNotice: { count: 2, at: at(1) },
+    });
+
+    const now = await ask(app, DASHBOARD_SENDER, 'gist/syncNow', {});
+    await ask(app, DASHBOARD_SENDER, 'gist/dismissNotice', {});
+    await ask(app, DASHBOARD_SENDER, 'gist/disable', {});
+
+    expect(now).toMatchObject({ success: true, data: { outcome: SYNCED } });
+    expect(gist.disable).toHaveBeenCalledTimes(1);
+    expect((await loadGistState(testDb())).repairNotice).toBeNull();
+  });
+
+  it('lists the conflict copies with the current note and the name, and resolves them', async () => {
+    const db = testDb();
+    await db.repos.put(sampleRepo({ id: 1, fullName: 'example-org/tool' }));
+    await db.notes.put(note(1, 'Edited there', meta(4, 'device-b')));
+    const lost = {
+      repoId: 1,
+      body: 'Edited here',
+      lost: { updatedAt: at(3), deviceId: 'device-a' },
+      won: { updatedAt: at(4), deviceId: 'device-b' },
+    };
+    await recordLostNotes(db, [lost], at(5), idSequence('conflict'));
+    const app = router();
+
+    const listed = await ask(app, DASHBOARD_SENDER, 'gist/conflicts', {});
+    const resolved = await ask(app, DASHBOARD_SENDER, 'gist/resolveConflict', {
+      id: 'conflict-1',
+      choice: { kind: 'use-copy' },
+    });
+    const again = await ask(app, DASHBOARD_SENDER, 'gist/resolveConflict', {
+      id: 'conflict-1',
+      choice: { kind: 'keep-current' },
+    });
+
+    expect(listed).toEqual({
+      success: true,
+      data: {
+        total: 1,
+        conflicts: [
+          {
+            id: 'conflict-1',
+            repoId: 1,
+            fullName: 'example-org/tool',
+            body: 'Edited here',
+            currentBody: 'Edited there',
+            lost: lost.lost,
+            won: lost.won,
+            detectedAt: at(5),
+          },
+        ],
+      },
+    });
+    expect(resolved).toEqual({ success: true, data: { remaining: 0 } });
+    expect((await db.notes.get(1))?.body).toBe('Edited here');
+    expect(again).toEqual({ success: false, error: 'errors.gist.conflictNotFound' });
+  });
+});
