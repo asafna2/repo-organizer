@@ -62,12 +62,6 @@ export const UNEXPECTED_FAILURE: SyncFailure = {
   messageKey: 'errors.gist.unexpected',
   disable: false,
 };
-/** Re-review N11: new conflict copies would pass a cap; nothing was written. */
-export const CONFLICTS_FULL_FAILURE: SyncFailure = {
-  code: 'conflicts-full',
-  messageKey: 'errors.gist.conflictsFull',
-  disable: false,
-};
 
 /** Whether a failure of a gist endpoint looks like a missing gist (to check against the list). */
 export function isNotFound(error: GitHubApiError): boolean {

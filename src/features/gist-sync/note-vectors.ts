@@ -11,8 +11,9 @@
 //   the later raw stamp, then the device id, then the text, the same answer on every device
 //   (R3-3); the losing text becomes a conflict copy here and the result carries the maximum.
 // There is no same-device rule any more (R3-7): the vectors decide.
-import type { NoteBase, VersionStamp, VersionVector } from '@/shared/db/gist-types';
+import type { NoteBase, NoteConflict, VersionStamp, VersionVector } from '@/shared/db/gist-types';
 import type { Note } from '@/shared/db/types';
+import { MAX_CONFLICTS, MAX_CONFLICTS_PER_REPO } from './note-conflicts-store';
 import { compareText } from './sync-data';
 
 export interface LostNote {
@@ -84,6 +85,8 @@ export interface NoteDecision {
   readonly localVv: VersionVector;
   /** The text that lost, kept as a copy here; null when nothing was lost. */
   readonly lost: LostNote | null;
+  /** For a concurrent pair: what goes out and is kept when the copy does not fit (R3-14). */
+  readonly waiting?: { readonly note: Note; readonly vv: VersionVector; readonly row: NoteBase };
 }
 
 /** This device's vector for its note, with its own edit counted (R3-1, R3-2). */
@@ -145,6 +148,8 @@ export interface NotesInput {
   readonly remoteRaw: ReadonlyMap<number, VersionStamp>;
   readonly remoteVectors: NoteVectors;
   readonly deviceId: string;
+  /** The conflict copies this device keeps, for the caps (note-conflicts-store.ts). */
+  readonly copies?: readonly NoteConflict[];
 }
 
 export interface NotesDecided {
@@ -155,6 +160,43 @@ export interface NotesDecided {
   /** The rows to keep for the notes this device stores as decided. */
   readonly rows: readonly NoteBase[];
   readonly lost: readonly LostNote[];
+  /** Repositories whose note waits: its new copy would pass a cap (re-review 2 M-2, R3-14). */
+  readonly waiting: readonly number[];
+}
+
+const sameLost = (kept: NoteConflict, lost: LostNote) =>
+  kept.repoId === lost.repoId &&
+  kept.lost.deviceId === lost.lost.deviceId &&
+  Date.parse(kept.lost.updatedAt) === Date.parse(lost.lost.updatedAt);
+
+interface Fitted {
+  readonly decided: readonly (NoteDecision & { readonly waits: boolean })[];
+  readonly perRepo: ReadonlyMap<number, number>;
+  readonly total: number;
+}
+
+/** Marks the decisions whose new copy would pass a cap; a copy is never dropped (N11, M-2). */
+function fitCopies(decided: readonly NoteDecision[], copies: readonly NoteConflict[]) {
+  const start: Fitted = {
+    decided: [],
+    perRepo: new Map([...Map.groupBy(copies, (c) => c.repoId)].map(([id, g]) => [id, g.length])),
+    total: copies.length,
+  };
+  return decided.reduce((acc, one): Fitted => {
+    const { lost } = one;
+    if (lost === null || copies.some((kept) => sameLost(kept, lost))) {
+      return { ...acc, decided: [...acc.decided, { ...one, waits: false }] };
+    }
+    const repo = (acc.perRepo.get(lost.repoId) ?? 0) + 1;
+    if (repo > MAX_CONFLICTS_PER_REPO || acc.total + 1 > MAX_CONFLICTS) {
+      return { ...acc, decided: [...acc.decided, { ...one, waits: true }] };
+    }
+    return {
+      decided: [...acc.decided, { ...one, waits: false }],
+      perRepo: new Map([...acc.perRepo, [lost.repoId, repo]]),
+      total: acc.total + 1,
+    };
+  }, start).decided;
 }
 
 /** Every note decided; see the file comment. */
@@ -177,15 +219,23 @@ export function decideNotes(input: NotesInput): NotesDecided {
     );
     return one === null ? [] : [one];
   });
+  const fitted = fitCopies(decided, input.copies ?? []).map((one) =>
+    one.waits && one.waiting !== undefined
+      ? { ...one.waiting, lost: null, waits: true }
+      : {
+          note: one.note,
+          vv: one.vv,
+          row: { repoId: one.note.repoId, vv: one.vv, textHash: hashOf(one.note) },
+          lost: one.lost,
+          waits: false,
+        },
+  );
   return {
-    notes: decided.map((one) => one.note),
-    vectors: new Map(decided.map((one) => [one.note.repoId, one.vv])),
-    rows: decided.map((one) => ({
-      repoId: one.note.repoId,
-      vv: one.vv,
-      textHash: hashOf(one.note),
-    })),
-    lost: decided.flatMap((one) => (one.lost === null ? [] : [one.lost])),
+    notes: fitted.map((one) => one.note),
+    vectors: new Map(fitted.map((one) => [one.note.repoId, one.vv])),
+    rows: fitted.map((one) => one.row),
+    lost: fitted.flatMap((one) => (one.lost === null ? [] : [one.lost])),
+    waiting: fitted.filter((one) => one.waits).map((one) => one.note.repoId),
   };
 }
 
@@ -219,5 +269,12 @@ export function decideNote(sides: NoteSides, deviceId: string): NoteDecision | n
     vv: maxVectors(localVv, sides.remoteVv),
     localVv,
     lost: lostOf(winner, loser),
+    // R3-14: when the copy does not fit, the note waits: the gist keeps its version, this device
+    // keeps its text and only its own edit counted.
+    waiting: {
+      note: remote,
+      vv: sides.remoteVv,
+      row: { repoId: local.repoId, vv: localVv, textHash: hashOf(local) },
+    },
   };
 }

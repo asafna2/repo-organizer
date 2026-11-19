@@ -137,6 +137,7 @@ async function startFresh(deps: GistSyncDeps): Promise<GistSyncOutcome> {
     nearLimit: false,
     skipped: 0,
     clamped: 0,
+    waitingNotes: [],
     syncedStamp: (await loadGistState(deps.db)).syncedStamp,
   });
 }

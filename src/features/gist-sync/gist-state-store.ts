@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { GistState } from '@/shared/db/gist-types';
-import { isoDateTimeSchema } from '@/shared/db/user-schema';
+import { isoDateTimeSchema, repoIdSchema } from '@/shared/db/user-schema';
 import { messageKeySchema } from '@/shared/messaging/protocol-gist';
 
 export const INITIAL_GIST_STATE: GistState = {
@@ -27,6 +27,7 @@ export const INITIAL_GIST_STATE: GistState = {
   massDelete: null,
   allowMassDeleteToken: null,
   vectorGistId: null,
+  waitingNotes: [],
 };
 
 export const gistStateSchema: z.ZodType<GistState> = z
@@ -70,6 +71,7 @@ export const gistStateSchema: z.ZodType<GistState> = z
       .catch(null)
       .default(null),
     allowMassDeleteToken: z.string().max(1000).nullable().default(null),
+    waitingNotes: z.array(repoIdSchema).max(1000).readonly().default([]),
     vectorGistId: z
       .string()
       .regex(/^[A-Za-z\d]{1,64}$/u)

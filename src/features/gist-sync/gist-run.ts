@@ -17,15 +17,15 @@ import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import type { SyncMetaSource } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
-import { CONFLICTS_FULL_FAILURE, STORAGE_FAILURE, type SyncFailure } from './gist-errors';
+import { STORAGE_FAILURE, type SyncFailure } from './gist-errors';
 import type { PayloadHeader } from './gist-payload';
 import { readPrivacyFacts } from './gist-privacy';
 import { pullGist, type Pulled } from './gist-pull';
 import { pushMerged } from './gist-push';
 import { applyMerged, type Applied } from './local-apply';
-import { readLocalSnapshot } from './local-data';
+import { readLocalSnapshot, type LocalSnapshot } from './local-data';
 import { MassDeletionStop, type MassDeletion } from './mass-delete';
-import { ConflictsFullStop } from './note-conflicts-store';
+
 import { mergeSyncData, type MergeResult } from './merge';
 import { decideNotes, type NoteVectors } from './note-vectors';
 
@@ -52,6 +52,8 @@ export interface AttemptSummary {
   readonly clamped: number;
   /** `meta.lastStamp` as the merge read it (code review M3). */
   readonly syncedStamp: string | null;
+  /** Repositories whose note waits for the user to resolve copies (re-review 2 M-2). */
+  readonly waitingNotes: readonly number[];
 }
 
 /** How this attempt runs: which try it is, and whether the user let a mass deletion through. */
@@ -87,6 +89,21 @@ interface MergedHere {
   readonly applied: Applied;
   readonly syncedStamp: string | null;
   readonly vectors: NoteVectors;
+  readonly waiting: readonly number[];
+}
+
+/** The notes decided by their vectors (note-vectors.ts), before the merge. */
+function decideHere(snapshot: LocalSnapshot, pulled: Pulled, deviceId: string) {
+  return decideNotes({
+    local: snapshot.data.notes,
+    localRaw: snapshot.raw.notes,
+    rows: snapshot.rows,
+    remote: pulled.payload.data.notes,
+    remoteRaw: pulled.payload.rawNoteStamps,
+    remoteVectors: pulled.payload.vectors,
+    deviceId,
+    copies: snapshot.copies,
+  });
 }
 
 async function mergeHere(
@@ -98,15 +115,7 @@ async function mergeHere(
   const snapshot = await readLocalSnapshot(deps.db, {}, now);
   const remote = pulled.payload.data;
   const known = context.deviceId in pulled.payload.meta.devices;
-  const decided = decideNotes({
-    local: snapshot.data.notes,
-    localRaw: snapshot.raw.notes,
-    rows: snapshot.rows,
-    remote: remote.notes,
-    remoteRaw: pulled.payload.rawNoteStamps,
-    remoteVectors: pulled.payload.vectors,
-    deviceId: context.deviceId,
-  });
+  const decided = decideHere(snapshot, pulled, context.deviceId);
   const merged = mergeSyncData(
     { ...snapshot.data, notes: decided.notes },
     { ...remote, notes: decided.notes },
@@ -115,6 +124,7 @@ async function mergeHere(
   const input = {
     lost: decided.lost,
     rows: decided.rows,
+    waiting: decided.waiting,
     read: snapshot.raw,
     deviceId: context.deviceId,
     backup: !context.plan.backedUp,
@@ -128,13 +138,16 @@ async function mergeHere(
     if (thrown instanceof MassDeletionStop) {
       return ok(thrown.found);
     }
-    if (thrown instanceof ConflictsFullStop) {
-      return err(CONFLICTS_FULL_FAILURE);
-    }
     (deps.logger ?? sharedLogger).warn('A Gist merge could not be written and was rolled back.');
     return err(STORAGE_FAILURE);
   }
-  return ok({ merged, applied, syncedStamp: snapshot.lastStamp, vectors: decided.vectors });
+  return ok({
+    merged,
+    applied,
+    syncedStamp: snapshot.lastStamp,
+    vectors: decided.vectors,
+    waiting: decided.waiting,
+  });
 }
 
 function isMassDeletion(value: MergedHere | MassDeletion): value is MassDeletion {
@@ -159,7 +172,7 @@ export async function attemptSync(
   if (isMassDeletion(here.data)) {
     return ok({ kind: 'mass-delete', found: here.data });
   }
-  const { merged, applied, syncedStamp, vectors } = here.data;
+  const { merged, applied, syncedStamp, vectors, waiting } = here.data;
   const backedUp = context.plan.backedUp || applied.written > 0;
   const pushed = await pushMerged(deps.client, {
     pulled: pulled.data,
@@ -187,6 +200,7 @@ export async function attemptSync(
       skipped: Object.values(payload.skipped).reduce((sum, n) => sum + n, 0),
       clamped: payload.clamped,
       syncedStamp,
+      waitingNotes: waiting,
     },
   });
 }

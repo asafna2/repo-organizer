@@ -3,19 +3,14 @@
 // security review M5); a batch from the gist never gives this device star work or undo power
 // (decision 2, security review H1); a far-future stamp cannot win for ever (security review M1);
 // links to private repositories and private GitHub Lists never reach the gist (decision 3,
-// security review M4); conflict copies are capped (L3); and the gist can be deleted (L5).
+// security review M4); conflict copies are capped, with the note waiting (gist-sync-cap.test.ts),
+// and the gist can be deleted (L5).
 import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { setupGistServer } from '../../../tests/support/gist-server';
-import {
-  gistData,
-  gistText,
-  gistVectors,
-  writeAsOtherDevice,
-} from '../../../tests/support/gist-payload-access';
+import { gistData, gistText, writeAsOtherDevice } from '../../../tests/support/gist-payload-access';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
-import { at, batch, meta, note } from '../../../tests/support/sync-data';
-import { idSequence } from '../../../tests/support/user-data';
+import { batch, meta, note } from '../../../tests/support/sync-data';
 import { createFolderStore } from '@/features/folders/folder-store';
 import { createLinkStore } from '@/features/links/link-store';
 import { createNoteStore } from '@/features/notes/note-store';
@@ -25,7 +20,6 @@ import { deleteSyncGist, enableGistSync } from './gist-enable';
 import { isListMarker } from './gist-privacy';
 import { loadGistState } from './gist-state-store';
 import { allowMassDeletion, runGistSync, type GistSyncOutcome } from './gist-sync';
-import { MAX_CONFLICTS_PER_REPO, recordLostNotes } from './note-conflicts-store';
 
 function notes(device: TestDevice) {
   return createNoteStore(device.db, { meta: device.deps.meta });
@@ -165,48 +159,6 @@ describe('private names (decision 3, security review M4)', () => {
     expect(gistText(server, id)).toContain('example.com/open');
     expect(await a.db.folders.get(folderId)).toMatchObject({ name: 'Renamed', githubList: list });
     expect(isListMarker(gistData(server, id).folders[0]?.githubList ?? null)).toBe(true);
-  });
-});
-
-describe('conflict copies (security review L3, re-review N11)', () => {
-  it('never drop a copy to make room: a run that needs one more stops and keeps the text', async () => {
-    const { server, a, b, id } = await pair();
-    const newId = idSequence('copy');
-    for (let i = 0; i < MAX_CONFLICTS_PER_REPO; i += 1) {
-      const stamp = { updatedAt: at(i), deviceId: 'device-b' };
-      await recordLostNotes(
-        a.db,
-        [{ repoId: 1, body: `Copy ${String(i)}`, lost: stamp, won: stamp }],
-        at(10 + i),
-        newId,
-      );
-    }
-    const before = gistData(server, id);
-    const beforeVv = gistVectors(server, id).get(1) ?? {};
-    await notes(a).save(1, 'A edit');
-    await sync(a, a);
-    b.clock.advance(5 * 60_000);
-    await notes(b).save(1, 'B edit, newer');
-    const bNote = await b.db.notes.get(1);
-    writeAsOtherDevice(
-      server,
-      id,
-      () => ({ ...before, notes: bNote === undefined ? [] : [bNote] }),
-      {},
-      new Map([[1, { ...beforeVv, 'device-b': 1 }]]),
-    );
-
-    a.clock.advance(60_000);
-    const stopped = await runGistSync(a.deps);
-    const kept = (await a.db.noteConflicts.toArray()).map((copy) => copy.body);
-
-    expect(stopped.status === 'failed' && stopped.error.messageKey).toBe(
-      'errors.gist.conflictsFull',
-    );
-    expect((await loadGistState(a.db)).enabled).toBe(true);
-    expect((await notes(a).get(1))?.body).toBe('A edit');
-    expect(kept).toHaveLength(MAX_CONFLICTS_PER_REPO);
-    expect(kept).toContain('Copy 0');
   });
 });
 

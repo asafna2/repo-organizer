@@ -50,6 +50,8 @@ export const gistStatusSchema = z.strictObject({
   skippedRecords: countSchema,
   /** Records whose far-future stamps were set to now at the last sync (a skew notice). */
   clampedRecords: countSchema,
+  /** Repositories whose note waits: too many conflict copies (notice gist.notice.notesWaiting). */
+  waitingNotes: z.array(repoIdSchema).max(1000).readonly(),
   /** Other sync gists on the account; this device syncs with the oldest. */
   duplicateGists: countSchema,
   /**

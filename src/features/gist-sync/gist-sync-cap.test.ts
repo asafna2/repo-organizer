@@ -68,12 +68,17 @@ describe('a note at the conflict cap (re-review 2, M-2)', () => {
     expect(gistData(server, id).notes.find((n) => n.repoId === 1)?.body).toBe('B side');
     expect((await a.db.folders.toArray()).map((f) => f.name)).toContain('From B');
     expect(await a.db.noteConflicts.count()).toBe(MAX_CONFLICTS_PER_REPO);
-    expect(await loadGistState(a.db)).toMatchObject({ skippedNotes: [1] });
+    expect(await loadGistState(a.db)).toMatchObject({ waitingNotes: [1] });
 
     await a.db.noteConflicts.where('repoId').equals(1).limit(1).delete();
     await sync(a, b);
 
     expect((await a.db.notes.get(1))?.body).toBe((await b.db.notes.get(1))?.body);
-    expect(await loadGistState(a.db)).toMatchObject({ skippedNotes: [] });
+    expect(await loadGistState(a.db)).toMatchObject({ waitingNotes: [] });
+    const texts = [
+      (await a.db.notes.get(1))?.body,
+      ...(await a.db.noteConflicts.toArray()).map((copy) => copy.body),
+    ];
+    expect(texts).toEqual(expect.arrayContaining(['A side', 'B side']));
   });
 });

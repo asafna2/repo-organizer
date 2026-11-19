@@ -36,7 +36,7 @@ import { readRepoRows } from './local-data';
 import { planLocalWrites, planSize, type LocalPlan } from './local-plan';
 import type { KeysByCollection, MergeResult } from './merge';
 import { hashOf, type LostNote } from './note-vectors';
-import { ConflictsFullStop, copiesOverflow, recordLostNotes } from './note-conflicts-store';
+import { recordLostNotes } from './note-conflicts-store';
 import { MassDeletionStop, findMassDeletion } from './mass-delete';
 import {
   KEY_OF,
@@ -190,6 +190,8 @@ export interface ApplyInput {
   readonly lost: readonly LostNote[];
   /** The note rows of the decision, kept for the notes stored as decided (note-rows.ts). */
   readonly rows: readonly NoteBase[];
+  /** Repositories whose note waits: left as it is here (re-review 2 M-2). */
+  readonly waiting: readonly number[];
   /** The local records the merge read. */
   readonly read: UserDataSnapshot;
   readonly deviceId: string;
@@ -202,22 +204,14 @@ export interface ApplyInput {
 }
 
 /**
- * The two stops before anything is written (they roll the transaction back): the deletion guard
- * (mass-delete.ts), and a conflict copy that would not fit under the caps (re-review N11: a text is
- * never dropped to make room; the user resolves copies first).
+ * The stop before anything is written (it rolls the transaction back): the deletion guard
+ * (mass-delete.ts). A conflict copy that would not fit never stops the run: its note waits, left
+ * as it is here and in the gist (re-review 2 M-2, note-vectors.ts).
  */
-async function checkStops(
-  db: RepoOrganizerDb,
-  current: UserDataSnapshot,
-  plan: LocalPlan,
-  input: ApplyInput,
-): Promise<void> {
+function checkStop(current: UserDataSnapshot, plan: LocalPlan, input: ApplyInput): void {
   const found = findMassDeletion(current, plan, input.pulledWriteId);
   if (found !== null && found.token !== input.allowToken) {
     throw new MassDeletionStop(found);
-  }
-  if (await copiesOverflow(db, input.lost)) {
-    throw new ConflictsFullStop();
   }
 }
 
@@ -228,27 +222,26 @@ export function applyMerged(
   input: ApplyInput,
 ): Promise<Applied> {
   const { db } = deps;
-  const tables = [
-    ...userDataTables(db),
-    db.repos,
-    db.gistBackups,
-    db.noteConflicts,
-    db.gistNoteBases,
-  ];
-  return stampedTransaction(db, deps.meta, tables, async (meta) => {
+  const tables = [...userDataTables(db), db.repos, db.gistBackups, db.noteConflicts];
+  return stampedTransaction(db, deps.meta, [...tables, db.gistNoteBases], async (meta) => {
     const now = deps.clock.now();
     const at = new Date(now).toISOString();
     const stampedFinal = stampDerived(merged.data, merged.derived, meta);
     const current = await readUserData(db);
     const ids = [...new Set(stampedFinal.savedRepos.map((record) => record.repoId))];
-    const context = { rows: await readRepoRows(db, ids), deviceId: input.deviceId, now };
+    const context = {
+      rows: await readRepoRows(db, ids),
+      deviceId: input.deviceId,
+      now,
+      waitingNotes: new Set(input.waiting.map(String)),
+    };
     const plan = planLocalWrites(
       current,
       input.read,
       { final: stampedFinal, removed: merged.removed },
       context,
     );
-    await checkStops(db, current, plan, input);
+    checkStop(current, plan, input);
     const written = planSize(plan);
     if (written > 0) {
       if (input.backup) {

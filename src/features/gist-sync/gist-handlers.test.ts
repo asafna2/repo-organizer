@@ -75,6 +75,7 @@ describe('the Gist sync messages', () => {
           repairNotice: null,
           skippedRecords: 0,
           clampedRecords: 0,
+          waitingNotes: [],
           duplicateGists: 0,
           massDelete: null,
           conflicts: 0,

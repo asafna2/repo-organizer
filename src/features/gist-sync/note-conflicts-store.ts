@@ -48,20 +48,13 @@ const sameStamp = (conflict: NoteConflict, lost: LostNote) =>
   conflict.lost.deviceId === lost.lost.deviceId &&
   Date.parse(conflict.lost.updatedAt) === Date.parse(lost.lost.updatedAt);
 
-/** Security review L3: the most copies kept for one repository, and in all. */
+/**
+ * Security review L3: the most copies kept for one repository, and in all. A copy is never dropped
+ * to make room (re-review N11): a note whose new copy would pass a cap waits instead, left as it
+ * is here and in the gist, until the user resolves copies (re-review 2 M-2, note-vectors.ts).
+ */
 export const MAX_CONFLICTS_PER_REPO = 5;
 export const MAX_CONFLICTS = 1000;
-
-/**
- * Re-review N11: a copy is never dropped to make room. A run whose new copies would pass a cap
- * stops before it writes (`errors.gist.conflictsFull`), so the losing text stays where it is,
- * until the user resolves copies.
- */
-export class ConflictsFullStop extends Error {
-  constructor() {
-    super('The conflict copies are full.');
-  }
-}
 
 async function freshCopies(
   db: RepoOrganizerDb,
@@ -74,30 +67,9 @@ async function freshCopies(
   );
 }
 
-/** Whether storing the copies of `lost` would pass a cap. */
-export async function copiesOverflow(
-  db: RepoOrganizerDb,
-  lost: readonly LostNote[],
-): Promise<boolean> {
-  const fresh = await freshCopies(db, lost);
-  if (fresh.length === 0) {
-    return false;
-  }
-  if ((await db.noteConflicts.count()) + fresh.length > MAX_CONFLICTS) {
-    return true;
-  }
-  for (const [repoId, group] of Map.groupBy(fresh, (entry) => entry.repoId)) {
-    const kept = await db.noteConflicts.where('repoId').equals(repoId).count();
-    if (kept + group.length > MAX_CONFLICTS_PER_REPO) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /**
  * Stores a copy for each lost text this device does not keep yet; returns how many it added.
- * Run it in the sync's transaction (it must cover `noteConflicts`), after `copiesOverflow`.
+ * Run it in the sync's transaction (it must cover `noteConflicts`).
  */
 export async function recordLostNotes(
   db: RepoOrganizerDb,

@@ -123,6 +123,7 @@ export async function recordSuccess(
     nearLimit: summary.nearLimit,
     skippedRecords: skipped,
     clampedRecords: clamped,
+    waitingNotes: summary.waitingNotes,
     massDelete: null,
     repairNotice:
       repairs === 0

@@ -35,8 +35,6 @@ export const gistSyncEn = {
   'errors.gist.nothingToConfirm': 'No sync is waiting for a confirmation.',
   'errors.gist.confirmChanged':
     'What this sync would delete has changed since you confirmed. Nothing was changed: check the new numbers and confirm again.',
-  'errors.gist.conflictsFull':
-    'Too many conflict copies are waiting. Nothing was changed on this device: resolve some copies, then sync again.',
   'errors.gist.restoreFailed':
     'The backup could not be restored. Nothing was changed on this device.',
   'errors.gist.backupNotFound': 'This backup is no longer here.',
@@ -58,4 +56,9 @@ export const gistSyncEn = {
     other: 'Sync fixed {count} folders whose place no longer fit the tree.',
   },
   'gist.notice.sizeNear': 'The sync data is near the size the gist allows.',
+  'gist.notice.notesWaiting': {
+    one: 'The note of 1 repository waits: it has too many conflict copies. Resolve some copies and it syncs again.',
+    other:
+      'The notes of {count} repositories wait: they have too many conflict copies. Resolve some copies and they sync again.',
+  },
 } as const satisfies MessageCatalog;

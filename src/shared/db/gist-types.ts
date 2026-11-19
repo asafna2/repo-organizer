@@ -98,4 +98,9 @@ export interface GistState {
    * is turned off, so turning it on again against the same gist keeps the note vectors.
    */
   readonly vectorGistId: string | null;
+  /**
+   * Repositories whose note waits (re-review 2 M-2): its new conflict copy would pass a cap, so
+   * the note was left as it is here and in the gist until the user resolves copies.
+   */
+  readonly waitingNotes: readonly number[];
 }

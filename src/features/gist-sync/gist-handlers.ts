@@ -57,6 +57,7 @@ async function statusOf(db: RepoOrganizerDb): Promise<GistStatusView> {
     repairNotice: state.repairNotice,
     skippedRecords: state.skippedRecords,
     clampedRecords: state.clampedRecords,
+    waitingNotes: state.waitingNotes,
     duplicateGists: state.duplicateGists,
     massDelete: state.massDelete,
     conflicts: await db.noteConflicts.count(),

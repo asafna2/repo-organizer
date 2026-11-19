@@ -46,6 +46,8 @@ export interface PlanContext {
   readonly rows: ReadonlyMap<number, Repo>;
   readonly deviceId: string;
   readonly now: number;
+  /** Keys of the notes that wait (re-review 2 M-2): never written here this run. */
+  readonly waitingNotes?: ReadonlySet<string>;
 }
 
 function recordsOf(data: UserDataSnapshot | SyncData, collection: SyncCollection) {
@@ -70,6 +72,8 @@ interface CollectionInput {
   readonly read: readonly AnyRecord[];
   readonly final: readonly AnyRecord[];
   readonly removed: readonly string[];
+  /** Keys left as they are here (a note that waits, re-review 2 M-2). */
+  readonly frozen: ReadonlySet<string>;
   readonly now: number;
   /** Whether a merged record may be stored here. */
   readonly storable: (record: AnyRecord) => boolean;
@@ -107,7 +111,7 @@ function planCollection(input: CollectionInput) {
       (input.collection === 'notes'
         ? local === undefined || !sameRecord(local, stored)
         : isNewer(local, stored, input.now));
-    return wanted && untouched(key) ? [stored] : [];
+    return wanted && untouched(key) && !input.frozen.has(key) ? [stored] : [];
   });
   const unstorable = input.final.flatMap((record) => {
     const local = current.get(keyOf(record));
@@ -201,6 +205,7 @@ export function planLocalWrites(
           read: recordsOf(read, collection),
           final: recordsOf(resolved, collection),
           removed: merged.removed[collection],
+          frozen: collection === 'notes' ? (context.waitingNotes ?? new Set()) : new Set(),
           now: context.now,
           storable: rules.storable[collection] ?? (() => true),
           adapt: rules.adapt[collection] ?? ((record) => record),

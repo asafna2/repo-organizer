@@ -14,7 +14,7 @@ import {
   type UserDataSnapshot,
 } from '@/features/export-import/user-data-snapshot';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { NoteBase } from '@/shared/db/gist-types';
+import type { NoteBase, NoteConflict } from '@/shared/db/gist-types';
 import type { Repo } from '@/shared/db/types';
 import { metaEntrySchema } from '@/shared/db/schema';
 import { clampAll } from './gist-clamp';
@@ -30,6 +30,8 @@ export interface LocalSnapshot {
   readonly raw: UserDataSnapshot;
   /** The note rows (note-rows.ts) in the same read. */
   readonly rows: ReadonlyMap<number, NoteBase>;
+  /** The conflict copies this device keeps, for the caps (re-review 2 M-2). */
+  readonly copies: readonly NoteConflict[];
   /** `meta.lastStamp` in the same read. */
   readonly lastStamp: string | null;
 }
@@ -84,7 +86,7 @@ export function readLocalSnapshot(
   devices: Readonly<Record<string, DeviceSeen>>,
   now?: number,
 ): Promise<LocalSnapshot> {
-  const tables = [...userDataTables(db), db.repos, db.meta, db.gistNoteBases];
+  const tables = [...userDataTables(db), db.repos, db.meta, db.gistNoteBases, db.noteConflicts];
   return db.transaction('r', tables, async () => {
     const raw = await readUserData(db);
     const rows = await readRepoRows(db, referencedRepoIds(raw));
@@ -94,11 +96,13 @@ export function readLocalSnapshot(
     const lastStamp = stored.success && stored.data.key === 'lastStamp' ? stored.data.value : null;
     // R3-1: the note vectors in the same read, so this device's edits count before the merge.
     const noteRows = await loadNoteRows(db);
+    const copies = await db.noteConflicts.toArray();
     return {
       data: now === undefined ? data : clamped(data, now),
       raw,
       lastStamp,
       rows: noteRows,
+      copies,
     };
   });
 }
