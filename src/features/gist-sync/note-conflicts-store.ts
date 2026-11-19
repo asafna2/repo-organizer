@@ -52,22 +52,52 @@ const sameStamp = (conflict: NoteConflict, lost: LostNote) =>
 export const MAX_CONFLICTS_PER_REPO = 5;
 export const MAX_CONFLICTS = 1000;
 
-/** The ids past the caps, oldest first: the newest copies stay. */
-function overCap(all: readonly NoteConflict[]): readonly string[] {
-  const newestFirst = all.toSorted(
-    (a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt) || (a.id < b.id ? 1 : -1),
+/**
+ * Re-review N11: a copy is never dropped to make room. A run whose new copies would pass a cap
+ * stops before it writes (`errors.gist.conflictsFull`), so the losing text stays where it is,
+ * until the user resolves copies.
+ */
+export class ConflictsFullStop extends Error {
+  constructor() {
+    super('The conflict copies are full.');
+  }
+}
+
+async function freshCopies(
+  db: RepoOrganizerDb,
+  lost: readonly LostNote[],
+): Promise<readonly LostNote[]> {
+  const repoIds = [...new Set(lost.map((entry) => entry.repoId))];
+  const existing = await db.noteConflicts.where('repoId').anyOf(repoIds).toArray();
+  return lost.filter(
+    (entry) => !existing.some((kept) => kept.repoId === entry.repoId && sameStamp(kept, entry)),
   );
-  const perRepo = [...Map.groupBy(newestFirst, (c) => c.repoId).values()].flatMap((group) =>
-    group.slice(MAX_CONFLICTS_PER_REPO),
-  );
-  const dropped: ReadonlySet<string> = new Set(perRepo.map((c) => c.id));
-  const total = newestFirst.filter((c) => !dropped.has(c.id)).slice(MAX_CONFLICTS);
-  return [...dropped, ...total.map((c) => c.id)];
+}
+
+/** Whether storing the copies of `lost` would pass a cap. */
+export async function copiesOverflow(
+  db: RepoOrganizerDb,
+  lost: readonly LostNote[],
+): Promise<boolean> {
+  const fresh = await freshCopies(db, lost);
+  if (fresh.length === 0) {
+    return false;
+  }
+  if ((await db.noteConflicts.count()) + fresh.length > MAX_CONFLICTS) {
+    return true;
+  }
+  for (const [repoId, group] of Map.groupBy(fresh, (entry) => entry.repoId)) {
+    const kept = await db.noteConflicts.where('repoId').equals(repoId).count();
+    if (kept + group.length > MAX_CONFLICTS_PER_REPO) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
- * Stores a copy for each lost text this device does not keep yet; returns how many it added. The
- * oldest copies past the caps go. Run it in the sync's transaction (it must cover `noteConflicts`).
+ * Stores a copy for each lost text this device does not keep yet; returns how many it added.
+ * Run it in the sync's transaction (it must cover `noteConflicts`), after `copiesOverflow`.
  */
 export async function recordLostNotes(
   db: RepoOrganizerDb,
@@ -75,15 +105,8 @@ export async function recordLostNotes(
   detectedAt: string,
   newId: () => string = () => crypto.randomUUID(),
 ): Promise<number> {
-  const repoIds = [...new Set(lost.map((entry) => entry.repoId))];
-  const existing = await db.noteConflicts.where('repoId').anyOf(repoIds).toArray();
-  const fresh = lost.filter(
-    (entry) => !existing.some((kept) => kept.repoId === entry.repoId && sameStamp(kept, entry)),
-  );
+  const fresh = await freshCopies(db, lost);
   await db.noteConflicts.bulkPut(fresh.map((entry) => ({ id: newId(), ...entry, detectedAt })));
-  if (fresh.length > 0) {
-    await db.noteConflicts.bulkDelete([...overCap(await db.noteConflicts.toArray())]);
-  }
   return fresh.length;
 }
 

@@ -57,7 +57,7 @@ async function syncLoop(deps: GistSyncDeps, state: GistState): Promise<LoopResul
     const plan = {
       last: attempts === MAX_ATTEMPTS,
       backedUp,
-      allowMassDelete: state.allowMassDelete,
+      allowToken: state.allowMassDeleteToken,
     };
     const result = await attemptSync(deps, state.gistId ?? '', { deviceId, plan });
     if (!result.success) {
@@ -92,13 +92,18 @@ export async function recordFailure(
 async function recordMassDeletion(
   deps: GistSyncDeps,
   found: MassDeletion,
+  /** A confirmation was given, for another plan: say the numbers changed. */
+  confirmed: boolean,
 ): Promise<GistSyncOutcome> {
   const at = nowIso(deps.clock);
   await updateGistState(deps.db, (state) => ({
     ...state,
-    massDelete: { collection: found.collection, count: found.count, at },
+    massDelete: { counts: found.counts, token: found.token, at },
   }));
-  return recordFailure(deps, MASS_DELETE_FAILURE);
+  const failure = confirmed
+    ? { ...MASS_DELETE_FAILURE, messageKey: 'errors.gist.confirmChanged' as const }
+    : MASS_DELETE_FAILURE;
+  return recordFailure(deps, failure);
 }
 
 /** Keeps the success in the state row, with the notices and the size guard. */
@@ -156,20 +161,26 @@ export async function runGistSync(deps: GistSyncDeps): Promise<GistSyncOutcome> 
     ...current,
     phase: 'running',
     lastAttemptAt: attemptAt,
-    allowMassDelete: false,
+    allowMassDeleteToken: null,
   }));
   const result = await guardedLoop(deps, state);
   if (!result.success) {
     return recordFailure(deps, result.error);
   }
-  return 'collection' in result.data
-    ? recordMassDeletion(deps, result.data)
+  return 'token' in result.data
+    ? recordMassDeletion(deps, result.data, state.allowMassDeleteToken !== null)
     : recordSuccess(deps, result.data);
 }
 
-/** Lets the next run end as many local records as the guard stopped (one run only). */
-export async function allowMassDeletion(db: RepoOrganizerDb): Promise<void> {
-  await updateGistState(db, (state) => ({ ...state, allowMassDelete: true }));
+/**
+ * Lets the next run end exactly what the guard stopped, named by its token (re-review N3); false
+ * when nothing waits or the token is not the one stopped.
+ */
+export async function allowMassDeletion(db: RepoOrganizerDb, token: string): Promise<boolean> {
+  const state = await updateGistState(db, (current) =>
+    current.massDelete?.token === token ? { ...current, allowMassDeleteToken: token } : current,
+  );
+  return state.allowMassDeleteToken === token;
 }
 
 /** Turns the sync off; the gist stays on GitHub, and turning on again finds it. */

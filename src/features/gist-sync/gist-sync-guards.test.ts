@@ -64,15 +64,15 @@ describe('the mass-deletion guard (decision 4)', () => {
     const state = await loadGistState(a.db);
 
     expect(stopped.status === 'failed' && stopped.error.messageKey).toBe('errors.gist.massDelete');
-    expect(state).toMatchObject({ enabled: true, massDelete: { collection: 'notes', count: 60 } });
+    expect(state).toMatchObject({ enabled: true, massDelete: { counts: { notes: 60 } } });
     expect((await notes(a).listLive()).length).toBe(60);
 
-    await allowMassDeletion(a.db);
+    expect(await allowMassDeletion(a.db, state.massDelete?.token ?? '')).toBe(true);
     synced(await runGistSync(a.deps));
 
     expect(await notes(a).listLive()).toEqual([]);
     expect((await loadGistState(a.db)).massDelete).toBeNull();
-    expect((await loadGistState(a.db)).allowMassDelete).toBe(false);
+    expect((await loadGistState(a.db)).allowMassDeleteToken).toBeNull();
   });
 });
 
@@ -162,11 +162,11 @@ describe('private names (decision 3, security review M4)', () => {
   });
 });
 
-describe('conflict copies (security review L3)', () => {
-  it('keep at most five a repository, the newest', async () => {
-    const { a } = await pair();
+describe('conflict copies (security review L3, re-review N11)', () => {
+  it('never drop a copy to make room: a run that needs one more stops and keeps the text', async () => {
+    const { server, a, b, id } = await pair();
     const newId = idSequence('copy');
-    for (let i = 0; i < MAX_CONFLICTS_PER_REPO + 2; i += 1) {
+    for (let i = 0; i < MAX_CONFLICTS_PER_REPO; i += 1) {
       const stamp = { updatedAt: at(i), deviceId: 'device-b' };
       await recordLostNotes(
         a.db,
@@ -175,11 +175,28 @@ describe('conflict copies (security review L3)', () => {
         newId,
       );
     }
+    const before = gistData(server, id);
+    await notes(a).save(1, 'A edit');
+    await sync(a, a);
+    b.clock.advance(5 * 60_000);
+    await notes(b).save(1, 'B edit, newer');
+    const bNote = await b.db.notes.get(1);
+    writeAsOtherDevice(server, id, () => ({
+      ...before,
+      notes: bNote === undefined ? [] : [bNote],
+    }));
 
-    const kept = await a.db.noteConflicts.toArray();
+    a.clock.advance(60_000);
+    const stopped = await runGistSync(a.deps);
+    const kept = (await a.db.noteConflicts.toArray()).map((copy) => copy.body);
 
+    expect(stopped.status === 'failed' && stopped.error.messageKey).toBe(
+      'errors.gist.conflictsFull',
+    );
+    expect((await loadGistState(a.db)).enabled).toBe(true);
+    expect((await notes(a).get(1))?.body).toBe('A edit');
     expect(kept).toHaveLength(MAX_CONFLICTS_PER_REPO);
-    expect(kept.map((c) => c.body)).not.toContain('Copy 0');
+    expect(kept).toContain('Copy 0');
   });
 });
 

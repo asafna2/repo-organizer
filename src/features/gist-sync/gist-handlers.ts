@@ -76,6 +76,22 @@ async function conflictViews(db: RepoOrganizerDb): Promise<readonly NoteConflict
   });
 }
 
+/**
+ * Runs with a confirmation of a stopped deletion (re-review N3, N9); when no run used it (busy,
+ * off, or the enable stopped before its first run), it must not wait for a later automatic one.
+ */
+async function confirmedRun(
+  db: RepoOrganizerDb,
+  run: () => Promise<ScheduledOutcome>,
+  confirmed: boolean,
+): Promise<ScheduledOutcome> {
+  const outcome = await run();
+  if (confirmed) {
+    await updateGistState(db, (state) => ({ ...state, allowMassDeleteToken: null }));
+  }
+  return outcome;
+}
+
 export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<MessageDefinitions> {
   const db = deps.db ?? getDb();
   const { control } = deps;
@@ -85,25 +101,27 @@ export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<Messa
   };
   return {
     'gist/status': async () => ok({ status: await statusOf(db) }),
-    'gist/enable': () => withOutcome(control.enable),
+    'gist/enable': async (request) => {
+      const token = request.confirmMassDelete;
+      if (token !== undefined && !(await allowMassDeletion(db, token))) {
+        return err('errors.gist.confirmChanged');
+      }
+      return withOutcome(() => confirmedRun(db, control.enable, token !== undefined));
+    },
     'gist/disable': async () => {
       await control.disable();
       return ok({ status: await statusOf(db) });
     },
     'gist/syncNow': () => withOutcome(control.runNow),
-    'gist/confirmMassDelete': async () => {
-      if ((await loadGistState(db)).massDelete === null) {
+    'gist/confirmMassDelete': async ({ token }) => {
+      const state = await loadGistState(db);
+      if (state.massDelete === null) {
         return err('errors.gist.nothingToConfirm');
       }
-      return withOutcome(async () => {
-        await allowMassDeletion(db);
-        const outcome = await control.runNow();
-        if (outcome.status === 'busy' || outcome.status === 'off') {
-          // No run used the confirmation: it must not wait for a later automatic one.
-          await updateGistState(db, (state) => ({ ...state, allowMassDelete: false }));
-        }
-        return outcome;
-      });
+      if (!(await allowMassDeletion(db, token))) {
+        return err('errors.gist.confirmChanged');
+      }
+      return withOutcome(() => confirmedRun(db, control.runNow, true));
     },
     'gist/deleteGist': async () => {
       const deleted = await control.deleteGist();

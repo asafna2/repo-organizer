@@ -125,29 +125,61 @@ describe('the Gist sync messages', () => {
     expect(answer).toMatchObject({ success: true, data: { status: { gistUrl: null } } });
   });
 
-  it('lets one run through after the user confirms a mass deletion (decision 4)', async () => {
+  it('lets one run through only for the stopped plan the user confirms (re-review N3)', async () => {
     const gist = control({
       runNow: vi.fn(async () => {
-        expect((await loadGistState(testDb())).allowMassDelete).toBe(true);
+        expect((await loadGistState(testDb())).allowMassDeleteToken).toBe('w1:{"notes":60}');
         return SYNCED;
       }),
     });
     const app = router(gist);
-    const nothing = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
+    const nothing = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { token: 'x' });
     await saveGistState(testDb(), {
       ...INITIAL_GIST_STATE,
       enabled: true,
       gistId: 'abc123',
-      massDelete: { collection: 'notes', count: 60, at: at(1) },
+      massDelete: { counts: { notes: 60 }, token: 'w1:{"notes":60}', at: at(1) },
     });
 
     const refused = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', {});
-    const answer = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
+    const other = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', { token: 'w0:{}' });
+    const answer = await ask(app, DASHBOARD_SENDER, 'gist/confirmMassDelete', {
+      token: 'w1:{"notes":60}',
+    });
 
     expect(nothing).toEqual({ success: false, error: 'errors.gist.nothingToConfirm' });
     expect(refused).toEqual({ success: false, error: 'errors.messaging.invalid' });
+    expect(other).toEqual({ success: false, error: 'errors.gist.confirmChanged' });
     expect(answer).toMatchObject({ success: true, data: { outcome: SYNCED } });
     expect(gist.runNow).toHaveBeenCalledTimes(1);
+    expect((await loadGistState(testDb())).allowMassDeleteToken).toBeNull();
+  });
+
+  it('carries the confirmation on enable, while the sync is off (re-review N9)', async () => {
+    const gist = control({
+      enable: vi.fn(async () => {
+        expect((await loadGistState(testDb())).allowMassDeleteToken).toBe('w1:{"notes":60}');
+        return SYNCED;
+      }),
+    });
+    await saveGistState(testDb(), {
+      ...INITIAL_GIST_STATE,
+      massDelete: { counts: { notes: 60 }, token: 'w1:{"notes":60}', at: at(1) },
+    });
+    const app = router(gist);
+
+    const other = await ask(app, DASHBOARD_SENDER, 'gist/enable', {
+      acknowledgedSecretNotPrivate: true,
+      confirmMassDelete: 'w2:{}',
+    });
+    const answer = await ask(app, DASHBOARD_SENDER, 'gist/enable', {
+      acknowledgedSecretNotPrivate: true,
+      confirmMassDelete: 'w1:{"notes":60}',
+    });
+
+    expect(other).toEqual({ success: false, error: 'errors.gist.confirmChanged' });
+    expect(answer).toMatchObject({ success: true, data: { outcome: SYNCED } });
+    expect(gist.enable).toHaveBeenCalledTimes(1);
   });
 
   it('clears the confirmation when no run could use it', async () => {
@@ -156,12 +188,12 @@ describe('the Gist sync messages', () => {
       ...INITIAL_GIST_STATE,
       enabled: true,
       gistId: 'abc123',
-      massDelete: { collection: 'notes', count: 60, at: at(1) },
+      massDelete: { counts: { notes: 60 }, token: 't', at: at(1) },
     });
 
-    await ask(router(gist), DASHBOARD_SENDER, 'gist/confirmMassDelete', { confirmed: true });
+    await ask(router(gist), DASHBOARD_SENDER, 'gist/confirmMassDelete', { token: 't' });
 
-    expect((await loadGistState(testDb())).allowMassDelete).toBe(false);
+    expect((await loadGistState(testDb())).allowMassDeleteToken).toBeNull();
   });
 
   it('deletes the gist on confirmation, and says why when it cannot (security review L5)', async () => {

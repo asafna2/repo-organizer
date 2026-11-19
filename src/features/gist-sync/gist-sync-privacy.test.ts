@@ -65,7 +65,7 @@ describe('the privacy filter on every write path', () => {
     a.clock.advance(60_000);
     synced(await runGistSync(a.deps));
     expectClean(server);
-    await allowMassDeletion(a.db);
+    await allowMassDeletion(a.db, 'none');
     a.clock.advance(60_000);
     synced(await runGistSync(a.deps));
     expectClean(server);

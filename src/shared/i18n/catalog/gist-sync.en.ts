@@ -33,6 +33,13 @@ export const gistSyncEn = {
     'Gist sync stopped on an unexpected error. Nothing was changed on this device.',
   'errors.gist.noGist': 'There is no sync gist to delete.',
   'errors.gist.nothingToConfirm': 'No sync is waiting for a confirmation.',
+  'errors.gist.confirmChanged':
+    'What this sync would delete has changed since you confirmed. Nothing was changed: check the new numbers and confirm again.',
+  'errors.gist.conflictsFull':
+    'Too many conflict copies are waiting. Nothing was changed on this device: resolve some copies, then sync again.',
+  'errors.gist.restoreFailed':
+    'The backup could not be restored. Nothing was changed on this device.',
+  'errors.gist.backupNotFound': 'This backup is no longer here.',
   'gist.warning.secretNotPrivate':
     'A secret gist is not private: anyone who has its address can read it. That includes your notes, tag names, folder names and descriptions, and your links with their titles, including share links that anyone with the link can open. GitHub also keeps every earlier version of the gist until you delete it. Names of private repositories, links to them and private GitHub Lists are never written to it.',
   'gist.notice.clamped': {

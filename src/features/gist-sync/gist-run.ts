@@ -16,14 +16,15 @@ import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import type { SyncMetaSource } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
-import { STORAGE_FAILURE, type SyncFailure } from './gist-errors';
+import { CONFLICTS_FULL_FAILURE, STORAGE_FAILURE, type SyncFailure } from './gist-errors';
 import type { PayloadHeader } from './gist-payload';
 import { readPrivacyFacts } from './gist-privacy';
 import { pullGist, type Pulled } from './gist-pull';
 import { pushMerged } from './gist-push';
 import { applyMerged, type Applied } from './local-apply';
 import { readLocalSnapshot } from './local-data';
-import { findMassDeletion, type MassDeletion } from './mass-delete';
+import { MassDeletionStop, type MassDeletion } from './mass-delete';
+import { ConflictsFullStop } from './note-conflicts-store';
 import { mergeSyncData, type MergeResult } from './merge';
 import { advanceNoteBases, loadNoteBases } from './note-bases';
 import { findLostNotes } from './note-conflicts';
@@ -58,7 +59,8 @@ export interface AttemptPlan {
   readonly last: boolean;
   /** A rolling backup was already taken this run. */
   readonly backedUp: boolean;
-  readonly allowMassDelete: boolean;
+  /** The token of the deletion the user confirmed (mass-delete.ts), or null. */
+  readonly allowToken: string | null;
 }
 
 export type AttemptOutcome =
@@ -96,10 +98,6 @@ async function mergeHere(
   const remote = pulled.payload.data;
   const known = context.deviceId in pulled.payload.meta.devices;
   const merged = mergeSyncData(snapshot.data, remote, known ? { collectAt: now } : {});
-  const found = findMassDeletion(snapshot.raw, merged.data);
-  if (found !== null && !context.plan.allowMassDelete) {
-    return ok(found);
-  }
   const bases = await loadNoteBases(deps.db);
   const lost = findLostNotes({
     local: snapshot.data.notes,
@@ -107,30 +105,39 @@ async function mergeHere(
     merged: merged.data.notes,
     bases,
   });
-  // Re-review N4, N6: bases advance here, at the pull, and nowhere else (note-bases.ts).
+  const input = {
+    lost,
+    read: snapshot.raw,
+    deviceId: context.deviceId,
+    backup: !context.plan.backedUp,
+    pulledWriteId: pulled.payload.meta.writeId,
+    allowToken: context.plan.allowToken,
+  };
+  let applied: Applied;
+  try {
+    applied = await applyMerged({ ...deps, newId: newIdOf(deps) }, merged, input);
+  } catch (thrown) {
+    if (thrown instanceof MassDeletionStop) {
+      return ok(thrown.found);
+    }
+    if (thrown instanceof ConflictsFullStop) {
+      return err(CONFLICTS_FULL_FAILURE);
+    }
+    (deps.logger ?? sharedLogger).warn('A Gist merge could not be written and was rolled back.');
+    return err(STORAGE_FAILURE);
+  }
+  // Re-review N4, N6: bases advance with this pull's data, once the merge is here (note-bases.ts).
   await advanceNoteBases(deps.db, {
     merged: merged.data.notes,
     pulled: remote.notes,
     writtenBy: pulled.payload.meta.deviceId,
     deviceId: context.deviceId,
   });
-  try {
-    const input = {
-      lost,
-      read: snapshot.raw,
-      deviceId: context.deviceId,
-      backup: !context.plan.backedUp,
-    };
-    const applied = await applyMerged({ ...deps, newId: newIdOf(deps) }, merged, input);
-    return ok({ merged, applied, syncedStamp: snapshot.lastStamp });
-  } catch {
-    (deps.logger ?? sharedLogger).warn('A Gist merge could not be written and was rolled back.');
-    return err(STORAGE_FAILURE);
-  }
+  return ok({ merged, applied, syncedStamp: snapshot.lastStamp });
 }
 
 function isMassDeletion(value: MergedHere | MassDeletion): value is MassDeletion {
-  return 'collection' in value;
+  return 'token' in value;
 }
 
 /** One pull, merge, write and push; see the file comment. */

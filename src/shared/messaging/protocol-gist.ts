@@ -16,6 +16,8 @@ import type { MessageDefinition } from './protocol';
 
 const EXTENSION_PAGES = ['extension-page'] as const;
 const countSchema = z.number().int().nonnegative();
+/** Binds a confirmation to one stopped plan (mass-delete.ts). */
+const MASS_DELETE_TOKEN = z.string().min(1).max(1000);
 
 export const messageKeySchema = z.custom<MessageKey>(
   (value) => typeof value === 'string' && Object.hasOwn(en, value),
@@ -50,9 +52,16 @@ export const gistStatusSchema = z.strictObject({
   clampedRecords: countSchema,
   /** Other sync gists on the account; this device syncs with the oldest. */
   duplicateGists: countSchema,
-  /** What the mass-deletion guard stopped: confirm with `gist/confirmMassDelete`. */
+  /**
+   * What the deletion guard stopped: live local records the run would end or delete, by entity.
+   * Confirm with `gist/confirmMassDelete` (sync on) or `gist/enable` (sync off), naming `token`.
+   */
   massDelete: z
-    .strictObject({ collection: z.string().max(32), count: countSchema, at: isoDateTimeSchema })
+    .strictObject({
+      counts: z.record(z.string().max(32), countSchema),
+      token: MASS_DELETE_TOKEN,
+      at: isoDateTimeSchema,
+    })
     .nullable(),
   /** Conflict copies of notes waiting for the user. */
   conflicts: countSchema,
@@ -108,7 +117,11 @@ export const gistMessages = {
   'gist/status': { request: z.strictObject({}), response: withStatus, senders: EXTENSION_PAGES },
   /** The live check: find or create the secret gist, write, read back. Never automatic. */
   'gist/enable': {
-    request: z.strictObject({ acknowledgedSecretNotPrivate: z.literal(true) }),
+    request: z.strictObject({
+      acknowledgedSecretNotPrivate: z.literal(true),
+      /** Re-review N9: confirms the deletion a previous enable stopped on (its token). */
+      confirmMassDelete: MASS_DELETE_TOKEN.optional(),
+    }),
     response: z.strictObject({ outcome: gistOutcomeSchema, status: gistStatusSchema }),
     senders: EXTENSION_PAGES,
   },
@@ -140,7 +153,7 @@ export const gistMessages = {
   },
   /** Fix round decision 4: lets one run end the records the mass-deletion guard stopped. */
   'gist/confirmMassDelete': {
-    request: z.strictObject({ confirmed: z.literal(true) }),
+    request: z.strictObject({ token: MASS_DELETE_TOKEN }),
     response: z.strictObject({ outcome: gistOutcomeSchema, status: gistStatusSchema }),
     senders: EXTENSION_PAGES,
   },

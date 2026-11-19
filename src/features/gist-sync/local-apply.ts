@@ -35,7 +35,8 @@ import { readRepoRows } from './local-data';
 import { planLocalWrites, planSize, type LocalPlan } from './local-plan';
 import type { KeysByCollection, MergeResult } from './merge';
 import type { LostNote } from './note-conflicts';
-import { recordLostNotes } from './note-conflicts-store';
+import { ConflictsFullStop, copiesOverflow, recordLostNotes } from './note-conflicts-store';
+import { MassDeletionStop, findMassDeletion } from './mass-delete';
 import {
   KEY_OF,
   SYNC_COLLECTIONS,
@@ -188,6 +189,30 @@ export interface ApplyInput {
   readonly deviceId: string;
   /** Takes a rolling backup before writing (code review M6: at most one a run). */
   readonly backup: boolean;
+  /** The pulled meta file's write id: the deletion guard binds its finding to it. */
+  readonly pulledWriteId: string;
+  /** The token of the deletion the user confirmed for this run, if any. */
+  readonly allowToken: string | null;
+}
+
+/**
+ * The two stops before anything is written (they roll the transaction back): the deletion guard
+ * (mass-delete.ts), and a conflict copy that would not fit under the caps (re-review N11: a text is
+ * never dropped to make room; the user resolves copies first).
+ */
+async function checkStops(
+  db: RepoOrganizerDb,
+  current: UserDataSnapshot,
+  plan: LocalPlan,
+  input: ApplyInput,
+): Promise<void> {
+  const found = findMassDeletion(current, plan, input.pulledWriteId);
+  if (found !== null && found.token !== input.allowToken) {
+    throw new MassDeletionStop(found);
+  }
+  if (await copiesOverflow(db, input.lost)) {
+    throw new ConflictsFullStop();
+  }
 }
 
 /** Writes the merge on this device; see the file comment. */
@@ -211,6 +236,7 @@ export function applyMerged(
       { final: stampedFinal, removed: merged.removed },
       context,
     );
+    await checkStops(db, current, plan, input);
     const written = planSize(plan);
     if (written > 0) {
       if (input.backup) {

@@ -8,7 +8,14 @@
 // gist's records and this device's are clamped before the merge, and the count is reported.
 import { MAX_STAMP_SKEW_MS } from '@/shared/sync-meta/stamp';
 
-const STAMP_FIELDS = ['updatedAt', 'deletedAt', 'createdAt', 'savedAt', 'undoneAt'] as const;
+const STAMP_FIELDS = [
+  'updatedAt',
+  'deletedAt',
+  'createdAt',
+  'savedAt',
+  'undoneAt',
+  'lastSyncedAt',
+] as const;
 
 /** Whether a stamp is more than a day after `now`. */
 export function isFarFuture(stamp: string | null | undefined, now: number): boolean {

@@ -72,12 +72,14 @@ export interface GistState {
   readonly clampedRecords: number;
   /** Other sync gists on the account (this device syncs with the oldest). */
   readonly duplicateGists: number;
-  /** What the mass-deletion guard stopped (fix round decision 4); null when nothing waits. */
+  /** What the deletion guard stopped (mass-delete.ts); null when nothing waits. */
   readonly massDelete: {
-    readonly collection: string;
-    readonly count: number;
+    /** Live local records the run would end or delete, by entity. */
+    readonly counts: Readonly<Record<string, number>>;
+    /** What a confirmation must name: this pulled write and these counts. */
+    readonly token: string;
     readonly at: IsoDateTime;
   } | null;
-  /** The user confirmed the next run may delete that much; one run uses it up. */
-  readonly allowMassDelete: boolean;
+  /** The token the user confirmed; the next run uses it up, and only that plan may pass. */
+  readonly allowMassDeleteToken: string | null;
 }

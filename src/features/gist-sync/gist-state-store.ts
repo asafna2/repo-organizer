@@ -25,7 +25,7 @@ export const INITIAL_GIST_STATE: GistState = {
   clampedRecords: 0,
   duplicateGists: 0,
   massDelete: null,
-  allowMassDelete: false,
+  allowMassDeleteToken: null,
 };
 
 export const gistStateSchema: z.ZodType<GistState> = z
@@ -60,14 +60,15 @@ export const gistStateSchema: z.ZodType<GistState> = z
     duplicateGists: z.number().int().nonnegative().default(0),
     massDelete: z
       .object({
-        collection: z.string().max(32),
-        count: z.number().int().positive(),
+        counts: z.record(z.string().max(32), z.number().int().nonnegative()),
+        token: z.string().max(1000),
         at: isoDateTimeSchema,
       })
       .readonly()
       .nullable()
+      .catch(null)
       .default(null),
-    allowMassDelete: z.boolean().default(false),
+    allowMassDeleteToken: z.string().max(1000).nullable().default(null),
   })
   .readonly();
 
