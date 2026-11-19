@@ -167,7 +167,10 @@ export async function attemptSync(
     vectors,
     header: payloadHeader(deps, context.deviceId),
     pulledAt,
-    privacy: await readPrivacyFacts(deps.db),
+    privacy: {
+      ...(await readPrivacyFacts(deps.db)),
+      pulledMarkers: pulled.data.payload.linkMarkers,
+    },
   });
   if (!pushed.success || pushed.data.status === 'raced') {
     return pushed.success ? ok({ kind: 'raced', backedUp }) : pushed;

@@ -19,7 +19,7 @@ import {
   tagRecordSchema,
 } from '@/shared/db/user-schema';
 import type { VersionVector } from '@/shared/db/gist-types';
-import type { Note } from '@/shared/db/types';
+import type { Note, SyncMeta } from '@/shared/db/types';
 import type { PayloadPart } from './gist-payload';
 import type { DeviceSeen, GistRepoRef, GistSavedRepo } from './sync-data';
 
@@ -79,6 +79,26 @@ export const gistNoteSchema: z.ZodType<GistNote> = z
   })
   .readonly();
 
+/**
+ * A link a device knows to point at a private repository, as the gist carries it in the link's
+ * place (third fix round, R3-8 to R3-10): an explicit flag, the device that filters it, and the
+ * stamp of the version it masks. No address, title, owner or name; never stored as a link.
+ */
+export interface LinkMarker extends SyncMeta {
+  readonly id: string;
+  readonly privateMarker: true;
+  readonly markedBy: string;
+}
+
+export const linkMarkerSchema: z.ZodType<LinkMarker> = z
+  .strictObject({
+    id: recordIdSchema,
+    privateMarker: z.literal(true),
+    markedBy: z.string().min(1).max(64),
+    ...syncMetaShape,
+  })
+  .readonly();
+
 /** The schema of each part as the gist carries it; notes add their vector (R3-5). */
 export const PART_SCHEMAS: Readonly<Record<PayloadPart, z.ZodType>> = {
   repoRefs: gistRepoRefSchema,
@@ -88,7 +108,7 @@ export const PART_SCHEMAS: Readonly<Record<PayloadPart, z.ZodType>> = {
   followUps: followUpRecordSchema,
   folders: folderRecordSchema,
   folderItems: folderItemRecordSchema,
-  links: linkRecordSchema,
+  links: z.union([linkMarkerSchema, linkRecordSchema]),
   savedRepos: gistSavedRepoSchema,
   importBatches: importBatchRecordSchema,
 };

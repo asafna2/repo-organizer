@@ -167,7 +167,7 @@ export function buildPayload(
   vectors: NoteVectors,
   passthrough: Passthrough = {},
 ): Result<PayloadFiles, PayloadError> {
-  const data = withLocalPrivacy(input, privacy);
+  const data = withLocalPrivacy(input, privacy, header.deviceId);
   let texts: readonly (readonly [PayloadPart, readonly string[]])[];
   try {
     texts = allTexts(data, passthrough, vectors);

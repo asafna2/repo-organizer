@@ -18,6 +18,7 @@ import type { NoteBase } from '@/shared/db/gist-types';
 import type { Repo } from '@/shared/db/types';
 import { metaEntrySchema } from '@/shared/db/schema';
 import { clampAll } from './gist-clamp';
+import { neutralTombstone } from './gist-privacy';
 import { loadNoteRows } from './note-rows';
 import type { DeviceSeen, GistRepoRef, GistSavedRepo, SyncData } from './sync-data';
 import { SYNC_COLLECTIONS, sortSyncData } from './sync-data';
@@ -62,7 +63,9 @@ function toSyncData(
     ...record,
     fullName: publicName(rows.get(record.repoId)),
   }));
-  return sortSyncData({ ...raw, savedRepos, repoRefs, devices });
+  // R3-10: a link tombstone carries no address in the sync, here as in the gist.
+  const links = raw.links.map((link) => (link.deletedAt === null ? link : neutralTombstone(link)));
+  return sortSyncData({ ...raw, links, savedRepos, repoRefs, devices });
 }
 
 /** Every record with a stamp far in the future clamped to `now` (gist-clamp.ts). */

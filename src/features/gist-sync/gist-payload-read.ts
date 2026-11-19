@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { MAX_FILE_RECORDS } from '@/features/export-import/export-file-schema';
 import type { VersionStamp } from '@/shared/db/gist-types';
-import type { Note } from '@/shared/db/types';
+import type { Link, Note } from '@/shared/db/types';
 import { err, ok, type Result } from '@/shared/result';
 import { clampRecord } from './gist-clamp';
 import { FILE_MAX_RECORDS, GIST_MAX_FILES, PART_FILE, PAYLOAD_PARTS } from './gist-files';
@@ -25,7 +25,7 @@ import {
   type PayloadMeta,
   type PayloadPart,
 } from './gist-payload';
-import { PART_SCHEMAS, devicesSchema, type GistNote } from './gist-schemas';
+import { PART_SCHEMAS, devicesSchema, type GistNote, type LinkMarker } from './gist-schemas';
 import type { NoteVectors } from './note-vectors';
 import { EMPTY_SYNC_DATA, type DeviceSeen, type SyncData } from './sync-data';
 
@@ -48,7 +48,11 @@ export interface ParsedPayload {
   readonly vectors: NoteVectors;
   /** Each note's stamp as written, before clamping: the tie-break of note-vectors.ts. */
   readonly rawNoteStamps: ReadonlyMap<number, VersionStamp>;
+  /** Link markers of the gist (R3-8): held aside, never merged or stored, written back. */
+  readonly linkMarkers: readonly LinkMarker[];
 }
+
+const isMarker = (link: Link | LinkMarker): link is LinkMarker => 'privateMarker' in link;
 
 /** The notes without their vectors, the vectors, and the stamps as written (R3-3, R3-5). */
 function splitNotes(records: readonly unknown[], unclamped: readonly unknown[]) {
@@ -222,15 +226,20 @@ export function parsePayload(
   const aside = reads.filter(([, r]) => r.passthrough.length > 0);
   const noteRead = reads.find(([part]) => part === 'notes')?.[1];
   const notes = splitNotes(noteRead?.records ?? [], noteRead?.unclamped ?? []);
+  const allLinks = (reads.find(([part]) => part === 'links')?.[1].records ?? []) as readonly (
+    Link | LinkMarker
+  )[];
   return ok({
     data: {
       ...EMPTY_SYNC_DATA,
       ...pick((r) => r.records),
       notes: notes.notes,
+      links: allLinks.filter((link): link is Link => !isMarker(link)),
       devices: meta.devices,
     },
     vectors: notes.vectors,
     rawNoteStamps: notes.raw,
+    linkMarkers: allLinks.filter(isMarker),
     meta,
     skipped: Object.fromEntries(aside.map(([part, r]) => [part, r.passthrough.length])),
     passthrough: Object.fromEntries(aside.map(([part, r]) => [part, r.passthrough])),

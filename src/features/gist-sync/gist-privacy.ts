@@ -6,9 +6,15 @@
 //   repositories it becomes null, whatever another device sent.
 // - A link that points at such a repository on a GitHub host (github.com, www.github.com,
 //   github.dev, codeload.github.com, raw.githubusercontent.com: `/<owner>/<repo>`; api.github.com:
-//   `/repos/<owner>/<repo>`), or whose title names it, stays on this device. Its tombstone still
-//   goes out, with the URL and title replaced by github.com, so a deletion reaches the devices
-//   that got the link before.
+//   `/repos/<owner>/<repo>`), or whose title names it, stays on this device: a marker goes out in
+//   its place (third fix round, R3-8 to R3-10: `LinkMarker`, no address, title, owner or name,
+//   with the stamp of the version it masks). Another device writes a pulled marker back as it
+//   is, in place of its own version of the link, so the gist stays the same and the pushes stop;
+//   it never stores the marker (markers are held aside at the read). A marker ends when the device
+//   that wrote it leaves the devices map, or stops filtering the link. Every link tombstone goes
+//   out with the URL and title replaced by github.com: a deletion needs no address. A marker newer
+//   than a tombstone wins over it, so the filtering device and the deleting one agree.
+//   Accepted limit: a device that does not know the repository is private sends the link once.
 // - A folder's private GitHub List mapping goes out as a marker only (PRIVATE_LIST_MARKER: no
 //   name, no id), so other devices still see the folder as mapped and never merge it as a twin;
 //   the owning device keeps its real mapping (local-plan.ts).
@@ -16,6 +22,8 @@
 // enabling says so plainly.
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { FolderGithubList, Link } from '@/shared/db/types';
+import { compareSyncMeta } from '@/shared/sync-meta/sync-meta';
+import type { LinkMarker } from './gist-schemas';
 import type { SyncData } from './sync-data';
 
 export interface PrivacyFacts {
@@ -23,6 +31,8 @@ export interface PrivacyFacts {
   readonly privateIds: ReadonlySet<number>;
   /** Their `owner/name`, in lower case. */
   readonly privateNames: ReadonlySet<string>;
+  /** The link markers of the pulled gist, written back as they are (R3-8). */
+  readonly pulledMarkers?: readonly LinkMarker[];
 }
 
 export const NO_PRIVACY_FACTS: PrivacyFacts = { privateIds: new Set(), privateNames: new Set() };
@@ -85,19 +95,56 @@ export function namesPrivateRepo(link: Link, facts: PrivacyFacts): boolean {
   return [...facts.privateNames].some((name) => title.includes(name));
 }
 
-function privateLinks(links: readonly Link[], facts: PrivacyFacts): readonly Link[] {
-  return links.flatMap((link) => {
-    if (!namesPrivateRepo(link, facts)) {
-      return [link];
-    }
-    return link.deletedAt === null
-      ? []
-      : [{ ...link, url: 'https://github.com/', title: 'github.com' }];
-  });
+/** A link record or a marker in its place, as the payload carries links. */
+export type PayloadLink = Link | LinkMarker;
+
+function markerOf(link: Link, deviceId: string): LinkMarker {
+  return {
+    id: link.id,
+    privateMarker: true,
+    markedBy: deviceId,
+    updatedAt: link.updatedAt,
+    deletedAt: null,
+    deviceId: link.deviceId,
+  };
 }
 
-/** The data as it may leave this device. */
-export function withLocalPrivacy(data: SyncData, facts: PrivacyFacts): SyncData {
+/** The pulled markers another device still in the devices map wrote, by link id (R3-10). */
+function liveMarkers(facts: PrivacyFacts, deviceId: string, data: SyncData) {
+  const kept = (facts.pulledMarkers ?? []).filter(
+    (marker) => marker.markedBy !== deviceId && marker.markedBy in data.devices,
+  );
+  return new Map(kept.map((marker) => [marker.id, marker]));
+}
+
+function privateLinks(data: SyncData, facts: PrivacyFacts, deviceId: string) {
+  const markers = liveMarkers(facts, deviceId, data);
+  const ids: ReadonlySet<string> = new Set(data.links.map((link) => link.id));
+  const links = data.links.map((link): PayloadLink => {
+    const pulled = markers.get(link.id);
+    if (link.deletedAt !== null) {
+      // R3-10: no tombstone needs an address; a newer marker still wins over it.
+      return pulled !== undefined && compareSyncMeta(pulled, link) > 0
+        ? pulled
+        : neutralTombstone(link);
+    }
+    if (namesPrivateRepo(link, facts)) {
+      return markerOf(link, deviceId);
+    }
+    return pulled ?? link;
+  });
+  return [...links, ...[...markers.values()].filter((marker) => !ids.has(marker.id))];
+}
+
+const NEUTRAL_URL = 'https://github.com/';
+
+/** A link tombstone without its address (R3-10). */
+export function neutralTombstone(link: Link): Link {
+  return { ...link, url: NEUTRAL_URL, title: 'github.com' };
+}
+
+/** The data as it may leave this device (`deviceId`: the writer, for its own markers). */
+export function withLocalPrivacy(data: SyncData, facts: PrivacyFacts, deviceId: string): SyncData {
   const hidden = (id: number) => facts.privateIds.has(id);
   return {
     ...data,
@@ -105,7 +152,8 @@ export function withLocalPrivacy(data: SyncData, facts: PrivacyFacts): SyncData 
     savedRepos: data.savedRepos.map((saved) =>
       hidden(saved.repoId) ? { ...saved, fullName: null } : saved,
     ),
-    links: privateLinks(data.links, facts),
+    // The markers ride in the links part (gist-schemas.ts), never in a stored record.
+    links: privateLinks(data, facts, deviceId) as readonly Link[],
     folders: data.folders.map((folder) =>
       folder.githubList !== null && folder.githubList.isPrivate
         ? { ...folder, githubList: PRIVATE_LIST_MARKER }
