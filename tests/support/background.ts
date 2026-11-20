@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { initialSyncState } from '../../src/shared/db/schema';
 import type { SyncState } from '../../src/shared/db/types';
+import { gistStatus } from './gist-ui';
 
 // Plays the background service worker for page tests: answers runtime messages like the router.
 
@@ -65,6 +66,10 @@ export function defaultAnswers(status = syncStatus()): Answer {
   return ({ type }) => {
     if (type === 'sync/status') {
       return status;
+    }
+    if (type === 'gist/status') {
+      // Gist sync is off, as on a new profile (the settings show its section).
+      return { status: gistStatus() };
     }
     if (type === 'repos/list') {
       return { total: 0, items: [] };
