@@ -58,10 +58,10 @@ function outcomeError(outcome: Outcome): MessageKey | null {
 }
 
 /**
- * The errors as shown (re-review N2): the status row's error is no longer shown once the live
- * state shows a good sync newer than the one shown when the error came.
+ * The errors without the status row's error once the live state shows a good sync newer than
+ * the one shown when the error came (re-review N2); the same object when nothing goes.
  */
-function shownErrors(
+function withoutStaleOn(
   errors: GistErrors,
   status: GistStatusView | null,
   onSeen: string | null,
@@ -71,7 +71,7 @@ function shownErrors(
     status.phase === 'idle' &&
     status.lastError === null &&
     status.lastSyncedAt !== onSeen;
-  if (!syncedSince) {
+  if (!syncedSince || errors.on === undefined) {
     return errors;
   }
   return Object.fromEntries(Object.entries(errors).filter(([surface]) => surface !== 'on'));
@@ -96,9 +96,15 @@ function useGistState() {
     }
     setErrors((current) => ({ ...current, [surface]: key ?? undefined }));
   };
+  // Dropped from the state, not only hidden, so a later run does not bring it back; adjusted
+  // while rendering (React's pattern for a value that changed), not in an effect.
+  const kept = withoutStaleOn(errors, status, onSeen);
+  if (kept !== errors) {
+    setErrors(kept);
+  }
   return {
     ...{ status, statusError, refresh, setStatus, busy, setBusy, setError },
-    ...{ errors: shownErrors(errors, status, onSeen), restored, setRestored },
+    ...{ errors: kept, restored, setRestored },
     ...{ backups, setBackups, inFlight },
   };
 }

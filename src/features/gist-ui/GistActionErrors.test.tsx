@@ -105,6 +105,14 @@ describe('an error of the status row that no longer holds (re-review N2)', () =>
     await vi.waitFor(() => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
+
+    // And it stays gone when a later run starts.
+    moveOn(gistOn({ phase: 'running', lastSyncedAt: '2026-11-19T11:59:00.000Z' }));
+    await saveGistState(getDb(), { ...INITIAL_GIST_STATE, enabled: true, phase: 'running' });
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Sync now' })).toHaveProperty('disabled', true);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('stays while the live state shows no newer sync', async () => {
