@@ -8,6 +8,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { playBackground } from '../../../tests/support/background';
 import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
+import { en } from '@/shared/i18n/en';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { GistSyncSection } from './GistSyncSection';
 
@@ -162,5 +163,22 @@ describe('a damaged gist', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('Gists: Read and write');
     expect(screen.getByRole('heading', { name: 'Step 3: before you turn it on' })).toBeTruthy();
+  });
+});
+
+describe('a stopped deletion whose numbers changed (UI review M3)', () => {
+  it('says the numbers changed and asks again', async () => {
+    const error = {
+      code: 'mass-delete',
+      messageKey: 'errors.gist.confirmChanged',
+      at: AT,
+    } as const;
+    background(gistOn({ phase: 'error', lastError: error, massDelete: MASS }));
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    const alert = await screen.findByRole('region', { name: 'This sync would delete 63 items' });
+
+    expect(within(alert).getByRole('alert').textContent).toBe(en['errors.gist.confirmChanged']);
+    expect(within(alert).getByRole('button', { name: 'Delete and continue' })).toBeTruthy();
   });
 });

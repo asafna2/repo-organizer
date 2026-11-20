@@ -59,6 +59,8 @@ export function MassDeleteAlert(props: {
   readonly onConfirm: (token: string) => void;
   readonly onRestore: () => void;
   readonly error: MessageKey | null;
+  /** The numbers changed since a confirmation (UI review M3): say so, and ask again. */
+  readonly changed?: boolean;
 }): ReactElement {
   const { t } = useT();
   const counts = Object.entries(props.massDelete.counts).filter(([, count]) => count > 0);
@@ -71,7 +73,9 @@ export function MassDeleteAlert(props: {
         ))}
       </ul>
       <p className="text-ink2">{t('gistUi.massDelete.body')}</p>
-      <ActionError error={props.error} />
+      <ActionError
+        error={props.error ?? (props.changed === true ? 'errors.gist.confirmChanged' : null)}
+      />
       <div className="flex flex-wrap gap-3">
         <button
           type="button"

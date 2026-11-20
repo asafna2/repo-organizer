@@ -28,6 +28,7 @@ function OnAlerts({ gist, onNavigate, onDialog }: GistViewProps): ReactElement |
       {status.massDelete === null ? null : (
         <MassDeleteAlert
           massDelete={status.massDelete}
+          changed={status.lastError?.messageKey === 'errors.gist.confirmChanged'}
           busy={gist.busy !== null}
           error={gist.errors.massDelete ?? null}
           onConfirm={(token) => {
@@ -112,6 +113,7 @@ export function OffView(
       {massDelete === null ? null : (
         <MassDeleteAlert
           massDelete={massDelete}
+          changed={gist.status?.lastError?.messageKey === 'errors.gist.confirmChanged'}
           busy={gist.busy !== null}
           error={gist.errors.massDelete ?? null}
           onConfirm={(token) => {
