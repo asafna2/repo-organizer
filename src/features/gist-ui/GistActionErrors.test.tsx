@@ -9,6 +9,8 @@ import { gistOn } from '../../../tests/support/gist-ui';
 import { renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
+import { getDb } from '@/shared/db/db';
+import { INITIAL_GIST_STATE, saveGistState } from '@/features/gist-sync/gist-state-store';
 import { GistSyncSection } from './GistSyncSection';
 
 const NOW = Date.parse('2026-11-19T12:00:00.000Z');
@@ -74,6 +76,51 @@ describe('failures of actions (UI review H2)', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
 
     expect((await within(alert).findByRole('alert')).textContent).toBe(en['errors.gist.busy']);
+  });
+});
+
+describe('an error of the status row that no longer holds (re-review N2)', () => {
+  /** The background's state, which the test moves on: a later state is a newer, good sync. */
+  function liveBackground(): (next: GistStatusView) => void {
+    let live = gistOn();
+    playBackground((message) => {
+      if (message.type === 'gist/status') {
+        return { status: live };
+      }
+      return message.type === 'gist/syncNow' ? BUSY : 'errors.messaging.unsupported';
+    });
+    return (next) => {
+      live = next;
+    };
+  }
+
+  it('goes once a later live state shows a newer good sync', async () => {
+    const moveOn = liveBackground();
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(en['errors.gist.busy']);
+
+    moveOn(gistOn({ lastSyncedAt: '2026-11-19T11:59:00.000Z' }));
+    await saveGistState(getDb(), { ...INITIAL_GIST_STATE, enabled: true, phase: 'idle' });
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  it('stays while the live state shows no newer sync', async () => {
+    liveBackground();
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
+    await screen.findByRole('alert');
+
+    await saveGistState(getDb(), { ...INITIAL_GIST_STATE, enabled: true, phase: 'idle' });
+    fireEvent(document, new Event('visibilitychange'));
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+    expect(screen.getByRole('alert').textContent).toBe(en['errors.gist.busy']);
   });
 });
 

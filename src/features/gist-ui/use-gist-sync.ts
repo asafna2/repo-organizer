@@ -57,19 +57,49 @@ function outcomeError(outcome: Outcome): MessageKey | null {
   return outcome.status === 'busy' ? 'errors.gist.busy' : null;
 }
 
+/**
+ * The errors as shown (re-review N2): the status row's error is no longer shown once the live
+ * state shows a good sync newer than the one shown when the error came.
+ */
+function shownErrors(
+  errors: GistErrors,
+  status: GistStatusView | null,
+  onSeen: string | null,
+): GistErrors {
+  const syncedSince =
+    status !== null &&
+    status.phase === 'idle' &&
+    status.lastError === null &&
+    status.lastSyncedAt !== onSeen;
+  if (!syncedSince) {
+    return errors;
+  }
+  return Object.fromEntries(Object.entries(errors).filter(([surface]) => surface !== 'on'));
+}
+
 function useGistState() {
   const { status, error: statusError, setStatus, refresh } = useGistStatus();
   const [busy, setBusy] = useState<GistAction | null>(null);
   const [errors, setErrors] = useState<GistErrors>({});
+  // The last sync shown when the status row's error came (re-review N2).
+  const [onSeen, setOnSeen] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   const [backups, setBackups] = useState<readonly GistBackupView[] | null>(null);
   const inFlight = useRef(false);
-  const setError = (surface: GistSurface, key: MessageKey | null) => {
+  const setError = (
+    surface: GistSurface,
+    key: MessageKey | null,
+    seen: GistStatusView | null = status,
+  ) => {
+    if (surface === 'on' && key !== null) {
+      setOnSeen(seen?.lastSyncedAt ?? null);
+    }
     setErrors((current) => ({ ...current, [surface]: key ?? undefined }));
   };
   return {
-    ...{ status, statusError, refresh, setStatus, busy, setBusy, errors, setError },
-    ...{ restored, setRestored, backups, setBackups, inFlight },
+    ...{ status, statusError, refresh, setStatus, busy, setBusy, setError },
+    ...{ errors: shownErrors(errors, status, onSeen), restored, setRestored },
+    ...{ backups, setBackups, inFlight },
   };
 }
 
@@ -101,7 +131,7 @@ function runner(state: State) {
     }
     state.setStatus(answer.data.status);
     const failed = answer.data.outcome === undefined ? null : outcomeError(answer.data.outcome);
-    state.setError(surface, failed);
+    state.setError(surface, failed, answer.data.status);
     return failed === null;
   };
 }
