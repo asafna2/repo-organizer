@@ -1,10 +1,12 @@
 // The dashboard page (PRD 3.1, 3.11): the settings (language, theme and view mode, T2.19) wrap
 // every route; the route comes from the URL hash. Routes now: `/` the library (onboarding while
-// no token is connected), `/onboarding`, `/settings`, `/history` (P6), and `/capture` and
-// `/owner-import/<login>` (P7). Every page sits inside the bulk run provider of the shell.
+// no token is connected), `/onboarding`, `/settings`, `/history` (P6), `/capture` and
+// `/owner-import/<login>` (P7), and `/conflicts`, the notes Gist sync left to review (P8). Every
+// page sits inside the bulk run provider of the shell.
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
+import { NoteConflictsPage } from '@/features/gist-ui/NoteConflictsPage';
 import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
@@ -37,10 +39,19 @@ export const ROUTES = {
   capture: '/capture',
   /** T7.22: the import from an owner page, `#/owner-import/<login>`. */
   ownerImport: '/owner-import/',
+  /** T8.09: the notes Gist sync left to review. */
+  conflicts: '/conflicts',
 } as const;
 
 type Page =
-  'loading' | 'library' | 'onboarding' | 'settings' | 'history' | 'capture' | 'owner-import';
+  | 'loading'
+  | 'library'
+  | 'onboarding'
+  | 'settings'
+  | 'history'
+  | 'capture'
+  | 'owner-import'
+  | 'conflicts';
 
 /** The pages of Phase 7 that need a token: the tab capture and the owner import. */
 function connectedPageFor(route: string): Page {
@@ -51,6 +62,9 @@ function connectedPageFor(route: string): Page {
 }
 
 function pageFor(route: string, auth: AuthStatus): Page {
+  if (route === ROUTES.conflicts) {
+    return 'conflicts';
+  }
   if (route === ROUTES.settings || route === ROUTES.history) {
     return route === ROUTES.settings ? 'settings' : 'history';
   }
@@ -172,6 +186,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
       ) : null}
       {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
+      {page === 'conflicts' ? <NoteConflictsPage onNavigate={navigate} /> : null}
       <PhaseSevenPages page={page} route={route} navigate={navigate} />
       <DashboardFooter />
     </div>

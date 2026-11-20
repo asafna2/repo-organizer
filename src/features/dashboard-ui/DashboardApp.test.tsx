@@ -323,4 +323,15 @@ describe('DashboardApp', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(plain(screen.getByRole('heading', { level: 1 }).textContent)).toBe(he['settings.title']);
   });
+
+  it('opens the notes Gist sync left to review at #/conflicts (T8.09)', async () => {
+    window.history.replaceState(null, '', '#/conflicts');
+    playBackground((message) =>
+      message.type === 'gist/conflicts' ? { conflicts: [], total: 0 } : defaultAnswers()(message),
+    );
+    render(<DashboardApp />);
+
+    expect(await screen.findByText(he['gistUi.notes.empty'])).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(he['gistUi.notes.title']);
+  });
 });
