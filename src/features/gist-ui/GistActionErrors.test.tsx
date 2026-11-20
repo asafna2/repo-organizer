@@ -1,0 +1,111 @@
+// UI review H2 and M2: each action's failure is shown where that action lives (the status row,
+// the stopped deletion, the damaged gist), never swallowed and never in a dialog opened later;
+// while one action runs, every action that would conflict with it is disabled.
+import { fireEvent, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { playBackground } from '../../../tests/support/background';
+import { gistOn } from '../../../tests/support/gist-ui';
+import { renderIn } from '../../../tests/support/ui';
+import { en } from '@/shared/i18n/en';
+import type { GistStatusView } from '@/shared/messaging/protocol-gist';
+import { GistSyncSection } from './GistSyncSection';
+
+const NOW = Date.parse('2026-11-19T12:00:00.000Z');
+const AT = '2026-11-19T11:59:00.000Z';
+const BUSY = { outcome: { status: 'busy' }, status: gistOn() };
+
+beforeEach(() => {
+  fakeBrowser.reset();
+});
+
+function background(status: GistStatusView, answers: Readonly<Record<string, unknown>>) {
+  return playBackground((message) =>
+    message.type === 'gist/status'
+      ? { status }
+      : (answers[message.type] ?? 'errors.messaging.unsupported'),
+  );
+}
+
+const render = () => renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+describe('failures of actions (UI review H2)', () => {
+  it('says next to the status row why "Sync now" did not run', async () => {
+    background(gistOn(), { 'gist/syncNow': BUSY });
+    render();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(en['errors.gist.busy']);
+  });
+
+  it('says why "Turn off sync" failed', async () => {
+    background(gistOn(), { 'gist/disable': 'errors.messaging.unavailable' });
+    render();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Turn off sync' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(en['errors.messaging.unavailable']);
+  });
+
+  it('says inside the stopped deletion why its confirmation failed', async () => {
+    const massDelete = { counts: { notes: 60 }, token: 't-1', at: AT };
+    background(gistOn({ massDelete }), {
+      'gist/confirmMassDelete': 'errors.messaging.unavailable',
+    });
+    render();
+
+    const alert = await screen.findByRole('region', { name: 'This sync would delete 60 items' });
+    fireEvent.click(within(alert).getByRole('button', { name: 'Delete and continue' }));
+
+    expect((await within(alert).findByRole('alert')).textContent).toBe(
+      en['errors.messaging.unavailable'],
+    );
+  });
+
+  it('says inside the damaged gist why "Try again" failed', async () => {
+    const error = { code: 'incomplete', messageKey: 'errors.gist.incomplete', at: AT } as const;
+    const damaged = gistOn({ phase: 'error', lastError: error });
+    background(damaged, { 'gist/syncNow': { ...BUSY, status: damaged } });
+    render();
+
+    const alert = await screen.findByRole('region', { name: 'Sync stopped' });
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect((await within(alert).findByRole('alert')).textContent).toBe(en['errors.gist.busy']);
+  });
+});
+
+describe('actions in flight (UI review M2)', () => {
+  it('disables every other action while one runs', async () => {
+    const massDelete = { counts: { notes: 60 }, token: 't-1', at: AT };
+    background(gistOn({ massDelete }), {
+      'gist/confirmMassDelete': new Promise(() => undefined),
+    });
+    render();
+    const alert = await screen.findByRole('region', { name: 'This sync would delete 60 items' });
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Delete and continue' }));
+
+    expect(screen.getByRole('button', { name: 'Sync now' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveProperty('disabled', true);
+    expect(within(alert).getByRole('button', { name: 'Delete and continue' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
+  it('never shows an earlier failure in a dialog opened later', async () => {
+    background(gistOn(), { 'gist/syncNow': BUSY });
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete the gist' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete the gist from GitHub?' });
+
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+});

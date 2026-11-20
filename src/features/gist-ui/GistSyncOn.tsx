@@ -2,9 +2,11 @@
 // and "More actions", the notes to review (they lead to their screen), and a failed sync with
 // "Try again". The dialogs the menu opens and the alerts come from the section.
 import type { ReactElement, ReactNode } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { BUTTON } from './gist-ui-style';
+import { ActionError } from './GistDialogs';
 import { GistMoreMenu } from './GistMoreMenu';
 import { GistStatusRow } from './GistStatusRow';
 
@@ -14,6 +16,10 @@ export interface GistSyncOnProps {
   readonly status: GistStatusView;
   readonly now: number;
   readonly syncing: boolean;
+  /** An action is in flight: every action here waits (UI review M2). */
+  readonly locked: boolean;
+  /** The failure of an action of this view (UI review H2). */
+  readonly error: MessageKey | null;
   readonly onSyncNow: () => void;
   readonly onNavigate: (route: string) => void;
   readonly onRestore: () => void;
@@ -43,6 +49,7 @@ function ConflictsRow(props: {
 /** A failed sync, unless an alert of its own says it (the damaged gist, a stopped deletion). */
 function ErrorRow(props: {
   readonly status: GistStatusView;
+  readonly locked: boolean;
   readonly onRetry: () => void;
 }): ReactElement | null {
   const { t } = useT();
@@ -60,7 +67,7 @@ function ErrorRow(props: {
       <strong className="text-danger">{t('gistUi.failed')}</strong>
       <span>{t(lastError.messageKey)}</span>
       <span className="flex-auto" />
-      <button type="button" onClick={props.onRetry} className={BUTTON}>
+      <button type="button" disabled={props.locked} onClick={props.onRetry} className={BUTTON}>
         {t('gistUi.retry')}
       </button>
     </div>
@@ -75,6 +82,7 @@ export function GistSyncOn(props: GistSyncOnProps): ReactElement {
         status={status}
         now={props.now}
         busy={props.syncing}
+        locked={props.locked}
         onSyncNow={props.onSyncNow}
         menu={
           <GistMoreMenu
@@ -82,10 +90,12 @@ export function GistSyncOn(props: GistSyncOnProps): ReactElement {
             onRestore={props.onRestore}
             onDisable={props.onDisable}
             onDelete={props.onDelete}
+            disabled={props.locked}
           />
         }
       />
-      <ErrorRow status={status} onRetry={props.onSyncNow} />
+      <ActionError error={props.error} />
+      <ErrorRow status={status} locked={props.locked} onRetry={props.onSyncNow} />
       {props.alerts}
       {status.conflicts > 0 ? (
         <ConflictsRow

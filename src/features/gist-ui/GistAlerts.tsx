@@ -11,6 +11,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { BUTTON, DANGER } from './gist-ui-style';
+import { ActionError } from './GistDialogs';
 import { CONFLICTS_ROUTE } from './GistSyncOn';
 
 const ENTITIES = [
@@ -57,6 +58,7 @@ export function MassDeleteAlert(props: {
   readonly busy: boolean;
   readonly onConfirm: (token: string) => void;
   readonly onRestore: () => void;
+  readonly error: MessageKey | null;
 }): ReactElement {
   const { t } = useT();
   const counts = Object.entries(props.massDelete.counts).filter(([, count]) => count > 0);
@@ -69,6 +71,7 @@ export function MassDeleteAlert(props: {
         ))}
       </ul>
       <p className="text-ink2">{t('gistUi.massDelete.body')}</p>
+      <ActionError error={props.error} />
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -126,11 +129,13 @@ export function DamagedAlert(props: {
   readonly busy: boolean;
   readonly onRetry: () => void;
   readonly onReset: () => void;
+  readonly error: MessageKey | null;
 }): ReactElement {
   const { t } = useT();
   return (
     <Alert title={t('gistUi.damaged.title')} tone="bg-bg">
       <p className="leading-relaxed">{t('gistUi.damaged.body')}</p>
+      <ActionError error={props.error} />
       <div className="flex flex-wrap gap-3">
         <button type="button" disabled={props.busy} onClick={props.onRetry} className={BUTTON}>
           {t('gistUi.retry')}

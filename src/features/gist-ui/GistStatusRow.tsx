@@ -11,6 +11,8 @@ export interface GistStatusRowProps {
   readonly status: GistStatusView;
   readonly now: number;
   readonly busy: boolean;
+  /** Another action is in flight: "Sync now" waits (UI review M2). */
+  readonly locked: boolean;
   readonly onSyncNow: () => void;
   /** The "More actions" menu. */
   readonly menu?: ReactNode;
@@ -20,6 +22,7 @@ export function GistStatusRow({
   status,
   now,
   busy,
+  locked,
   onSyncNow,
   menu,
 }: GistStatusRowProps): ReactElement {
@@ -45,7 +48,7 @@ export function GistStatusRow({
       </strong>
       {when === null || running ? null : <span className="text-ink2">{when}</span>}
       <span className="flex-auto" />
-      <button type="button" disabled={running} onClick={onSyncNow} className={PRIMARY}>
+      <button type="button" disabled={running || locked} onClick={onSyncNow} className={PRIMARY}>
         {t('gistUi.syncNow')}
       </button>
       {menu}

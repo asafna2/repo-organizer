@@ -80,7 +80,9 @@ export function RestoreBackupDialog(props: {
   const { gist } = props;
   const [chosen, setChosen] = useState<string | null>(null);
   const load = useRef(gist.loadBackups);
+  const clear = useRef(gist.clearError);
   useEffect(() => {
+    clear.current('dialog');
     void load.current();
   }, []);
   const backups = gist.backups ?? [];
@@ -95,11 +97,11 @@ export function RestoreBackupDialog(props: {
       <p className="border-2 border-frame bg-sticker-butter p-4 leading-relaxed text-sticker-ink">
         {t('gist.restore.notice')}
       </p>
-      <ActionError error={gist.error} />
+      <ActionError error={gist.errors.dialog ?? null} />
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={selected === null || gist.busy === 'restore'}
+          disabled={selected === null || gist.busy !== null}
           onClick={() => {
             if (selected !== null) {
               void gist.restore(selected).then((done) => {
@@ -127,6 +129,11 @@ export function DeleteGistDialog(props: {
 }): ReactElement {
   const { t } = useT();
   const cancel = useRef<HTMLButtonElement>(null);
+  const clear = useRef(props.gist.clearError);
+  useEffect(() => {
+    // UI review M2: a failure of an earlier action is not this dialog's.
+    clear.current('dialog');
+  }, []);
   const { gist } = props;
   return (
     <Dialog
@@ -136,11 +143,11 @@ export function DeleteGistDialog(props: {
       onClose={props.onClose}
       initialFocus={cancel}
     >
-      <ActionError error={gist.error} />
+      <ActionError error={gist.errors.dialog ?? null} />
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={gist.busy === 'delete'}
+          disabled={gist.busy !== null}
           onClick={() => {
             void gist.deleteGist().then((done) => {
               if (done) {

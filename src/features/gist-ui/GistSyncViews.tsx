@@ -28,7 +28,8 @@ function OnAlerts({ gist, onNavigate, onDialog }: GistViewProps): ReactElement |
       {status.massDelete === null ? null : (
         <MassDeleteAlert
           massDelete={status.massDelete}
-          busy={gist.busy === 'confirm'}
+          busy={gist.busy !== null}
+          error={gist.errors.massDelete ?? null}
           onConfirm={(token) => {
             void gist.confirmMassDelete(token);
           }}
@@ -40,8 +41,9 @@ function OnAlerts({ gist, onNavigate, onDialog }: GistViewProps): ReactElement |
       {status.lastError?.messageKey === 'errors.gist.incomplete' ? (
         <DamagedAlert
           busy={gist.busy !== null}
+          error={gist.errors.damaged ?? null}
           onRetry={() => {
-            void gist.syncNow();
+            void gist.syncNow('damaged');
           }}
           onReset={() => {
             void gist.reset();
@@ -63,6 +65,8 @@ export function OnView(props: GistViewProps & { readonly now: number }): ReactEl
       status={gist.status}
       now={props.now}
       syncing={gist.busy === 'sync'}
+      locked={gist.busy !== null}
+      error={gist.errors.on ?? null}
       onSyncNow={() => {
         void gist.syncNow();
       }}
@@ -102,9 +106,10 @@ export function OffView({ gist, onNavigate, onDialog }: GistViewProps): ReactEle
       {massDelete === null ? null : (
         <MassDeleteAlert
           massDelete={massDelete}
-          busy={gist.busy === 'enable'}
+          busy={gist.busy !== null}
+          error={gist.errors.massDelete ?? null}
           onConfirm={(token) => {
-            void gist.enable(token);
+            void gist.enable(token, 'massDelete');
           }}
           onRestore={() => {
             onDialog('restore');
@@ -123,7 +128,7 @@ export function OffView({ gist, onNavigate, onDialog }: GistViewProps): ReactEle
         initialStep={atConfirm ? 2 : 0}
         focusOnStart={atConfirm}
         busy={gist.busy === 'enable'}
-        error={gist.error}
+        error={gist.errors.enable ?? null}
         onEnable={() => {
           void gist.enable();
         }}

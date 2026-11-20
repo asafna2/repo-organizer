@@ -1,8 +1,12 @@
-// The settings screen's view of Gist sync (T8.09): the state from `gist/status`, and the actions
-// the screens send (protocol-gist.ts). Every answer carries the state, so the screen follows it
-// without asking again. A refused message or a failed run leaves its i18n key in `error`; no
-// message here carries the token or the gist's content, and nothing is logged.
-import { useState } from 'react';
+// The settings screen's view of Gist sync (T8.09): the state from `gist/status`, kept live
+// (use-gist-status.ts), and the actions the screens send (protocol-gist.ts). Every answer carries
+// the state, so the screen follows it without asking again.
+// UI review H2, M2: one action runs at a time (a ref guards against a second press before the
+// screen disables the controls), and each failure is kept for the surface its action lives on
+// (the status row, the steps, the stopped deletion, the damaged gist, a dialog), so it is shown
+// there and nowhere else; a dialog clears its surface when it opens. No message here carries the
+// token or the gist's content, and nothing is logged.
+import { useRef, useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { sendMessage } from '@/shared/messaging/client';
 import type { MessageResponse, ResponseData } from '@/shared/messaging/protocol';
@@ -12,24 +16,31 @@ import { useGistStatus } from './use-gist-status';
 export type GistBackupView = ResponseData<'gist/listBackups'>['backups'][number];
 
 export type GistAction =
-  'enable' | 'sync' | 'disable' | 'delete' | 'confirm' | 'restore' | 'backups' | 'reset';
+  'enable' | 'sync' | 'disable' | 'delete' | 'confirm' | 'restore' | 'backups' | 'dismiss';
+
+/** Where an action's failure is shown. */
+export type GistSurface = 'on' | 'enable' | 'massDelete' | 'damaged' | 'dialog';
+
+export type GistErrors = Readonly<Partial<Record<GistSurface, MessageKey>>>;
 
 type Outcome = ResponseData<'gist/syncNow'>['outcome'];
 
 export interface GistSync {
   readonly status: GistStatusView | null;
+  /** The action in flight, or null; every other action waits. */
   readonly busy: GistAction | null;
-  readonly error: MessageKey | null;
+  readonly errors: GistErrors;
   /** A restore just finished (the notice after it, SettingsAlerts). */
   readonly restored: boolean;
   readonly backups: readonly GistBackupView[] | null;
-  readonly enable: (confirmMassDelete?: string) => Promise<boolean>;
-  readonly syncNow: () => Promise<void>;
-  readonly disable: () => Promise<void>;
+  readonly enable: (confirmMassDelete?: string, surface?: GistSurface) => Promise<boolean>;
+  readonly syncNow: (surface?: GistSurface) => Promise<void>;
+  readonly disable: () => Promise<boolean>;
   readonly deleteGist: () => Promise<boolean>;
   readonly confirmMassDelete: (token: string) => Promise<void>;
   readonly loadBackups: () => Promise<void>;
   readonly restore: (id: string) => Promise<boolean>;
+  readonly clearError: (surface: GistSurface) => void;
   /** The damaged gist: delete it, then turn sync on again from this device. */
   readonly reset: () => Promise<void>;
 }
@@ -45,74 +56,82 @@ function outcomeError(outcome: Outcome): MessageKey | null {
 function useGistState() {
   const { status, setStatus } = useGistStatus();
   const [busy, setBusy] = useState<GistAction | null>(null);
-  const [error, setError] = useState<MessageKey | null>(null);
+  const [errors, setErrors] = useState<GistErrors>({});
   const [restored, setRestored] = useState(false);
   const [backups, setBackups] = useState<readonly GistBackupView[] | null>(null);
+  const inFlight = useRef(false);
+  const setError = (surface: GistSurface, key: MessageKey | null) => {
+    setErrors((current) => ({ ...current, [surface]: key ?? undefined }));
+  };
   return {
-    status,
-    setStatus,
-    busy,
-    setBusy,
-    error,
-    setError,
-    restored,
-    setRestored,
-    backups,
-    setBackups,
+    ...{ status, setStatus, busy, setBusy, errors, setError },
+    ...{ restored, setRestored, backups, setBackups, inFlight },
   };
 }
 
 type State = ReturnType<typeof useGistState>;
 
-/** Runs one action: busy while it runs, the state and the error from its answer. */
+/**
+ * Runs one action on its surface: refused while another runs, busy while it runs, the state and
+ * the surface's error from its answer. Resolves true when the action did what it was asked.
+ */
 function runner(state: State) {
   return async <T extends { readonly status: GistStatusView; readonly outcome?: Outcome }>(
     action: GistAction,
+    surface: GistSurface,
     send: () => Promise<MessageResponse<T>>,
   ): Promise<boolean> => {
+    const { inFlight } = state;
+    if (inFlight.current) {
+      return false;
+    }
+    inFlight.current = true;
     state.setBusy(action);
-    state.setError(null);
+    state.setError(surface, null);
     const answer = await send();
+    inFlight.current = false;
     state.setBusy(null);
     if (!answer.success) {
-      state.setError(answer.error);
+      state.setError(surface, answer.error);
       return false;
     }
     state.setStatus(answer.data.status);
     const failed = answer.data.outcome === undefined ? null : outcomeError(answer.data.outcome);
-    state.setError(failed);
+    state.setError(surface, failed);
     return failed === null;
   };
 }
 
 function useActions(state: State) {
   const run = runner(state);
-  const enable = async (token?: string): Promise<boolean> => {
-    const done = await run('enable', () =>
-      sendMessage('gist/enable', {
-        acknowledgedSecretNotPrivate: true,
-        ...(token === undefined ? {} : { confirmMassDelete: token }),
-      }),
-    );
-    state.setRestored(false);
-    return done;
-  };
-  const deleteGist = () => run('delete', () => sendMessage('gist/deleteGist', { confirmed: true }));
   return {
-    enable,
-    syncNow: async () => {
-      await run('sync', () => sendMessage('gist/syncNow', {}));
+    enable: async (token?: string, surface: GistSurface = 'enable'): Promise<boolean> => {
+      const done = await run('enable', surface, () =>
+        sendMessage('gist/enable', {
+          acknowledgedSecretNotPrivate: true,
+          ...(token === undefined ? {} : { confirmMassDelete: token }),
+        }),
+      );
+      state.setRestored(false);
+      return done;
     },
-    disable: async () => {
-      await run('disable', () => sendMessage('gist/disable', {}));
+    syncNow: async (surface: GistSurface = 'on') => {
+      await run('sync', surface, () => sendMessage('gist/syncNow', {}));
     },
-    deleteGist,
+    disable: () => run('disable', 'on', () => sendMessage('gist/disable', {})),
+    deleteGist: () =>
+      run('delete', 'dialog', () => sendMessage('gist/deleteGist', { confirmed: true })),
     confirmMassDelete: async (token: string) => {
-      await run('confirm', () => sendMessage('gist/confirmMassDelete', { token }));
+      await run('confirm', 'massDelete', () => sendMessage('gist/confirmMassDelete', { token }));
     },
     reset: async () => {
-      if (await deleteGist()) {
-        await enable();
+      const deleted = await run('delete', 'damaged', () =>
+        sendMessage('gist/deleteGist', { confirmed: true }),
+      );
+      if (deleted) {
+        await run('enable', 'enable', () =>
+          sendMessage('gist/enable', { acknowledgedSecretNotPrivate: true }),
+        );
       }
     },
   };
@@ -126,10 +145,10 @@ function useBackups(state: State) {
       const answer = await sendMessage('gist/listBackups', {});
       state.setBusy(null);
       state.setBackups(answer.success ? answer.data.backups : []);
-      state.setError(answer.success ? null : answer.error);
+      state.setError('dialog', answer.success ? null : answer.error);
     },
     restore: async (id: string) => {
-      const done = await run('restore', () =>
+      const done = await run('restore', 'dialog', () =>
         sendMessage('gist/restoreBackup', { id, confirmed: true }),
       );
       state.setRestored(done);
@@ -140,15 +159,16 @@ function useBackups(state: State) {
 
 export function useGistSync(): GistSync {
   const state = useGistState();
-  const actions = useActions(state);
-  const backups = useBackups(state);
   return {
     status: state.status,
     busy: state.busy,
-    error: state.error,
+    errors: state.errors,
     restored: state.restored,
     backups: state.backups,
-    ...actions,
-    ...backups,
+    ...useActions(state),
+    ...useBackups(state),
+    clearError: (surface) => {
+      state.setError(surface, null);
+    },
   };
 }

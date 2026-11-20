@@ -23,12 +23,21 @@ export function playBackground(answer: Answer) {
     (message: unknown, _sender: unknown, sendResponse: (response: unknown) => void) => {
       if (isMessage(message)) {
         seen(message);
+        const respond = (data: unknown): void => {
+          sendResponse(
+            typeof data === 'string' && data.startsWith('errors.')
+              ? { success: false, error: data }
+              : { success: true, data },
+          );
+        };
         const data = answer(message);
-        sendResponse(
-          typeof data === 'string' && data.startsWith('errors.')
-            ? { success: false, error: data }
-            : { success: true, data },
-        );
+        // A promise answers when it settles: a request still in flight (one that never settles
+        // stays in flight).
+        if (data instanceof Promise) {
+          void data.then(respond);
+        } else {
+          respond(data);
+        }
       }
       return true;
     },

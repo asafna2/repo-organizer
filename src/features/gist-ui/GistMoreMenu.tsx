@@ -14,6 +14,8 @@ export interface GistMoreMenuProps {
   readonly onRestore: () => void;
   readonly onDisable: () => void;
   readonly onDelete: () => void;
+  /** Another action is in flight: the menu waits (UI review M2). */
+  readonly disabled?: boolean;
 }
 
 const ITEM =
@@ -138,6 +140,7 @@ export function GistMoreMenu(props: GistMoreMenuProps): ReactElement {
     <div className="relative">
       <button
         ref={button}
+        disabled={props.disabled === true}
         type="button"
         aria-label={t('gistUi.more')}
         aria-haspopup="menu"
@@ -147,7 +150,7 @@ export function GistMoreMenu(props: GistMoreMenuProps): ReactElement {
           setOpen(open === null ? 'first' : null);
         }}
         onKeyDown={onButtonKey}
-        className="inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame bg-bg text-ink"
+        className="inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame bg-bg text-ink disabled:cursor-not-allowed disabled:opacity-50"
       >
         <MoreIcon className="size-[18px]" />
       </button>
