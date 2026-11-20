@@ -31,7 +31,7 @@ function Version(props: {
       </span>
       <p
         dir="auto"
-        className={`min-h-[190px] border-2 border-sticker-ink p-3.5 text-[15px] leading-[1.7] whitespace-pre-line text-sticker-ink ${props.tone}`}
+        className={`min-h-[190px] border-2 p-3.5 text-[15px] leading-[1.7] whitespace-pre-line ${props.tone}`}
       >
         {props.text ?? t('gistUi.notes.noCurrent')}
       </p>
@@ -165,13 +165,34 @@ function CardHead(props: {
   );
 }
 
+/** The note now in the theme grey (re-review N6), next to the other version in butter. */
+function Versions(props: {
+  readonly current: string | null;
+  readonly other: string;
+}): ReactElement {
+  const { t } = useT();
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <Version
+        label={t('gistUi.notes.current')}
+        text={props.current}
+        tone="border-frame bg-soft text-ink"
+      />
+      <Version
+        label={t('gistUi.notes.other')}
+        text={props.other}
+        tone="border-sticker-ink bg-sticker-butter text-sticker-ink"
+      />
+    </div>
+  );
+}
+
 export function ConflictCard({
   conflict,
   now,
   pending,
   onResolve,
 }: ConflictCardProps): ReactElement {
-  const { t } = useT();
   const [merging, setMerging] = useState(false);
   const titleId = useId();
   const found = useFound(conflict.detectedAt, now);
@@ -182,14 +203,7 @@ export function ConflictCard({
       className="flex flex-col gap-4.5 border-2 border-frame p-6 shadow-[var(--ro-shadow-x)_4px_0_var(--ro-frame)]"
     >
       <CardHead id={titleId} fullName={conflict.fullName} repoId={conflict.repoId} found={found} />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Version
-          label={t('gistUi.notes.current')}
-          text={conflict.currentBody}
-          tone="bg-[#f3f3f3]"
-        />
-        <Version label={t('gistUi.notes.other')} text={conflict.body} tone="bg-sticker-butter" />
-      </div>
+      <Versions current={conflict.currentBody} other={conflict.body} />
       <Choices
         pending={pending}
         merging={merging}

@@ -58,6 +58,19 @@ describe('the repository heading of a copy (re-review N3)', () => {
   });
 });
 
+describe('the colour of the note now (re-review N6)', () => {
+  it('takes the soft theme grey, not a fixed colour', async () => {
+    background(TWO);
+    renderIn('en', <NoteConflictsPage onNavigate={vi.fn()} />);
+
+    const group = await screen.findByRole('group', { name: 'The note now' });
+    const box = group.querySelector('p');
+    // The theme grey turns dark in dark mode, so its text takes the theme ink too.
+    expect(box?.className.split(' ')).toEqual(expect.arrayContaining(['bg-soft', 'text-ink']));
+    expect(box?.className).not.toMatch(/bg-\[#|text-sticker-ink/u);
+  });
+});
+
 describe('NoteConflictsPage', () => {
   it('lays a copy out as in ConflictsA: counter, intro, found time, both versions', async () => {
     background(TWO);
