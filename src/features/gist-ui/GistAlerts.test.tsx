@@ -5,7 +5,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { playBackground } from '../../../tests/support/background';
+import { playBackground, playGistBackground } from '../../../tests/support/background';
 import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
@@ -21,10 +21,8 @@ beforeEach(() => {
 });
 
 function background(status: GistStatusView) {
-  return playBackground((message) => {
+  return playGistBackground(status, (message) => {
     switch (message.type) {
-      case 'gist/status':
-        return { status };
       case 'gist/confirmMassDelete':
       case 'gist/enable':
       case 'gist/syncNow':
@@ -104,15 +102,16 @@ describe('a damaged gist', () => {
     const error = { code: 'incomplete', messageKey: 'errors.gist.incomplete', at: AT } as const;
     const damaged = gistOn({ phase: 'error', lastError: error });
     const failed = { status: 'failed', error, disabled: false };
-    const seen = playBackground((message) =>
-      message.type === 'gist/status'
-        ? { status: damaged }
-        : message.type === 'gist/syncNow'
-          ? { outcome: failed, status: damaged }
-          : message.type === 'gist/deleteGist'
-            ? { status: gistStatus() }
-            : { outcome: SYNCED_OUTCOME, status: gistOn() },
-    );
+    const seen = playGistBackground(damaged, (message) => {
+      switch (message.type) {
+        case 'gist/syncNow':
+          return { outcome: failed, status: damaged };
+        case 'gist/deleteGist':
+          return { status: gistStatus() };
+        default:
+          return { outcome: SYNCED_OUTCOME, status: gistOn() };
+      }
+    });
     renderIn('he', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
 
     const alert = await screen.findByRole('region', { name: 'הסנכרון עצר' });

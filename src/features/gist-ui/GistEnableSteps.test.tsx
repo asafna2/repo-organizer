@@ -5,7 +5,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { playBackground } from '../../../tests/support/background';
+import { playGistBackground } from '../../../tests/support/background';
 import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
 import { renderIn } from '../../../tests/support/ui';
 import { GistSyncSection } from './GistSyncSection';
@@ -17,15 +17,9 @@ beforeEach(() => {
 });
 
 function answers(enableAnswer: unknown) {
-  return playBackground((message) => {
-    if (message.type === 'gist/status') {
-      return { status: gistStatus() };
-    }
-    if (message.type === 'gist/enable') {
-      return enableAnswer;
-    }
-    return 'errors.messaging.unsupported';
-  });
+  return playGistBackground(gistStatus(), (message) =>
+    message.type === 'gist/enable' ? enableAnswer : 'errors.messaging.unsupported',
+  );
 }
 
 async function toConfirmStep(next: string) {

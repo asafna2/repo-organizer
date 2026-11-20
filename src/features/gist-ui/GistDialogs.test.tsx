@@ -6,7 +6,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { playBackground } from '../../../tests/support/background';
+import { playGistBackground } from '../../../tests/support/background';
 import { gistOn, gistStatus } from '../../../tests/support/gist-ui';
 import { renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
@@ -25,19 +25,14 @@ beforeEach(() => {
   fakeBrowser.reset();
 });
 
-/** A background that keeps its state, as the real one does: an action that turns sync off sticks. */
 function background() {
-  let on = true;
-  return playBackground((message) => {
+  return playGistBackground(gistOn(), (message) => {
     switch (message.type) {
-      case 'gist/status':
-        return { status: on ? gistOn() : gistStatus() };
       case 'gist/listBackups':
         return { backups: BACKUPS };
       case 'gist/restoreBackup':
       case 'gist/deleteGist':
       case 'gist/disable':
-        on = false;
         return { status: gistStatus() };
       default:
         return 'errors.messaging.unsupported';

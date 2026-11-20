@@ -5,7 +5,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { playBackground } from '../../../tests/support/background';
+import { playGistBackground } from '../../../tests/support/background';
 import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
@@ -18,10 +18,8 @@ beforeEach(() => {
 });
 
 function background(status: GistStatusView) {
-  return playBackground((message) => {
+  return playGistBackground(status, (message) => {
     switch (message.type) {
-      case 'gist/status':
-        return { status };
       case 'gist/syncNow':
         return {
           outcome: SYNCED_OUTCOME,

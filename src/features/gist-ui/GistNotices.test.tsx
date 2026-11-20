@@ -4,7 +4,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { playBackground } from '../../../tests/support/background';
+import { playBackground, playGistBackground } from '../../../tests/support/background';
 import { gistOn } from '../../../tests/support/gist-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
@@ -19,17 +19,9 @@ beforeEach(() => {
 
 describe('the notices of the state (UI review M8)', () => {
   it('shows repaired folders once, and dismisses them through gist/dismissNotice', async () => {
-    let dismissed = false;
-    const seen = playBackground((message) => {
-      if (message.type === 'gist/status') {
-        return { status: dismissed ? gistOn() : gistOn({ repairNotice: { count: 2, at: AT } }) };
-      }
-      if (message.type === 'gist/dismissNotice') {
-        dismissed = true;
-        return { status: gistOn() };
-      }
-      return 'errors.messaging.unsupported';
-    });
+    const seen = playGistBackground(gistOn({ repairNotice: { count: 2, at: AT } }), (message) =>
+      message.type === 'gist/dismissNotice' ? { status: gistOn() } : 'errors.messaging.unsupported',
+    );
     renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
 
     expect(

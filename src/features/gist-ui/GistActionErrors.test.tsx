@@ -4,7 +4,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { playBackground } from '../../../tests/support/background';
+import { playBackground, playGistBackground } from '../../../tests/support/background';
 import { gistOn } from '../../../tests/support/gist-ui';
 import { renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
@@ -22,10 +22,9 @@ beforeEach(() => {
 });
 
 function background(status: GistStatusView, answers: Readonly<Record<string, unknown>>) {
-  return playBackground((message) =>
-    message.type === 'gist/status'
-      ? { status }
-      : (answers[message.type] ?? 'errors.messaging.unsupported'),
+  return playGistBackground(
+    status,
+    (message) => answers[message.type] ?? 'errors.messaging.unsupported',
   );
 }
 
