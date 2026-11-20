@@ -1,0 +1,161 @@
+// T8.09, SettingsActions.dc.html: the dialogs of "More actions" (shared/ui/Dialog.tsx keeps the
+// focus inside and closes on Escape).
+// - The backup chooser: the backups of gist/listBackups, newest first, each named by its date and
+//   by what it was taken before (a restore, turning sync on, the very first one kept for ever, or
+//   a sync that wrote), then what a restore does (gist.restore.notice) and "Restore".
+// - The delete confirmation: an alert dialog, since the gist and its history go for good.
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
+import type { MessageKey } from '@/shared/i18n/en';
+import { useT } from '@/shared/i18n/use-t';
+import { Dialog } from '@/shared/ui/Dialog';
+import { BUTTON, DANGER, PRIMARY } from './gist-ui-style';
+import type { GistBackupView, GistSync } from './use-gist-sync';
+
+/** What a backup was taken before; the oldest pinned one is the first, kept for ever. */
+function kindOf(backup: GistBackupView, firstPinned: string | undefined): MessageKey {
+  if (backup.beforeRestore) {
+    return 'gistUi.restore.beforeRestore';
+  }
+  if (backup.pinned) {
+    return backup.id === firstPinned ? 'gistUi.restore.first' : 'gistUi.restore.pinned';
+  }
+  return 'gistUi.restore.rolling';
+}
+
+function BackupChoices(props: {
+  readonly backups: readonly GistBackupView[];
+  readonly chosen: string | null;
+  readonly onChoose: (id: string) => void;
+}): ReactElement {
+  const { t, locale } = useT();
+  const name = useId();
+  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const firstPinned = props.backups.filter((backup) => backup.pinned).at(-1)?.id;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 font-bold">{t('gistUi.restore.legend')}</legend>
+      {props.backups.map((backup) => {
+        const kindId = `${name}-${backup.id}`;
+        return (
+          <label
+            key={backup.id}
+            className="flex min-h-11 cursor-pointer items-center gap-3 border-2 border-frame px-3 has-checked:bg-soft"
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={props.chosen === backup.id}
+              aria-describedby={kindId}
+              onChange={() => {
+                props.onChoose(backup.id);
+              }}
+              className="size-5 accent-current"
+            />
+            <span className="font-bold">{format.format(Date.parse(backup.createdAt))}</span>
+            <span id={kindId} className="text-ink2">
+              {t(kindOf(backup, firstPinned))}
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/** The key of a refused action, as an alert; nothing without one. */
+export function ActionError({ error }: { readonly error: MessageKey | null }): ReactElement | null {
+  const { t } = useT();
+  return error === null ? null : (
+    <p role="alert" className="font-bold text-danger">
+      {t(error)}
+    </p>
+  );
+}
+
+export function RestoreBackupDialog(props: {
+  readonly gist: GistSync;
+  readonly onClose: () => void;
+}): ReactElement {
+  const { t } = useT();
+  const { gist } = props;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const load = useRef(gist.loadBackups);
+  useEffect(() => {
+    void load.current();
+  }, []);
+  const backups = gist.backups ?? [];
+  const selected = chosen ?? backups[0]?.id ?? null;
+  return (
+    <Dialog title={t('gistUi.restore.title')} onClose={props.onClose}>
+      {gist.backups === null ? null : backups.length === 0 ? (
+        <p>{t('gistUi.restore.none')}</p>
+      ) : (
+        <BackupChoices backups={backups} chosen={selected} onChoose={setChosen} />
+      )}
+      <p className="border-2 border-frame bg-sticker-butter p-4 leading-relaxed text-sticker-ink">
+        {t('gist.restore.notice')}
+      </p>
+      <ActionError error={gist.error} />
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          disabled={selected === null || gist.busy === 'restore'}
+          onClick={() => {
+            if (selected !== null) {
+              void gist.restore(selected).then((done) => {
+                if (done) {
+                  props.onClose();
+                }
+              });
+            }
+          }}
+          className={PRIMARY}
+        >
+          {t('gistUi.restore.confirm')}
+        </button>
+        <button type="button" onClick={props.onClose} className={BUTTON}>
+          {t('gistUi.cancel')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+export function DeleteGistDialog(props: {
+  readonly gist: GistSync;
+  readonly onClose: () => void;
+}): ReactElement {
+  const { t } = useT();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const { gist } = props;
+  return (
+    <Dialog
+      role="alertdialog"
+      title={t('gistUi.delete.title')}
+      description={t('gistUi.delete.body')}
+      onClose={props.onClose}
+      initialFocus={cancel}
+    >
+      <ActionError error={gist.error} />
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="button"
+          disabled={gist.busy === 'delete'}
+          onClick={() => {
+            void gist.deleteGist().then((done) => {
+              if (done) {
+                props.onClose();
+              }
+            });
+          }}
+          className={DANGER}
+        >
+          {t('gistUi.delete.confirm')}
+        </button>
+        <button ref={cancel} type="button" onClick={props.onClose} className={BUTTON}>
+          {t('gistUi.cancel')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}

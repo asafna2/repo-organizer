@@ -21,6 +21,8 @@ export type EnableStep = 0 | 1 | 2;
 
 export interface GistEnableStepsProps {
   readonly initialStep?: EnableStep;
+  /** The heading of the first step shown takes the focus (the steps opened on a press). */
+  readonly focusOnStart?: boolean;
   readonly busy: boolean;
   readonly error: MessageKey | null;
   readonly onEnable: () => void;
@@ -131,22 +133,25 @@ function ConfirmStep(props: GistEnableStepsProps & { readonly onBack: () => void
 
 function StepBody({
   title,
+  focusOnStart,
   children,
 }: {
   readonly title: string;
+  readonly focusOnStart: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const first = useRef(true);
   useEffect(() => {
-    // The first step is the section's start: only a step change moves the focus.
-    if (first.current) {
+    // The first step is the section's start: only a step change moves the focus, unless the
+    // steps open on the user's press (the notice after a restore).
+    if (first.current && !focusOnStart) {
       first.current = false;
       return;
     }
     heading.current?.focus();
-  }, [title]);
+  }, [title, focusOnStart]);
   return (
     <section
       aria-labelledby={titleId}
@@ -222,7 +227,10 @@ export function GistEnableSteps(props: GistEnableStepsProps): ReactElement {
   return (
     <div className="flex flex-col gap-7">
       <StepList step={step} />
-      <StepBody title={t(TITLES[step] ?? 'gistUi.what.title')}>
+      <StepBody
+        title={t(TITLES[step] ?? 'gistUi.what.title')}
+        focusOnStart={props.focusOnStart === true}
+      >
         {step === 2 ? <ConfirmStep {...props} onBack={back} /> : null}
         {step === 1 ? (
           <TokenStep onNext={next} onBack={back} onNavigate={props.onNavigate} />

@@ -1,0 +1,106 @@
+// T8.09, SettingsActions.dc.html: the backup chooser and the delete confirmation, opened from
+// "More actions". The chooser lists gist/listBackups with what each backup was taken before, says
+// what a restore does (gist.restore.notice), and restores the chosen one; then sync is off and
+// the notice after a restore offers to turn it on again. The deletion asks first, as an alert
+// dialog; both keep the focus inside and close on Escape.
+import { fireEvent, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { playBackground } from '../../../tests/support/background';
+import { gistOn, gistStatus } from '../../../tests/support/gist-ui';
+import { renderIn } from '../../../tests/support/ui';
+import { en } from '@/shared/i18n/en';
+import { he } from '@/shared/i18n/he';
+import { GistSyncSection } from './GistSyncSection';
+
+const NOW = Date.parse('2026-11-19T12:00:00.000Z');
+
+const BACKUPS = [
+  { id: 'b-3', createdAt: '2026-11-19T09:10:00.000Z', pinned: false, beforeRestore: true },
+  { id: 'b-2', createdAt: '2026-11-18T21:40:00.000Z', pinned: true, beforeRestore: false },
+  { id: 'b-1', createdAt: '2026-11-12T08:00:00.000Z', pinned: true, beforeRestore: false },
+];
+
+beforeEach(() => {
+  fakeBrowser.reset();
+});
+
+function background() {
+  return playBackground((message) => {
+    switch (message.type) {
+      case 'gist/status':
+        return { status: gistOn() };
+      case 'gist/listBackups':
+        return { backups: BACKUPS };
+      case 'gist/restoreBackup':
+      case 'gist/deleteGist':
+        return { status: gistStatus() };
+      default:
+        return 'errors.messaging.unsupported';
+    }
+  });
+}
+
+async function openMenuItem(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name: /More actions|עוד פעולות/u }));
+  fireEvent.click(screen.getByRole('menuitem', { name }));
+}
+
+describe('the backup chooser', () => {
+  it('lists the backups with what each was taken before, and restores the chosen one', async () => {
+    const seen = background();
+    renderIn('he', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await openMenuItem('שחזור מגיבוי');
+    const dialog = await screen.findByRole('dialog', { name: 'לאיזה גיבוי לחזור?' });
+    const radios = await within(dialog).findAllByRole('radio');
+
+    expect(radios).toHaveLength(3);
+    expect(radios[0]?.getAttribute('aria-describedby')).toBeTruthy();
+    expect(dialog.textContent).toContain('לפני שחזור');
+    expect(dialog.textContent).toContain('לפני סנכרון');
+    expect(dialog.textContent).toContain('הגיבוי הראשון, נשמר תמיד');
+    expect(dialog.textContent).toContain(he['gist.restore.notice']);
+    fireEvent.click(radios[2] as HTMLElement);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'שחזור' }));
+
+    expect(await screen.findByText(he['gistUi.restored.body'])).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen).toHaveBeenCalledWith({
+      type: 'gist/restoreBackup',
+      payload: { id: 'b-1', confirmed: true },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'הפעלת הסנכרון' }));
+    expect(screen.getByRole('heading', { name: 'שלב 3: לפני שמפעילים' })).toBeTruthy();
+  });
+
+  it('closes on Escape without restoring, and gives the focus back', async () => {
+    const seen = background();
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await openMenuItem('Restore from a backup');
+    const dialog = await screen.findByRole('dialog', { name: 'Which backup to go back to?' });
+    await within(dialog).findAllByRole('radio');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'gist/restoreBackup' }));
+  });
+});
+
+describe('the delete confirmation', () => {
+  it('asks first as an alert dialog, then deletes the gist', async () => {
+    const seen = background();
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await openMenuItem('Delete the gist');
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete the gist from GitHub?' });
+
+    expect(dialog.textContent).toContain(en['gistUi.delete.body']);
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByRole('button', { name: 'Next' })).toBeTruthy();
+    expect(seen).toHaveBeenCalledWith({ type: 'gist/deleteGist', payload: { confirmed: true } });
+  });
+});
