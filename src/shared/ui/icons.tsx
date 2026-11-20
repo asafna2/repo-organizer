@@ -276,3 +276,34 @@ export function ClockIcon(props: IconProps): ReactElement {
     </Svg>
   );
 }
+
+/** A warning triangle: a secret gist is not private (Phase 8, SettingsB.dc.html). */
+export function WarningIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.5}>
+      <path d="M12 3l9 16H3z" />
+      <path d="M12 10v4M12 17h.01" />
+    </Svg>
+  );
+}
+
+/** A padlock: what stays out of the gist (Phase 8). */
+export function LockIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.5}>
+      <path d="M5 11h14v9H5z" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </Svg>
+  );
+}
+
+/** Three dots: more actions (Phase 8, SettingsActions.dc.html). */
+export function MoreIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} filled>
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="19" cy="12" r="2" />
+    </Svg>
+  );
+}
