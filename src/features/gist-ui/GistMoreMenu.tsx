@@ -166,7 +166,8 @@ export function GistMoreMenu(props: GistMoreMenuProps): ReactElement {
           <MenuItems
             {...props}
             onClose={() => {
-              close(false);
+              // UI review M5: back on the button first, so a dialog the item opens returns here.
+              close(true);
             }}
           />
         </div>

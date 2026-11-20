@@ -34,6 +34,7 @@ function background() {
         return { backups: BACKUPS };
       case 'gist/restoreBackup':
       case 'gist/deleteGist':
+      case 'gist/disable':
         return { status: gistStatus() };
       default:
         return 'errors.messaging.unsupported';
@@ -85,6 +86,8 @@ describe('the backup chooser', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'gist/restoreBackup' }));
+    // UI review M5: the focus is back on the button that opened the menu.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions' }));
   });
 });
 
@@ -102,5 +105,37 @@ describe('the delete confirmation', () => {
 
     expect(await screen.findByRole('button', { name: 'Next' })).toBeTruthy();
     expect(seen).toHaveBeenCalledWith({ type: 'gist/deleteGist', payload: { confirmed: true } });
+    // UI review M5: the menu is gone with the sync, so the section's heading takes the focus.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: 'Sync between devices' }),
+      );
+    });
+  });
+
+  it('gives the focus back to "More actions" when it is cancelled', async () => {
+    background();
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await openMenuItem('Delete the gist');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions' }));
+  });
+});
+
+describe('turning sync off from the menu (UI review M5)', () => {
+  it('moves the focus to the section heading, not to the page', async () => {
+    background();
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await openMenuItem('Turn off sync');
+
+    await screen.findByRole('button', { name: 'Next' });
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: 'Sync between devices' }),
+      );
+    });
   });
 });

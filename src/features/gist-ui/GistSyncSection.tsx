@@ -2,7 +2,7 @@
 // mockups. While sync is off it shows the three steps of turning it on; while it is on, the
 // status row with its menu, the alerts and the notes to review (GistSyncViews.tsx). The dialogs
 // of the menu and of the alerts open here.
-import { useId, useState, type ReactElement } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { useNow } from '@/shared/time/use-now';
 import { BUTTON } from './gist-ui-style';
@@ -31,6 +31,33 @@ function StatusLoad({ gist }: { readonly gist: GistSync }): ReactElement {
   );
 }
 
+/**
+ * UI review M5: when sync turns off from here (Turn off, a deletion, a restore), "More actions"
+ * goes with the on view; the focus moves to the section's heading, not to the page. It waits a
+ * turn, so a closing dialog's own return of the focus comes first. Not when the steps open at
+ * the confirmation, whose heading takes the focus.
+ */
+function useFocusWhenOff(
+  enabled: boolean | undefined,
+  heading: RefObject<HTMLHeadingElement | null>,
+  skip: boolean,
+): void {
+  const was = useRef(enabled);
+  useEffect(() => {
+    const turnedOff = was.current === true && enabled === false;
+    was.current = enabled;
+    if (!turnedOff || skip) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      heading.current?.focus();
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [enabled, heading, skip]);
+}
+
 export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps): ReactElement {
   const ticking = useNow();
   const now = given ?? ticking;
@@ -40,12 +67,14 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
   const [dialog, setDialog] = useState<GistDialog>(null);
   const [reEnable, setReEnable] = useState(false);
   const { status } = gist;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useFocusWhenOff(status?.enabled, heading, reEnable);
   const close = () => {
     setDialog(null);
   };
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-6">
-      <h2 id={titleId} className="font-display text-[26px]">
+      <h2 id={titleId} ref={heading} tabIndex={-1} className="font-display text-[26px]">
         {t('gistUi.title')}
       </h2>
       {status === null ? (
