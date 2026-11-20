@@ -76,6 +76,22 @@ describe('GistSyncSection while sync is on', () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it('closes its menu on Tab, and lets the focus move on (re-review L9)', async () => {
+    background(gistOn());
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+    const button = await screen.findByRole('button', { name: 'More actions' });
+    fireEvent.keyDown(button, { key: 'Enter' });
+    const item = screen.getAllByRole('menuitem')[1] as HTMLElement;
+    item.focus();
+
+    // Tab is not stopped: the browser moves the focus on from where it was.
+    expect(fireEvent.keyDown(item, { key: 'Tab' })).toBe(true);
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).not.toBe(button);
+  });
+
   it('turns sync off from the menu', async () => {
     const seen = background(gistOn());
     renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
