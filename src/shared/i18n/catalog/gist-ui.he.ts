@@ -5,6 +5,7 @@ import type { gistUiEn } from './gist-ui.en';
 
 export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   'gistUi.title': 'סנכרון בין מכשירים',
+  'gistUi.loading': 'טוען…',
   'gistUi.steps.label': 'שלבי ההפעלה',
   'gistUi.step.what': 'מה זה עושה',
   'gistUi.step.token': 'הרשאה לטוקן',

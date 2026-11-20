@@ -27,6 +27,10 @@ type Outcome = ResponseData<'gist/syncNow'>['outcome'];
 
 export interface GistSync {
   readonly status: GistStatusView | null;
+  /** Why the state could not be read (UI review M4), or null. */
+  readonly statusError: MessageKey | null;
+  /** Reads the state again. */
+  readonly refresh: () => void;
   /** The action in flight, or null; every other action waits. */
   readonly busy: GistAction | null;
   readonly errors: GistErrors;
@@ -52,7 +56,7 @@ function outcomeError(outcome: Outcome): MessageKey | null {
 }
 
 function useGistState() {
-  const { status, setStatus } = useGistStatus();
+  const { status, error: statusError, setStatus, refresh } = useGistStatus();
   const [busy, setBusy] = useState<GistAction | null>(null);
   const [errors, setErrors] = useState<GistErrors>({});
   const [restored, setRestored] = useState(false);
@@ -62,7 +66,7 @@ function useGistState() {
     setErrors((current) => ({ ...current, [surface]: key ?? undefined }));
   };
   return {
-    ...{ status, setStatus, busy, setBusy, errors, setError },
+    ...{ status, statusError, refresh, setStatus, busy, setBusy, errors, setError },
     ...{ restored, setRestored, backups, setBackups, inFlight },
   };
 }
@@ -129,10 +133,11 @@ function useBackups(state: State) {
   const run = runner(state);
   return {
     loadBackups: async () => {
-      state.setBusy('backups');
+      // UI review L1, M4: the list is read anew each time, and a failed read is no empty list.
+      state.setBackups(null);
+      state.setError('dialog', null);
       const answer = await sendMessage('gist/listBackups', {});
-      state.setBusy(null);
-      state.setBackups(answer.success ? answer.data.backups : []);
+      state.setBackups(answer.success ? answer.data.backups : null);
       state.setError('dialog', answer.success ? null : answer.error);
     },
     restore: async (id: string) => {
@@ -149,6 +154,8 @@ export function useGistSync(): GistSync {
   const state = useGistState();
   return {
     status: state.status,
+    statusError: state.statusError,
+    refresh: state.refresh,
     busy: state.busy,
     errors: state.errors,
     restored: state.restored,

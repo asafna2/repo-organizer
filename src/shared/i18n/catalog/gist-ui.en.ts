@@ -5,6 +5,7 @@ import type { MessageCatalog } from '../types';
 
 export const gistUiEn = {
   'gistUi.title': 'Sync between devices',
+  'gistUi.loading': 'Loading…',
   'gistUi.steps.label': 'Steps to turn on sync',
   'gistUi.step.what': 'What it does',
   'gistUi.step.token': 'Token permission',

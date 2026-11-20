@@ -6,11 +6,14 @@
 import { liveQuery } from 'dexie';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import type { MessageKey } from '@/shared/i18n/en';
 import { sendMessage } from '@/shared/messaging/client';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 
 export interface GistStatusState {
   readonly status: GistStatusView | null;
+  /** Why the last ask failed (UI review M4), or null. */
+  readonly error: MessageKey | null;
   readonly setStatus: (status: GistStatusView) => void;
   /** Asks gist/status again. */
   readonly refresh: () => void;
@@ -40,14 +43,21 @@ function followWrites(db: RepoOrganizerDb, onChange: () => void): () => void {
 
 export function useGistStatus(db: RepoOrganizerDb = getDb()): GistStatusState {
   const [status, setStatus] = useState<GistStatusView | null>(null);
+  const [error, setError] = useState<MessageKey | null>(null);
   const asks = useRef(0);
   const refresh = useCallback(() => {
     asks.current += 1;
     const ask = asks.current;
     void sendMessage('gist/status', {}).then((answer) => {
       // Only the latest ask lands: an older answer never overwrites a newer state.
-      if (ask === asks.current && answer.success) {
+      if (ask !== asks.current) {
+        return;
+      }
+      if (answer.success) {
         setStatus(answer.data.status);
+        setError(null);
+      } else {
+        setError(answer.error);
       }
     });
   }, []);
@@ -70,5 +80,5 @@ export function useGistStatus(db: RepoOrganizerDb = getDb()): GistStatusState {
     asks.current += 1;
     setStatus(next);
   }, []);
-  return { status, setStatus: set, refresh };
+  return { status, error, setStatus: set, refresh };
 }

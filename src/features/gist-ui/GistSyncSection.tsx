@@ -5,14 +5,30 @@
 import { useId, useState, type ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { useNow } from '@/shared/time/use-now';
-import { DeleteGistDialog, RestoreBackupDialog } from './GistDialogs';
+import { BUTTON } from './gist-ui-style';
+import { ActionError, DeleteGistDialog, RestoreBackupDialog } from './GistDialogs';
 import { OffView, OnView, type GistDialog } from './GistSyncViews';
-import { useGistSync } from './use-gist-sync';
+import { useGistSync, type GistSync } from './use-gist-sync';
 
 export interface GistSyncSectionProps {
   /** The time relative dates are measured from. */
   readonly now?: number;
   readonly onNavigate: (route: string) => void;
+}
+
+/** The state before it comes (UI review M4): loading, or why it failed with "Try again". */
+function StatusLoad({ gist }: { readonly gist: GistSync }): ReactElement {
+  const { t } = useT();
+  return gist.statusError === null ? (
+    <p>{t('gistUi.loading')}</p>
+  ) : (
+    <div className="flex flex-wrap items-center gap-3">
+      <ActionError error={gist.statusError} />
+      <button type="button" onClick={gist.refresh} className={BUTTON}>
+        {t('gistUi.retry')}
+      </button>
+    </div>
+  );
 }
 
 export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps): ReactElement {
@@ -32,7 +48,9 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
       <h2 id={titleId} className="font-display text-[26px]">
         {t('gistUi.title')}
       </h2>
-      {status === null ? null : status.enabled ? (
+      {status === null ? (
+        <StatusLoad gist={gist} />
+      ) : status.enabled ? (
         <OnView gist={gist} now={now} onNavigate={onNavigate} onDialog={setDialog} />
       ) : (
         <OffView

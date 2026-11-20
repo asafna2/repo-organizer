@@ -62,6 +62,38 @@ function BackupChoices(props: {
   );
 }
 
+/** The list while it loads, after it failed (with "Try again"), empty, or to choose from. */
+function BackupList(props: {
+  readonly gist: GistSync;
+  readonly chosen: string | null;
+  readonly onChoose: (id: string) => void;
+}): ReactElement {
+  const { t } = useT();
+  const { backups } = props.gist;
+  if (backups === null) {
+    return props.gist.errors.dialog === undefined ? (
+      <p>{t('gistUi.loading')}</p>
+    ) : (
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            void props.gist.loadBackups();
+          }}
+          className={BUTTON}
+        >
+          {t('gistUi.retry')}
+        </button>
+      </div>
+    );
+  }
+  return backups.length === 0 ? (
+    <p>{t('gistUi.restore.none')}</p>
+  ) : (
+    <BackupChoices backups={backups} chosen={props.chosen} onChoose={props.onChoose} />
+  );
+}
+
 /** The key of a refused action, as an alert; nothing without one. */
 export function ActionError({ error }: { readonly error: MessageKey | null }): ReactElement | null {
   const { t } = useT();
@@ -79,21 +111,24 @@ export function RestoreBackupDialog(props: {
   const { t } = useT();
   const { gist } = props;
   const [chosen, setChosen] = useState<string | null>(null);
+  // loadBackups clears the dialog's surface and reads the list anew (UI review M2, L1).
   const load = useRef(gist.loadBackups);
-  const clear = useRef(gist.clearError);
   useEffect(() => {
-    clear.current('dialog');
     void load.current();
   }, []);
-  const backups = gist.backups ?? [];
-  const selected = chosen ?? backups[0]?.id ?? null;
+  const selected = chosen ?? gist.backups?.[0]?.id ?? null;
+  const restore = () => {
+    if (selected !== null) {
+      void gist.restore(selected).then((done) => {
+        if (done) {
+          props.onClose();
+        }
+      });
+    }
+  };
   return (
     <Dialog title={t('gistUi.restore.title')} onClose={props.onClose}>
-      {gist.backups === null ? null : backups.length === 0 ? (
-        <p>{t('gistUi.restore.none')}</p>
-      ) : (
-        <BackupChoices backups={backups} chosen={selected} onChoose={setChosen} />
-      )}
+      <BackupList gist={gist} chosen={selected} onChoose={setChosen} />
       <p className="border-2 border-frame bg-sticker-butter p-4 leading-relaxed text-sticker-ink">
         {t('gist.restore.notice')}
       </p>
@@ -101,16 +136,8 @@ export function RestoreBackupDialog(props: {
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={selected === null || gist.busy !== null}
-          onClick={() => {
-            if (selected !== null) {
-              void gist.restore(selected).then((done) => {
-                if (done) {
-                  props.onClose();
-                }
-              });
-            }
-          }}
+          disabled={gist.backups === null || selected === null || gist.busy !== null}
+          onClick={restore}
           className={PRIMARY}
         >
           {t('gistUi.restore.confirm')}
