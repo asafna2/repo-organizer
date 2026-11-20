@@ -135,11 +135,40 @@ describe('actions in flight (UI review M2)', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Delete and continue' }));
 
     expect(screen.getByRole('button', { name: 'Sync now' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'More actions' })).toHaveProperty('disabled', true);
+    // Re-review N5: the menu button waits through aria-disabled, so it keeps a focus it has.
+    const more = screen.getByRole('button', { name: 'More actions' });
+    expect(more.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(more);
+    expect(screen.queryByRole('menu')).toBeNull();
     expect(within(alert).getByRole('button', { name: 'Delete and continue' })).toHaveProperty(
       'disabled',
       true,
     );
+  });
+
+  it('keeps the focus on "More actions" while "Turn off sync" runs and fails (re-review N5)', async () => {
+    let fail: (key: string) => void = () => undefined;
+    background(gistOn(), {
+      'gist/disable': new Promise((resolve) => {
+        fail = resolve;
+      }),
+    });
+    render();
+    const more = await screen.findByRole('button', { name: 'More actions' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Turn off sync' }));
+
+    expect(document.activeElement).toBe(more);
+    expect(more).toHaveProperty('disabled', false);
+    expect(more.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(more, { key: 'Enter' });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fail('errors.messaging.unavailable');
+
+    expect((await screen.findByRole('alert')).textContent).toBe(en['errors.messaging.unavailable']);
+    expect(document.activeElement).toBe(more);
+    expect(more.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('never shows an earlier failure in a dialog opened later', async () => {

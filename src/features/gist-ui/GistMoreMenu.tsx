@@ -136,21 +136,30 @@ export function GistMoreMenu(props: GistMoreMenuProps): ReactElement {
   const { t } = useT();
   const menuId = useId();
   const { open, setOpen, button, menu, close, onButtonKey, onMenuKey } = useMenu();
+  // Re-review N5: aria-disabled, not disabled. A disabled button loses the focus it holds (the
+  // focus comes back here after "Turn off sync"), and a failure would leave it on the page.
+  const waiting = props.disabled === true;
   return (
     <div className="relative">
       <button
         ref={button}
-        disabled={props.disabled === true}
+        aria-disabled={waiting ? true : undefined}
         type="button"
         aria-label={t('gistUi.more')}
         aria-haspopup="menu"
         aria-expanded={open !== null}
         aria-controls={open === null ? undefined : menuId}
         onClick={() => {
-          setOpen(open === null ? 'first' : null);
+          if (!waiting) {
+            setOpen(open === null ? 'first' : null);
+          }
         }}
-        onKeyDown={onButtonKey}
-        className={`inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame disabled:cursor-not-allowed disabled:opacity-50 ${open === null ? 'bg-bg text-ink' : 'bg-sticker-sky text-sticker-ink'}`}
+        onKeyDown={(event) => {
+          if (!waiting) {
+            onButtonKey(event);
+          }
+        }}
+        className={`inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${open === null ? 'bg-bg text-ink' : 'bg-sticker-sky text-sticker-ink'}`}
       >
         <MoreIcon className="size-[18px]" />
       </button>
