@@ -124,13 +124,43 @@ describe('a damaged gist', () => {
       expect(reset).toHaveProperty('disabled', false);
     });
     fireEvent.click(reset);
+    // UI review M1: the same confirmation as the menu's "Delete the gist".
+    const dialog = screen.getByRole('alertdialog', { name: 'למחוק את ה-Gist מ-GitHub?' });
+    expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'gist/deleteGist' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'מחיקה' }));
 
-    await vi.waitFor(() => {
-      expect(seen).toHaveBeenCalledWith({
-        type: 'gist/enable',
-        payload: { acknowledgedSecretNotPrivate: true },
-      });
-    });
+    // Then step 3, with its acknowledgement to tick again: nothing turns on by itself.
+    const step = await screen.findByRole('heading', { name: 'שלב 3: לפני שמפעילים' });
+    expect(document.activeElement).toBe(step);
     expect(seen).toHaveBeenCalledWith({ type: 'gist/deleteGist', payload: { confirmed: true } });
+    expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'gist/enable' }));
+    expect(screen.getByRole('checkbox', { name: 'הבנתי ש-Gist סודי זה לא פרטי' })).toHaveProperty(
+      'checked',
+      false,
+    );
+  });
+
+  it('keeps a failed re-enable in step 3, with its reason', async () => {
+    const permission = {
+      code: 'permission',
+      messageKey: 'errors.gist.permission',
+      at: AT,
+    } as const;
+    playBackground((message) =>
+      message.type === 'gist/status'
+        ? { status: gistStatus() }
+        : {
+            outcome: { status: 'failed', error: permission, disabled: true },
+            status: gistStatus(),
+          },
+    );
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /a secret gist is not private/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on and check now' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Gists: Read and write');
+    expect(screen.getByRole('heading', { name: 'Step 3: before you turn it on' })).toBeTruthy();
   });
 });

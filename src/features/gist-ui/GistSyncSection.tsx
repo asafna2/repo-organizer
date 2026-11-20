@@ -22,6 +22,7 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
   const titleId = useId();
   const gist = useGistSync();
   const [dialog, setDialog] = useState<GistDialog>(null);
+  const [reEnable, setReEnable] = useState(false);
   const { status } = gist;
   const close = () => {
     setDialog(null);
@@ -34,10 +35,24 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
       {status === null ? null : status.enabled ? (
         <OnView gist={gist} now={now} onNavigate={onNavigate} onDialog={setDialog} />
       ) : (
-        <OffView gist={gist} onNavigate={onNavigate} onDialog={setDialog} />
+        <OffView
+          gist={gist}
+          onNavigate={onNavigate}
+          onDialog={setDialog}
+          startAtConfirm={reEnable}
+        />
       )}
       {dialog === 'restore' ? <RestoreBackupDialog gist={gist} onClose={close} /> : null}
       {dialog === 'delete' ? <DeleteGistDialog gist={gist} onClose={close} /> : null}
+      {dialog === 'reset' ? (
+        <DeleteGistDialog
+          gist={gist}
+          onClose={close}
+          onDeleted={() => {
+            setReEnable(true);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

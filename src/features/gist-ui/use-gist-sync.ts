@@ -41,8 +41,6 @@ export interface GistSync {
   readonly loadBackups: () => Promise<void>;
   readonly restore: (id: string) => Promise<boolean>;
   readonly clearError: (surface: GistSurface) => void;
-  /** The damaged gist: delete it, then turn sync on again from this device. */
-  readonly reset: () => Promise<void>;
 }
 
 /** The key of a run that did not sync, or null. */
@@ -123,16 +121,6 @@ function useActions(state: State) {
       run('delete', 'dialog', () => sendMessage('gist/deleteGist', { confirmed: true })),
     confirmMassDelete: async (token: string) => {
       await run('confirm', 'massDelete', () => sendMessage('gist/confirmMassDelete', { token }));
-    },
-    reset: async () => {
-      const deleted = await run('delete', 'damaged', () =>
-        sendMessage('gist/deleteGist', { confirmed: true }),
-      );
-      if (deleted) {
-        await run('enable', 'enable', () =>
-          sendMessage('gist/enable', { acknowledgedSecretNotPrivate: true }),
-        );
-      }
     },
   };
 }

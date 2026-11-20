@@ -10,7 +10,7 @@ import { GistEnableSteps } from './GistEnableSteps';
 import { GistSyncOn } from './GistSyncOn';
 import type { GistSync } from './use-gist-sync';
 
-export type GistDialog = 'restore' | 'delete' | null;
+export type GistDialog = 'restore' | 'delete' | 'reset' | null;
 
 export interface GistViewProps {
   readonly gist: GistSync;
@@ -46,7 +46,7 @@ function OnAlerts({ gist, onNavigate, onDialog }: GistViewProps): ReactElement |
             void gist.syncNow('damaged');
           }}
           onReset={() => {
-            void gist.reset();
+            onDialog('reset');
           }}
         />
       ) : null}
@@ -98,8 +98,14 @@ function RestoredNotice({ onEnable }: { readonly onEnable: () => void }): ReactE
   );
 }
 
-export function OffView({ gist, onNavigate, onDialog }: GistViewProps): ReactElement {
-  const [atConfirm, setAtConfirm] = useState(false);
+export function OffView(
+  props: GistViewProps & {
+    /** Opens the steps at the confirmation (after "Delete and turn on again", UI review M1). */
+    readonly startAtConfirm?: boolean;
+  },
+): ReactElement {
+  const { gist, onNavigate, onDialog, startAtConfirm } = props;
+  const [atConfirm, setAtConfirm] = useState(startAtConfirm === true);
   const massDelete = gist.status?.massDelete ?? null;
   return (
     <>

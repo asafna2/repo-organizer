@@ -126,6 +126,8 @@ export function RestoreBackupDialog(props: {
 export function DeleteGistDialog(props: {
   readonly gist: GistSync;
   readonly onClose: () => void;
+  /** After the gist is deleted ("Delete and turn on again" goes on to the steps). */
+  readonly onDeleted?: () => void;
 }): ReactElement {
   const { t } = useT();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -152,6 +154,7 @@ export function DeleteGistDialog(props: {
             void gist.deleteGist().then((done) => {
               if (done) {
                 props.onClose();
+                props.onDeleted?.();
               }
             });
           }}
