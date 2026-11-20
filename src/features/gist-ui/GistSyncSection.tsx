@@ -58,6 +58,29 @@ function useFocusWhenOff(
   }, [enabled, heading, skip]);
 }
 
+/**
+ * Re-review N4: "Delete and turn on again" opens the steps at step 3 for that re-enable only. The
+ * flag is dropped as soon as sync shows on, whatever turned it on, so a later turn off opens at
+ * step 1 again. It is adjusted while rendering (React's pattern for a value that changed), not in
+ * an effect.
+ */
+function useReEnable(enabled: boolean | undefined): readonly [boolean, () => void] {
+  const [reEnable, setReEnable] = useState(false);
+  const [seen, setSeen] = useState(enabled);
+  if (enabled !== seen) {
+    setSeen(enabled);
+    if (enabled === true) {
+      setReEnable(false);
+    }
+  }
+  return [
+    reEnable,
+    () => {
+      setReEnable(true);
+    },
+  ];
+}
+
 export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps): ReactElement {
   const ticking = useNow();
   const now = given ?? ticking;
@@ -65,8 +88,8 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
   const titleId = useId();
   const gist = useGistSync();
   const [dialog, setDialog] = useState<GistDialog>(null);
-  const [reEnable, setReEnable] = useState(false);
   const { status } = gist;
+  const [reEnable, startReEnable] = useReEnable(status?.enabled);
   const heading = useRef<HTMLHeadingElement>(null);
   useFocusWhenOff(status?.enabled, heading, reEnable);
   const close = () => {
@@ -87,6 +110,8 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
         <OnView gist={gist} now={now} onNavigate={onNavigate} onDialog={setDialog} />
       ) : (
         <OffView
+          // A late "delete" answer still opens step 3 if the steps showed first (re-review N4).
+          key={reEnable ? 'reEnable' : 'off'}
           gist={gist}
           onNavigate={onNavigate}
           onDialog={setDialog}
@@ -96,13 +121,7 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
       {dialog === 'restore' ? <RestoreBackupDialog gist={gist} onClose={close} /> : null}
       {dialog === 'delete' ? <DeleteGistDialog gist={gist} onClose={close} /> : null}
       {dialog === 'reset' ? (
-        <DeleteGistDialog
-          gist={gist}
-          onClose={close}
-          onDeleted={() => {
-            setReEnable(true);
-          }}
-        />
+        <DeleteGistDialog gist={gist} onClose={close} onDeleted={startReEnable} />
       ) : null}
     </section>
   );
