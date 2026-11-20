@@ -14,7 +14,7 @@ export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   'gistUi.step.current': 'השלב הנוכחי',
   'gistUi.what.title': 'שלב 1: מה זה עושה',
   'gistUi.what.body':
-    'התגים, ההערות, התיקיות, הקישורים והריפוזיטוריז השמורים נשמרים ב-Gist סודי בחשבון GitHub שלכם, כך שהמכשירים האחרים עם התוסף מראים את אותה ספרייה.',
+    'התגים, ההערות, התיקיות, הקישורים והריפוזיטוריז השמורים נשמרים ב-Gist סודי בחשבון GitHub שלכם, כך שהמחשבים האחרים עם התוסף מראים את אותה ספרייה.',
   'gistUi.token.title': 'שלב 2: הרשאה לטוקן',
   'gistUi.token.body':
     'הטוקן צריך את הרשאת החשבון "Gists: Read and write" (בטוקן קלאסי, ההרשאה gist). בלעדיה ההפעלה נעצרת ואומרת את זה.',
@@ -48,6 +48,12 @@ export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   },
   'gistUi.conflicts.why': 'השתנו בשני מחשבים מאז הסנכרון הקודם',
   'gistUi.review': 'לבדיקה',
+  'gistUi.waiting.count': {
+    one: 'הערה אחת מחכה',
+    two: '2 הערות מחכות',
+    other: '{count} הערות מחכות',
+  },
+  'gistUi.waiting.why': 'יש להן יותר מדי גרסאות לבדיקה. כל השאר מסתנכרן.',
   'gistUi.failed': 'הסנכרון נכשל',
   'gistUi.retry': 'לנסות שוב',
   'gistUi.restore.title': 'לאיזה גיבוי לחזור?',

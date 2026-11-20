@@ -47,6 +47,8 @@ export const gistUiEn = {
   },
   'gistUi.conflicts.why': 'They changed on two devices since the last sync',
   'gistUi.review': 'Review',
+  'gistUi.waiting.count': { one: '1 note waits', other: '{count} notes wait' },
+  'gistUi.waiting.why': 'They have too many versions to review. Everything else syncs.',
   'gistUi.failed': 'Sync failed',
   'gistUi.retry': 'Try again',
   'gistUi.restore.title': 'Which backup to go back to?',

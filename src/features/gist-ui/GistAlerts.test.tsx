@@ -92,7 +92,7 @@ describe('notes that wait', () => {
     background(gistOn({ waitingNotes: [1, 2], waitingNoteCount: 1200, unwritableNotes: [9] }));
     renderIn('en', <GistSyncSection now={NOW} onNavigate={onNavigate} />);
 
-    expect(await screen.findByText(/The notes of 1,200 repositories wait/u)).toBeTruthy();
+    expect(await screen.findByText('1,200 notes wait')).toBeTruthy();
     expect(
       screen.getByText(/The note of 1 repository waits: the gist holds a version/u),
     ).toBeTruthy();

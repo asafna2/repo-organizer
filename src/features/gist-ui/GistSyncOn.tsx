@@ -95,8 +95,6 @@ export function GistSyncOn(props: GistSyncOnProps): ReactElement {
         }
       />
       <ActionError error={props.error} />
-      <ErrorRow status={status} locked={props.locked} onRetry={props.onSyncNow} />
-      {props.alerts}
       {status.conflicts > 0 ? (
         <ConflictsRow
           count={status.conflicts}
@@ -105,6 +103,8 @@ export function GistSyncOn(props: GistSyncOnProps): ReactElement {
           }}
         />
       ) : null}
+      <ErrorRow status={status} locked={props.locked} onRetry={props.onSyncNow} />
+      {props.alerts}
     </div>
   );
 }

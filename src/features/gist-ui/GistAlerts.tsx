@@ -107,8 +107,10 @@ export function WaitingNotices(props: {
   return (
     <div className="flex flex-col gap-3">
       {waitingNoteCount === 0 ? null : (
-        <div className="flex flex-wrap items-center gap-3.5 border-2 border-frame bg-sticker-butter px-4.5 py-3.5 text-sticker-ink">
-          <p className="flex-1">{t('gist.notice.notesWaiting', { count: waitingNoteCount })}</p>
+        <div className="flex flex-wrap items-center gap-3.5 border-2 border-frame bg-sticker-orchid px-4.5 py-3.5 text-sticker-ink">
+          <strong>{t('gistUi.waiting.count', { count: waitingNoteCount })}</strong>
+          <span>{t('gistUi.waiting.why')}</span>
+          <span className="flex-auto" />
           <button
             type="button"
             onClick={() => {
