@@ -21,19 +21,13 @@ export interface GistStatusState {
 
 /** Calls `onChange` after each write of the sync's state or of the conflict copies. */
 function followWrites(db: RepoOrganizerDb, onChange: () => void): () => void {
-  let first = true;
+  // Re-review N1: the first answer asks again too, so a write that lands between the first ask
+  // and the first live read is never missed (the ask counter drops the older answer).
   const subscription = liveQuery(async () => [
     await db.gistState.get('gist'),
     await db.noteConflicts.count(),
   ]).subscribe({
-    next: () => {
-      // The first answer is the state as it is: the first ask already covers it.
-      if (first) {
-        first = false;
-        return;
-      }
-      onChange();
-    },
+    next: onChange,
     error: () => undefined,
   });
   return () => {

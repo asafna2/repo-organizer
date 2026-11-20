@@ -67,4 +67,21 @@ describe('the live sync state (UI review H1)', () => {
       expect(seen.mock.calls.length).toBeGreaterThan(before);
     });
   });
+
+  it('catches a write that lands before the first live read (re-review N1)', async () => {
+    let asks = 0;
+    playBackground((message) => {
+      if (message.type !== 'gist/status') {
+        return 'errors.messaging.unsupported';
+      }
+      asks += 1;
+      // The first ask answers the state from before the write; any later ask, the new one.
+      return { status: asks === 1 ? gistOn({ phase: 'running' }) : gistOn() };
+    });
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Sync now' })).toHaveProperty('disabled', false);
+    });
+  });
 });

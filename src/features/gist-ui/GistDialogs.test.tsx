@@ -25,16 +25,19 @@ beforeEach(() => {
   fakeBrowser.reset();
 });
 
+/** A background that keeps its state, as the real one does: an action that turns sync off sticks. */
 function background() {
+  let on = true;
   return playBackground((message) => {
     switch (message.type) {
       case 'gist/status':
-        return { status: gistOn() };
+        return { status: on ? gistOn() : gistStatus() };
       case 'gist/listBackups':
         return { backups: BACKUPS };
       case 'gist/restoreBackup':
       case 'gist/deleteGist':
       case 'gist/disable':
+        on = false;
         return { status: gistStatus() };
       default:
         return 'errors.messaging.unsupported';
