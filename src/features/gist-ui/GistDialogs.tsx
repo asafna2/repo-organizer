@@ -1,8 +1,8 @@
 // T8.09, SettingsActions.dc.html: the dialogs of "More actions" (shared/ui/Dialog.tsx keeps the
 // focus inside and closes on Escape).
 // - The backup chooser: the backups of gist/listBackups, newest first, each named by its date and
-//   by what it was taken before (a restore, turning sync on, the very first one kept for ever, or
-//   a sync that wrote), then what a restore does (gist.restore.notice) and "Restore".
+//   by its kind (before restore, before sync, or the first backup, kept always), then what a
+//   restore does (gist.restore.notice) and "Restore".
 // - The delete confirmation: an alert dialog, since the gist and its history go for good.
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -11,15 +11,18 @@ import { Dialog } from '@/shared/ui/Dialog';
 import { BUTTON, DANGER, PRIMARY } from './gist-ui-style';
 import type { GistBackupView, GistSync } from './use-gist-sync';
 
-/** What a backup was taken before; the oldest pinned one is the first, kept for ever. */
+/**
+ * Re-review L5: the kinds as gist-backups.ts keeps them. Before a restore; the oldest pinned (the
+ * data from before the first sync, kept always); every other one was taken before a sync (a
+ * rolling backup before a merge writes, or a newer pinned one when sync was turned on).
+ */
 function kindOf(backup: GistBackupView, firstPinned: string | undefined): MessageKey {
   if (backup.beforeRestore) {
     return 'gistUi.restore.beforeRestore';
   }
-  if (backup.pinned) {
-    return backup.id === firstPinned ? 'gistUi.restore.first' : 'gistUi.restore.pinned';
-  }
-  return 'gistUi.restore.rolling';
+  return backup.pinned && backup.id === firstPinned
+    ? 'gistUi.restore.first'
+    : 'gistUi.restore.beforeSync';
 }
 
 function BackupChoices(props: {

@@ -19,6 +19,7 @@ const BACKUPS = [
   { id: 'b-3', createdAt: '2026-11-19T09:10:00.000Z', pinned: false, beforeRestore: true },
   { id: 'b-2', createdAt: '2026-11-18T21:40:00.000Z', pinned: true, beforeRestore: false },
   { id: 'b-1', createdAt: '2026-11-12T08:00:00.000Z', pinned: true, beforeRestore: false },
+  { id: 'b-0', createdAt: '2026-11-19T08:00:00.000Z', pinned: false, beforeRestore: false },
 ];
 
 beforeEach(() => {
@@ -54,7 +55,7 @@ describe('the backup chooser', () => {
     const dialog = await screen.findByRole('dialog', { name: 'לאיזה גיבוי לחזור?' });
     const radios = await within(dialog).findAllByRole('radio');
 
-    expect(radios).toHaveLength(3);
+    expect(radios).toHaveLength(4);
     expect(radios[0]?.getAttribute('aria-describedby')).toBeTruthy();
     expect(dialog.textContent).toContain('לפני שחזור');
     expect(dialog.textContent).toContain('לפני סנכרון');
@@ -72,6 +73,26 @@ describe('the backup chooser', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'הפעלת הסנכרון' }));
     expect(screen.getByRole('heading', { name: 'שלב 3: לפני שמפעילים' })).toBeTruthy();
+  });
+
+  it('names each backup by its kind, as the logic keeps them (re-review L5)', async () => {
+    background();
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    await openMenuItem('Restore from a backup');
+    const dialog = await screen.findByRole('dialog', { name: 'Which backup to go back to?' });
+    const radios = await within(dialog).findAllByRole('radio');
+    const kinds = radios.map(
+      (radio) => document.getElementById(radio.getAttribute('aria-describedby') ?? '')?.textContent,
+    );
+
+    // Before a restore; pinned when sync was turned on (the oldest is kept always); rolling.
+    expect(kinds).toEqual([
+      'Before restore',
+      'Before sync',
+      'The first backup, kept always',
+      'Before sync',
+    ]);
   });
 
   it('closes on Escape without restoring, and gives the focus back', async () => {
