@@ -7,6 +7,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { BUTTON } from './gist-ui-style';
 import { DamagedAlert, MassDeleteAlert, WaitingNotices } from './GistAlerts';
 import { GistEnableSteps } from './GistEnableSteps';
+import { GistStateNotices } from './GistStateNotices';
 import { GistSyncOn } from './GistSyncOn';
 import type { GistSync } from './use-gist-sync';
 
@@ -52,6 +53,13 @@ function OnAlerts({ gist, onNavigate, onDialog }: GistViewProps): ReactElement |
         />
       ) : null}
       <WaitingNotices status={status} onNavigate={onNavigate} />
+      <GistStateNotices
+        status={status}
+        locked={gist.busy !== null}
+        onDismiss={() => {
+          void gist.dismissNotice();
+        }}
+      />
     </>
   );
 }

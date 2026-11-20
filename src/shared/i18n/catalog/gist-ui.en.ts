@@ -47,6 +47,11 @@ export const gistUiEn = {
   },
   'gistUi.conflicts.why': 'They changed on two devices since the last sync',
   'gistUi.review': 'Review',
+  'gistUi.dismiss': 'Got it',
+  'gistUi.skipped': {
+    one: '1 item of the gist could not be read; it is kept as it is.',
+    other: '{count} items of the gist could not be read; they are kept as they are.',
+  },
   'gistUi.waiting.count': { one: '1 note waits', other: '{count} notes wait' },
   'gistUi.waiting.why': 'They have too many versions to review. Everything else syncs.',
   'gistUi.failed': 'Sync failed',

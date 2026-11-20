@@ -42,6 +42,8 @@ export interface GistSync {
   readonly disable: () => Promise<boolean>;
   readonly deleteGist: () => Promise<boolean>;
   readonly confirmMassDelete: (token: string) => Promise<void>;
+  /** Clears the one-time notice of repaired folders (UI review M8). */
+  readonly dismissNotice: () => Promise<void>;
   readonly loadBackups: () => Promise<void>;
   readonly restore: (id: string) => Promise<boolean>;
   readonly clearError: (surface: GistSurface) => void;
@@ -123,6 +125,9 @@ function useActions(state: State) {
     disable: () => run('disable', 'on', () => sendMessage('gist/disable', {})),
     deleteGist: () =>
       run('delete', 'dialog', () => sendMessage('gist/deleteGist', { confirmed: true })),
+    dismissNotice: async () => {
+      await run('dismiss', 'on', () => sendMessage('gist/dismissNotice', {}));
+    },
     confirmMassDelete: async (token: string) => {
       await run('confirm', 'massDelete', () => sendMessage('gist/confirmMassDelete', { token }));
     },

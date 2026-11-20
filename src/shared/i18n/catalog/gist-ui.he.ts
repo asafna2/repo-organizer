@@ -48,6 +48,12 @@ export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   },
   'gistUi.conflicts.why': 'השתנו בשני מחשבים מאז הסנכרון הקודם',
   'gistUi.review': 'לבדיקה',
+  'gistUi.dismiss': 'הבנתי',
+  'gistUi.skipped': {
+    one: 'פריט אחד ב-Gist לא נקרא; הוא נשמר כמו שהוא.',
+    two: 'שני פריטים ב-Gist לא נקראו; הם נשמרים כמו שהם.',
+    other: '{count} פריטים ב-Gist לא נקראו; הם נשמרים כמו שהם.',
+  },
   'gistUi.waiting.count': {
     one: 'הערה אחת מחכה',
     two: '2 הערות מחכות',
