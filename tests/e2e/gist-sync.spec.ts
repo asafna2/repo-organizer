@@ -94,4 +94,28 @@ test('resolves a note left to review on its screen', async ({ page, context, ext
   await card.getByRole('button', { name: en['gistUi.notes.take'] }).click();
 
   await expect(page.getByText(en['gistUi.notes.empty'])).toBeVisible();
+  // UI review: the note itself now holds the other device's text.
+  expect(await noteBody(worker, 4242)).toBe('Written on the other device');
 });
+
+async function noteBody(worker: Worker, repoId: number): Promise<string | null> {
+  return worker.evaluate(async (id) => {
+    const open = indexedDB.open('repo-organizer');
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.addEventListener('success', () => {
+        resolve(open.result);
+      });
+      open.addEventListener('error', () => {
+        reject(new Error('IndexedDB did not open.'));
+      });
+    });
+    const read = db.transaction(['notes'], 'readonly').objectStore('notes').get(id);
+    const note = await new Promise<{ body: string } | undefined>((resolve) => {
+      read.addEventListener('success', () => {
+        resolve(read.result as { body: string } | undefined);
+      });
+    });
+    db.close();
+    return note?.body ?? null;
+  }, repoId);
+}
