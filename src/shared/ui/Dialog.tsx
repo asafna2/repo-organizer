@@ -100,7 +100,10 @@ function useModalFocus(
     return () => {
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('keydown', onKeyDown, true);
-      opener?.focus();
+      // An opener the page took away meanwhile keeps nothing: the page decides (Gist UI M5).
+      if (opener?.isConnected === true) {
+        opener.focus();
+      }
     };
   }, [panel, initialFocus]);
 }
