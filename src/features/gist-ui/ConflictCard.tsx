@@ -141,17 +141,24 @@ function Choices(props: {
 
 function CardHead(props: {
   readonly id: string;
-  readonly name: string;
+  readonly fullName: string | null;
+  readonly repoId: number;
   readonly found: string;
 }): ReactElement {
+  const { t } = useT();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
   }, [props.id]);
+  // Re-review N3: only a full name reads left to right; the fallback is in the page language.
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id={props.id} ref={heading} tabIndex={-1} dir="ltr" className="text-[18px] font-bold">
-        {props.name}
+      <h2 id={props.id} ref={heading} tabIndex={-1} className="text-[18px] font-bold">
+        {props.fullName === null ? (
+          t('gistUi.notes.repo', { id: String(props.repoId) })
+        ) : (
+          <bdi dir="ltr">{props.fullName}</bdi>
+        )}
       </h2>
       <span className="text-[14px] text-ink2">{props.found}</span>
     </div>
@@ -168,14 +175,13 @@ export function ConflictCard({
   const [merging, setMerging] = useState(false);
   const titleId = useId();
   const found = useFound(conflict.detectedAt, now);
-  const name = conflict.fullName ?? t('gistUi.notes.repo', { id: String(conflict.repoId) });
   const both = [conflict.currentBody, conflict.body].flatMap((text) => text ?? []).join('\n\n');
   return (
     <section
       aria-labelledby={titleId}
       className="flex flex-col gap-4.5 border-2 border-frame p-6 shadow-[var(--ro-shadow-x)_4px_0_var(--ro-frame)]"
     >
-      <CardHead id={titleId} name={name} found={found} />
+      <CardHead id={titleId} fullName={conflict.fullName} repoId={conflict.repoId} found={found} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Version
           label={t('gistUi.notes.current')}

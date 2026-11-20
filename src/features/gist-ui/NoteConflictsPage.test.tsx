@@ -40,6 +40,24 @@ const TWO = [
   conflictView('c-2', 2, 'Other text two', null),
 ];
 
+describe('the repository heading of a copy (re-review N3)', () => {
+  it('reads a name it does not know in the page direction, and a full name left to right', async () => {
+    background([
+      { ...conflictView('c-1', 4242, 'Other', 'Now'), fullName: null },
+      conflictView('c-2', 1, 'Other', 'Now'),
+    ]);
+    renderIn('he', <NoteConflictsPage onNavigate={vi.fn()} />);
+
+    const fallback = await screen.findByRole('heading', { level: 2, name: /4242/u });
+    expect(fallback.closest('[dir="ltr"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'הבאה' }));
+
+    const named = screen.getByRole('heading', { level: 2, name: 'example-org/repo-1' });
+    expect(named.getAttribute('dir')).toBeNull();
+    expect(within(named).getByText('example-org/repo-1').getAttribute('dir')).toBe('ltr');
+  });
+});
+
 describe('NoteConflictsPage', () => {
   it('lays a copy out as in ConflictsA: counter, intro, found time, both versions', async () => {
     background(TWO);
