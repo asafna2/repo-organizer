@@ -2,11 +2,12 @@
 // the screens send (protocol-gist.ts). Every answer carries the state, so the screen follows it
 // without asking again. A refused message or a failed run leaves its i18n key in `error`; no
 // message here carries the token or the gist's content, and nothing is logged.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { sendMessage } from '@/shared/messaging/client';
 import type { MessageResponse, ResponseData } from '@/shared/messaging/protocol';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
+import { useGistStatus } from './use-gist-status';
 
 export type GistBackupView = ResponseData<'gist/listBackups'>['backups'][number];
 
@@ -42,22 +43,11 @@ function outcomeError(outcome: Outcome): MessageKey | null {
 }
 
 function useGistState() {
-  const [status, setStatus] = useState<GistStatusView | null>(null);
+  const { status, setStatus } = useGistStatus();
   const [busy, setBusy] = useState<GistAction | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const [restored, setRestored] = useState(false);
   const [backups, setBackups] = useState<readonly GistBackupView[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void sendMessage('gist/status', {}).then((answer) => {
-      if (live && answer.success) {
-        setStatus(answer.data.status);
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
   return {
     status,
     setStatus,
