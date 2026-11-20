@@ -74,6 +74,10 @@ export function GistSyncSection({ now: given, onNavigate }: GistSyncSectionProps
   };
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-6">
+      {/* There from the start, so the notice after a restore is announced (UI review). */}
+      <p role="status" className="sr-only">
+        {gist.restored ? t('gistUi.restored.body') : ''}
+      </p>
       <h2 id={titleId} ref={heading} tabIndex={-1} className="font-display text-[26px]">
         {t('gistUi.title')}
       </h2>

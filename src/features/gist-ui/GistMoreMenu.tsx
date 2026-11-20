@@ -150,7 +150,7 @@ export function GistMoreMenu(props: GistMoreMenuProps): ReactElement {
           setOpen(open === null ? 'first' : null);
         }}
         onKeyDown={onButtonKey}
-        className="inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame bg-bg text-ink disabled:cursor-not-allowed disabled:opacity-50"
+        className={`inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame disabled:cursor-not-allowed disabled:opacity-50 ${open === null ? 'bg-bg text-ink' : 'bg-sticker-sky text-sticker-ink'}`}
       >
         <MoreIcon className="size-[18px]" />
       </button>

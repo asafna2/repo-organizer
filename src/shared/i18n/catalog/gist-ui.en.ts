@@ -11,7 +11,6 @@ export const gistUiEn = {
   'gistUi.step.token': 'Token permission',
   'gistUi.step.confirm': 'Confirm and enable',
   'gistUi.step.done': 'done',
-  'gistUi.step.current': 'current step',
   'gistUi.what.title': 'Step 1: what it does',
   'gistUi.what.body':
     'Your tags, notes, folders, links and saved repositories are kept in a secret gist on your GitHub account, so your other devices with this extension show the same library.',
@@ -35,6 +34,7 @@ export const gistUiEn = {
   'gistUi.status.synced': 'Synced',
   'gistUi.status.running': 'Syncing…',
   'gistUi.status.never': 'Not synced yet',
+  'gistUi.status.failed': 'Not synced',
   'gistUi.syncNow': 'Sync now',
   'gistUi.more': 'More actions',
   'gistUi.menu.open': 'Open the gist on GitHub',

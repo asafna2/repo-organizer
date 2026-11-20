@@ -10,7 +10,7 @@ import { useId, type ReactElement, type ReactNode } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
-import { BUTTON, DANGER } from './gist-ui-style';
+import { BUTTON, PRIMARY } from './gist-ui-style';
 import { ActionError } from './GistDialogs';
 import { CONFLICTS_ROUTE } from './GistSyncOn';
 
@@ -37,15 +37,13 @@ function entityKey(name: string): MessageKey {
 function Alert(props: {
   readonly title: string;
   readonly tone: string;
+  readonly titleTone?: string;
   readonly children: ReactNode;
 }): ReactElement {
   const titleId = useId();
   return (
-    <section
-      aria-labelledby={titleId}
-      className={`flex flex-col gap-4 border-2 border-frame p-6 shadow-[var(--ro-shadow-x)_4px_0_var(--ro-frame)] ${props.tone}`}
-    >
-      <h3 id={titleId} className="text-[22px] font-bold">
+    <section aria-labelledby={titleId} className={`flex flex-col gap-4 border-2 p-6 ${props.tone}`}>
+      <h3 id={titleId} className={`text-[22px] font-bold ${props.titleTone ?? ''}`}>
         {props.title}
       </h3>
       {props.children}
@@ -66,7 +64,10 @@ export function MassDeleteAlert(props: {
   const counts = Object.entries(props.massDelete.counts).filter(([, count]) => count > 0);
   const total = counts.reduce((sum, [, count]) => sum + count, 0);
   return (
-    <Alert title={t('gistUi.massDelete.title', { count: total })} tone="bg-bg">
+    <Alert
+      title={t('gistUi.massDelete.title', { count: total })}
+      tone="border-frame bg-sticker-butter text-sticker-ink shadow-[var(--ro-shadow-x)_4px_0_var(--ro-frame)]"
+    >
       <ul className="list-disc ps-6 leading-relaxed">
         {counts.map(([name, count]) => (
           <li key={name}>{t(entityKey(name), { count })}</li>
@@ -83,7 +84,7 @@ export function MassDeleteAlert(props: {
           onClick={() => {
             props.onConfirm(props.massDelete.token);
           }}
-          className={DANGER}
+          className={PRIMARY}
         >
           {t('gistUi.massDelete.confirm')}
         </button>
@@ -139,14 +140,23 @@ export function DamagedAlert(props: {
 }): ReactElement {
   const { t } = useT();
   return (
-    <Alert title={t('gistUi.damaged.title')} tone="bg-bg">
+    <Alert
+      title={t('gistUi.damaged.title')}
+      tone="border-[var(--ro-danger-text)] bg-bg"
+      titleTone="text-danger"
+    >
       <p className="leading-relaxed">{t('gistUi.damaged.body')}</p>
       <ActionError error={props.error} />
       <div className="flex flex-wrap gap-3">
         <button type="button" disabled={props.busy} onClick={props.onRetry} className={BUTTON}>
           {t('gistUi.retry')}
         </button>
-        <button type="button" disabled={props.busy} onClick={props.onReset} className={DANGER}>
+        <button
+          type="button"
+          disabled={props.busy}
+          onClick={props.onReset}
+          className={`${BUTTON} border-[var(--ro-danger-text)] font-bold text-danger`}
+        >
           {t('gistUi.damaged.reset')}
         </button>
       </div>

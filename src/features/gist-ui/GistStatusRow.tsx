@@ -30,7 +30,8 @@ export function GistStatusRow({
   const running = busy || status.phase === 'running';
   const when =
     status.lastSyncedAt === null ? null : formatRelativeTime(status.lastSyncedAt, now, locale);
-  const failed = status.lastError !== null;
+  // UI review L4: a failed last sync never reads "Synced" next to its red dot.
+  const failed = status.phase === 'error';
   return (
     <div className="flex flex-wrap items-center gap-3.5 border-2 border-frame px-4.5 py-3.5">
       <span
@@ -41,12 +42,14 @@ export function GistStatusRow({
         {t(
           running
             ? 'gistUi.status.running'
-            : status.lastSyncedAt === null
-              ? 'gistUi.status.never'
-              : 'gistUi.status.synced',
+            : failed
+              ? 'gistUi.status.failed'
+              : status.lastSyncedAt === null
+                ? 'gistUi.status.never'
+                : 'gistUi.status.synced',
         )}
       </strong>
-      {when === null || running ? null : <span className="text-ink2">{when}</span>}
+      {when === null || running || failed ? null : <span className="text-ink2">{when}</span>}
       <span className="flex-auto" />
       <button type="button" disabled={running || locked} onClick={onSyncNow} className={PRIMARY}>
         {t('gistUi.syncNow')}

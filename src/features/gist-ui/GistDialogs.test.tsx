@@ -65,7 +65,8 @@ describe('the backup chooser', () => {
     fireEvent.click(radios[2] as HTMLElement);
     fireEvent.click(within(dialog).getByRole('button', { name: 'שחזור' }));
 
-    expect(await screen.findByText(he['gistUi.restored.body'])).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'הפעלת הסנכרון' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(he['gistUi.restored.body']);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(seen).toHaveBeenCalledWith({
       type: 'gist/restoreBackup',

@@ -11,7 +11,6 @@ export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   'gistUi.step.token': 'הרשאה לטוקן',
   'gistUi.step.confirm': 'אישור והפעלה',
   'gistUi.step.done': 'הושלם',
-  'gistUi.step.current': 'השלב הנוכחי',
   'gistUi.what.title': 'שלב 1: מה זה עושה',
   'gistUi.what.body':
     'התגים, ההערות, התיקיות, הקישורים והריפוזיטוריז השמורים נשמרים ב-Gist סודי בחשבון GitHub שלכם, כך שהמחשבים האחרים עם התוסף מראים את אותה ספרייה.',
@@ -35,6 +34,7 @@ export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   'gistUi.status.synced': 'מסונכרן',
   'gistUi.status.running': 'מסנכרן…',
   'gistUi.status.never': 'עוד לא סונכרן',
+  'gistUi.status.failed': 'לא מסונכרן',
   'gistUi.syncNow': 'סנכרון עכשיו',
   'gistUi.more': 'עוד פעולות',
   'gistUi.menu.open': 'פתיחת ה-Gist ב-GitHub',

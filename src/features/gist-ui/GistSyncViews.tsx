@@ -4,7 +4,7 @@
 // a restore, the notice of SettingsAlerts, whose button opens the steps at the confirmation.
 import { useState, type ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
-import { BUTTON } from './gist-ui-style';
+import { PRIMARY } from './gist-ui-style';
 import { DamagedAlert, MassDeleteAlert, WaitingNotices } from './GistAlerts';
 import { GistEnableSteps } from './GistEnableSteps';
 import { GistStateNotices } from './GistStateNotices';
@@ -97,10 +97,10 @@ export function OnView(props: GistViewProps & { readonly now: number }): ReactEl
 function RestoredNotice({ onEnable }: { readonly onEnable: () => void }): ReactElement {
   const { t } = useT();
   return (
-    <div className="flex flex-wrap items-center gap-3.5 border-2 border-frame bg-sticker-leaf px-4.5 py-3.5 text-sticker-ink">
-      <span role="status">{t('gistUi.restored.body')}</span>
+    <div className="flex flex-wrap items-center gap-3.5 border-2 border-frame bg-soft px-4.5 py-3.5 text-ink">
+      <span>{t('gistUi.restored.body')}</span>
       <span className="flex-auto" />
-      <button type="button" onClick={onEnable} className={`${BUTTON} font-bold`}>
+      <button type="button" onClick={onEnable} className={PRIMARY}>
         {t('gistUi.restored.enable')}
       </button>
     </div>
