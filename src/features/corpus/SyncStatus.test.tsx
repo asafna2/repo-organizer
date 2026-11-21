@@ -86,6 +86,50 @@ describe('SyncStatus', () => {
     });
   });
 
+  it.each([
+    [1, 'קוראים את הריפוזיטוריז שלך. נקרא עד עכשיו: ריפו אחד'],
+    [2, 'קוראים את הריפוזיטוריז שלך. נקראו עד עכשיו: שני ריפוזיטוריז'],
+    [77, 'קוראים את הריפוזיטוריז שלך. נקראו עד עכשיו: 77'],
+  ])('says in Hebrew how many of the own repositories were read: %i', async (items, text) => {
+    playBackground(defaultAnswers(syncStatus({ running: true })));
+    await fakeBrowser.storage.local.set({
+      [SYNC_PROGRESS_KEY]: progress({ source: 'owned', items }),
+    });
+    renderIn('he', <SyncStatus now={NOW} getClient={noClient} />);
+
+    await waitFor(() => {
+      expect(statusText()).toBe(text);
+    });
+  });
+
+  it('says in English how many of the own repositories were read', async () => {
+    playBackground(defaultAnswers(syncStatus({ running: true })));
+    await fakeBrowser.storage.local.set({
+      [SYNC_PROGRESS_KEY]: progress({ source: 'owned', items: 77 }),
+    });
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
+
+    await waitFor(() => {
+      expect(statusText()).toBe('Reading your repositories. Read so far: 77');
+    });
+  });
+
+  it.each([
+    ['he', he['sync.cancel']],
+    ['en', en['sync.cancel']],
+  ] as const)(
+    'names the stop button and shows its name as a tooltip in %s',
+    async (locale, name) => {
+      playBackground(defaultAnswers(syncStatus({ running: true })));
+      await fakeBrowser.storage.local.set({ [SYNC_PROGRESS_KEY]: progress() });
+      renderIn(locale, <SyncStatus now={NOW} getClient={noClient} />);
+
+      const stop = await screen.findByRole('button', { name });
+
+      expect(stop.getAttribute('title')).toBe(name);
+    },
+  );
+
   it('follows the progress the background writes', async () => {
     playBackground(defaultAnswers());
     renderIn('en', <SyncStatus now={NOW} getClient={noClient} />);
@@ -100,7 +144,7 @@ describe('SyncStatus', () => {
     });
 
     await waitFor(() => {
-      expect(statusText()).toBe('Syncing your repos: 1 repository so far');
+      expect(statusText()).toBe('Reading your repositories. Read so far: 1');
     });
   });
 
