@@ -1,7 +1,8 @@
 // Unsaved drafts of the panel note, per repository, in the content script's memory (security
-// review M-1, code review L1). The note saves only on the Save click, so a draft must outlive the
-// field: closing the panel, a re-render or GitHub swapping the header keeps what the person typed,
-// as `rememberUnsaved` does in the dashboard. Nothing is stored anywhere else, and a reload ends it.
+// review M-1, code review L1). A save can wait, fail or be refused (a blank note needs the button),
+// so a draft must outlive the field: closing the panel, a re-render or GitHub swapping the header
+// keeps what the person typed, as `rememberUnsaved` does in the dashboard. Nothing is stored
+// anywhere else, and a reload ends it.
 
 export interface NoteDrafts {
   readonly get: (fullName: string) => string | undefined;

@@ -7,6 +7,7 @@ import {
   type InjectServices,
   type Send,
 } from '../../src/features/inject/inject-services';
+import { createAutosavePacer } from '../../src/features/inject/note-autosave';
 import { createNoteDrafts } from '../../src/features/inject/note-drafts';
 import type { Locale } from '../../src/shared/i18n/locale';
 import type {
@@ -114,6 +115,7 @@ export function servicesOf(send: SendMock, trusted = true, visible = true): Inje
     timeZone: 'UTC',
     mode: createModeStore('light'),
     drafts: createNoteDrafts(),
+    notePacer: createAutosavePacer(() => Date.now()),
   };
 }
 

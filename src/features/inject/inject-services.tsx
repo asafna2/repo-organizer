@@ -19,6 +19,7 @@ import type { HostRefusal, InjectSurface } from '@/shared/messaging/protocol-inj
 import { sendContentMessage, type SendContent } from './content-send';
 import type { ColorMode } from './github-color-mode';
 import { MODE_ATTRIBUTE } from './inject-styles';
+import { createAutosavePacer, type AutosavePacer } from './note-autosave';
 import { createNoteDrafts, type NoteDrafts } from './note-drafts';
 import { hostRefusal, hostRefusalOf } from './visibility';
 
@@ -48,8 +49,10 @@ export interface InjectServices {
   readonly now: () => number;
   readonly timeZone: string;
   readonly mode: ModeStore;
-  /** Unsaved panel notes per repository (security review M-1: only Save writes). */
+  /** Unsaved panel notes per repository (security review M-1). */
   readonly drafts: NoteDrafts;
+  /** The tab's share of automatic note writes, under its content-script budget. */
+  readonly notePacer: AutosavePacer;
 }
 
 export function createModeStore(initial: ColorMode = 'light'): ModeStore {
@@ -84,6 +87,7 @@ export function defaultServices(mode: ModeStore = createModeStore()): InjectServ
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     mode,
     drafts: createNoteDrafts(),
+    notePacer: createAutosavePacer(() => Date.now()),
   };
 }
 
