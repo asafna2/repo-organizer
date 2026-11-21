@@ -21,6 +21,7 @@ import type {
   SyncState,
   Tag,
 } from './types';
+import type { GistBackup, GistState, NoteBase, NoteConflict } from './gist-types';
 import type { UndoEntry, UndoItem } from './undo-types';
 
 export class RepoOrganizerDb extends Dexie {
@@ -49,6 +50,11 @@ export class RepoOrganizerDb extends Dexie {
   declare readonly noteVersions: EntityTable<NoteVersion, 'repoId'>;
   // Version 7 (round 3, T11.06 brought forward): how each own fork stands (GitHub-derived).
   declare readonly forkStatus: EntityTable<ForkStatus, 'repoId'>;
+  // Version 8 (Phase 8): the device state of Gist sync (never exported or synced).
+  declare readonly noteConflicts: EntityTable<NoteConflict, 'id'>;
+  declare readonly gistNoteBases: EntityTable<NoteBase, 'repoId'>;
+  declare readonly gistBackups: EntityTable<GistBackup, 'id'>;
+  declare readonly gistState: EntityTable<GistState, 'key'>;
 
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);

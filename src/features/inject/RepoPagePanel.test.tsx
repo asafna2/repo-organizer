@@ -1,9 +1,9 @@
 // T7.08, T7.16, T7.24 (GitHubInject #4, PRD 3.10): the panel of a repository page. Round 3, D56
 // (it reverses UI security review L-3 on the user's request): closed, it is the brand, a line of
 // library state (panel-state.test.tsx), "Show details" and Hide, and it asks for that state only;
-// a trusted "Show details" asks for the whole note and the links. The note saves on the Save click only, once, never while typing or on leaving the
-// field (security review M-1), and never empty (the dashboard clears notes); its draft survives a
-// close. Tags are added from the vocabulary or created; links open from the background by id, are
+// a trusted "Show details" asks for the whole note and the links. The note saves on Save at once and by autosave after typing stops
+// (repo-page-note-autosave.test.tsx), never on leaving the field (security review M-1), and never
+// empty (the dashboard clears notes); a draft that is not saved yet survives a close. Tags are added from the vocabulary or created; links open from the background by id, are
 // added and renamed here, and removed in the dashboard. A repository outside the library offers
 // "Save in extension" once opened. A synthetic click does nothing.
 import { fireEvent, screen, within } from '@testing-library/react';
@@ -142,7 +142,7 @@ describe('RepoPagePanel, open', () => {
     expect(document.body.innerHTML).not.toContain('https://');
   });
 
-  it('saves the note on Save once, never while typing', async () => {
+  it('saves the note on Save once, not on each key', async () => {
     const { send, onChanged } = await opened();
     const field = screen.getByRole('textbox', { name: 'Note on this repo' });
 
@@ -161,7 +161,7 @@ describe('RepoPagePanel, open', () => {
   });
 
   // Security review M-1: a page that calls focus() elsewhere makes the browser fire a trusted blur
-  // on our field, so leaving the field is not a person: only the Save click writes.
+  // on our field, so leaving the field is not a person and writes nothing.
   it('sends nothing when the field loses focus, even by a trusted blur', async () => {
     const { send } = await opened();
     const field = screen.getByRole('textbox', { name: 'Note on this repo' });
@@ -175,18 +175,24 @@ describe('RepoPagePanel, open', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
   });
 
-  it('keeps the draft of the repository when the panel closes and opens again', async () => {
-    const { send } = await opened();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Note on this repo' }), {
-      target: { value: 'Not saved yet' },
+  it('flushes on close, and keeps the draft while that save has not landed', async () => {
+    const base = fakeSend(ANSWERS);
+    const send: SendMock = vi.fn((type: string, payload: unknown) =>
+      type === 'annotations/update' ? new Promise(() => undefined) : base(type, payload),
+    );
+    const note = 'Not saved yet';
+    panel({ send });
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Note on this repo' }), {
+      target: { value: note },
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
 
     const field = await screen.findByRole('textbox', { name: 'Note on this repo' });
-    expect(field).toHaveProperty('value', 'Not saved yet');
-    expect(typesSent(send)).not.toContain('annotations/update');
+    expect(field).toHaveProperty('value', note);
+    expect(send).toHaveBeenCalledWith('annotations/update', { fullName: FULL_NAME, note });
   });
 
   it('takes "Saved" away as soon as the person types again', async () => {

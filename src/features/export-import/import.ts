@@ -179,6 +179,26 @@ export async function importUserData(
   }
 }
 
+/**
+ * Replaces the user data with a stored export file, after checking it again; run it inside a
+ * transaction over the user tables and `repos`. Undo of an import, and the restore of a sync
+ * backup (gist-sync/gist-restore.ts), both go through here.
+ */
+export async function restoreStoredFile(
+  db: RepoOrganizerDb,
+  file: unknown,
+  at: string,
+): Promise<Result<void, ImportError>> {
+  const parsed = validateExportFile(file);
+  if (!parsed.success) {
+    return parsed;
+  }
+  await clearUserData(db);
+  await writeRecords(db, parsed.data.file);
+  await retireUnsourcedRepos(db, at);
+  return ok(undefined);
+}
+
 /** Restores the user data of a backup (undo of the import that took it). */
 export async function undoImport(
   db: RepoOrganizerDb,
@@ -195,14 +215,7 @@ export async function undoImport(
         if (backup === undefined) {
           return err(BACKUP_NOT_FOUND);
         }
-        const parsed = validateExportFile(backup.file);
-        if (!parsed.success) {
-          return parsed;
-        }
-        await clearUserData(db);
-        await writeRecords(db, parsed.data.file);
-        await retireUnsourcedRepos(db, at);
-        return ok(undefined);
+        return restoreStoredFile(db, backup.file, at);
       },
     );
   } catch {

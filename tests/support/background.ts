@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { initialSyncState } from '../../src/shared/db/schema';
 import type { SyncState } from '../../src/shared/db/types';
+import type { GistStatusView } from '../../src/shared/messaging/protocol-gist';
+import { gistStatus } from './gist-ui';
 
 // Plays the background service worker for page tests: answers runtime messages like the router.
 
@@ -23,17 +25,55 @@ export function playBackground(answer: Answer) {
     (message: unknown, _sender: unknown, sendResponse: (response: unknown) => void) => {
       if (isMessage(message)) {
         seen(message);
+        const respond = (data: unknown): void => {
+          sendResponse(
+            typeof data === 'string' && data.startsWith('errors.')
+              ? { success: false, error: data }
+              : { success: true, data },
+          );
+        };
         const data = answer(message);
-        sendResponse(
-          typeof data === 'string' && data.startsWith('errors.')
-            ? { success: false, error: data }
-            : { success: true, data },
-        );
+        // A promise answers when it settles: a request still in flight (one that never settles
+        // stays in flight).
+        if (data instanceof Promise) {
+          void data.then(respond);
+        } else {
+          respond(data);
+        }
       }
       return true;
     },
   );
   return seen;
+}
+
+function hasGistStatus(data: unknown): data is { readonly status: GistStatusView } {
+  return typeof data === 'object' && data !== null && 'status' in data;
+}
+
+/**
+ * Plays a background that keeps the Gist sync state, as the real one does: `gist/status`
+ * answers `initial` until a gist action answers a new state, then that one. The screen asks
+ * again on each live write, so a background that forgets would put an old state back.
+ */
+export function playGistBackground(initial: GistStatusView, answer: Answer) {
+  let current = initial;
+  const keep = (data: unknown): unknown => {
+    if (hasGistStatus(data)) {
+      current = data.status;
+    }
+    return data;
+  };
+  return playBackground((message) => {
+    if (message.type === 'gist/status') {
+      return { status: current };
+    }
+    const data = answer(message);
+    if (!message.type.startsWith('gist/')) {
+      return data;
+    }
+    return data instanceof Promise ? data.then(keep) : keep(data);
+  });
 }
 
 /** The answer to `sync/status`, with each source's state changed by `overrides`. */
@@ -56,6 +96,10 @@ export function defaultAnswers(status = syncStatus()): Answer {
   return ({ type }) => {
     if (type === 'sync/status') {
       return status;
+    }
+    if (type === 'gist/status') {
+      // Gist sync is off, as on a new profile (the settings show its section).
+      return { status: gistStatus() };
     }
     if (type === 'repos/list') {
       return { total: 0, items: [] };

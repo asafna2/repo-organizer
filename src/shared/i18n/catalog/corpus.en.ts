@@ -13,8 +13,8 @@ export const corpusEn = {
     other: 'Syncing stars: {count} repositories so far',
   },
   'sync.running.owned': {
-    one: 'Syncing your repos: 1 repository so far',
-    other: 'Syncing your repos: {count} repositories so far',
+    one: 'Reading your repositories. Read so far: 1',
+    other: 'Reading your repositories. Read so far: {count}',
   },
   'sync.done': 'Synced {when}',
   'sync.retry': 'Tries again {when}',

@@ -9,6 +9,7 @@ import { TagManager } from '@/features/tags/TagManager';
 import { LOCALES, type Locale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
 import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
+import { GistSyncSection } from '@/features/gist-ui/GistSyncSection';
 import { AccountSection } from './AccountSection';
 import { Diagnostics } from './Diagnostics';
 import { InjectionSettings } from './InjectionSettings';
@@ -102,6 +103,7 @@ export function SettingsPage({ settings, onChange, onNavigate }: SettingsPagePro
         </Row>
       </section>
       <AccountSection onNavigate={onNavigate} />
+      <GistSyncSection onNavigate={onNavigate} />
       <TagManager />
       <ExportImportPanel />
       <InjectionSettings />

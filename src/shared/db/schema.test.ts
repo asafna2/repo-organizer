@@ -71,7 +71,20 @@ describe('DB_VERSIONS', () => {
       version: 7,
       stores: { forkStatus: 'repoId, checkedAt, parentKey' },
     });
-    expect(DB_VERSIONS).toHaveLength(7);
+  });
+
+  // Phase 8 (T8.05): only new tables, the device state of Gist sync.
+  it('adds the Gist sync tables in version 8, without changing earlier versions', () => {
+    expect(DB_VERSIONS[7]).toEqual({
+      version: 8,
+      stores: {
+        noteConflicts: 'id, repoId, detectedAt',
+        gistNoteBases: 'repoId',
+        gistBackups: 'id, createdAt',
+        gistState: 'key',
+      },
+    });
+    expect(DB_VERSIONS).toHaveLength(8);
   });
 
   it('lists versions in strictly increasing order, so later phases only append', () => {

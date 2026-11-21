@@ -12,6 +12,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import type { Result } from '@/shared/result';
 import { injectMessages } from './protocol-inject';
 import { libraryMessages } from './protocol-library';
+import { gistMessages } from './protocol-gist';
 import { ownerMessages } from './protocol-owners';
 
 /** The most repositories one `repos/list` answer carries. */
@@ -130,7 +131,8 @@ const coreMessages = {
 /**
  * The parts of the protocol. Phase 7: the github.com content script (protocol-inject.ts), the
  * links, saved state and tab capture of one repository (protocol-library.ts), and the
- * repositories of an owner page (FR-19, protocol-owners.ts). Security review L9: no two parts
+ * repositories of an owner page (FR-19, protocol-owners.ts). Phase 8: Gist sync, for extension
+ * pages only (FR-13, protocol-gist.ts). Security review L9: no two parts
  * define the same type (a test checks it), so no spread silently replaces another's senders.
  */
 export const PROTOCOL_PARTS = {
@@ -138,6 +140,7 @@ export const PROTOCOL_PARTS = {
   inject: injectMessages,
   library: libraryMessages,
   owners: ownerMessages,
+  gist: gistMessages,
 } as const;
 
 export const messageDefinitions = {
@@ -145,6 +148,7 @@ export const messageDefinitions = {
   ...injectMessages,
   ...libraryMessages,
   ...ownerMessages,
+  ...gistMessages,
 } as const satisfies Protocol;
 
 export type MessageDefinitions = typeof messageDefinitions;

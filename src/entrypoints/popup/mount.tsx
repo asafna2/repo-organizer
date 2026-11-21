@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { watchForGistDebounce } from '@/features/gist-sync/gist-debounce';
 import { popupRootOptions } from '@/features/links/popup-start';
 import type { EarlyRequest } from '@/shared/messaging/early-request';
 import { answerOfEarly, checkEarly } from '@/shared/messaging/client';
@@ -24,4 +25,6 @@ export function mountPopup(tab: EarlyRequest): void {
       <Popup readTab={() => answerOfEarly('capture/activeTab', tab.answer)} peekTab={peekTab} />
     </StrictMode>,
   );
+  // Phase 8 (PRD 3.7): a save the popup writes itself sets the Gist sync debounce alarm.
+  watchForGistDebounce();
 }

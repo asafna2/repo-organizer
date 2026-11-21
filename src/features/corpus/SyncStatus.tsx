@@ -39,6 +39,7 @@ export function SyncStatus({
   const budget = useRateBudget(getClient, refreshKey);
   const input = { progress, status, error, now, t, locale };
   const announcement = useSyncAnnouncement(input);
+  const actionName = t(running ? 'sync.cancel' : 'sync.now');
 
   return (
     <div
@@ -63,10 +64,11 @@ export function SyncStatus({
             state.start('full');
           }
         }}
+        title={actionName}
         className={ICON_BUTTON}
       >
         {running ? <StopIcon className="size-[18px]" /> : <SyncIcon className="size-[18px]" />}
-        <span className="sr-only">{t(running ? 'sync.cancel' : 'sync.now')}</span>
+        <span className="sr-only">{actionName}</span>
       </button>
     </div>
   );

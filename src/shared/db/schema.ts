@@ -67,6 +67,19 @@ export const DB_VERSIONS: readonly DbVersion[] = [
   // exported or synced. Only a new table, so every row of version 6 stays as it is (Dexie keeps
   // the tables of earlier versions); `parentKey` (lower case) finds a fork from its upstream.
   { version: 7, stores: { forkStatus: 'repoId, checkedAt, parentKey' } },
+  // Phase 8 (T8.05, PRD 3.7): the device state of Gist sync, never exported or synced (gist-types.ts):
+  // conflict copies of notes, the note versions both sides agreed on, the backups taken before a
+  // sync wrote (`createdAt` orders the pruning) and the sync's own row. Only new tables, so every
+  // row of version 7 stays as it is.
+  {
+    version: 8,
+    stores: {
+      noteConflicts: 'id, repoId, detectedAt',
+      gistNoteBases: 'repoId',
+      gistBackups: 'id, createdAt',
+      gistState: 'key',
+    },
+  },
 ];
 
 const isoDateTime = z.iso.datetime();

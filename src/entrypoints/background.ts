@@ -11,6 +11,9 @@ import { createAnnotationHandlers } from '@/features/inject/annotation-handlers'
 import { createInjectHandlers } from '@/features/inject/inject-handlers';
 import { createCaptureHandlers, listenForCaptureCleanup } from '@/features/links/capture';
 import { createForkHandlers } from '@/features/forks/fork-handlers';
+import { gistControl } from '@/features/gist-sync/gist-control';
+import { createGistHandlers } from '@/features/gist-sync/gist-handlers';
+import { createGistScheduler } from '@/features/gist-sync/gist-scheduler';
 import { listenForSaveLinkMenu } from '@/features/links/context-menu';
 import { createLinkHandlers } from '@/features/links/link-handlers';
 import { createQuickSaveHandlers } from '@/features/links/quick-save-handlers';
@@ -55,6 +58,10 @@ export default defineBackground(() => {
   // the import:resume alarm, and onStartup and onInstalled making sure of it.
   const imports = createImportScheduler();
   imports.register();
+  // Phase 8 (FR-13, PRD 3.7): Gist sync, only after the user turned it on in the settings: 30
+  // seconds after a local edit, every hour and at browser start; off means no alarm and no request.
+  const gist = createGistScheduler();
+  gist.register();
   listenForMessages(
     createMessageRouter({
       // Security review M3: each github.com tab has a budget of writes, token requests and opens.
@@ -77,6 +84,8 @@ export default defineBackground(() => {
         // (preview, start, status and undo, T7.23).
         ...createOwnerHandlers(),
         ...createImportHandlers({ imports }),
+        // Phase 8: the Gist sync state, enable (the live check), disable, sync now, conflicts.
+        ...createGistHandlers({ control: gistControl(gist) }),
       },
     }),
   );
