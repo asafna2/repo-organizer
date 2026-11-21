@@ -5,7 +5,7 @@
 // page sits inside the bulk run provider of the shell.
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
-import { OnboardingWizard } from '@/features/auth/OnboardingWizard';
+import { OnboardingRoute } from '@/features/auth/OnboardingRoute';
 import { NoteConflictsPage } from '@/features/gist-ui/NoteConflictsPage';
 import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
@@ -127,13 +127,16 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
   const sync = useSyncStatus(auth.status === 'connected');
   const now = useNow();
   const page = pageFor(route, auth.status);
+  const authStatus = auth.status;
   const canWrite = auth.profile?.canWriteStars === true;
   useOnboardingRedirect(auth.status, route, navigate);
 
   return (
     // Phase 6 UI review H1: the runs on GitHub and the bulk status outlive a route change.
     <BulkRunProvider canWriteStars={canWrite}>
-      <ShellPage {...{ settings, update, error, route, navigate, page, canWrite, sync, now }} />
+      <ShellPage
+        {...{ settings, update, error, route, navigate, page, canWrite, sync, now, authStatus }}
+      />
     </BulkRunProvider>
   );
 }
@@ -145,10 +148,11 @@ interface ShellPageProps extends ShellProps {
   readonly canWrite: boolean;
   readonly sync: ReturnType<typeof useSyncStatus>;
   readonly now: number;
+  readonly authStatus: AuthStatus;
 }
 
 function ShellPage(props: ShellPageProps): ReactElement {
-  const { settings, update, error, route, navigate, page, canWrite, sync, now } = props;
+  const { settings, update, error, route, navigate, page, canWrite, sync, now, authStatus } = props;
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
       <DashboardHeader
@@ -174,11 +178,16 @@ function ShellPage(props: ShellPageProps): ReactElement {
         />
       ) : null}
       {page === 'onboarding' ? (
-        <OnboardingWizard
+        <OnboardingRoute
           key={route}
-          initialStep={route === ROUTES.onboardingToken ? 'token' : 'welcome'}
+          atToken={route === ROUTES.onboardingToken}
+          auth={authStatus}
+          sync={sync}
           onDone={() => {
             navigate(ROUTES.library);
+          }}
+          onAlreadyDone={() => {
+            navigate(ROUTES.library, { replace: true });
           }}
         />
       ) : null}

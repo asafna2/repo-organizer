@@ -11,6 +11,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
 import { ArrowIcon, CheckIcon } from '@/shared/ui/icons';
 import { useNow } from '@/shared/time/use-now';
+import { syncDone } from './first-sync';
 import { TokenForm } from './TokenForm';
 import { TokenInstructions } from './TokenInstructions';
 import { useTokenCheck } from './use-token-check';
@@ -160,12 +161,6 @@ function SyncResult(): ReactElement | null {
       {t('onboarding.sync.result', { stars, count: counts.mine })}
     </p>
   );
-}
-
-function syncDone({ progress, status }: SyncStatusState): boolean {
-  const running = progress?.phase === 'running' || status?.running === true;
-  const succeeded = [status?.starred, status?.owned].some((source) => source?.lastSuccessAt);
-  return !running && succeeded;
 }
 
 export function SyncStep({ onDone, sync }: SyncStepProps): ReactElement {
