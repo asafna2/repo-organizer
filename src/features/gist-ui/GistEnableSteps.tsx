@@ -2,7 +2,8 @@
 // permission, and the confirmation. "Turn on and check now" stays disabled until the user ticks
 // "a secret gist is not private" (the enable carries that acknowledgement, protocol-gist.ts). The
 // heading of each step takes the focus when the step changes, so a screen reader hears where it
-// is; a failed check is an alert inside the step.
+// is; a failed check is an alert inside the step. Without a token, the token step offers only to
+// connect one (the flow of the account section), and the confirmation cannot be reached.
 import {
   Fragment,
   useEffect,
@@ -12,6 +13,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon, LockIcon, SyncIcon, WarningIcon } from '@/shared/ui/icons';
@@ -165,7 +167,49 @@ function StepBody({
   );
 }
 
+/** What the token step offers: go on or replace the token, or connect one when there is none. */
+function TokenActions(props: {
+  readonly auth: AuthStatus;
+  readonly onNext: () => void;
+  readonly onNavigate: (route: string) => void;
+}): ReactElement | null {
+  const { t } = useT();
+  if (props.auth === 'loading') {
+    return null;
+  }
+  if (props.auth === 'missing') {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          props.onNavigate('/onboarding');
+        }}
+        className={PRIMARY}
+      >
+        {t('settings.account.connect')}
+      </button>
+    );
+  }
+  return (
+    <>
+      <button type="button" onClick={props.onNext} className={PRIMARY}>
+        {t('gistUi.next')}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          props.onNavigate('/onboarding/token');
+        }}
+        className={BUTTON}
+      >
+        {t('gistUi.token.replace')}
+      </button>
+    </>
+  );
+}
+
 function TokenStep(props: {
+  readonly auth: AuthStatus;
   readonly onNext: () => void;
   readonly onBack: () => void;
   readonly onNavigate: (route: string) => void;
@@ -175,18 +219,7 @@ function TokenStep(props: {
     <>
       <p className="leading-relaxed">{t('gistUi.token.body')}</p>
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={props.onNext} className={PRIMARY}>
-          {t('gistUi.next')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            props.onNavigate('/onboarding/token');
-          }}
-          className={BUTTON}
-        >
-          {t('gistUi.token.replace')}
-        </button>
+        <TokenActions auth={props.auth} onNext={props.onNext} onNavigate={props.onNavigate} />
         <button type="button" onClick={props.onBack} className={BUTTON}>
           {t('gistUi.back')}
         </button>
@@ -217,12 +250,15 @@ const TITLES: readonly MessageKey[] = [
 
 export function GistEnableSteps(props: GistEnableStepsProps): ReactElement {
   const { t } = useT();
-  const [step, setStep] = useState<EnableStep>(props.initialStep ?? 0);
+  const auth = useAuthStatus().status;
+  const [chosen, setStep] = useState<EnableStep>(props.initialStep ?? 0);
+  // Without a token the confirmation is out of reach, also when the steps opened on it.
+  const step: EnableStep = auth === 'missing' && chosen === 2 ? 1 : chosen;
   const back = () => {
-    setStep((current) => (current === 2 ? 1 : 0));
+    setStep(step === 2 ? 1 : 0);
   };
   const next = () => {
-    setStep((current) => (current === 0 ? 1 : 2));
+    setStep(step === 0 ? 1 : 2);
   };
   return (
     <div className="flex flex-col gap-7">
@@ -233,7 +269,7 @@ export function GistEnableSteps(props: GistEnableStepsProps): ReactElement {
       >
         {step === 2 ? <ConfirmStep {...props} onBack={back} /> : null}
         {step === 1 ? (
-          <TokenStep onNext={next} onBack={back} onNavigate={props.onNavigate} />
+          <TokenStep auth={auth} onNext={next} onBack={back} onNavigate={props.onNavigate} />
         ) : null}
         {step === 0 ? <WhatStep onNext={next} /> : null}
       </StepBody>

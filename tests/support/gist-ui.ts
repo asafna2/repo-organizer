@@ -1,4 +1,7 @@
+import { parseToken } from '../../src/features/auth/token-schema';
+import { createTokenStore } from '../../src/features/auth/token-store';
 import type { GistStatusView, NoteConflictView } from '../../src/shared/messaging/protocol-gist';
+import { TEST_TOKEN } from './github-client';
 
 // The answers of the Gist sync messages for the screen tests (Phase 8, T8.09).
 
@@ -64,4 +67,13 @@ export function conflictView(
     won: { ...stamp, deviceId: 'device-a' },
     detectedAt: '2026-11-19T10:05:00.000Z',
   };
+}
+
+/** Stores a token, as a person who connected one has; the steps of turning sync on need it. */
+export async function connectGistToken(): Promise<void> {
+  const token = parseToken(TEST_TOKEN);
+  if (!token.success) {
+    throw new Error('The test token does not parse.');
+  }
+  await createTokenStore().saveToken(token.data);
 }

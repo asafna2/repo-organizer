@@ -6,7 +6,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { playBackground, playGistBackground } from '../../../tests/support/background';
-import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
+import {
+  connectGistToken,
+  gistOn,
+  gistStatus,
+  SYNCED_OUTCOME,
+} from '../../../tests/support/gist-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
@@ -16,8 +21,9 @@ const NOW = Date.parse('2026-11-19T12:00:00.000Z');
 const AT = '2026-11-19T11:59:00.000Z';
 const MASS = { counts: { repoTags: 40, links: 15, folders: 8 }, token: 'w-1:{}', at: AT };
 
-beforeEach(() => {
+beforeEach(async () => {
   fakeBrowser.reset();
+  await connectGistToken();
 });
 
 function background(status: GistStatusView) {
@@ -156,7 +162,7 @@ describe('a damaged gist', () => {
     );
     renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /a secret gist is not private/u }));
     fireEvent.click(screen.getByRole('button', { name: 'Turn on and check now' }));
 

@@ -6,7 +6,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { playBackground, playGistBackground } from '../../../tests/support/background';
-import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
+import {
+  connectGistToken,
+  gistOn,
+  gistStatus,
+  SYNCED_OUTCOME,
+} from '../../../tests/support/gist-ui';
 import { renderIn } from '../../../tests/support/ui';
 import { INITIAL_GIST_STATE, saveGistState } from '@/features/gist-sync/gist-state-store';
 import { getDb } from '@/shared/db/db';
@@ -18,8 +23,9 @@ const ERROR = { code: 'incomplete', messageKey: 'errors.gist.incomplete', at: AT
 const DAMAGED = gistOn({ phase: 'error', lastError: ERROR });
 const STEP_3 = 'Step 3: before you turn it on';
 
-beforeEach(() => {
+beforeEach(async () => {
   fakeBrowser.reset();
+  await connectGistToken();
 });
 
 async function deleteAndTurnOnAgain() {

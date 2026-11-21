@@ -6,14 +6,21 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { playGistBackground } from '../../../tests/support/background';
-import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
+import {
+  connectGistToken,
+  gistOn,
+  gistStatus,
+  SYNCED_OUTCOME,
+} from '../../../tests/support/gist-ui';
 import { renderIn } from '../../../tests/support/ui';
+import { GistEnableSteps } from './GistEnableSteps';
 import { GistSyncSection } from './GistSyncSection';
 
 const NOW = Date.parse('2026-11-19T12:00:00.000Z');
 
-beforeEach(() => {
+beforeEach(async () => {
   fakeBrowser.reset();
+  await connectGistToken();
 });
 
 function answers(enableAnswer: unknown) {
@@ -24,7 +31,7 @@ function answers(enableAnswer: unknown) {
 
 async function toConfirmStep(next: string) {
   fireEvent.click(await screen.findByRole('button', { name: next }));
-  fireEvent.click(screen.getByRole('button', { name: next }));
+  fireEvent.click(await screen.findByRole('button', { name: next }));
 }
 
 describe('GistSyncSection while sync is off', () => {
@@ -55,7 +62,7 @@ describe('GistSyncSection while sync is off', () => {
     renderIn('en', <GistSyncSection now={NOW} onNavigate={onNavigate} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Replace the token' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace the token' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     expect(onNavigate).toHaveBeenCalledWith('/onboarding/token');
@@ -81,5 +88,60 @@ describe('GistSyncSection while sync is off', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('Gists: Read and write');
     expect(screen.getByRole('heading', { name: 'Step 3: before you turn it on' })).toBeTruthy();
+  });
+});
+
+describe('GistSyncSection step 2 without a token', () => {
+  beforeEach(() => {
+    fakeBrowser.reset();
+  });
+
+  it('offers only to connect a token, and does not go on to step 3', async () => {
+    answers('errors.messaging.unsupported');
+    const onNavigate = vi.fn();
+    renderIn('he', <GistSyncSection now={NOW} onNavigate={onNavigate} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'הבא' }));
+    const connect = await screen.findByRole('button', { name: 'חיבור טוקן' });
+
+    expect(screen.queryByRole('button', { name: 'הבא' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'החלפת הטוקן' })).toBeNull();
+    fireEvent.click(connect);
+    expect(onNavigate).toHaveBeenCalledWith('/onboarding');
+    expect(screen.getByRole('heading', { name: 'שלב 2: הרשאה לטוקן' })).toBeTruthy();
+  });
+
+  it('does not open at the confirmation when the token is gone', async () => {
+    renderIn(
+      'en',
+      <GistEnableSteps
+        initialStep={2}
+        busy={false}
+        error={null}
+        onEnable={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Connect a token' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Turn on and check now' })).toBeNull();
+  });
+
+  it('goes back to step 1 from the step it fell back to', async () => {
+    renderIn(
+      'en',
+      <GistEnableSteps
+        initialStep={2}
+        busy={false}
+        error={null}
+        onEnable={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Connect a token' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    expect(screen.getByRole('heading', { name: 'Step 1: what it does' })).toBeTruthy();
   });
 });
