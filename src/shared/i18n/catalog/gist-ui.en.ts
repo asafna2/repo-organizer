@@ -31,7 +31,7 @@ export const gistUiEn = {
   'gistUi.ack': 'I understand that a secret gist is not private',
   'gistUi.enable': 'Turn on and check now',
   'gistUi.checking': 'Checking…',
-  'gistUi.status.synced': 'Synced',
+  'gistUi.status.synced': 'Saved to Gist',
   'gistUi.status.running': 'Syncing…',
   'gistUi.status.never': 'Not synced yet',
   'gistUi.status.failed': 'Not synced',

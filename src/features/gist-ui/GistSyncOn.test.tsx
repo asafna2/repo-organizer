@@ -39,7 +39,7 @@ describe('GistSyncSection while sync is on', () => {
     renderIn('he', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
 
     const syncNow = await screen.findByRole('button', { name: 'סנכרון עכשיו' });
-    expect(plain(syncNow.parentElement?.textContent)).toContain('מסונכרן');
+    expect(plain(syncNow.parentElement?.textContent)).toContain('נשמר ב-Gist');
     expect(plain(syncNow.parentElement?.textContent)).toContain('לפני 4 דקות');
     fireEvent.click(syncNow);
 

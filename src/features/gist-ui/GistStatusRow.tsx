@@ -30,7 +30,7 @@ export function GistStatusRow({
   const running = busy || status.phase === 'running';
   const when =
     status.lastSyncedAt === null ? null : formatRelativeTime(status.lastSyncedAt, now, locale);
-  // UI review L4: a failed last sync never reads "Synced" next to its red dot.
+  // UI review L4: a failed last sync never reads "Saved to Gist" next to its red dot.
   const failed = status.phase === 'error';
   return (
     <div className="flex flex-wrap items-center gap-3.5 border-2 border-frame px-4.5 py-3.5">

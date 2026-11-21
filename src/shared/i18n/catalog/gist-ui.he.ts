@@ -31,7 +31,7 @@ export const gistUiHe: CatalogShape<typeof gistUiEn> = {
   'gistUi.ack': 'הבנתי ש-Gist סודי זה לא פרטי',
   'gistUi.enable': 'הפעלה ובדיקה עכשיו',
   'gistUi.checking': 'בודקים…',
-  'gistUi.status.synced': 'מסונכרן',
+  'gistUi.status.synced': 'נשמר ב-Gist',
   'gistUi.status.running': 'מסנכרן…',
   'gistUi.status.never': 'עוד לא סונכרן',
   'gistUi.status.failed': 'לא מסונכרן',

@@ -1,4 +1,4 @@
-// UI review LOWs: the status row never says "Synced" next to a red dot (L4): a failed last sync
+// UI review LOWs: the status row never says "Saved to Gist" next to a red dot (L4): a failed last sync
 // reads "Not synced" with its red dot; the notice after a restore is announced by a status
 // region that was there before its text (the live-region note); the open menu button is marked
 // (L7).
@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 describe('the status row after a failed sync (L4)', () => {
-  it('reads "Not synced" with a red dot, never "Synced"', async () => {
+  it('reads "Not synced" with a red dot, never "Saved to Gist"', async () => {
     const error = { code: 'race', messageKey: 'errors.gist.race', at: AT } as const;
     playBackground((message) =>
       message.type === 'gist/status'
@@ -31,8 +31,19 @@ describe('the status row after a failed sync (L4)', () => {
     const row = (await screen.findByRole('button', { name: 'Sync now' })).parentElement;
 
     expect(within(row as HTMLElement).getByText('Not synced')).toBeTruthy();
-    expect(within(row as HTMLElement).queryByText('Synced')).toBeNull();
+    expect(within(row as HTMLElement).queryByText('Saved to Gist')).toBeNull();
     expect(row?.querySelector('[aria-hidden="true"].bg-danger')).not.toBeNull();
+  });
+
+  it('reads "Saved to Gist" after a good sync', async () => {
+    playBackground((message) =>
+      message.type === 'gist/status' ? { status: gistOn() } : 'errors.messaging.unsupported',
+    );
+    renderIn('en', <GistSyncSection now={NOW} onNavigate={vi.fn()} />);
+
+    const row = (await screen.findByRole('button', { name: 'Sync now' })).parentElement;
+
+    expect(within(row as HTMLElement).getByText('Saved to Gist')).toBeTruthy();
   });
 });
 
