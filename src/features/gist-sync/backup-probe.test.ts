@@ -114,17 +114,21 @@ describe('probeBackup', () => {
     );
   });
 
-  it('says whether this device syncs already and whether it has data of its own', async () => {
+  // Review F5b: a tombstone is this device's own history, so a device with one is not empty.
+  it('says whether this device syncs already and whether it holds any record', async () => {
     const server = setupGistServer();
     const a = await backedUp(server);
     const c = testDevice('device-c', 30);
     await c.db.tags.put(tag('t-9', 'Gone', meta(0, 'device-c', true)));
+    const d = testDevice('device-d', 30);
 
     const fromA = await probeBackup(a.deps);
     const fromC = await probeBackup(c.deps);
+    const fromD = await probeBackup(d.deps);
 
     expect(fromA).toMatchObject({ success: true, data: { syncOn: true, localEmpty: false } });
-    expect(fromC).toMatchObject({ success: true, data: { syncOn: false, localEmpty: true } });
+    expect(fromC).toMatchObject({ success: true, data: { syncOn: false, localEmpty: false } });
+    expect(fromD).toMatchObject({ success: true, data: { syncOn: false, localEmpty: true } });
   });
 
   it('counts no link that a device marked private: a marker is no link', async () => {

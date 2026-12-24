@@ -151,7 +151,7 @@ export const backupProbeSchema = z.strictObject({
     .nullable(),
   /** The sync is on on this device. */
   syncOn: z.boolean(),
-  /** This device holds no user data of its own. */
+  /** This device holds no user-data record at all, tombstones included. */
   localEmpty: z.boolean(),
 });
 export type BackupProbeView = z.output<typeof backupProbeSchema>;

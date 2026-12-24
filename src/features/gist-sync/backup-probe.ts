@@ -2,8 +2,8 @@
 // finds the oldest sync gist as the enable button does (a public one is refused), pulls it, and
 // answers what it holds: the live records of each kind the screen names (links without the
 // privacy markers), when it was saved, the gist's page and how many revisions GitHub keeps. With
-// it go whether this device already syncs and whether it holds user data of its own, which
-// decide if the restore is offered. Read only: no gist, state row, backup or record is written,
+// it go whether this device already syncs and whether it holds any record of its own (review F5b:
+// tombstones too, user-records.ts), which decide if the restore is offered. Read only: no gist, state row, backup or record is written,
 // and the answer carries no content of the gist. The count of revisions is a nicety: when GitHub
 // does not give it, the answer goes without it.
 import {
@@ -11,14 +11,14 @@ import {
   countGistRevisions,
   findSyncGists,
 } from '@/features/github-api/gist-api';
-import { readUserData } from '@/features/export-import/user-data-snapshot';
 import { err, ok, type Result } from '@/shared/result';
 import { PUBLIC_FAILURE, apiFailure, type SyncFailure } from './gist-errors';
 import { META_FILE } from './gist-payload';
 import { pullGist, type Pulled } from './gist-pull';
 import type { GistSyncDeps } from './gist-run';
 import { loadGistState } from './gist-state-store';
-import { hasLiveUserData, liveCount } from './live-user-data';
+import { liveCount } from './live-user-data';
+import { hasUserRecords } from './user-records';
 
 export interface BackupCounts {
   readonly tags: number;
@@ -41,7 +41,7 @@ export interface BackupProbe {
   readonly backup: FoundBackup | null;
   /** The sync is on on this device. */
   readonly syncOn: boolean;
-  /** This device holds no user data of its own (live-user-data.ts). */
+  /** This device holds no user-data record at all, tombstones included (user-records.ts). */
   readonly localEmpty: boolean;
 }
 
@@ -102,6 +102,6 @@ export async function probeBackup(deps: ProbeDeps): Promise<Result<BackupProbe, 
   return ok({
     backup: backup?.data ?? null,
     syncOn: (await loadGistState(deps.db)).enabled,
-    localEmpty: !hasLiveUserData(await readUserData(deps.db)),
+    localEmpty: !(await hasUserRecords(deps.db)),
   });
 }
