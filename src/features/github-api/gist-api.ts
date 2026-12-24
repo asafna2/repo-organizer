@@ -20,6 +20,8 @@ export const GIST_DESCRIPTION = 'Repo Organizer for GitHub: sync data (secret gi
 export const GIST_MAX_BODY_BYTES = 40 * 1024 * 1024;
 /** `GET /gists` pages of 100 that the search reads at most. */
 export const GIST_SEARCH_PAGES = 10;
+/** `GET /gists/{id}/commits` pages of 100 that the count reads at most: 500 revisions. */
+export const GIST_REVISION_PAGES = 5;
 
 export interface GistFile {
   readonly filename: string;
@@ -125,19 +127,13 @@ export function deleteGist(client: GitHubClient, id: string): Promise<GitHubResu
     : badId();
 }
 
-/** The page number of a Link URL, or null when it has none. */
-function pageNumber(url: string | undefined): number | null {
-  const page =
-    url !== undefined && URL.canParse(url) ? new URL(url).searchParams.get('page') : null;
-  const value = Number(page ?? Number.NaN);
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
 /**
- * How many revisions GitHub keeps of the gist: one revision per page, so the last page's number
- * is the count; without a next page, the one page holds them all. A next page without a usable
- * last one says nothing of the count, so it is a failure (review F5d), never one page's worth.
- * `history` on the gist itself stops at 30, so it is not used.
+ * How many revisions GitHub keeps of the gist. GitHub pages them by per_page and page, with
+ * rel="next" while more remain and never rel="last" on this route (checked on the live API), so
+ * the pages of 100 are read until one has no next page, and the count is the total of their
+ * items. Past GIST_REVISION_PAGES pages with a next one still to come, the count is unknown: a
+ * failure, never a partial count; so is any page that fails or is malformed (each is a list of at
+ * most 100, and a next page must be on the API). `history` on the gist itself stops at 30.
  */
 export async function countGistRevisions(
   client: GitHubClient,
@@ -146,16 +142,20 @@ export async function countGistRevisions(
   if (!gistIdSchema.safeParse(id).success) {
     return badId();
   }
-  const page = await client.getJson(`/gists/${id}/commits?per_page=1`, gistCommitsSchema);
-  if (!page.success) {
-    return page;
+  const pages = client.paginate(`/gists/${id}/commits?per_page=100`, gistCommitsSchema, {
+    maxPages: GIST_REVISION_PAGES,
+  });
+  let total = 0;
+  for await (const page of pages) {
+    if (!page.success) {
+      return page;
+    }
+    total += page.data.data.length;
+    if (page.data.nextUrl === null) {
+      return ok(total);
+    }
   }
-  const { links, data } = page.data;
-  const last = pageNumber(links.last);
-  if (last !== null) {
-    return ok(last);
-  }
-  return links.next === undefined ? ok(data.length) : err(new GitHubValidationError(['link']));
+  return err(new GitHubValidationError(['link']));
 }
 
 export interface SyncGistListing {

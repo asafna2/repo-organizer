@@ -1,8 +1,9 @@
 // D62: the Gist endpoints of the e2e mock GitHub, in memory: list, create, read and update of
 // secret gists, and their revisions (`GET /gists/{id}/commits`, one per write, paged by the
-// server with GitHub's Link header). Enough for a real enable from the settings, the restore's
-// probe and its "Restore everything". The extension never reads the raw file host, so contents
-// are not truncated here. Synthetic ids and the synthetic user only.
+// server as GitHub pages that route: rel="next", "first" and "prev", never rel="last"). Enough
+// for a real enable from the settings, the restore's probe and its "Restore everything". The
+// extension never reads the raw file host, so contents are not truncated here. Synthetic ids and
+// the synthetic user only.
 import { z } from 'zod';
 
 interface StoredGist {
@@ -18,7 +19,12 @@ interface StoredGist {
 
 /** A JSON answer, or a list the server pages (`per_page`, `page`, Link). */
 export type GistReply =
-  { readonly status: number; readonly body: unknown } | { readonly page: readonly unknown[] };
+  | { readonly status: number; readonly body: unknown }
+  | {
+      readonly page: readonly unknown[];
+      /** GitHub's Link of `GET /gists/{id}/commits` has no rel="last" (checked on the live API). */
+      readonly withoutLast?: boolean;
+    };
 
 export interface MockGists {
   /** Whether `path` is one of the Gist endpoints. */
@@ -26,6 +32,8 @@ export interface MockGists {
   readonly answer: (method: string, path: string, body: string) => GistReply;
   /** How many gists there are now. */
   readonly count: () => number;
+  /** The revisions GitHub would keep of each gist, oldest gist first. */
+  readonly revisions: () => readonly number[];
 }
 
 const writeFilesSchema = z.record(
@@ -138,7 +146,7 @@ export function createMockGists(): MockGists {
       return NOT_FOUND;
     }
     if (rest === '/commits' && method === 'GET') {
-      return { page: commitsOf(gist) };
+      return { page: commitsOf(gist), withoutLast: true };
     }
     if (rest === '' && method === 'GET') {
       return { status: 200, body: gistJson(gist, true) };
@@ -159,5 +167,6 @@ export function createMockGists(): MockGists {
       return one(method, id, rest.length === 0 ? '' : `/${rest.join('/')}`, body);
     },
     count: () => gists.size,
+    revisions: () => [...gists.values()].map((gist) => gist.revisions),
   };
 }

@@ -31,6 +31,8 @@ export interface MockGitHub {
   readonly starsAdded: () => readonly string[];
   /** D62: how many gists the mock holds now. */
   readonly gistCount: () => number;
+  /** D62: the revisions of each gist the mock holds, oldest gist first. */
+  readonly gistRevisions: () => readonly number[];
   readonly close: () => Promise<void>;
 }
 
@@ -66,20 +68,32 @@ function send(response: ServerResponse, status: number, body: unknown, headers =
   response.end(body === null ? undefined : JSON.stringify(body));
 }
 
-function linkHeader(url: URL, page: number, last: number): Record<string, string> {
+/** GitHub's Link of a page; some routes (a gist's commits) give no rel="last". */
+function linkHeader(
+  url: URL,
+  page: number,
+  last: number,
+  withLast: boolean,
+): Record<string, string> {
   const at = (target: number) => {
     const params = new URLSearchParams(url.searchParams);
     params.set('page', String(target));
     return `${E2E_API_BASE}${url.pathname}?${params.toString()}`;
   };
   const links = [
-    ...(page < last ? [`<${at(page + 1)}>; rel="next"`, `<${at(last)}>; rel="last"`] : []),
+    ...(page < last ? [`<${at(page + 1)}>; rel="next"`] : []),
+    ...(page < last && withLast ? [`<${at(last)}>; rel="last"`] : []),
     ...(page > 1 ? [`<${at(1)}>; rel="first"`, `<${at(page - 1)}>; rel="prev"`] : []),
   ];
   return links.length === 0 ? {} : { link: links.join(', ') };
 }
 
-function sendPage(response: ServerResponse, url: URL, items: readonly unknown[]): void {
+function sendPage(
+  response: ServerResponse,
+  url: URL,
+  items: readonly unknown[],
+  withLast = true,
+): void {
   const perPage = Math.min(100, Number(url.searchParams.get('per_page') ?? '30'));
   const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
   const last = Math.max(1, Math.ceil(items.length / perPage));
@@ -87,7 +101,7 @@ function sendPage(response: ServerResponse, url: URL, items: readonly unknown[])
     response,
     200,
     items.slice((page - 1) * perPage, page * perPage),
-    linkHeader(url, page, last),
+    linkHeader(url, page, last, withLast),
   );
 }
 
@@ -290,7 +304,7 @@ function teamRoute(dataset: MockDataset, url: URL, response: ServerResponse): bo
 
 function sendGist(response: ServerResponse, url: URL, reply: GistReply): void {
   if ('page' in reply) {
-    sendPage(response, url, reply.page);
+    sendPage(response, url, reply.page, reply.withoutLast !== true);
   } else {
     send(response, reply.status, reply.body);
   }
@@ -350,6 +364,7 @@ export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub>
     requests: () => lines,
     starsAdded: () => stars.added().map((star) => star.key),
     gistCount: () => gists.count(),
+    gistRevisions: () => gists.revisions(),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

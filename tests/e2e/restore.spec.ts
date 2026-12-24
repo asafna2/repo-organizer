@@ -1,6 +1,8 @@
 // D62 (R2-R8, R14) against the local mock GitHub, in Hebrew and in English: a user with tags, a
 // note, a link and a folder turns the backup on in the settings (a real enable, which writes the
-// gist), then the extension's database is wiped in place, as a browser that cleared the site
+// gist), and "Sync now" writes it twice more, so GitHub keeps three revisions of it and step 2
+// tells of the two earlier ones (the mock pages them as GitHub does, without rel="last"). Then
+// the extension's database is wiped in place, as a browser that cleared the site
 // data leaves it, while storage.local keeps the token it can no longer read. The dashboard opens
 // the restore: the token again, then the backup found with its counts. Review F2: a reload comes
 // back to the backup step; going on without restoring leads to the library, which says the
@@ -34,6 +36,16 @@ const REPO = starredItemJson(0).repo.full_name;
 const TAGS = ['restore-docs', 'restore-later'];
 const NOTE = 'Check the license before using it';
 const CATALOGS: Readonly<Record<Locale, Messages>> = { en, he };
+/** What the seed writes; written again, newer, it makes the next sync write the gist. */
+const ORGANIZED = {
+  fullName: REPO,
+  folders: ['Reading'],
+  tags: TAGS,
+  note: NOTE,
+  links: [{ url: 'https://example.com/docs', title: 'Docs' }],
+};
+/** The revisions of the gist before the wipe: the enable's, then two more writes. */
+const REVISIONS = 3;
 /** What the seed wrote, in the order of the backup's tiles. */
 const COUNTS = [
   ['restore.stat.tags', 2],
@@ -97,6 +109,17 @@ async function turnBackupOn({ page, c }: Run): Promise<void> {
   await expect(section.getByText(c['gistUi.status.synced'])).toBeVisible({ timeout: 15_000 });
 }
 
+/**
+ * The same records written again, newer, then sent by "Sync now": GitHub keeps one more revision
+ * of the gist, as for a later edit.
+ */
+async function writeAgain({ page, c }: Run, worker: Worker, revisions: number): Promise<void> {
+  await seedOrganized(worker, ORGANIZED);
+  const section = page.getByRole('region', { name: c['gistUi.title'] });
+  await section.getByRole('button', { name: c['gistUi.syncNow'] }).click();
+  await expect.poll(() => github?.gistRevisions(), { timeout: 15_000 }).toEqual([revisions]);
+}
+
 /** Clears every store of the extension's database in place: the worker's connection stays. */
 async function wipeDatabase(worker: Worker): Promise<number> {
   return worker.evaluate(async () => {
@@ -144,7 +167,10 @@ async function renewToken(run: Run): Promise<void> {
   await page.getByRole('button', { name: c['restore.token.continue'] }).click();
 }
 
-/** Step 2: the backup found, with the focus on its heading and the counts of the seed. */
+/**
+ * Step 2: the backup found, with the focus on its heading, the counts of the seed, and the
+ * earlier versions GitHub keeps, with their number.
+ */
 async function backupFound({ page, c, t }: Run): Promise<void> {
   await expect(
     page.getByRole('heading', { level: 1, name: c['restore.backup.title'] }),
@@ -154,6 +180,9 @@ async function backupFound({ page, c, t }: Run): Promise<void> {
     COUNTS.map(([key, count]) => `${String(count)} ${t(key, { count })}`),
     { useInnerText: true },
   );
+  await expect(
+    card.getByText(t('restore.backup.versions', { count: REVISIONS - 1 }), { exact: true }),
+  ).toBeVisible();
 }
 
 /** "Continue without restoring": the library says the backup waits, and leads back to step 2. */
@@ -202,14 +231,10 @@ for (const locale of ['he', 'en'] as const) {
     if (worker === undefined) {
       throw new Error('The extension has no service worker.');
     }
-    await seedOrganized(worker, {
-      fullName: REPO,
-      folders: ['Reading'],
-      tags: TAGS,
-      note: NOTE,
-      links: [{ url: 'https://example.com/docs', title: 'Docs' }],
-    });
+    await seedOrganized(worker, ORGANIZED);
     await turnBackupOn(run);
+    await writeAgain(run, worker, 2);
+    await writeAgain(run, worker, REVISIONS);
     const gists = github?.gistCount() ?? 0;
     expect(gists).toBeGreaterThan(0);
 
