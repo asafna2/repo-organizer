@@ -20,7 +20,7 @@ import { UnsortedQueue } from '@/features/folders/UnsortedQueue';
 import { DueNavEntry } from '@/features/follow-ups/DueNavEntry';
 import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
-import { gistSyncOnOf, useGistStatus } from '@/features/gist-ui/use-gist-status';
+import { gistBackupWorksOf, useGistStatus } from '@/features/gist-ui/use-gist-status';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { BackupAlerts } from '@/features/restore/BackupAlerts';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
@@ -97,7 +97,7 @@ function Banners(props: DashboardScreenProps): ReactElement {
       <BackupAlerts sync={sync} gist={gist} now={now} onNavigate={onNavigate} />
       <ExportReminder
         hasUserData={props.hasUserData ?? false}
-        gistSyncOn={gistSyncOnOf(gist)}
+        gistBackupWorks={gistBackupWorksOf(gist)}
         now={now}
       />
     </>

@@ -13,7 +13,7 @@ import { LAST_EXPORT_KEY } from './last-export';
 // T3.13, Phase 3 step 7: the library reminds to export when user data exists and the last export
 // (`backup.lastExportAt`) is missing or 14 days old; "Export now" downloads the file and the
 // reminder goes away. Without user data there is nothing to lose, so it stays quiet. D62, review
-// F7: while the Gist sync is on, the backup keeps the data, so the due reminder stays quiet too.
+// F7: while the Gist sync works, the backup keeps the data, so the due reminder stays quiet too.
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-11-03T10:00:00.000Z');
@@ -22,13 +22,13 @@ function renderReminder(
   hasUserData: boolean,
   download = vi.fn(),
   locale: 'en' | 'he' = 'en',
-  gistSyncOn: boolean | null = false,
+  gistBackupWorks: boolean | null = false,
 ) {
   renderIn(
     locale,
     <ExportReminder
       hasUserData={hasUserData}
-      gistSyncOn={gistSyncOn}
+      gistBackupWorks={gistBackupWorks}
       now={NOW}
       db={getDb()}
       appVersion={APP_VERSION}
@@ -76,10 +76,10 @@ describe('ExportReminder', () => {
   });
 
   it.each([
-    ['while the Gist sync is on', true],
+    ['while the Gist sync works', true],
     ['until the Gist state is known', null],
-  ] as const)('stays quiet %s, with its status region kept', async (_case, gistSyncOn) => {
-    renderReminder(true, vi.fn(), 'en', gistSyncOn);
+  ] as const)('stays quiet %s, with its status region kept', async (_case, gistBackupWorks) => {
+    renderReminder(true, vi.fn(), 'en', gistBackupWorks);
     await new Promise((resolve) => {
       setTimeout(resolve, 50);
     });

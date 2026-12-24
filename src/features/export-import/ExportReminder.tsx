@@ -6,8 +6,9 @@
 // stays, until closed, while the file is too large to import back or the export time could not
 // be stored, and an error shows its parameters. Review M4: a status region that stays on the
 // page, even once the banner is gone, announces the export. D62, review F7: while the Gist sync
-// is on, the backup keeps the data, so the due reminder stays quiet (and waits for the Gist
-// state); the status region and the banner after "Export now" stay as they are.
+// works (on, with no error since its last success: review round 2 M2), the backup keeps the
+// data, so the due reminder stays quiet (and waits for the Gist state); the status region and the
+// banner after "Export now" stay as they are.
 import { useId, useState, type ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { ExportOutcome, exportNeedsAttention, exportStatusText } from './ExportOutcome';
@@ -18,8 +19,8 @@ import { useLastExport } from './use-last-export';
 export interface ExportReminderProps extends ExportDeps {
   /** Whether any live user data exists: without it there is nothing to lose. */
   readonly hasUserData: boolean;
-  /** Whether the Gist sync is on; null until it is known. */
-  readonly gistSyncOn: boolean | null;
+  /** Whether the Gist sync keeps the backup (gistBackupWorksOf); null until it is known. */
+  readonly gistBackupWorks: boolean | null;
   readonly now: number;
 }
 
@@ -62,13 +63,13 @@ function Reminder(props: {
 }
 
 export function ExportReminder(props: ExportReminderProps): ReactElement {
-  const { hasUserData, gistSyncOn, now, ...deps } = props;
+  const { hasUserData, gistBackupWorks, now, ...deps } = props;
   const { t } = useT();
   const last = useLastExport();
   const exporter = useExport(deps);
   const [closed, setClosed] = useState(false);
   const due =
-    hasUserData && gistSyncOn === false && last !== undefined && exportReminderDue(last, now);
+    hasUserData && gistBackupWorks === false && last !== undefined && exportReminderDue(last, now);
   const attention = exportNeedsAttention(exporter.phase) && !closed;
   return (
     <>

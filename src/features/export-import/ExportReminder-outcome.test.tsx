@@ -31,7 +31,7 @@ function renderReminder(locale: 'en' | 'he' = 'en') {
     locale,
     <ExportReminder
       hasUserData
-      gistSyncOn={false}
+      gistBackupWorks={false}
       now={NOW}
       db={getDb()}
       appVersion={APP_VERSION}

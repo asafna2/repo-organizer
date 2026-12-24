@@ -20,12 +20,14 @@ export interface GistStatusState {
 }
 
 /**
- * Whether the sync is on: null until the state was read, false when it could not be (the export
- * reminder then shows, as before review F7).
+ * Whether the sync keeps the backup: on, with no error since its last success (review round 2
+ * M2: the mass-delete guard and the payload, storage or unexpected errors keep it on but stop
+ * it). Null until the state was read, false when it could not be (the export reminder then
+ * shows, as before review F7).
  */
-export function gistSyncOnOf(state: GistStatusState): boolean | null {
+export function gistBackupWorksOf(state: GistStatusState): boolean | null {
   if (state.status !== null) {
-    return state.status.enabled;
+    return state.status.enabled && state.status.lastError === null;
   }
   return state.error === null ? null : false;
 }

@@ -11,9 +11,9 @@ import { en } from '@/shared/i18n/en';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { LibraryRoute } from './LibraryRoute';
 
-// D62, review F7: the library's banners share the Gist state. While the Gist sync is on, the
+// D62, review F7: the library's banners share the Gist state. While the Gist sync works, the
 // backup keeps the data, so the export reminder that is due stays quiet; with the sync off it
-// shows as before.
+// shows as before, and (review round 2 M2) while the sync is on but stopped by an error too.
 
 const NOW = Date.parse('2026-11-03T10:00:00Z');
 
@@ -60,7 +60,19 @@ describe('the library banners', () => {
     expect(await screen.findByText(en['export.banner.never'])).toBeDefined();
   });
 
-  it('leave the export to the Gist backup while the sync is on', async () => {
+  it('remind to export while the sync is on but stopped by an error', async () => {
+    const at = '2026-11-03T09:00:00.000Z';
+    renderLibrary(
+      gistOn({
+        phase: 'error',
+        lastError: { code: 'mass-delete', messageKey: 'errors.gist.massDelete', at },
+      }),
+    );
+
+    expect(await screen.findByText(en['export.banner.never'])).toBeDefined();
+  });
+
+  it('leave the export to the Gist backup while the sync works', async () => {
     const seen = renderLibrary(gistOn());
 
     await waitFor(() => {
