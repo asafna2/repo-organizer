@@ -10,6 +10,11 @@
 // - `waiting` (review F2): the landing is `restorable` (landing.ts): the backup of this account
 //   waits on GitHub for a device without data. It takes the place of `off`, which waits for the
 //   landing so one does not flash into the other, and hides while the token is refused.
+// Review F3: a refusal counts only when it happened with the token in use, at or after the save
+// that set the profile's verifiedAt (every token save sets it): right after a renewal, neither
+// `stopped` nor `refused` shows for a failure of the old token. Until the profile was read, no
+// refusal counts; without a profile, every one does. `off` and `waiting` hide while one lasts.
+import type { SyncStatusData } from '@/features/corpus/use-sync-status';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { wallTimeOf } from '@/shared/time/zoned-time';
 
@@ -21,8 +26,10 @@ export type BackupAlert =
   | { readonly kind: 'waiting' };
 
 export interface AlertFacts {
-  /** The corpus sync stopped on GitHub's 401 (useSyncStatus). */
-  readonly authFailed: boolean;
+  /** When the corpus sync last stopped on GitHub's 401 (corpusRefusedAt), or null. */
+  readonly authFailedAt: string | null;
+  /** When the token in use was saved: null without a profile, undefined until it was read. */
+  readonly verifiedAt: string | null | undefined;
   /** The Gist sync's state, or null until it was read or when it could not be. */
   readonly gist: GistStatusView | null;
   /** The Gist state is being read for the first time. */
@@ -58,18 +65,49 @@ function expiring({ expiresAt, now, timeZone }: AlertFacts): readonly BackupAler
   return [{ kind: 'expiring', days: daysBetween(now, at, timeZone) }];
 }
 
-function refusal({ authFailed, gist, gistLoading }: AlertFacts): readonly BackupAlert[] {
-  const on = gist?.enabled === true;
-  if (on && (authFailed || gist.lastError?.code === 'token')) {
+/** The time of the corpus sync's latest 401 among its sources, or null. */
+export function corpusRefusedAt(status: SyncStatusData | null): string | null {
+  const times = [status?.starred, status?.owned]
+    .map((source) => (source?.lastError?.code === 'auth' ? source.lastError.at : null))
+    .filter((at): at is string => at !== null)
+    .toSorted();
+  return times.at(-1) ?? null;
+}
+
+/** Whether a refusal at `at` happened with the token in use. */
+function isCurrent(at: string | null, verifiedAt: string | null | undefined): boolean {
+  if (at === null || verifiedAt === undefined) {
+    return false;
+  }
+  return verifiedAt === null || Date.parse(at) >= Date.parse(verifiedAt);
+}
+
+/** The corpus sync's and the Gist sync's refusals of the token in use. */
+function refusedNow({ authFailedAt, verifiedAt, gist }: AlertFacts) {
+  const error = gist?.lastError;
+  return {
+    corpus: isCurrent(authFailedAt, verifiedAt),
+    gist: error?.code === 'token' && isCurrent(error.at, verifiedAt),
+  };
+}
+
+function refusal(facts: AlertFacts): readonly BackupAlert[] {
+  const { gist, gistLoading } = facts;
+  const now = refusedNow(facts);
+  const refused = now.corpus || now.gist;
+  if (gist?.enabled === true && refused) {
     return [{ kind: 'stopped', since: gist.lastSyncedAt }];
   }
-  return authFailed && !gistLoading ? [{ kind: 'refused' }] : [];
+  return refused && !gistLoading ? [{ kind: 'refused' }] : [];
 }
 
 function offOrWaiting(facts: AlertFacts, tokenRefused: boolean): readonly BackupAlert[] {
   const { gist, restorable } = facts;
+  if (tokenRefused) {
+    return [];
+  }
   if (restorable === true) {
-    return tokenRefused ? [] : [{ kind: 'waiting' }];
+    return [{ kind: 'waiting' }];
   }
   const failed = gist !== null && !gist.enabled && gist.lastError !== null;
   return restorable === false && failed ? [{ kind: 'off' }] : [];
@@ -77,7 +115,7 @@ function offOrWaiting(facts: AlertFacts, tokenRefused: boolean): readonly Backup
 
 export function backupAlerts(facts: AlertFacts): readonly BackupAlert[] {
   const refused = refusal(facts);
-  const tokenRefused = refused.length > 0 || facts.authFailed;
+  const tokenRefused = refused.length > 0 || refusedNow(facts).corpus;
   return [
     ...refused,
     ...(tokenRefused ? [] : expiring(facts)),

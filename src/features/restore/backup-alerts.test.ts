@@ -5,15 +5,20 @@ import { backupAlerts, type AlertFacts } from './backup-alerts';
 // D62, R14 (Alerts.dc.html): which alerts the library shows when the backup is at risk. The token
 // expires within a week; GitHub refuses the token while the backup is on (it stopped), or while
 // it is off (the banner of today); the backup is off after a failure. Review F2: the backup waits
-// on GitHub for a device without data, in place of the backup that is off.
+// on GitHub for a device without data, in place of the backup that is off. Review F3: only a
+// refusal of the token saved last counts, and the backup that is off hides while it lasts.
 
 const NOW = Date.parse('2026-12-24T10:00:00.000Z');
 const ZONE = 'Asia/Jerusalem';
 const AT = '2026-12-24T09:00:00.000Z';
+/** When the token in use was saved: before AT, so a refusal at AT is of this token. */
+const VERIFIED = '2026-12-24T08:00:00.000Z';
+const BEFORE = '2026-12-24T07:00:00.000Z';
 
 function facts(overrides: Partial<AlertFacts> = {}): AlertFacts {
   return {
-    authFailed: false,
+    authFailedAt: null,
+    verifiedAt: VERIFIED,
     gist: gistStatus(),
     gistLoading: false,
     expiresAt: null,
@@ -59,10 +64,10 @@ describe('backupAlerts', () => {
   it('says the backup stopped when GitHub refuses the token while it is on', () => {
     const on = gistOn({ lastSyncedAt: AT });
 
-    expect(backupAlerts(facts({ authFailed: true, gist: on }))).toEqual([
+    expect(backupAlerts(facts({ authFailedAt: AT, gist: on }))).toEqual([
       { kind: 'stopped', since: AT },
     ]);
-    expect(backupAlerts(facts({ authFailed: true, gist: gistOn({ lastSyncedAt: null }) }))).toEqual(
+    expect(backupAlerts(facts({ authFailedAt: AT, gist: gistOn({ lastSyncedAt: null }) }))).toEqual(
       [{ kind: 'stopped', since: null }],
     );
   });
@@ -79,20 +84,20 @@ describe('backupAlerts', () => {
 
   it('puts the stopped backup in place of the expiry', () => {
     const alerts = backupAlerts(
-      facts({ authFailed: true, gist: gistOn(), expiresAt: inHours(30) }),
+      facts({ authFailedAt: AT, gist: gistOn(), expiresAt: inHours(30) }),
     );
 
     expect(alerts.map((alert) => alert.kind)).toEqual(['stopped']);
   });
 
   it("shows today's token banner when GitHub refuses the token while the backup is off", () => {
-    expect(backupAlerts(facts({ authFailed: true, expiresAt: inHours(30) }))).toEqual([
+    expect(backupAlerts(facts({ authFailedAt: AT, expiresAt: inHours(30) }))).toEqual([
       { kind: 'refused' },
     ]);
   });
 
   it('waits for the Gist state before telling a refused token apart', () => {
-    const loading = { authFailed: true, gist: null, expiresAt: inHours(30) };
+    const loading = { authFailedAt: AT, gist: null, expiresAt: inHours(30) };
 
     expect(backupAlerts(facts({ ...loading, gistLoading: true }))).toEqual([]);
     expect(backupAlerts(facts(loading))).toEqual([{ kind: 'refused' }]);
@@ -117,7 +122,7 @@ describe('backupAlerts', () => {
   });
 
   it('hides the waiting backup while GitHub refuses the token', () => {
-    expect(backupAlerts(facts({ restorable: true, authFailed: true }))).toEqual([
+    expect(backupAlerts(facts({ restorable: true, authFailedAt: AT }))).toEqual([
       { kind: 'refused' },
     ]);
   });
@@ -128,6 +133,56 @@ describe('backupAlerts', () => {
     });
 
     expect(backupAlerts(facts({ restorable: null, gist: failed }))).toEqual([]);
+  });
+
+  describe('the refusals of a token replaced since (review F3)', () => {
+    const oldGist = { code: 'token', messageKey: 'errors.gist.tokenRefused', at: BEFORE } as const;
+
+    it('shows neither the stopped backup nor the token banner for them', () => {
+      const on = gistOn({ phase: 'error', lastError: oldGist });
+
+      expect(backupAlerts(facts({ authFailedAt: BEFORE, gist: on }))).toEqual([]);
+      expect(backupAlerts(facts({ authFailedAt: BEFORE }))).toEqual([]);
+    });
+
+    it('reminds of the expiry again, since the token in use is not refused', () => {
+      expect(backupAlerts(facts({ authFailedAt: BEFORE, expiresAt: inHours(30) }))).toEqual([
+        { kind: 'expiring', days: 1 },
+      ]);
+    });
+
+    it('counts a refusal at the very time of the save', () => {
+      expect(backupAlerts(facts({ authFailedAt: VERIFIED }))).toEqual([{ kind: 'refused' }]);
+    });
+
+    it('counts every refusal when no profile tells when the token was saved', () => {
+      expect(backupAlerts(facts({ authFailedAt: BEFORE, verifiedAt: null }))).toEqual([
+        { kind: 'refused' },
+      ]);
+    });
+
+    it('counts none until the profile was read', () => {
+      expect(backupAlerts(facts({ authFailedAt: AT, verifiedAt: undefined }))).toEqual([]);
+    });
+
+    it("shows the token banner for the Gist sync's own refusal while the backup is off", () => {
+      const current = gistStatus({ lastError: { ...oldGist, at: AT } });
+
+      expect(backupAlerts(facts({ gist: current }))).toEqual([{ kind: 'refused' }]);
+      expect(backupAlerts(facts({ gist: gistStatus({ lastError: oldGist }) }))).toEqual([
+        { kind: 'off' },
+      ]);
+    });
+
+    it('hides the backup that is off while the token is refused', () => {
+      const failed = gistStatus({
+        lastError: { code: 'permission', messageKey: 'errors.gist.permission', at: AT },
+      });
+
+      expect(backupAlerts(facts({ authFailedAt: AT, gist: failed }))).toEqual([
+        { kind: 'refused' },
+      ]);
+    });
   });
 
   it('shows an expiry and a backup that is off together', () => {

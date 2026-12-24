@@ -24,6 +24,8 @@ import { BackupAlerts } from './BackupAlerts';
 
 const NOW = Date.parse('2026-12-24T10:00:00.000Z');
 const FAILED_AT = '2026-12-24T08:00:00.000Z';
+/** A refusal of the token in use, saved at PROFILE.verifiedAt. */
+const REFUSED_AT = '2026-12-24T09:30:00.000Z';
 
 const PROFILE: AuthProfile = {
   login: 'example-user',
@@ -36,9 +38,12 @@ const PROFILE: AuthProfile = {
 };
 
 function sync(authFailed = false): SyncStatusState {
+  const lastError = authFailed
+    ? { code: 'auth', message: 'Bad credentials', at: REFUSED_AT }
+    : null;
   return {
     progress: null,
-    status: syncStatus(),
+    status: syncStatus({ starred: { lastError } }),
     error: null,
     authFailed,
     start: vi.fn(),

@@ -14,7 +14,7 @@ import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { formatDayMonthTime } from '@/shared/time/day-month';
 import { systemTimeZone } from '@/shared/time/zoned-time';
-import { backupAlerts, type BackupAlert } from './backup-alerts';
+import { backupAlerts, corpusRefusedAt, type BackupAlert } from './backup-alerts';
 import { tokenFactOf } from './landing';
 import { RENEW_ROUTE } from './restore-routes';
 import { useLanding } from './use-landing';
@@ -139,7 +139,8 @@ export function BackupAlerts({ sync, now, onNavigate }: BackupAlertsProps): Reac
   const landing = useLanding(tokenFactOf(auth.status, auth.lost), gist);
   useExpiryBackfill(profile);
   const alerts = backupAlerts({
-    authFailed: sync.authFailed,
+    authFailedAt: corpusRefusedAt(sync.status),
+    verifiedAt: auth.status === 'loading' ? undefined : (profile?.verifiedAt ?? null),
     gist: gist.status,
     gistLoading: gist.status === null && gist.error === null,
     expiresAt: profile?.expiresAt,

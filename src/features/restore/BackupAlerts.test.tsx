@@ -18,6 +18,7 @@ import { BackupAlerts } from './BackupAlerts';
 
 // D62, R14 (Alerts.dc.html): the alerts above the library when the backup is at risk, each with
 // the one action that helps, and R9: a profile from before the expiry was read learns it once.
+// Review F3: a refusal of a token replaced since shows nothing.
 
 const NOW = Date.parse('2026-12-24T10:00:00.000Z');
 const SYNCED_AT = '2026-12-23T13:10:00.000Z';
@@ -33,12 +34,15 @@ const PROFILE: AuthProfile = {
   expiresAt: null,
 };
 
-function sync(authFailed = false): SyncStatusState {
+/** The corpus sync's state, with GitHub's 401 at `refusedAt` when given. */
+function sync(refusedAt: string | null = null): SyncStatusState {
+  const lastError =
+    refusedAt === null ? null : { code: 'auth', message: 'Bad credentials', at: refusedAt };
   return {
     progress: null,
-    status: syncStatus(),
+    status: syncStatus({ starred: { lastError } }),
     error: null,
-    authFailed,
+    authFailed: refusedAt !== null,
     start: vi.fn(),
     cancel: vi.fn(),
   };
@@ -50,9 +54,9 @@ async function setUp(profile: Partial<AuthProfile>, gist: GistStatusView): Promi
   playBackground(({ type }) => (type === 'gist/status' ? { status: gist } : { accepted: true }));
 }
 
-function show(locale: 'he' | 'en', authFailed = false) {
+function show(locale: 'he' | 'en', refusedAt: string | null = null) {
   const onNavigate = vi.fn();
-  renderIn(locale, <BackupAlerts sync={sync(authFailed)} now={NOW} onNavigate={onNavigate} />);
+  renderIn(locale, <BackupAlerts sync={sync(refusedAt)} now={NOW} onNavigate={onNavigate} />);
   return onNavigate;
 }
 
@@ -89,7 +93,7 @@ describe('BackupAlerts', () => {
 
   it('says the backup stopped since its last save when GitHub refuses the token', async () => {
     await setUp({}, gistOn({ lastSyncedAt: SYNCED_AT }));
-    const onNavigate = show('he', true);
+    const onNavigate = show('he', SYNCED_AT);
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain(he['restore.alert.stopped']);
@@ -102,7 +106,7 @@ describe('BackupAlerts', () => {
 
   it('says the new changes stay here when the backup never saved', async () => {
     await setUp({}, gistOn({ lastSyncedAt: null }));
-    show('en', true);
+    show('en', SYNCED_AT);
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       en['restore.alert.stoppedBody'],
@@ -111,7 +115,7 @@ describe('BackupAlerts', () => {
 
   it("shows today's token banner while the backup is off, leading to renewing the token", async () => {
     await setUp({}, gistStatus());
-    const onNavigate = show('he', true);
+    const onNavigate = show('he', SYNCED_AT);
 
     expect((await screen.findByRole('alert')).textContent).toContain(he['auth.invalid.title']);
     fireEvent.click(screen.getByRole('button', { name: he['auth.invalid.action'] }));
@@ -132,6 +136,22 @@ describe('BackupAlerts', () => {
     expect(alert.textContent).toContain(en['restore.alert.offBody']);
     fireEvent.click(screen.getByRole('button', { name: en['restore.alert.turnOn'] }));
     expect(onNavigate).toHaveBeenCalledWith('/settings');
+  });
+
+  it('shows nothing for the refusals of a token renewed since (review F3)', async () => {
+    const before = '2026-12-24T08:00:00.000Z';
+    const old = { code: 'token', messageKey: 'errors.gist.tokenRefused', at: before } as const;
+    await setUp(
+      { verifiedAt: '2026-12-24T09:00:00.000Z' },
+      gistOn({ phase: 'error', lastError: old }),
+    );
+    show('he', before);
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('shows nothing while all is well', async () => {
