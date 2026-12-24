@@ -3,17 +3,27 @@
 // `wxt zip --mode e2e` packed a zip named like a release, with the e2e CSP and the mock API base.
 // The hooks of wxt.config.ts now refuse both. The grants of the manifest it writes are pinned
 // too; scripts/manifest-expectations.ts checks the built manifests against the same values.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { E2E_API_BASE } from '../../scripts/build-mode.ts';
 import config from '../../wxt.config.ts';
 
-/** The manifest wxt.config.ts writes for a release build of `browser`. */
-async function releaseManifest(browser: string) {
+/** The manifest wxt.config.ts writes for a build of `browser` in `mode`. */
+async function manifestOf(browser: string, mode: string) {
   const manifest = config.manifest;
   if (typeof manifest !== 'function') {
     throw new Error('wxt.config.ts has no manifest function.');
   }
-  return manifest({ browser, command: 'build', mode: 'production', manifestVersion: 3 });
+  return manifest({ browser, command: 'build', mode, manifestVersion: 3 });
 }
+
+/** The manifest wxt.config.ts writes for a release build of `browser`. */
+function releaseManifest(browser: string) {
+  return manifestOf(browser, 'production');
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 type HookName = 'config:resolved' | 'zip:start';
 
@@ -74,5 +84,16 @@ describe('the manifest of wxt.config.ts', () => {
       expect(manifest.permissions).not.toContain('tabs');
       expect(manifest.host_permissions).toEqual(['https://api.github.com/*']);
     }
+  });
+
+  // D62: a host permission lets the extension read the headers GitHub keeps from CORS, the
+  // token's expiry among them. The e2e build has the local mock as a host too, so its specs read
+  // them as a release build reads api.github.com's.
+  it('adds the local mock as a host in the e2e build only', async () => {
+    vi.stubEnv('WXT_GITHUB_API_BASE', E2E_API_BASE);
+
+    const manifest = await manifestOf('chrome', 'e2e');
+
+    expect(manifest.host_permissions).toEqual(['https://api.github.com/*', `${E2E_API_BASE}/*`]);
   });
 });

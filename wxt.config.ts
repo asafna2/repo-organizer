@@ -47,7 +47,12 @@ export default defineConfig({
       // later. P7 (FR-17, D12, D40): activeTab and contextMenus to save the tab the user clicks
       // on as a link; never tabs, and no new host, since link targets are never fetched.
       permissions: ['storage', 'unlimitedStorage', 'alarms', 'activeTab', 'contextMenus'],
-      host_permissions: ['https://api.github.com/*'],
+      // D62: the e2e build has the local mock as a host too, so it reads the headers CORS hides
+      // (the token's expiry) as a release build does on api.github.com.
+      host_permissions: [
+        'https://api.github.com/*',
+        ...(mockOrigin === null ? [] : [`${mockOrigin}/*`]),
+      ],
       // PRD 3.6, A26, P5: the reminders ask for notifications only when the user turns them on;
       // without it the due count shows on the badge alone.
       optional_permissions: ['notifications'],
