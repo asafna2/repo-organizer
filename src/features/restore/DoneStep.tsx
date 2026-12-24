@@ -1,7 +1,8 @@
 // D62, R7 (A3-Done.dc.html): the last step of the restore. What came back: the stars and
 // repositories, read anew by the full sync (its live status while it runs, as on the onboarding's
-// sync step), the five counts of the backup, and the backup on again. When GitHub gave the new
-// token an expiry, the date, and that the library reminds a week before.
+// sync step), the counts of the backup without its empty kinds (no row when nothing came back,
+// review F4), and the backup on again. When GitHub gave the new token an expiry, the date, and
+// that the library reminds a week before.
 import type { ReactElement, ReactNode } from 'react';
 import { syncDone } from '@/features/auth/first-sync';
 import { INTRO, PRIMARY, TITLE } from '@/features/auth/onboarding-style';
@@ -12,7 +13,7 @@ import { useT } from '@/shared/i18n/use-t';
 import { formatDayMonth } from '@/shared/time/day-month';
 import { useNow } from '@/shared/time/use-now';
 import { CalendarIcon, CheckIcon, SyncIcon } from '@/shared/ui/icons';
-import { restoredList } from './restore-counts';
+import { holdsAnything, restoredList } from './restore-counts';
 import type { BackupCountsView } from './restore-offer';
 
 const noClient = () => Promise.resolve(null);
@@ -73,9 +74,11 @@ export function DoneStep({ counts, onDone, sync }: DoneStepProps): ReactElement 
           <span>{t(read ? 'restore.done.read' : 'restore.done.reading')}</span>
           {read ? null : <SyncStatus now={now} getClient={noClient} sync={state} />}
         </Row>
-        <Row done>
-          <span>{t('restore.done.restored', { list: restoredList(counts, t) })}</span>
-        </Row>
+        {holdsAnything(counts) ? (
+          <Row done>
+            <span>{t('restore.done.restored', { list: restoredList(counts, t) })}</span>
+          </Row>
+        ) : null}
         <Row done>
           <span>{t('restore.done.backupOn')}</span>
         </Row>

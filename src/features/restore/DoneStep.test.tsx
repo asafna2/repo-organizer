@@ -67,6 +67,17 @@ describe('DoneStep', () => {
     ]);
   });
 
+  // Review F4: an empty backup brought nothing back, so the step does not claim it did.
+  it('leaves out the row of the backup when nothing came back from it', () => {
+    const none = { tags: 0, notes: 0, links: 0, savedRepos: 0, folders: 0 };
+    renderIn('en', <DoneStep counts={none} onDone={vi.fn()} sync={state()} />);
+
+    expect(rows(en['restore.done.label'])).toEqual([
+      en['restore.done.read'],
+      en['restore.done.backupOn'],
+    ]);
+  });
+
   it('says the stars and repositories are being read while the first sync runs', () => {
     const running = state({ status: syncStatus({ running: true }) });
     renderIn('en', <DoneStep counts={BACKUP.counts} onDone={vi.fn()} sync={running} />);

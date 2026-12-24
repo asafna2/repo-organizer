@@ -1,6 +1,7 @@
 // D62, R6 and R7: the five counts of a backup, in the order the canvas shows them (tags, notes,
 // links, saved repositories, folders). Step 2 shows each as a number over its name; step 3 lists
 // them in one line, joined by commas only: a Hebrew "ו" before a digit breaks the line badly.
+// Review F4: the line leaves out what came back empty, and a backup of nothing is not offered.
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate } from '@/shared/i18n/translate';
 import type { BackupCountsView } from './restore-offer';
@@ -36,7 +37,14 @@ export function statLabel(kind: CountKind, count: number, t: Translate): string 
   return t(NAMES[kind], { count });
 }
 
-/** "24 תגים, 26 הערות, 16 קישורים, 68 ריפוזיטוריז שמורים, תיקייה אחת". */
+/** Whether the backup holds anything at all. */
+export function holdsAnything(counts: BackupCountsView): boolean {
+  return COUNT_KINDS.some((kind) => counts[kind] > 0);
+}
+
+/** "24 תגים, 26 הערות, 16 קישורים, 68 ריפוזיטוריז שמורים, תיקייה אחת", without the zeros. */
 export function restoredList(counts: BackupCountsView, t: Translate): string {
-  return COUNT_KINDS.map((kind) => t(COUNTS[kind], { count: counts[kind] })).join(', ');
+  return COUNT_KINDS.filter((kind) => counts[kind] > 0)
+    .map((kind) => t(COUNTS[kind], { count: counts[kind] }))
+    .join(', ');
 }
