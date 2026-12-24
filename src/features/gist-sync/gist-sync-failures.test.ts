@@ -75,6 +75,21 @@ describe('a sync that cannot go on', () => {
     expect((await runGistSync(a.deps)).status).toBe('synced');
   });
 
+  // Review round 2 L4: a refusal is of the token the run loaded, so it dates from that load; a
+  // token saved while the run was under way is newer than the refusal.
+  it('dates a refusal of the token from when the run loaded it', async () => {
+    const { server, a } = await enabledDevice();
+    const loadedAt = a.clock.now() - 90_000;
+    server.failWith(401);
+
+    const refused = failure(await runGistSync({ ...a.deps, tokenLoadedAt: loadedAt }));
+    server.failWith(500);
+    const broken = failure(await runGistSync({ ...a.deps, tokenLoadedAt: loadedAt }));
+
+    expect(refused.error.at).toBe(new Date(loadedAt).toISOString());
+    expect(broken.error.at).toBe(new Date(a.clock.now()).toISOString());
+  });
+
   it('never turns on, and makes no gist, when GitHub refuses the token', async () => {
     const server = setupGistServer();
     const a = testDevice('device-a');

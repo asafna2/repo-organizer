@@ -11,7 +11,10 @@
 // the sync off clears them. A run, an enable or a restore of the backup gist (review F1) that
 // synced sets the synced-once marker (D62). Review F3: after GitHub refused the token, the alarms,
 // the browser start and the debounce run nothing until a token is saved (every save sets the
-// profile's verifiedAt), so the refused token is not sent again; "Sync now" always runs.
+// profile's verifiedAt), so the refused token is not sent again; "Sync now" always runs. Review
+// round 2 L4: a "Sync now" that finds a run under way (the resume after a token save, while a run
+// with the old token goes on) answers `busy` and runs once that run is over; the alarms' runs
+// queue nothing.
 import { browser } from 'wxt/browser';
 import { z } from 'zod';
 import { AUTH_PROFILE_KEY } from '@/features/auth/auth-keys';
@@ -58,7 +61,10 @@ export interface GistSchedulerDeps {
 }
 
 export interface GistScheduler {
-  /** A sync now, unless one is running (`busy`) or the sync is off (`off`, nothing requested). */
+  /**
+   * A sync now, unless one is running (`busy`: this one then runs once that run is over) or the
+   * sync is off (`off`, nothing requested).
+   */
   readonly runNow: () => Promise<ScheduledOutcome>;
   /** The live check of the enable button, under the lock; then the alarms follow the state. */
   readonly enable: () => Promise<ScheduledOutcome>;
@@ -78,6 +84,37 @@ export interface GistScheduler {
   readonly idle: () => Promise<void>;
 }
 
+/** One "Sync now" asked for while a run held the lock (review round 2 L4). */
+interface FollowUp {
+  readonly ask: () => void;
+  /** Whether one was asked for since the last take. */
+  readonly take: () => boolean;
+}
+
+function followUp(): FollowUp {
+  let asked = false;
+  return {
+    ask: () => {
+      asked = true;
+    },
+    take: () => {
+      const was = asked;
+      asked = false;
+      return was;
+    },
+  };
+}
+
+interface Tracker {
+  readonly track: (work: Promise<unknown>) => void;
+  readonly idle: () => Promise<void>;
+}
+
+interface RunOptions {
+  /** "Sync now": refused while a run holds the lock, it follows that run once. */
+  readonly follows?: boolean;
+}
+
 interface Context {
   readonly db: RepoOrganizerDb;
   readonly alarms: AlarmsApi;
@@ -88,6 +125,8 @@ interface Context {
   readonly clock: Clock;
   readonly log: Logger;
   readonly storage: FlagStorage;
+  readonly events: Tracker;
+  readonly followUp: FollowUp;
 }
 
 async function ensureAlarms(ctx: Context): Promise<void> {
@@ -106,12 +145,24 @@ async function ensureAlarms(ctx: Context): Promise<void> {
   }
 }
 
+/** Starts the "Sync now" that was refused while the run that just ended held the lock. */
+function followAsked(ctx: Context): void {
+  if (ctx.followUp.take()) {
+    ctx.events.track(runNow(ctx, { follows: true }));
+  }
+}
+
 /** Under the lock, then the alarms follow the state; a success sets the synced-once marker. */
 async function scheduled<T extends { readonly status: string }>(
   ctx: Context,
   run: () => Promise<T>,
+  options: RunOptions = {},
 ): Promise<T | { readonly status: 'busy' }> {
   const outcome = await ctx.lock.runExclusive(run);
+  if (!outcome.acquired && options.follows === true) {
+    // At once, before anything else is awaited, so the run that holds the lock still sees it.
+    ctx.followUp.ask();
+  }
   await ensureAlarms(ctx);
   if (!outcome.acquired) {
     return { status: 'busy' };
@@ -119,14 +170,15 @@ async function scheduled<T extends { readonly status: string }>(
   if (outcome.value.status === 'synced') {
     await markSyncedOnce(ctx.storage, ctx.log);
   }
+  followAsked(ctx);
   return outcome.value;
 }
 
-async function runNow(ctx: Context): Promise<ScheduledOutcome> {
+async function runNow(ctx: Context, options: RunOptions = {}): Promise<ScheduledOutcome> {
   if (!(await loadGistState(ctx.db)).enabled) {
     return { status: 'off' };
   }
-  return scheduled(ctx, ctx.sync);
+  return scheduled(ctx, ctx.sync, options);
 }
 
 /** Only the time of the stored profile's last token save (token-schema.ts has the record). */
@@ -170,7 +222,11 @@ function enable(ctx: Context): Promise<ScheduledOutcome> {
 async function exclusive<T>(ctx: Context, task: () => Promise<T>): Promise<T | null> {
   const outcome = await ctx.lock.runExclusive(task);
   await ensureAlarms(ctx);
-  return outcome.acquired ? outcome.value : null;
+  if (!outcome.acquired) {
+    return null;
+  }
+  followAsked(ctx);
+  return outcome.value;
 }
 
 async function disable(ctx: Context): Promise<void> {
@@ -202,7 +258,7 @@ async function onDebounce(ctx: Context): Promise<void> {
   }
 }
 
-function tracker(log: Logger) {
+function tracker(log: Logger): Tracker {
   let pending: Promise<void> = Promise.resolve();
   return {
     track: (work: Promise<unknown>): void => {
@@ -220,6 +276,7 @@ function tracker(log: Logger) {
 
 function contextOf(deps: GistSchedulerDeps): Context {
   const clock = deps.clock ?? systemClock;
+  const log = deps.logger ?? sharedLogger;
   return {
     db: deps.db ?? getDb(),
     alarms: deps.alarms ?? browser.alarms,
@@ -235,17 +292,19 @@ function contextOf(deps: GistSchedulerDeps): Context {
     enable: deps.enable ?? (() => storedGistSync(enableGistSync)),
     restore: deps.restore ?? (() => storedGistSync(restoreFromGist)),
     clock,
-    log: deps.logger ?? sharedLogger,
+    log,
     storage: deps.storage ?? browser.storage.local,
+    events: tracker(log),
+    followUp: followUp(),
   };
 }
 
 export function createGistScheduler(deps: GistSchedulerDeps = {}): GistScheduler {
   const ctx = contextOf(deps);
-  const events = tracker(ctx.log);
+  const { events } = ctx;
   const watch = deps.watch ?? watchUserData;
   return {
-    runNow: () => runNow(ctx),
+    runNow: () => runNow(ctx, { follows: true }),
     enable: () => enable(ctx),
     restore: () => scheduled(ctx, ctx.restore),
     disable: () => disable(ctx),

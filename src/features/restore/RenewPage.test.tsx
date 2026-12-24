@@ -30,12 +30,12 @@ function serveAccount(): void {
   );
 }
 
-function background(gist: GistStatusView) {
+function background(gist: GistStatusView, outcome: unknown = SYNCED_OUTCOME) {
   const answer: Answer = ({ type }) => {
     if (type === 'gist/status') {
       return { status: gist };
     }
-    return type === 'gist/syncNow' ? { outcome: SYNCED_OUTCOME, status: gist } : { accepted: true };
+    return type === 'gist/syncNow' ? { outcome, status: gist } : { accepted: true };
   };
   return playBackground(answer);
 }
@@ -101,6 +101,26 @@ describe('RenewPage', () => {
       login: 'example-user',
       expiresAt: '2027-03-24T12:00:00.000Z',
     });
+  });
+
+  // Review round 2 L4: a run with the old token may still hold the lock; the background answers
+  // busy and runs the resume once that run is over, so the page asks once and goes on.
+  it('goes on at once when a Gist run is under way, asking only once', async () => {
+    serveAccount();
+    const seen = background(gistOn(), { status: 'busy' });
+    const onDone = await save('en');
+
+    await waitFor(() => {
+      expect(onDone).toHaveBeenCalledTimes(1);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    const asked = types(seen).filter(
+      (message) => (message as { type: string }).type === 'gist/syncNow',
+    );
+    expect(asked).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('starts no Gist sync while the backup is off', async () => {
