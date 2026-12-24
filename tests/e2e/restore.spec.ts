@@ -2,8 +2,10 @@
 // note, a link and a folder turns the backup on in the settings (a real enable, which writes the
 // gist), then the extension's database is wiped in place, as a browser that cleared the site
 // data leaves it, while storage.local keeps the token it can no longer read. The dashboard opens
-// the restore: the token again, the backup found with its counts, "Restore everything", what
-// came back, and the library with the tags back and the reminder that the token expires soon.
+// the restore: the token again, then the backup found with its counts. Review F2: a reload comes
+// back to the backup step; going on without restoring leads to the library, which says the
+// backup waits on GitHub and leads back to the step; "Restore everything" then shows what came
+// back, and the library has the tags back and the reminder that the token expires soon.
 // The expiry comes from GitHub's header, which the mock, like GitHub, does not expose to CORS:
 // the extension reads it by its host permission (the e2e build has the mock as a host).
 // With RESTORE_SHOTS set, full-page screenshots of the steps and the library go to that folder.
@@ -128,8 +130,9 @@ function daysToExpiry(): number {
   return Math.round((day(expiresAt) - day(Date.now())) / DAY);
 }
 
-async function restoreSteps(run: Run): Promise<void> {
-  const { page, c, t } = run;
+/** Step 1: the data-loss heading, and the token renewed. */
+async function renewToken(run: Run): Promise<void> {
+  const { page, c } = run;
   await expect(page.getByText(c['restore.lost.kicker'])).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 1, name: c['restore.token.titleKnown'] }),
@@ -139,7 +142,10 @@ async function restoreSteps(run: Run): Promise<void> {
   await page.getByRole('button', { name: c['token.check'] }).click();
   await expect(page.getByRole('list', { name: c['token.results'] })).toContainText('example-user');
   await page.getByRole('button', { name: c['restore.token.continue'] }).click();
+}
 
+/** Step 2: the backup found, with the focus on its heading and the counts of the seed. */
+async function backupFound({ page, c, t }: Run): Promise<void> {
   await expect(
     page.getByRole('heading', { level: 1, name: c['restore.backup.title'] }),
   ).toBeFocused();
@@ -148,7 +154,24 @@ async function restoreSteps(run: Run): Promise<void> {
     COUNTS.map(([key, count]) => `${String(count)} ${t(key, { count })}`),
     { useInnerText: true },
   );
-  await shoot(run, '2-backup');
+}
+
+/** "Continue without restoring": the library says the backup waits, and leads back to step 2. */
+async function skipAndComeBack(run: Run): Promise<void> {
+  const { page, c } = run;
+  await page.getByRole('button', { name: c['restore.backup.skip'] }).click();
+  await expect(page.getByRole('heading', { level: 1, name: c['head.all.title'] })).toBeVisible();
+  const waiting = page.getByRole('status').filter({ hasText: c['restore.alert.waiting'] });
+  await expect(waiting).toContainText(c['restore.alert.waitingBody']);
+  await waitForRepos(run);
+  await shoot(run, '5-waiting');
+  await waiting.getByRole('button', { name: c['restore.alert.restore'] }).click();
+  await backupFound(run);
+}
+
+/** Step 2's "Restore everything", then step 3: what came back. */
+async function restoreAll(run: Run): Promise<void> {
+  const { page, c, t } = run;
   await page.getByRole('button', { name: c['restore.backup.restore'] }).click();
 
   await expect(
@@ -192,7 +215,13 @@ for (const locale of ['he', 'en'] as const) {
 
     expect(await wipeDatabase(worker)).toBeGreaterThan(0);
     await page.goto(extensionPage(extensionId, '/dashboard.html'));
-    await restoreSteps(run);
+    await renewToken(run);
+    await backupFound(run);
+    await shoot(run, '2-backup');
+    await page.reload();
+    await backupFound(run);
+    await skipAndComeBack(run);
+    await restoreAll(run);
     // "Restore everything" took up the gist that was there; it made no other.
     expect(github?.gistCount()).toBe(gists);
 
@@ -205,6 +234,7 @@ for (const locale of ['he', 'en'] as const) {
     const reminder = page.getByRole('status').filter({ hasText: c['restore.alert.expiringBody'] });
     await expect(reminder).toContainText(t('restore.alert.expiring', { count: daysToExpiry() }));
     await expect(reminder.getByRole('button', { name: c['restore.alert.renew'] })).toBeVisible();
+    await expect(page.getByText(c['restore.alert.waiting'])).toHaveCount(0);
     await shoot(run, '4-library');
   });
 }
