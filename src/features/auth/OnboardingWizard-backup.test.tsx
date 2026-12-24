@@ -5,6 +5,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { defaultAnswers, playBackground, type Answer } from '../../../tests/support/background';
+import { gistOn, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
 import { BACKUP, probeAnswer } from '../../../tests/support/restore-ui';
 import { renderIn } from '../../../tests/support/ui';
@@ -13,7 +14,8 @@ import { OnboardingWizard } from './OnboardingWizard';
 
 // D62, R8: a new device looks for a backup right after the token is connected. A backup it can
 // take whole (the sync off, nothing of its own on this device) is offered as a restore; anything
-// else goes on to the first sync as before.
+// else goes on to the first sync as before. Review F3: a Gist sync that is on runs at once with
+// the new token.
 
 function serveAccount(): void {
   server.use(
@@ -64,7 +66,7 @@ describe('OnboardingWizard: a backup for a new device', () => {
       name: en['restore.offer.searching'],
     });
     expect(searching.disabled).toBe(true);
-    expect(types(seen)).toEqual(['sync/start', 'gist/findBackup']);
+    expect(types(seen)).toEqual(['sync/start', 'gist/status', 'gist/findBackup']);
   });
 
   it('offers the backup it can restore whole', async () => {
@@ -92,6 +94,35 @@ describe('OnboardingWizard: a backup for a new device', () => {
       await screen.findByRole('heading', { level: 1, name: en['onboarding.sync.title'] }),
     ).toBeDefined();
     expect(onBackupFound).not.toHaveBeenCalled();
+  });
+
+  it('runs the Gist sync that is on with the new token, and only then', async () => {
+    const base = defaultAnswers();
+    const on = playBackground((message) => {
+      if (message.type === 'gist/status') {
+        return { status: gistOn() };
+      }
+      return message.type === 'gist/syncNow'
+        ? { outcome: SYNCED_OUTCOME, status: gistOn() }
+        : base(message);
+    });
+    await connect();
+
+    await waitFor(() => {
+      expect(on).toHaveBeenCalledWith({ type: 'gist/syncNow', payload: {} });
+    });
+  });
+
+  it('asks no Gist sync while it is off', async () => {
+    const seen = background(probeAnswer());
+    await connect();
+
+    await screen.findByRole('heading', { level: 1, name: en['onboarding.sync.title'] });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(types(seen)).toContain('gist/status');
+    expect(types(seen)).not.toContain('gist/syncNow');
   });
 
   it('does not look when nobody takes the offer', async () => {

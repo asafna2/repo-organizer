@@ -9,8 +9,12 @@
 // One run at a time across contexts (the `gist-sync` lock, like the corpus sync's); a run that
 // finds it taken answers `busy`. After every run the alarms follow the state: a run that turned
 // the sync off clears them. A run, an enable or a restore of the backup gist (review F1) that
-// synced sets the synced-once marker (D62).
+// synced sets the synced-once marker (D62). Review F3: after GitHub refused the token, the alarms,
+// the browser start and the debounce run nothing until a token is saved (every save sets the
+// profile's verifiedAt), so the refused token is not sent again; "Sync now" always runs.
 import { browser } from 'wxt/browser';
+import { z } from 'zod';
+import { AUTH_PROFILE_KEY } from '@/features/auth/auth-keys';
 import type { AlarmsApi } from '@/features/corpus/sync-alarms';
 import { createSyncLock, type SyncLock } from '@/features/corpus/sync-lock';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
@@ -125,6 +129,31 @@ async function runNow(ctx: Context): Promise<ScheduledOutcome> {
   return scheduled(ctx, ctx.sync);
 }
 
+/** Only the time of the stored profile's last token save (token-schema.ts has the record). */
+const savedProfileSchema = z.object({ verifiedAt: z.iso.datetime() });
+
+/** GitHub refused the token and none was saved since: the runs of their own wait (review F3). */
+async function waitsForToken(ctx: Context): Promise<boolean> {
+  const { lastError } = await loadGistState(ctx.db);
+  if (lastError?.code !== 'token') {
+    return false;
+  }
+  try {
+    const stored = await ctx.storage.get([AUTH_PROFILE_KEY]);
+    const profile = savedProfileSchema.safeParse(stored[AUTH_PROFILE_KEY]);
+    return !(profile.success && Date.parse(profile.data.verifiedAt) > Date.parse(lastError.at));
+  } catch {
+    return true;
+  }
+}
+
+/** A run of the hourly alarm or of the browser start. */
+async function runOnItsOwn(ctx: Context): Promise<void> {
+  if (!(await waitsForToken(ctx))) {
+    await runNow(ctx);
+  }
+}
+
 function enable(ctx: Context): Promise<ScheduledOutcome> {
   return scheduled(ctx, ctx.enable);
 }
@@ -156,7 +185,7 @@ async function hasLocalEdits(ctx: Context): Promise<boolean> {
 }
 
 async function onDebounce(ctx: Context): Promise<void> {
-  if (await hasLocalEdits(ctx)) {
+  if ((await hasLocalEdits(ctx)) && !(await waitsForToken(ctx))) {
     const outcome = await runNow(ctx);
     if (outcome.status === 'busy') {
       // Code review M3: a run is under way; the edit goes with the next one.
@@ -218,13 +247,13 @@ export function createGistScheduler(deps: GistSchedulerDeps = {}): GistScheduler
     register: () => {
       browser.alarms.onAlarm.addListener((alarm) => {
         if (alarm.name === ALARM_GIST_HOURLY) {
-          events.track(runNow(ctx));
+          events.track(runOnItsOwn(ctx));
         } else if (alarm.name === ALARM_GIST_DEBOUNCE) {
           events.track(onDebounce(ctx));
         }
       });
       browser.runtime.onStartup.addListener(() => {
-        events.track(runNow(ctx));
+        events.track(runOnItsOwn(ctx));
       });
       browser.runtime.onInstalled.addListener(() => {
         events.track(ensureAlarms(ctx));

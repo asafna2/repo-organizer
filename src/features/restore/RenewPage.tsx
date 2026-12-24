@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { INTRO, PRIMARY, TITLE } from '@/features/auth/onboarding-style';
 import { useTokenCheck, type TokenCheckApi } from '@/features/auth/use-token-check';
 import type { MessageKey } from '@/shared/i18n/en';
+import { resumeGistSync } from '@/features/gist-ui/resume-gist-sync';
 import { useT } from '@/shared/i18n/use-t';
 import { sendMessage } from '@/shared/messaging/client';
 import { RenewCard } from './RenewCard';
@@ -29,10 +30,7 @@ function useRenew(check: TokenCheckApi, onDone: () => void): Renew {
       return;
     }
     void sendMessage('sync/start', { mode: 'incremental' });
-    const gist = await sendMessage('gist/status', {});
-    if (gist.success && gist.data.status.enabled) {
-      void sendMessage('gist/syncNow', {});
-    }
+    await resumeGistSync();
     onDone();
   };
   return {

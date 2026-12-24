@@ -1,8 +1,10 @@
 // The Continue of the onboarding's token step (T2.16): saves the verified token with its profile
 // and starts the full sync. D62, R8: when the caller takes a backup, it then looks for one this
 // new device could restore whole (`gist/findBackup`); `searching` holds while it looks. No backup,
-// or a look that failed, goes on to the first sync exactly as before.
+// or a look that failed, goes on to the first sync exactly as before. Review F3: a Gist sync that
+// is on runs at once with the new token (resume-gist-sync.ts).
 import { useState } from 'react';
+import { resumeGistSync } from '@/features/gist-ui/resume-gist-sync';
 import { findRestorableBackup, type FoundBackupView } from '@/features/restore/restore-offer';
 import type { MessageKey } from '@/shared/i18n/en';
 import { sendMessage } from '@/shared/messaging/client';
@@ -28,6 +30,7 @@ export function useConnect(
       return;
     }
     void sendMessage('sync/start', { mode: 'full' });
+    void resumeGistSync();
     if (onBackupFound === undefined) {
       onConnected();
       return;
