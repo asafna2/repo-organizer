@@ -2,6 +2,8 @@
 // token's state, whether the Gist sync is known to be off, whether this device holds any
 // user-data record (tombstones too, user-records.ts), and whether the synced-once marker names
 // the stored profile's login (synced-once.ts). OnboardingRoute and the library's alerts use it.
+// Review round 2 M1: with the sync off, the records a restore saved before it stopped halfway
+// (restoring-marker.ts) are no data of this device's own, so the restore leads back to finish.
 // - `renew`: a token that can no longer be read, on a device that still holds data: renewing it
 //   is all that is missing (`#/onboarding/renew`).
 // - `restore`: the same on a device without data: the restore wizard at its token step.
@@ -22,14 +24,22 @@ export interface LandingFacts {
   readonly hasRecords: boolean;
   /** The synced-once marker names the stored profile's login. */
   readonly markerMatches: boolean;
+  /** A restore that stopped halfway left its records here (restoring-marker.ts). */
+  readonly restoring: boolean;
+}
+
+/** Records of this device's own: not those of a halfway restore while the sync is off. */
+function ownRecords({ hasRecords, restoring, syncOff }: LandingFacts): boolean {
+  return hasRecords && !(restoring && syncOff);
 }
 
 export function landingOf(facts: LandingFacts): Landing {
+  const hasRecords = ownRecords(facts);
   if (facts.token === 'lost') {
-    return facts.hasRecords ? 'renew' : 'restore';
+    return hasRecords ? 'renew' : 'restore';
   }
   const restorable =
-    facts.token === 'connected' && facts.syncOff && !facts.hasRecords && facts.markerMatches;
+    facts.token === 'connected' && facts.syncOff && !hasRecords && facts.markerMatches;
   return restorable ? 'restorable' : 'regular';
 }
 

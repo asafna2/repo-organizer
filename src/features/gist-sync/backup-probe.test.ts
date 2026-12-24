@@ -5,6 +5,7 @@
 // backup, no record.
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server as msw } from '../../../tests/msw/server';
@@ -16,8 +17,9 @@ import { GIST_DESCRIPTION, getGist } from '@/features/github-api/gist-api';
 import { probeBackup } from './backup-probe';
 import { enableGistSync } from './gist-enable';
 import { META_FILE } from './gist-payload';
-import { INITIAL_GIST_STATE, loadGistState } from './gist-state-store';
+import { INITIAL_GIST_STATE, loadGistState, saveGistState } from './gist-state-store';
 import { runGistSync } from './gist-sync';
+import { RESTORING_KEY } from './restoring-marker';
 
 const gone = (minutes: number) => meta(minutes, 'device-a', true);
 
@@ -129,6 +131,28 @@ describe('probeBackup', () => {
     expect(fromA).toMatchObject({ success: true, data: { syncOn: true, localEmpty: false } });
     expect(fromC).toMatchObject({ success: true, data: { syncOn: false, localEmpty: false } });
     expect(fromD).toMatchObject({ success: true, data: { syncOn: false, localEmpty: true } });
+  });
+
+  // Review round 2 M1: the records a restore of this gist left when it stopped halfway are the
+  // restore's own, while the sync stays off; the records of any other gist are not.
+  it('takes a device with the records of a restore of this gist that stopped as empty', async () => {
+    const server = setupGistServer();
+    await backedUp(server);
+    const [id = ''] = server.ids();
+    const b = testDevice('device-b', 30);
+    await b.db.tags.put(tag('t-1', 'React'));
+
+    await fakeBrowser.storage.local.set({ [RESTORING_KEY]: { gistId: id } });
+    const halfway = await probeBackup(b.deps);
+    await fakeBrowser.storage.local.set({ [RESTORING_KEY]: { gistId: 'other1' } });
+    const another = await probeBackup(b.deps);
+    await fakeBrowser.storage.local.set({ [RESTORING_KEY]: { gistId: id } });
+    await saveGistState(b.db, { ...INITIAL_GIST_STATE, enabled: true, phase: 'idle', gistId: id });
+    const syncing = await probeBackup(b.deps);
+
+    expect(halfway).toMatchObject({ success: true, data: { localEmpty: true } });
+    expect(another).toMatchObject({ success: true, data: { localEmpty: false } });
+    expect(syncing).toMatchObject({ success: true, data: { syncOn: true, localEmpty: false } });
   });
 
   it('counts no link that a device marked private: a marker is no link', async () => {

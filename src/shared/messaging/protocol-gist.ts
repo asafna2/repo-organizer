@@ -237,7 +237,8 @@ export const gistMessages = {
   },
   /**
    * D62, review F1: "Restore everything". Joins the oldest sync gist on a device that does not
-   * sync and holds no record; refuses otherwise, and never creates a gist.
+   * sync and holds no record, or only those a restore of that gist saved before it stopped halfway
+   * (review round 2 M1); refuses otherwise, and never creates a gist.
    */
   'gist/restore': {
     request: z.strictObject({}),

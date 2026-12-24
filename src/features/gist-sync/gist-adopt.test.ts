@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { setupGistServer, type GistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { folder, meta, note, tag } from '../../../tests/support/sync-data';
@@ -6,11 +7,16 @@ import { GIST_DESCRIPTION } from '@/features/github-api/gist-api';
 import { enableGistSync, restoreFromGist } from './gist-enable';
 import { META_FILE } from './gist-payload';
 import { INITIAL_GIST_STATE, loadGistState } from './gist-state-store';
+import { RESTORING_KEY } from './restoring-marker';
 
 // D62, review F1: "Restore everything" asks the background to take the backup gist in. It runs
 // only on a device that does not sync and holds no record at all, and only joins a sync gist
 // that exists, exactly as the enable button joins one: it never creates a gist, so it needs no
 // acknowledgement of the "a secret gist is not private" warning.
+
+async function restoring(): Promise<unknown> {
+  return (await fakeBrowser.storage.local.get([RESTORING_KEY]))[RESTORING_KEY];
+}
 
 async function backedUp(): Promise<{ readonly server: GistServer; readonly a: TestDevice }> {
   const server = setupGistServer();
@@ -114,5 +120,66 @@ describe('restoreFromGist', () => {
     expect((await restoreFromGist(b.deps)).status).toBe('failed');
     expect(await loadGistState(b.db)).toMatchObject({ enabled: false });
     expect(await b.db.tags.count()).toBe(0);
+  });
+});
+
+// Review round 2 M1: the first sync saves the gist's records here before it writes to GitHub. A
+// write that fails leaves them, with the sync off; the marker of the restore lets it run again.
+describe('restoreFromGist after it stopped halfway', () => {
+  it('finishes on the retry once the write to GitHub failed after the records came in', async () => {
+    const { server } = await backedUp();
+    const [id] = server.ids();
+    const b = testDevice('device-b', 30);
+    server.onRequest('PATCH /gists/:id', () => {
+      server.failWith(500);
+    });
+
+    const first = await restoreFromGist(b.deps);
+
+    expect(first.status).toBe('failed');
+    expect(await b.db.tags.count()).toBe(2);
+    expect(await loadGistState(b.db)).toMatchObject({ enabled: false });
+    expect(await restoring()).toEqual({ gistId: id });
+
+    server.onRequest('PATCH /gists/:id', null);
+    server.failWith(null);
+    const again = await restoreFromGist(b.deps);
+
+    expect(again.status).toBe('synced');
+    expect(await loadGistState(b.db)).toMatchObject({ enabled: true, gistId: id });
+    expect(await restoring()).toBeUndefined();
+  });
+
+  it('forgets the marker when the restore stopped before any record came in', async () => {
+    const { server } = await backedUp();
+    const b = testDevice('device-b', 30);
+    server.onRequest('GET /gists/:id', () => {
+      server.failWith(500);
+    });
+
+    expect((await restoreFromGist(b.deps)).status).toBe('failed');
+
+    expect(await b.db.tags.count()).toBe(0);
+    expect(await restoring()).toBeUndefined();
+  });
+
+  it('still refuses the records of another gist', async () => {
+    await backedUp();
+    const b = testDevice('device-b', 30);
+    await b.db.tags.put(tag('t-9', 'Mine'));
+    await fakeBrowser.storage.local.set({ [RESTORING_KEY]: { gistId: 'other1' } });
+
+    expect(await restoreFromGist(b.deps)).toEqual({ status: 'refused', reason: 'not-empty' });
+  });
+
+  it('is forgotten once an enable synced', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    await a.db.tags.put(tag('t-1', 'React'));
+    await fakeBrowser.storage.local.set({ [RESTORING_KEY]: { gistId: 'other1' } });
+
+    expect((await enableGistSync(a.deps)).status).toBe('synced');
+
+    expect(await restoring()).toBeUndefined();
   });
 });

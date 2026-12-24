@@ -10,10 +10,12 @@ import { gistControl } from './gist-control';
 import { META_FILE } from './gist-payload';
 import { createGistScheduler } from './gist-scheduler';
 import { INITIAL_GIST_STATE, saveGistState } from './gist-state-store';
+import { RESTORING_KEY } from './restoring-marker';
 import { SYNCED_ONCE_KEY } from './synced-once';
 
 // D62, review F5a: the synced-once marker promises a backup, so deleting the gist forgets it.
-// Turning the sync off keeps it: the gist, and the backup in it, stay on GitHub.
+// Turning the sync off keeps it: the gist, and the backup in it, stay on GitHub. Review round 2
+// M1: the marker of a restore that stopped halfway goes with the deleted gist too.
 
 let server: GistServer;
 
@@ -25,8 +27,8 @@ function control() {
   return gistControl(scheduler);
 }
 
-async function marker(): Promise<unknown> {
-  return (await fakeBrowser.storage.local.get(SYNCED_ONCE_KEY))[SYNCED_ONCE_KEY];
+async function marker(key = SYNCED_ONCE_KEY): Promise<unknown> {
+  return (await fakeBrowser.storage.local.get(key))[key];
 }
 
 beforeEach(async () => {
@@ -40,7 +42,10 @@ beforeEach(async () => {
   await connectGistToken();
   const id = server.seed({ description: GIST_DESCRIPTION, files: { [META_FILE]: '{}' } });
   await saveGistState(getDb(), { ...INITIAL_GIST_STATE, enabled: true, phase: 'idle', gistId: id });
-  await fakeBrowser.storage.local.set({ [SYNCED_ONCE_KEY]: { login: 'example-user' } });
+  await fakeBrowser.storage.local.set({
+    [SYNCED_ONCE_KEY]: { login: 'example-user' },
+    [RESTORING_KEY]: { gistId: id },
+  });
 });
 
 afterEach(() => {
@@ -53,6 +58,7 @@ describe('gistControl and the synced-once marker', () => {
 
     expect(server.ids()).toEqual([]);
     expect(await marker()).toBeUndefined();
+    expect(await marker(RESTORING_KEY)).toBeUndefined();
   });
 
   it('keeps the marker when the gist could not be deleted', async () => {
@@ -61,6 +67,7 @@ describe('gistControl and the synced-once marker', () => {
     expect((await control().deleteGist()).success).toBe(false);
 
     expect(await marker()).toEqual({ login: 'example-user' });
+    expect(await marker(RESTORING_KEY)).toBeDefined();
   });
 
   it('keeps the marker when the sync is turned off, since the gist stays', async () => {

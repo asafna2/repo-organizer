@@ -11,6 +11,7 @@ function facts(overrides: Partial<LandingFacts> = {}): LandingFacts {
     syncOff: true,
     hasRecords: false,
     markerMatches: true,
+    restoring: false,
     ...overrides,
   };
 }
@@ -41,6 +42,21 @@ describe('landingOf', () => {
     ['no token is stored', facts({ token: 'missing' })],
   ])('keeps the regular way when %s', (_case, given) => {
     expect(landingOf(given)).toBe('regular');
+  });
+});
+
+// Review round 2 M1: the records of a restore that stopped halfway, with the sync off, are the
+// restore's own: the device counts as empty, so the restore leads back and finishes.
+describe('landingOf after a restore that stopped halfway', () => {
+  it('counts the records of the restore as none while the sync is off', () => {
+    expect(landingOf(facts({ token: 'lost', hasRecords: true, restoring: true }))).toBe('restore');
+    expect(landingOf(facts({ hasRecords: true, restoring: true }))).toBe('restorable');
+  });
+
+  it('counts them as records once the sync is on', () => {
+    expect(
+      landingOf(facts({ token: 'lost', hasRecords: true, restoring: true, syncOff: false })),
+    ).toBe('renew');
   });
 });
 

@@ -3,7 +3,9 @@
 // answers what it holds: the live records of each kind the screen names (links without the
 // privacy markers), when it was saved, the gist's page and how many revisions GitHub keeps. With
 // it go whether this device already syncs and whether it holds any record of its own (review F5b:
-// tombstones too, user-records.ts), which decide if the restore is offered. Read only: no gist, state row, backup or record is written,
+// tombstones too, user-records.ts), which decide if the restore is offered; with the sync off, the
+// records a restore of this same gist saved before it stopped halfway are not its own (review
+// round 2 M1, restoring-marker.ts). Read only: no gist, state row, backup or record is written,
 // and the answer carries no content of the gist. The count of revisions is a nicety: when GitHub
 // does not give it, the answer goes without it.
 import {
@@ -18,6 +20,7 @@ import { pullGist, type Pulled } from './gist-pull';
 import type { GistSyncDeps } from './gist-run';
 import { loadGistState } from './gist-state-store';
 import { liveCount } from './live-user-data';
+import { readRestoring } from './restoring-marker';
 import { hasUserRecords } from './user-records';
 
 export interface BackupCounts {
@@ -41,7 +44,10 @@ export interface BackupProbe {
   readonly backup: FoundBackup | null;
   /** The sync is on on this device. */
   readonly syncOn: boolean;
-  /** This device holds no user-data record at all, tombstones included (user-records.ts). */
+  /**
+   * This device holds no user-data record at all, tombstones included (user-records.ts), or, with
+   * the sync off, only those a restore of this backup saved before it stopped halfway.
+   */
   readonly localEmpty: boolean;
 }
 
@@ -86,6 +92,14 @@ async function foundBackup(deps: ProbeDeps, id: string): Promise<Result<FoundBac
   });
 }
 
+/** Whether this device holds no record of its own (BackupProbe.localEmpty). */
+async function emptyHere(deps: ProbeDeps, syncOn: boolean, gistId: string | undefined) {
+  if (!(await hasUserRecords(deps.db))) {
+    return true;
+  }
+  return !syncOn && gistId !== undefined && (await readRestoring()) === gistId;
+}
+
 export async function probeBackup(deps: ProbeDeps): Promise<Result<BackupProbe, SyncFailure>> {
   const found = await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION);
   if (!found.success) {
@@ -99,9 +113,10 @@ export async function probeBackup(deps: ProbeDeps): Promise<Result<BackupProbe, 
   if (backup !== null && !backup.success) {
     return backup;
   }
+  const syncOn = (await loadGistState(deps.db)).enabled;
   return ok({
     backup: backup?.data ?? null,
-    syncOn: (await loadGistState(deps.db)).enabled,
-    localEmpty: !(await hasUserRecords(deps.db)),
+    syncOn,
+    localEmpty: await emptyHere(deps, syncOn, oldest?.id),
   });
 }
