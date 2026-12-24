@@ -10,11 +10,15 @@
 // - `waiting` (review F2): the landing is `restorable` (landing.ts): the backup of this account
 //   waits on GitHub for a device without data. It takes the place of `off`, which waits for the
 //   landing so one does not flash into the other, and hides while the token is refused.
+// - `waitingMerge` (review round 2 M3): the landing is `mergeable`: the same backup waits for a
+//   device that gained records since its state was wiped; the settings take it in. It too takes
+//   the place of `off` and hides while the token is refused.
 // Review F3: a refusal counts only when it happened with the token in use, at or after the save
 // that set the profile's verifiedAt (every token save sets it): right after a renewal, neither
 // `stopped` nor `refused` shows for a failure of the old token. Until the profile was read, no
 // refusal counts; without a profile, every one does. `off` and `waiting` hide while one lasts.
 import type { SyncStatusData } from '@/features/corpus/use-sync-status';
+import type { Landing } from './landing';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { wallTimeOf } from '@/shared/time/zoned-time';
 
@@ -23,7 +27,8 @@ export type BackupAlert =
   | { readonly kind: 'refused' }
   | { readonly kind: 'expiring'; readonly days: number }
   | { readonly kind: 'off' }
-  | { readonly kind: 'waiting' };
+  | { readonly kind: 'waiting' }
+  | { readonly kind: 'waitingMerge' };
 
 export interface AlertFacts {
   /** When the corpus sync last stopped on GitHub's 401 (corpusRefusedAt), or null. */
@@ -36,8 +41,8 @@ export interface AlertFacts {
   readonly gistLoading: boolean;
   /** The profile's expiry: null for none, undefined when it was never asked. */
   readonly expiresAt: string | null | undefined;
-  /** The landing is `restorable` (landing.ts); null until it is known. */
-  readonly restorable: boolean | null;
+  /** Where this user lands (landing.ts); null until it is known. */
+  readonly landing: Landing | null;
   readonly now: number;
   readonly timeZone: string;
 }
@@ -102,15 +107,18 @@ function refusal(facts: AlertFacts): readonly BackupAlert[] {
 }
 
 function offOrWaiting(facts: AlertFacts, tokenRefused: boolean): readonly BackupAlert[] {
-  const { gist, restorable } = facts;
-  if (tokenRefused) {
+  const { gist, landing } = facts;
+  if (tokenRefused || landing === null) {
     return [];
   }
-  if (restorable === true) {
+  if (landing === 'restorable') {
     return [{ kind: 'waiting' }];
   }
+  if (landing === 'mergeable') {
+    return [{ kind: 'waitingMerge' }];
+  }
   const failed = gist !== null && !gist.enabled && gist.lastError !== null;
-  return restorable === false && failed ? [{ kind: 'off' }] : [];
+  return failed ? [{ kind: 'off' }] : [];
 }
 
 export function backupAlerts(facts: AlertFacts): readonly BackupAlert[] {

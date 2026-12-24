@@ -10,11 +10,16 @@
 // - `restorable`: a connected device without data whose sync is off, where this account's backup
 //   was made: `#/onboarding` opens the restore at its backup step, which looks again, and the
 //   library says the backup is waiting on GitHub.
+// - `mergeable` (review round 2 M3): the same backup waits, but the device gained records of its
+//   own since its Gist state was wiped (that state holds no sync at all; turning the sync off by
+//   hand keeps the time of the last one). The restore is not for it: the library says the backup
+//   is waiting and leads to the settings, whose enable takes the gist in with those records after
+//   its acknowledgement. `#/onboarding` starts as for `regular`.
 // - `regular`: everything else, as before.
 import type { AuthStatus } from '@/features/auth/use-auth-status';
 
 export type TokenFact = 'connected' | 'lost' | 'missing';
-export type Landing = 'renew' | 'restore' | 'restorable' | 'regular';
+export type Landing = 'renew' | 'restore' | 'restorable' | 'mergeable' | 'regular';
 
 export interface LandingFacts {
   readonly token: TokenFact;
@@ -26,6 +31,8 @@ export interface LandingFacts {
   readonly markerMatches: boolean;
   /** A restore that stopped halfway left its records here (restoring-marker.ts). */
   readonly restoring: boolean;
+  /** The Gist state holds no sync at all (no lastSyncedAt): it was wiped, or none ever ran. */
+  readonly neverSynced: boolean;
 }
 
 /** Records of this device's own: not those of a halfway restore while the sync is off. */
@@ -38,9 +45,13 @@ export function landingOf(facts: LandingFacts): Landing {
   if (facts.token === 'lost') {
     return hasRecords ? 'renew' : 'restore';
   }
-  const restorable =
-    facts.token === 'connected' && facts.syncOff && !hasRecords && facts.markerMatches;
-  return restorable ? 'restorable' : 'regular';
+  if (facts.token !== 'connected' || !facts.syncOff || !facts.markerMatches) {
+    return 'regular';
+  }
+  if (!hasRecords) {
+    return 'restorable';
+  }
+  return facts.neverSynced ? 'mergeable' : 'regular';
 }
 
 /** The token fact of the auth state (useAuthStatus); null while it loads. */

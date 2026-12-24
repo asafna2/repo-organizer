@@ -7,6 +7,7 @@ import { backupAlerts, type AlertFacts } from './backup-alerts';
 // it is off (the banner of today); the backup is off after a failure. Review F2: the backup waits
 // on GitHub for a device without data, in place of the backup that is off. Review F3: only a
 // refusal of the token saved last counts, and the backup that is off hides while it lasts.
+// Review round 2 M3: it waits for the settings on a wiped device that gained records.
 
 const NOW = Date.parse('2026-12-24T10:00:00.000Z');
 const ZONE = 'Asia/Jerusalem';
@@ -22,7 +23,7 @@ function facts(overrides: Partial<AlertFacts> = {}): AlertFacts {
     gist: gistStatus(),
     gistLoading: false,
     expiresAt: null,
-    restorable: false,
+    landing: 'regular',
     now: NOW,
     timeZone: ZONE,
     ...overrides,
@@ -117,12 +118,28 @@ describe('backupAlerts', () => {
       lastError: { code: 'permission', messageKey: 'errors.gist.permission', at: AT },
     });
 
-    expect(backupAlerts(facts({ restorable: true }))).toEqual([{ kind: 'waiting' }]);
-    expect(backupAlerts(facts({ restorable: true, gist: failed }))).toEqual([{ kind: 'waiting' }]);
+    expect(backupAlerts(facts({ landing: 'restorable' }))).toEqual([{ kind: 'waiting' }]);
+    expect(backupAlerts(facts({ landing: 'restorable', gist: failed }))).toEqual([
+      { kind: 'waiting' },
+    ]);
   });
 
   it('hides the waiting backup while GitHub refuses the token', () => {
-    expect(backupAlerts(facts({ restorable: true, authFailedAt: AT }))).toEqual([
+    expect(backupAlerts(facts({ landing: 'restorable', authFailedAt: AT }))).toEqual([
+      { kind: 'refused' },
+    ]);
+  });
+
+  it('says the backup waits for the settings on a wiped device with records, as the off one', () => {
+    const failed = gistStatus({
+      lastError: { code: 'permission', messageKey: 'errors.gist.permission', at: AT },
+    });
+
+    expect(backupAlerts(facts({ landing: 'mergeable' }))).toEqual([{ kind: 'waitingMerge' }]);
+    expect(backupAlerts(facts({ landing: 'mergeable', gist: failed }))).toEqual([
+      { kind: 'waitingMerge' },
+    ]);
+    expect(backupAlerts(facts({ landing: 'mergeable', authFailedAt: AT }))).toEqual([
       { kind: 'refused' },
     ]);
   });
@@ -132,7 +149,7 @@ describe('backupAlerts', () => {
       lastError: { code: 'permission', messageKey: 'errors.gist.permission', at: AT },
     });
 
-    expect(backupAlerts(facts({ restorable: null, gist: failed }))).toEqual([]);
+    expect(backupAlerts(facts({ landing: null, gist: failed }))).toEqual([]);
   });
 
   describe('the refusals of a token replaced since (review F3)', () => {

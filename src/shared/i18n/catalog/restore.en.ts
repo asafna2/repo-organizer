@@ -116,4 +116,6 @@ export const restoreEn = {
   'restore.alert.waitingBody':
     'Your tags, notes and links are not on this computer, but they are kept in your secret gist.',
   'restore.alert.restore': 'Restore from the backup',
+  'restore.alert.waitingBodyMerge':
+    'Your tags, notes and links are kept in your secret gist. To bring them back here, turn the backup on in the settings.',
 } as const satisfies MessageCatalog;

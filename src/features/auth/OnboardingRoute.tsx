@@ -7,7 +7,7 @@
 // whole right after connecting (R8) goes on in the restore, at its backup step. Review F2: the
 // landing (landing.ts) decides: a lost token on a device that still holds data goes to renewing
 // it, and a connected device without data whose backup waits on GitHub opens the restore at its
-// backup step, which looks again.
+// backup step, which looks again. Review round 2 M3: any other landing starts as before.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { useGistStatus } from '@/features/gist-ui/use-gist-status';
@@ -40,7 +40,7 @@ export interface OnboardingRouteProps {
 type Start = Step | 'restore' | 'restorable' | 'renew';
 
 function startOf(auth: AuthStatus, landing: Landing): Start {
-  if (landing !== 'regular') {
+  if (landing === 'restore' || landing === 'restorable' || landing === 'renew') {
     return landing;
   }
   return auth === 'connected' ? 'sync' : 'welcome';

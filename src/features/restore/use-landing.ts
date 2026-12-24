@@ -68,5 +68,6 @@ export function useLanding(token: TokenFact | null, gist: GistStatusState): Land
     hasRecords: hasRecords === true,
     markerMatches: markerMatches === true,
     restoring: restoring === true,
+    neverSynced: gist.status?.lastSyncedAt === null,
   });
 }

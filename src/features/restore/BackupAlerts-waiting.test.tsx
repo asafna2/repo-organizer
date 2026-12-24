@@ -21,7 +21,9 @@ import { BackupAlerts, type BackupAlertsProps } from './BackupAlerts';
 // D62, review F2: a connected device without a single record whose sync is off, where this
 // account's backup was made (the marker names the profile's login), is told the backup waits on
 // GitHub, in place of "the backup is off", and is led back to the restore. The alert hides while
-// GitHub refuses the token, and goes away once the device has data or the sync is on.
+// GitHub refuses the token, and goes away once the sync is on. Review round 2 M3: a device whose
+// Gist state was wiped and that gained records since is told the same, and led to the settings,
+// whose enable takes the gist in with those records after its acknowledgement.
 
 const NOW = Date.parse('2026-12-24T10:00:00.000Z');
 const FAILED_AT = '2026-12-24T08:00:00.000Z';
@@ -133,16 +135,15 @@ describe('BackupAlerts: the backup waits on GitHub', () => {
     expect(screen.queryByText(en['restore.alert.waiting'])).toBeNull();
   });
 
-  it('goes away once the device has data', async () => {
+  it('leads to the settings instead once the device has data', async () => {
     await setUp();
     show('en');
-    await screen.findByText(en['restore.alert.waiting']);
+    await screen.findByText(en['restore.alert.waitingBody']);
 
     await getDb().tags.put(tag('t-1', 'React'));
 
-    await waitFor(() => {
-      expect(screen.queryByText(en['restore.alert.waiting'])).toBeNull();
-    });
+    expect(await screen.findByText(en['restore.alert.waitingBodyMerge'])).toBeDefined();
+    expect(screen.queryByRole('button', { name: en['restore.alert.restore'] })).toBeNull();
   });
 
   it('goes away once the sync is on', async () => {
@@ -156,5 +157,49 @@ describe('BackupAlerts: the backup waits on GitHub', () => {
     await waitFor(() => {
       expect(screen.queryByText(en['restore.alert.waiting'])).toBeNull();
     });
+  });
+});
+
+describe('BackupAlerts: the backup waits for a wiped device that gained records', () => {
+  it('says so, and leads to the settings to turn the backup on', async () => {
+    await setUp();
+    await getDb().tags.put(tag('t-1', 'React'));
+    const onNavigate = show('he');
+
+    const alert = await screen.findByRole('status');
+    expect(alert.textContent).toContain(he['restore.alert.waiting']);
+    expect(alert.textContent).toContain(he['restore.alert.waitingBodyMerge']);
+    fireEvent.click(screen.getByRole('button', { name: he['restore.alert.turnOn'] }));
+    expect(onNavigate).toHaveBeenCalledWith('/settings');
+  });
+
+  it('takes the place of the backup that is off', async () => {
+    const failed = { code: 'race', messageKey: 'errors.gist.race', at: FAILED_AT } as const;
+    await setUp('example-user', gistStatus({ lastError: failed }));
+    await getDb().tags.put(tag('t-1', 'React'));
+    show('en');
+
+    expect(await screen.findByText(en['restore.alert.waitingBodyMerge'])).toBeDefined();
+    await settle();
+    expect(screen.queryByText(en['restore.alert.off'])).toBeNull();
+  });
+
+  it('says nothing where a sync was recorded, since then the sync was turned off here', async () => {
+    await setUp('example-user', gistStatus({ lastSyncedAt: '2026-12-20T10:00:00.000Z' }));
+    await getDb().tags.put(tag('t-1', 'React'));
+    show('en');
+
+    await settle();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('hides while GitHub refuses the token', async () => {
+    await setUp();
+    await getDb().tags.put(tag('t-1', 'React'));
+    show('en', true);
+
+    expect((await screen.findByRole('alert')).textContent).toContain(en['auth.invalid.title']);
+    await settle();
+    expect(screen.queryByText(en['restore.alert.waiting'])).toBeNull();
   });
 });

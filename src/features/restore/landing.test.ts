@@ -12,6 +12,7 @@ function facts(overrides: Partial<LandingFacts> = {}): LandingFacts {
     hasRecords: false,
     markerMatches: true,
     restoring: false,
+    neverSynced: false,
     ...overrides,
   };
 }
@@ -57,6 +58,32 @@ describe('landingOf after a restore that stopped halfway', () => {
     expect(
       landingOf(facts({ token: 'lost', hasRecords: true, restoring: true, syncOff: false })),
     ).toBe('renew');
+  });
+});
+
+// Review round 2 M3: a wiped device (its Gist state holds no sync) that gained records of its own,
+// where this account's backup waits: the settings take the gist in with those records.
+describe('landingOf for a wiped device that gained records', () => {
+  it('leaves the backup to the settings', () => {
+    expect(landingOf(facts({ hasRecords: true, neverSynced: true }))).toBe('mergeable');
+  });
+
+  it('is regular once a sync was recorded here, for another account, or with the sync on', () => {
+    expect(landingOf(facts({ hasRecords: true }))).toBe('regular');
+    expect(landingOf(facts({ hasRecords: true, neverSynced: true, markerMatches: false }))).toBe(
+      'regular',
+    );
+    expect(landingOf(facts({ hasRecords: true, neverSynced: true, syncOff: false }))).toBe(
+      'regular',
+    );
+  });
+
+  it('keeps the restore for a device without data of its own, and the renewal', () => {
+    expect(landingOf(facts({ neverSynced: true }))).toBe('restorable');
+    expect(landingOf(facts({ hasRecords: true, neverSynced: true, restoring: true }))).toBe(
+      'restorable',
+    );
+    expect(landingOf(facts({ token: 'lost', hasRecords: true, neverSynced: true }))).toBe('renew');
   });
 });
 

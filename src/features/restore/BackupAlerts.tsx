@@ -1,6 +1,7 @@
 // D62, R14 (Alerts.dc.html): the alerts above the library when the backup is at risk (the rules
 // are in backup-alerts.ts), each with the one action that helps: renewing the token, turning the
-// backup on in the settings, or (review F2) restoring the backup that waits on GitHub. They take
+// backup on in the settings (also, review round 2 M3, for a backup that waits for a device that
+// gained records), or (review F2) restoring the backup that waits on GitHub. They take
 // the place of the token banner, which still shows while the backup is off, now leading to
 // renewing the token too. R9: a profile connected before the token's expiry was read learns it
 // here, once.
@@ -88,23 +89,53 @@ function RenewBanner(props: {
   );
 }
 
-/** The backup off after a failure, or (review F2) waiting on GitHub for this device. */
+type OffKind = Extract<BackupAlert['kind'], 'off' | 'waiting' | 'waitingMerge'>;
+
+interface OffView {
+  readonly title: MessageKey;
+  readonly body: MessageKey;
+  readonly action: MessageKey;
+  readonly route: string;
+}
+
+const OFF_VIEWS: Readonly<Record<OffKind, OffView>> = {
+  off: {
+    title: 'restore.alert.off',
+    body: 'restore.alert.offBody',
+    action: 'restore.alert.turnOn',
+    route: SETTINGS_ROUTE,
+  },
+  waiting: {
+    title: 'restore.alert.waiting',
+    body: 'restore.alert.waitingBody',
+    action: 'restore.alert.restore',
+    route: RESTORE_ROUTE,
+  },
+  waitingMerge: {
+    title: 'restore.alert.waiting',
+    body: 'restore.alert.waitingBodyMerge',
+    action: 'restore.alert.turnOn',
+    route: SETTINGS_ROUTE,
+  },
+};
+
+/** The backup off after a failure, or (review F2, round 2 M3) waiting on GitHub for this device. */
 function OffBanner(props: {
-  readonly waiting: boolean;
+  readonly kind: OffKind;
   readonly onNavigate: (route: string) => void;
 }): ReactElement {
   const { t } = useT();
-  const { waiting, onNavigate } = props;
+  const view = OFF_VIEWS[props.kind];
   return (
     <Banner
       role="status"
-      title={t(waiting ? 'restore.alert.waiting' : 'restore.alert.off')}
-      action={waiting ? 'restore.alert.restore' : 'restore.alert.turnOn'}
+      title={t(view.title)}
+      action={view.action}
       onAction={() => {
-        onNavigate(waiting ? RESTORE_ROUTE : SETTINGS_ROUTE);
+        props.onNavigate(view.route);
       }}
     >
-      {t(waiting ? 'restore.alert.waitingBody' : 'restore.alert.offBody')}
+      {t(view.body)}
     </Banner>
   );
 }
@@ -123,7 +154,7 @@ function AlertView(props: {
   if (alert.kind === 'stopped' || alert.kind === 'expiring') {
     return <RenewBanner alert={alert} onRenew={renew} />;
   }
-  return <OffBanner waiting={alert.kind === 'waiting'} onNavigate={onNavigate} />;
+  return <OffBanner kind={alert.kind} onNavigate={onNavigate} />;
 }
 
 export interface BackupAlertsProps {
@@ -145,7 +176,7 @@ export function BackupAlerts({ sync, gist, now, onNavigate }: BackupAlertsProps)
     gist: gist.status,
     gistLoading: gist.status === null && gist.error === null,
     expiresAt: profile?.expiresAt,
-    restorable: landing === null ? null : landing === 'restorable',
+    landing,
     now,
     timeZone: systemTimeZone(),
   });

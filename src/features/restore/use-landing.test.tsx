@@ -74,8 +74,9 @@ describe('useLanding after a restore that stopped halfway', () => {
 
     await fakeBrowser.storage.local.remove(RESTORING_KEY);
 
+    // The records are this device's own then; its wiped state leaves the backup to the settings.
     await waitFor(() => {
-      expect(result.current).toBe('regular');
+      expect(result.current).toBe('mergeable');
     });
   });
 

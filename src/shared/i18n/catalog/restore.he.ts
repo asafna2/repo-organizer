@@ -111,4 +111,6 @@ export const restoreHe: CatalogShape<typeof restoreEn> = {
   'restore.alert.waitingBody':
     'התגים, ההערות והקישורים לא נמצאים במחשב הזה, אבל הם שמורים ב-Gist הסודי שלכם.',
   'restore.alert.restore': 'שחזור מהגיבוי',
+  'restore.alert.waitingBodyMerge':
+    'התגים, ההערות והקישורים שמורים ב-Gist הסודי שלכם. כדי להחזיר אותם לכאן, מפעילים את הגיבוי בהגדרות.',
 };
