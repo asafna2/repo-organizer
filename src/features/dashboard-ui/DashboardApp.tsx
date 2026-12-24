@@ -1,12 +1,15 @@
 // The dashboard page (PRD 3.1, 3.11): the settings (language, theme and view mode, T2.19) wrap
 // every route; the route comes from the URL hash. Routes now: `/` the library (onboarding while
 // no token is connected), `/onboarding`, `/settings`, `/history` (P6), `/capture` and
-// `/owner-import/<login>` (P7), and `/conflicts`, the notes Gist sync left to review (P8). Every
-// page sits inside the bulk run provider of the shell.
+// `/owner-import/<login>` (P7), `/conflicts`, the notes Gist sync left to review (P8), and
+// `/onboarding/renew`, renewing the token (D62). Every page sits inside the bulk run provider of
+// the shell.
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingRoute } from '@/features/auth/OnboardingRoute';
 import { NoteConflictsPage } from '@/features/gist-ui/NoteConflictsPage';
+import { RenewPage } from '@/features/restore/RenewPage';
+import { RENEW_ROUTE } from '@/features/restore/restore-routes';
 import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
@@ -32,6 +35,8 @@ export const ROUTES = {
   onboarding: '/onboarding',
   /** The token step of the onboarding, to replace a token (review L7). */
   onboardingToken: '/onboarding/token',
+  /** D62: renewing the token, from the library's alerts and the token banner. */
+  onboardingRenew: RENEW_ROUTE,
   settings: '/settings',
   /** Phase 6: the undo history (D21, T6.08). */
   history: '/history',
@@ -47,6 +52,7 @@ type Page =
   | 'loading'
   | 'library'
   | 'onboarding'
+  | 'renew'
   | 'settings'
   | 'history'
   | 'capture'
@@ -70,6 +76,9 @@ function pageFor(route: string, auth: AuthStatus): Page {
   }
   if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
+  }
+  if (route === ROUTES.onboardingRenew) {
+    return 'renew';
   }
   if (auth !== 'connected') {
     return auth === 'missing' ? 'onboarding' : 'loading';
@@ -208,6 +217,13 @@ function ShellPage(props: ShellPageProps): ReactElement {
       ) : null}
       {page === 'onboarding' ? (
         <OnboardingPage {...{ route, navigate, sync }} auth={authStatus} lost={props.lost} />
+      ) : null}
+      {page === 'renew' ? (
+        <RenewPage
+          onDone={() => {
+            navigate(ROUTES.library);
+          }}
+        />
       ) : null}
       {page === 'settings' ? (
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />

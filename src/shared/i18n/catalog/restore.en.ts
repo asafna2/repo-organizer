@@ -1,7 +1,8 @@
 // D62: the guided restore after the extension's data on this computer was deleted (the token step,
 // the backup found in the secret gist, and what came back), from Main.dc.html, A2-Backup.dc.html
-// and A3-Done.dc.html of the restore canvas. GitHub's own words (a button, a tab, a permission)
-// come in as {placeholders}, in English as GitHub shows them.
+// and A3-Done.dc.html of the restore canvas; the page that renews the token, and the library's
+// alerts when the backup is at risk (Alerts.dc.html). GitHub's own words (a button, a tab, a
+// permission) come in as {placeholders}, in English as GitHub shows them.
 import type { MessageCatalog } from '../types';
 
 export const restoreEn = {
@@ -87,4 +88,24 @@ export const restoreEn = {
     'The backup is on: saved now, and from now on saved by itself after every change.',
   'restore.done.expiry':
     'The new token expires on {date}. A week before, the library shows a reminder to renew it, so the backup does not stop.',
+  'restore.renew.title': 'Renew the token',
+  'restore.renew.intro': 'Renew the token on GitHub, and its permissions stay as they were.',
+  'restore.renew.save': 'Save the token',
+  'restore.alert.expiring': {
+    one: 'The token expires tomorrow',
+    other: 'The token expires in {count} days',
+  },
+  'restore.alert.expiresToday': 'The token expires today',
+  'restore.alert.expiringBody':
+    'After that, the library and the backup stop updating. Renewing takes a minute.',
+  'restore.alert.renew': 'Renew the token',
+  'restore.alert.stopped': 'The backup stopped',
+  'restore.alert.stoppedSince':
+    'GitHub no longer accepts the token. What you changed since {time} is kept only on this computer.',
+  'restore.alert.stoppedBody':
+    'GitHub no longer accepts the token, and new changes are kept only on this computer.',
+  'restore.alert.off': 'The backup is off',
+  'restore.alert.offBody':
+    'If the data on this computer is deleted, there is nothing to bring it back from.',
+  'restore.alert.turnOn': 'Turn the backup on',
 } as const satisfies MessageCatalog;

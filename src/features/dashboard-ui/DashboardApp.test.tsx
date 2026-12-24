@@ -274,7 +274,7 @@ describe('DashboardApp', () => {
     expect(screen.queryByText(he['empty.none.title'])).toBeNull();
   });
 
-  it('shows the token banner after GitHub rejected the token, leading to a new token', async () => {
+  it('shows the token banner after GitHub rejected the token, leading to renewing it', async () => {
     await connect();
     await seedRepos();
     playBackground(
@@ -290,11 +290,11 @@ describe('DashboardApp', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: he['auth.invalid.action'] }));
 
-    // Review L7: straight to the token step, which takes the focus.
-    expect(window.location.hash).toBe('#/onboarding/token');
+    // Review L7, D62: straight to renewing the token, whose heading takes the focus.
+    expect(window.location.hash).toBe('#/onboarding/renew');
     const heading = await screen.findByRole('heading', {
       level: 1,
-      name: he['onboarding.token.title'],
+      name: he['restore.renew.title'],
     });
     await waitFor(() => {
       expect(document.activeElement).toBe(heading);

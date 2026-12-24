@@ -85,4 +85,22 @@ export const restoreHe: CatalogShape<typeof restoreEn> = {
   'restore.done.backupOn': 'הגיבוי דולק: נשמר עכשיו, ומעכשיו נשמר לבד אחרי כל שינוי.',
   'restore.done.expiry':
     'הטוקן החדש פג ב-{date}. שבוע לפני כן תופיע בספרייה תזכורת לחדש אותו, כדי שהגיבוי לא ייעצר.',
+  'restore.renew.title': 'חידוש הטוקן',
+  'restore.renew.intro': 'מחדשים את הטוקן ב-GitHub, וההרשאות שלו נשארות כמו שהיו.',
+  'restore.renew.save': 'שמירת הטוקן',
+  'restore.alert.expiring': {
+    one: 'הטוקן יפוג מחר',
+    two: 'הטוקן יפוג בעוד יומיים',
+    other: 'הטוקן יפוג בעוד {count} ימים',
+  },
+  'restore.alert.expiresToday': 'הטוקן יפוג היום',
+  'restore.alert.expiringBody': 'אחרי זה הספרייה והגיבוי יפסיקו להתעדכן. החידוש לוקח דקה.',
+  'restore.alert.renew': 'חידוש הטוקן',
+  'restore.alert.stopped': 'הגיבוי נעצר',
+  'restore.alert.stoppedSince':
+    'GitHub כבר לא מקבל את הטוקן. מה ששיניתם מאז {time} שמור רק במחשב הזה.',
+  'restore.alert.stoppedBody': 'GitHub כבר לא מקבל את הטוקן, והשינויים החדשים שמורים רק במחשב הזה.',
+  'restore.alert.off': 'הגיבוי כבוי',
+  'restore.alert.offBody': 'אם המידע במחשב הזה יימחק, לא יהיה ממה להחזיר אותו.',
+  'restore.alert.turnOn': 'הפעלת הגיבוי',
 };
