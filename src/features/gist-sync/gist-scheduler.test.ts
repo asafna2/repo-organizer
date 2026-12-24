@@ -20,7 +20,8 @@ import {
 } from './gist-scheduler';
 import { INITIAL_GIST_STATE, saveGistState } from './gist-state-store';
 import type { GistSyncOutcome } from './gist-sync';
-import { SYNCED_ONCE_KEY, readSyncedOnce } from './synced-once';
+import { AUTH_PROFILE_KEY } from '@/features/auth/auth-keys';
+import { SYNCED_ONCE_KEY } from './synced-once';
 
 const testDb = setupTestDb();
 
@@ -229,27 +230,29 @@ describe('the synced-once marker (D62)', () => {
     error: { code: 'token', messageKey: 'errors.gist.tokenRefused', at: at(0) },
     disabled: false,
   };
+  const marker = async () =>
+    (await fakeBrowser.storage.local.get(SYNCED_ONCE_KEY))[SYNCED_ONCE_KEY];
 
+  // Review F5a: it names the profile's login at the time of the synced outcome.
   it('is set after a run or an enable that synced, and not after a failure', async () => {
     await turnOn();
+    await fakeBrowser.storage.local.set({ [AUTH_PROFILE_KEY]: { login: 'example-user' } });
     const failing = scheduler({ sync: () => Promise.resolve(failed) });
     await failing.made.runNow();
-    expect(await readSyncedOnce()).toBe(false);
+    expect(await marker()).toBeUndefined();
 
     await scheduler().made.runNow();
-    expect(await readSyncedOnce()).toBe(true);
+    expect(await marker()).toEqual({ login: 'example-user' });
 
     await fakeBrowser.storage.local.remove(SYNCED_ONCE_KEY);
     await scheduler({ enable: () => Promise.resolve(SYNCED) }).made.enable();
-    expect(await readSyncedOnce()).toBe(true);
+    expect(await marker()).toEqual({ login: 'example-user' });
   });
 
   it('keeps the outcome of a run when storage refuses the marker', async () => {
     await turnOn();
-    const broken = {
-      get: () => Promise.reject(new Error('quota')),
-      set: () => Promise.reject(new Error('quota')),
-    };
+    const refuse = () => Promise.reject(new Error('quota'));
+    const broken = { get: refuse, set: refuse, remove: refuse };
 
     expect(await scheduler({ storage: broken }).made.runNow()).toEqual(SYNCED);
   });

@@ -68,7 +68,11 @@ afterEach(() => {
 
 describe('RestoreWizard: step 1, the token', () => {
   it('says the data was deleted and that the backup can bring it back, when one was made', async () => {
-    await fakeBrowser.storage.local.set({ [SYNCED_ONCE_KEY]: true });
+    // Review F5a: the marker names the account of the profile that stayed in storage.local.
+    await fakeBrowser.storage.local.set({
+      [SYNCED_ONCE_KEY]: { login: 'example-user' },
+      [AUTH_PROFILE_KEY]: { login: 'example-user' },
+    });
     renderIn('he', <RestoreWizard onDone={vi.fn()} />);
 
     expect(
@@ -79,7 +83,11 @@ describe('RestoreWizard: step 1, the token', () => {
     expect(stepStates(he['restore.steps'])).toEqual(['step', null, null]);
   });
 
-  it('promises nothing when no backup is known to this computer', async () => {
+  it('promises nothing when no backup of this account is known to this computer', async () => {
+    await fakeBrowser.storage.local.set({
+      [SYNCED_ONCE_KEY]: { login: 'someone-else' },
+      [AUTH_PROFILE_KEY]: { login: 'example-user' },
+    });
     renderIn('he', <RestoreWizard onDone={vi.fn()} />);
 
     expect(

@@ -2,6 +2,7 @@
 // lock: run now, enable, disable, delete the gist (security review L5) with the stored token, and
 // restore a sync backup (no token needed). The look for the backup (D62) reads only, so it takes
 // no lock; without a stored token it requests nothing and, unlike a run, leaves the state alone.
+// A deleted gist takes the synced-once marker with it (review F5a); turning the sync off does not.
 import { getDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
@@ -12,6 +13,7 @@ import { probeBackup, type BackupProbe } from './backup-probe';
 import { storedGistDeps } from './gist-clients';
 import { deleteSyncGist } from './gist-enable';
 import { restoreSyncBackup, type RestoreDeps } from './gist-restore';
+import { clearSyncedOnce } from './synced-once';
 import type { GistControl } from './gist-handlers';
 import type { GistScheduler } from './gist-scheduler';
 
@@ -21,7 +23,11 @@ async function deleteWithToken(): Promise<Result<void, MessageKey>> {
     return err('errors.sync.noToken');
   }
   const deleted = await deleteSyncGist(deps);
-  return deleted.success ? ok(undefined) : err(deleted.error.messageKey);
+  if (!deleted.success) {
+    return err(deleted.error.messageKey);
+  }
+  await clearSyncedOnce();
+  return ok(undefined);
 }
 
 async function findWithToken(): Promise<Result<BackupProbe, MessageKey>> {
