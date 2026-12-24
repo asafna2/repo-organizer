@@ -136,6 +136,7 @@ function Shell({ settings, update, error }: ShellProps): ReactElement {
     <BulkRunProvider canWriteStars={canWrite}>
       <ShellPage
         {...{ settings, update, error, route, navigate, page, canWrite, sync, now, authStatus }}
+        lost={auth.lost}
       />
     </BulkRunProvider>
   );
@@ -149,6 +150,34 @@ interface ShellPageProps extends ShellProps {
   readonly sync: ReturnType<typeof useSyncStatus>;
   readonly now: number;
   readonly authStatus: AuthStatus;
+  /** D62: the stored token can no longer be read back (useAuthStatus). */
+  readonly lost: boolean;
+}
+
+/** The onboarding's routes; a change of route starts the wizard anew. */
+function OnboardingPage(props: {
+  readonly route: string;
+  readonly navigate: ReturnType<typeof useHashState>['navigate'];
+  readonly auth: AuthStatus;
+  readonly lost: boolean;
+  readonly sync: ReturnType<typeof useSyncStatus>;
+}): ReactElement {
+  const { route, navigate } = props;
+  return (
+    <OnboardingRoute
+      key={route}
+      atToken={route === ROUTES.onboardingToken}
+      auth={props.auth}
+      lost={props.lost}
+      sync={props.sync}
+      onDone={() => {
+        navigate(ROUTES.library);
+      }}
+      onAlreadyDone={() => {
+        navigate(ROUTES.library, { replace: true });
+      }}
+    />
+  );
 }
 
 function ShellPage(props: ShellPageProps): ReactElement {
@@ -178,18 +207,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
         />
       ) : null}
       {page === 'onboarding' ? (
-        <OnboardingRoute
-          key={route}
-          atToken={route === ROUTES.onboardingToken}
-          auth={authStatus}
-          sync={sync}
-          onDone={() => {
-            navigate(ROUTES.library);
-          }}
-          onAlreadyDone={() => {
-            navigate(ROUTES.library, { replace: true });
-          }}
-        />
+        <OnboardingPage {...{ route, navigate, sync }} auth={authStatus} lost={props.lost} />
       ) : null}
       {page === 'settings' ? (
         <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />

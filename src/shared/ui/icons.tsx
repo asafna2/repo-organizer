@@ -307,3 +307,13 @@ export function MoreIcon(props: IconProps): ReactElement {
     </Svg>
   );
 }
+
+/** A calendar: when the new token expires (D62, A3-Done.dc.html). */
+export function CalendarIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props} strokeWidth={2.2}>
+      <path d="M3 5h18v16H3z" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </Svg>
+  );
+}

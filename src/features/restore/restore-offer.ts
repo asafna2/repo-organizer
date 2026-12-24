@@ -1,0 +1,21 @@
+// D62, R8: what `gist/findBackup` found, and whether a new device offers it as a restore. Only a
+// backup the device can take whole is offered: one exists, the sync is off, and this device holds
+// no data of its own, so turning the sync on only brings the backup in. Anything else (or a look
+// that failed) goes on to the first sync as before, where the settings can still turn it on.
+import { sendMessage } from '@/shared/messaging/client';
+import type { BackupProbeView } from '@/shared/messaging/protocol-gist';
+
+export type FoundBackupView = NonNullable<BackupProbeView['backup']>;
+export type BackupCountsView = FoundBackupView['counts'];
+
+export function offersRestore(
+  probe: BackupProbeView,
+): probe is BackupProbeView & { readonly backup: FoundBackupView } {
+  return probe.backup !== null && !probe.syncOn && probe.localEmpty;
+}
+
+/** The backup this device could restore whole, or null. */
+export async function findRestorableBackup(): Promise<FoundBackupView | null> {
+  const probe = await sendMessage('gist/findBackup', {});
+  return probe.success && offersRestore(probe.data) ? probe.data.backup : null;
+}

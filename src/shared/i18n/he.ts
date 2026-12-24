@@ -23,6 +23,7 @@ import { forksHe } from './catalog/forks.he';
 import { popupBootHe } from './catalog/popup-boot.he';
 import { gistSyncHe } from './catalog/gist-sync.he';
 import { gistUiHe } from './catalog/gist-ui.he';
+import { restoreHe } from './catalog/restore.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -50,4 +51,5 @@ export const he: Messages = {
   ...popupBootHe,
   ...gistSyncHe,
   ...gistUiHe,
+  ...restoreHe,
 };

@@ -1,65 +1,37 @@
 // The steps of the onboarding wizard (T2.16): the stepper, welcome, the token and the first sync.
 // Try-out 2026-11-08: once the first sync is done, its step says what came in.
-import { useMemo, useState, type ReactElement } from 'react';
+// D62, R8: Continue looks for a backup after connecting, and says so while it looks.
+import { useMemo, type ReactElement } from 'react';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { useSyncStatus, type SyncStatusState } from '@/features/corpus/use-sync-status';
 import { scopeCounts } from '@/features/dashboard-ui/library-scopes';
 import { useLiveRepos } from '@/features/dashboard-ui/use-live-repos';
+import type { FoundBackupView } from '@/features/restore/restore-offer';
 import { buildRepoViews } from '@/features/search/repo-view';
-import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
-import { sendMessage } from '@/shared/messaging/client';
-import { ArrowIcon, CheckIcon } from '@/shared/ui/icons';
+import { ArrowIcon } from '@/shared/ui/icons';
 import { useNow } from '@/shared/time/use-now';
 import { syncDone } from './first-sync';
+import { INTRO, PRIMARY, SECONDARY, TITLE } from './onboarding-style';
+import { Stepper, type StepperProps } from './Stepper';
 import { TokenForm } from './TokenForm';
 import { TokenInstructions } from './TokenInstructions';
+import { useConnect } from './use-connect';
 import { useTokenCheck } from './use-token-check';
 
 export type Step = 'welcome' | 'token' | 'sync';
 
-const STEPS: readonly (readonly [Step, MessageKey])[] = [
+const STEPS: StepperProps<Step>['steps'] = [
   ['welcome', 'onboarding.step.welcome'],
   ['token', 'onboarding.step.token'],
   ['sync', 'onboarding.step.sync'],
 ];
 
-const PRIMARY =
-  'inline-flex min-h-12 cursor-pointer items-center gap-2.5 border-2 border-inv bg-inv px-5.5 font-bold text-inv disabled:cursor-not-allowed disabled:opacity-50';
-const SECONDARY = 'min-h-12 cursor-pointer border-2 border-frame bg-bg px-5 font-bold text-ink';
-const TITLE = 'font-display text-[clamp(36px,5vw,48px)] leading-[1.05] tracking-[-0.01em]';
-const INTRO = 'max-w-[60ch] text-base leading-[1.6] text-ink2';
 const noClient = () => Promise.resolve(null);
 
 /** The steps, with the current one in the active state (the highlight, D50). */
-export function Stepper({ step }: { readonly step: Step }): ReactElement {
-  const { t } = useT();
-  const current = STEPS.findIndex(([name]) => name === step);
-  return (
-    <ol aria-label={t('onboarding.steps')} className="grid grid-cols-3 border-b border-line">
-      {STEPS.map(([name, label], index) => (
-        <li
-          key={name}
-          aria-current={index === current ? 'step' : undefined}
-          data-state={index === current ? 'active' : undefined}
-          data-hl="active"
-          className="flex min-h-[54px] min-w-0 items-center gap-2.5 px-[clamp(10px,1.5vw,16px)] py-2 text-[14.5px] leading-[1.35]"
-        >
-          {index < current ? (
-            <CheckIcon />
-          ) : (
-            <span aria-hidden="true" className="flex-none font-mono text-[13px] font-bold">
-              {index + 1}
-            </span>
-          )}
-          <span className={index === current ? 'font-extrabold' : 'font-medium text-ink2'}>
-            {t(label)}
-          </span>
-          {index < current ? <span className="sr-only">{t('onboarding.step.done')}</span> : null}
-        </li>
-      ))}
-    </ol>
-  );
+export function OnboardingStepper({ step }: { readonly step: Step }): ReactElement {
+  return <Stepper steps={STEPS} current={step} labelKey="onboarding.steps" />;
 }
 
 export function WelcomeStep({ onStart }: { readonly onStart: () => void }): ReactElement {
@@ -84,21 +56,14 @@ export function WelcomeStep({ onStart }: { readonly onStart: () => void }): Reac
 export interface TokenStepProps {
   readonly onBack: () => void;
   readonly onConnected: () => void;
+  /** D62, R8: looks for a backup after connecting; one this device can restore comes here. */
+  readonly onBackupFound?: ((backup: FoundBackupView) => void) | undefined;
 }
 
-export function TokenStep({ onBack, onConnected }: TokenStepProps): ReactElement {
+export function TokenStep({ onBack, onConnected, onBackupFound }: TokenStepProps): ReactElement {
   const { t } = useT();
   const check = useTokenCheck();
-  const [saveError, setSaveError] = useState<MessageKey | null>(null);
-  const onContinue = async (): Promise<void> => {
-    const connected = await check.connect();
-    if (!connected.success) {
-      setSaveError(connected.error);
-      return;
-    }
-    void sendMessage('sync/start', { mode: 'full' });
-    onConnected();
-  };
+  const connect = useConnect(check, onConnected, onBackupFound);
   return (
     <>
       <div className="flex flex-col gap-2.5">
@@ -109,9 +74,9 @@ export function TokenStep({ onBack, onConnected }: TokenStepProps): ReactElement
       </div>
       <TokenInstructions />
       <TokenForm check={check} />
-      {saveError === null ? null : (
+      {connect.saveError === null ? null : (
         <p role="alert" className="font-bold text-danger">
-          {t(saveError)}
+          {t(connect.saveError)}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line pt-6">
@@ -120,13 +85,11 @@ export function TokenStep({ onBack, onConnected }: TokenStepProps): ReactElement
         </button>
         <button
           type="button"
-          disabled={check.state.kind !== 'verified'}
-          onClick={() => {
-            void onContinue();
-          }}
+          disabled={check.state.kind !== 'verified' || connect.searching}
+          onClick={connect.start}
           className={PRIMARY}
         >
-          <span>{t('onboarding.continue')}</span>
+          <span>{t(connect.searching ? 'restore.offer.searching' : 'onboarding.continue')}</span>
           <ArrowIcon className="size-[18px] ltr:-scale-x-100" />
         </button>
       </div>

@@ -1,14 +1,22 @@
 // Try-out 2026-11-21: after connecting a token the user left the first-sync step, came back to
 // `#/onboarding` and saw Welcome again. A connected user resumes at the first sync, or goes to the
 // library once it is done; a first-time user still starts at Welcome.
-import { render, screen, waitFor } from '@testing-library/react';
+// D62: a computer whose extension data was deleted opens the restore instead, and a new device
+// that finds a backup it can take whole is offered it right after connecting.
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
-import { defaultAnswers, playBackground, syncStatus } from '../../../tests/support/background';
+import {
+  defaultAnswers,
+  playBackground,
+  syncStatus,
+  type Answer,
+} from '../../../tests/support/background';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
+import { probeAnswer } from '../../../tests/support/restore-ui';
 import { stubElementWidth } from '../../../tests/support/ui';
 import { parseToken } from '@/features/auth/token-schema';
 import { createTokenStore } from '@/features/auth/token-store';
@@ -139,5 +147,67 @@ describe('returning to #/onboarding', () => {
       expect(window.location.hash).toBe('#/onboarding');
     });
     expect(await heading(he['onboarding.welcome.title'])).toBeDefined();
+  });
+});
+
+/** A token stored before the extension's IndexedDB was wiped: the key to read it is gone. */
+async function loseLocalData(): Promise<void> {
+  await connect();
+  await getDb().meta.delete('obfuscationKey');
+}
+
+describe('a computer whose extension data was deleted (D62)', () => {
+  it('opens the restore at its first step instead of Welcome', async () => {
+    await loseLocalData();
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await heading(he['restore.token.title'])).toBeDefined();
+    expect(screen.queryByText(he['onboarding.welcome.title'])).toBeNull();
+    expect(window.location.hash).toBe('#/onboarding');
+  });
+
+  it('leads from the library to the restore', async () => {
+    await loseLocalData();
+    window.history.replaceState(null, '', '#/');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await heading(he['restore.token.title'])).toBeDefined();
+    expect(window.location.hash).toBe('#/onboarding');
+  });
+
+  it('still opens the full token step on its own route', async () => {
+    await loseLocalData();
+    window.history.replaceState(null, '', '#/onboarding/token');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await heading(he['onboarding.token.title'])).toBeDefined();
+  });
+
+  it('offers a new device the backup it found once the token is connected', async () => {
+    server.use(
+      http.get(`${TEST_API}/user`, () => HttpResponse.json({ login: 'example-user', id: 501 })),
+      http.get(`${TEST_API}/user/repos`, () => HttpResponse.json([])),
+    );
+    const base = defaultAnswers();
+    const answer: Answer = (message) =>
+      message.type === 'gist/findBackup' ? probeAnswer() : base(message);
+    playBackground(answer);
+    render(<DashboardApp />);
+    await heading(he['onboarding.welcome.title']);
+
+    fireEvent.click(screen.getByRole('button', { name: he['onboarding.start'] }));
+    fireEvent.change(screen.getByLabelText(he['token.label']), { target: { value: TEST_TOKEN } });
+    fireEvent.click(screen.getByRole('button', { name: he['token.check'] }));
+    const next = screen.getByRole<HTMLButtonElement>('button', { name: he['onboarding.continue'] });
+    await waitFor(() => {
+      expect(next.disabled).toBe(false);
+    });
+    fireEvent.click(next);
+
+    expect(await heading(he['restore.backup.title'])).toBeDefined();
+    expect(window.location.hash).toBe('#/onboarding');
   });
 });

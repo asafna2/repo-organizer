@@ -1,0 +1,42 @@
+// D62, R6 and R7: the five counts of a backup, in the order the canvas shows them (tags, notes,
+// links, saved repositories, folders). Step 2 shows each as a number over its name; step 3 lists
+// them in one line, joined by commas only: a Hebrew "ו" before a digit breaks the line badly.
+import type { MessageKey } from '@/shared/i18n/en';
+import type { Translate } from '@/shared/i18n/translate';
+import type { BackupCountsView } from './restore-offer';
+
+export type CountKind = keyof BackupCountsView;
+
+export const COUNT_KINDS: readonly CountKind[] = [
+  'tags',
+  'notes',
+  'links',
+  'savedRepos',
+  'folders',
+];
+
+const NAMES: Readonly<Record<CountKind, MessageKey>> = {
+  tags: 'restore.stat.tags',
+  notes: 'restore.stat.notes',
+  links: 'restore.stat.links',
+  savedRepos: 'restore.stat.savedRepos',
+  folders: 'restore.stat.folders',
+};
+
+const COUNTS: Readonly<Record<CountKind, MessageKey>> = {
+  tags: 'restore.count.tags',
+  notes: 'restore.count.notes',
+  links: 'restore.count.links',
+  savedRepos: 'restore.count.savedRepos',
+  folders: 'restore.count.folders',
+};
+
+/** What a count counts, in the plural form of the count ("תגים" under "24"). */
+export function statLabel(kind: CountKind, count: number, t: Translate): string {
+  return t(NAMES[kind], { count });
+}
+
+/** "24 תגים, 26 הערות, 16 קישורים, 68 ריפוזיטוריז שמורים, תיקייה אחת". */
+export function restoredList(counts: BackupCountsView, t: Translate): string {
+  return COUNT_KINDS.map((kind) => t(COUNTS[kind], { count: counts[kind] })).join(', ');
+}
