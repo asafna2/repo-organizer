@@ -158,16 +158,27 @@ export async function countGistRevisions(
   return links.next === undefined ? ok(data.length) : err(new GitHubValidationError(['link']));
 }
 
-/** Every gist of the viewer with `description` and a file `fileName`, oldest first. */
-export async function findSyncGists(
+export interface SyncGistListing {
+  /** The gists with the description and the file, oldest first. */
+  readonly gists: readonly Gist[];
+  /**
+   * GitHub had no page past the last one read (review round 2 L5): only then does an empty list
+   * say for certain that the account holds no such gist.
+   */
+  readonly complete: boolean;
+}
+
+/** The gists of the viewer with `description` and a file `fileName`, and whether all were read. */
+export async function listSyncGists(
   client: GitHubClient,
   fileName: string,
   description: string,
-): Promise<Result<readonly Gist[], GitHubApiError>> {
+): Promise<Result<SyncGistListing, GitHubApiError>> {
   const pages = client.paginate('/gists?per_page=100', gistListSchema, {
     maxPages: GIST_SEARCH_PAGES,
   });
   let found: readonly Gist[] = [];
+  let more = false;
   for await (const page of pages) {
     if (!page.success) {
       return page;
@@ -176,12 +187,22 @@ export async function findSyncGists(
       (gist) => gist.description === description && gist.files.has(fileName),
     );
     found = [...found, ...matches];
+    more = page.data.nextUrl !== null;
   }
-  return ok(
-    found.toSorted(
-      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : 1),
-    ),
+  const gists = found.toSorted(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : 1),
   );
+  return ok({ gists, complete: !more });
+}
+
+/** Every gist of the viewer with `description` and a file `fileName`, oldest first. */
+export async function findSyncGists(
+  client: GitHubClient,
+  fileName: string,
+  description: string,
+): Promise<Result<readonly Gist[], GitHubApiError>> {
+  const listed = await listSyncGists(client, fileName, description);
+  return listed.success ? ok(listed.data.gists) : listed;
 }
 
 /** The oldest such gist, or null when there is none. */

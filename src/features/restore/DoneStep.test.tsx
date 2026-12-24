@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { syncStatus } from '../../../tests/support/background';
 import { connectGistToken } from '../../../tests/support/gist-ui';
-import { BACKUP } from '../../../tests/support/restore-ui';
+import { BACKUP, EMPTY_COUNTS } from '../../../tests/support/restore-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { AUTH_PROFILE_KEY } from '@/features/auth/token-schema';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
@@ -68,9 +68,11 @@ describe('DoneStep', () => {
   });
 
   // Review F4: an empty backup brought nothing back, so the step does not claim it did.
-  it('leaves out the row of the backup when nothing came back from it', () => {
-    const none = { tags: 0, notes: 0, links: 0, savedRepos: 0, folders: 0 };
-    renderIn('en', <DoneStep counts={none} onDone={vi.fn()} sync={state()} />);
+  it.each([
+    ['nothing came back from it', EMPTY_COUNTS],
+    ['only follow-ups came back, which the row does not name', { ...EMPTY_COUNTS, followUps: 2 }],
+  ])('leaves out the row of the backup when %s', (_case, counts) => {
+    renderIn('en', <DoneStep counts={counts} onDone={vi.fn()} sync={state()} />);
 
     expect(rows(en['restore.done.label'])).toEqual([
       en['restore.done.read'],

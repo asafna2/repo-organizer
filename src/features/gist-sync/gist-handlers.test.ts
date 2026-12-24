@@ -28,7 +28,7 @@ const PROBED = {
   backup: {
     gistUrl: 'https://gist.github.com/example-user/abc123',
     savedAt: at(1),
-    counts: { tags: 3, notes: 1, links: 0, savedRepos: 2, folders: 1 },
+    counts: { tags: 3, notes: 1, links: 0, savedRepos: 2, folders: 1, repoTags: 4, followUps: 0 },
     revisions: 4,
   },
   syncOn: false,

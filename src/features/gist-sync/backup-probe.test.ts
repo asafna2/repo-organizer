@@ -11,7 +11,16 @@ import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server as msw } from '../../../tests/msw/server';
 import { setupGistServer, type GistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
-import { folder, link, meta, note, saved, tag } from '../../../tests/support/sync-data';
+import {
+  folder,
+  followUp,
+  link,
+  meta,
+  note,
+  saved,
+  tag,
+  tagging,
+} from '../../../tests/support/sync-data';
 import { createLinkStore } from '@/features/links/link-store';
 import { GIST_DESCRIPTION, getGist } from '@/features/github-api/gist-api';
 import { probeBackup } from './backup-probe';
@@ -20,6 +29,7 @@ import { META_FILE } from './gist-payload';
 import { INITIAL_GIST_STATE, loadGistState, saveGistState } from './gist-state-store';
 import { runGistSync } from './gist-sync';
 import { RESTORING_KEY } from './restoring-marker';
+import { SYNCED_ONCE_KEY } from './synced-once';
 
 const gone = (minutes: number) => meta(minutes, 'device-a', true);
 
@@ -31,6 +41,8 @@ async function backedUp(server: GistServer): Promise<TestDevice> {
   await a.db.links.put(link('l-1', { repoId: 1 }, 'https://example.com/a'));
   await a.db.folders.bulkPut([folder('f-1', 'Work'), folder('f-2', 'Home'), folder('f-3', 'Play')]);
   await a.db.savedRepos.put({ ...saved(7, 'example-org/tool'), fullName: 'example-org/tool' });
+  await a.db.repoTags.bulkPut([tagging(7, 't-1'), tagging(7, 't-2')]);
+  await a.db.followUps.put(followUp(7));
   await enableGistSync(a.deps);
   await a.db.tags.put(tag('t-4', 'Rust', meta(2)));
   a.clock.advance(60_000);
@@ -82,7 +94,15 @@ describe('probeBackup', () => {
         backup: {
           gistUrl: `https://gist.github.com/example-user/${server.ids()[0] ?? ''}`,
           savedAt: new Date(a.clock.now()).toISOString(),
-          counts: { tags: 3, notes: 1, links: 1, savedRepos: 1, folders: 3 },
+          counts: {
+            tags: 3,
+            notes: 1,
+            links: 1,
+            savedRepos: 1,
+            folders: 3,
+            repoTags: 2,
+            followUps: 1,
+          },
           revisions: 2,
         },
         syncOn: false,
@@ -219,5 +239,96 @@ describe('probeBackup', () => {
     const probed = await probeBackup(testDevice('device-b').deps);
 
     expect(!probed.success && probed.error.messageKey).toBe('errors.gist.malformed');
+  });
+});
+
+// Review round 2 L5: a look that finds for certain that nothing waits to be restored (no sync gist
+// in a complete listing, or a gist that holds nothing) forgets the synced-once marker, and the
+// marker of a restore that stopped halfway with it, so the library stops saying a backup waits.
+// A look that failed, or a listing that stopped before its end, forgets nothing.
+describe('probeBackup when nothing waits on GitHub', () => {
+  async function mark(): Promise<void> {
+    await fakeBrowser.storage.local.set({
+      [SYNCED_ONCE_KEY]: { login: 'example-user' },
+      [RESTORING_KEY]: { gistId: 'abc123' },
+    });
+  }
+
+  async function markers(): Promise<readonly string[]> {
+    const stored = await fakeBrowser.storage.local.get([SYNCED_ONCE_KEY, RESTORING_KEY]);
+    return Object.entries(stored)
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key)
+      .toSorted();
+  }
+
+  it('forgets the markers when a complete listing holds no sync gist', async () => {
+    setupGistServer();
+    await mark();
+
+    const probed = await probeBackup(testDevice('device-b').deps);
+
+    expect(probed).toMatchObject({ success: true, data: { backup: null } });
+    expect(await markers()).toEqual([]);
+  });
+
+  it('forgets them when the backup holds nothing', async () => {
+    const server = setupGistServer();
+    const a = testDevice('device-a');
+    await a.db.tags.put(tag('t-1', 'Old', gone(1)));
+    await enableGistSync(a.deps);
+    expect(server.ids()).toHaveLength(1);
+    await mark();
+
+    const probed = await probeBackup(testDevice('device-b', 30).deps);
+
+    expect(probed.success).toBe(true);
+    expect(await markers()).toEqual([]);
+  });
+
+  it('keeps them for a backup that holds only taggings and follow-ups', async () => {
+    const server = setupGistServer();
+    const a = testDevice('device-a');
+    await a.db.repoTags.put(tagging(7, 't-1'));
+    await a.db.followUps.put(followUp(7));
+    await enableGistSync(a.deps);
+    expect(server.ids()).toHaveLength(1);
+    await mark();
+
+    const probed = await probeBackup(testDevice('device-b', 30).deps);
+
+    expect(probed).toMatchObject({
+      success: true,
+      data: { backup: { counts: { tags: 0, repoTags: 1, followUps: 1 } } },
+    });
+    expect(await markers()).toEqual([RESTORING_KEY, SYNCED_ONCE_KEY].toSorted());
+  });
+
+  it('keeps them when the look failed', async () => {
+    const server = setupGistServer();
+    server.failWith(500);
+    await mark();
+
+    expect((await probeBackup(testDevice('device-b').deps)).success).toBe(false);
+
+    expect(await markers()).toEqual([RESTORING_KEY, SYNCED_ONCE_KEY].toSorted());
+  });
+
+  it('keeps them when the listing stopped before its end', async () => {
+    setupGistServer();
+    msw.use(
+      http.get(`${TEST_API}/gists`, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+        const next = `<${TEST_API}/gists?per_page=100&page=${String(page + 1)}>; rel="next"`;
+        return HttpResponse.json([], { headers: { link: next } });
+      }),
+    );
+    await mark();
+
+    expect(await probeBackup(testDevice('device-b').deps)).toMatchObject({
+      success: true,
+      data: { backup: null },
+    });
+    expect(await markers()).toEqual([RESTORING_KEY, SYNCED_ONCE_KEY].toSorted());
   });
 });

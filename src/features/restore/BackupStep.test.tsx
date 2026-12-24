@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { playBackground, type Answer } from '../../../tests/support/background';
 import { gistOn, gistStatus, SYNCED_OUTCOME } from '../../../tests/support/gist-ui';
-import { BACKUP, backupWith, probeAnswer } from '../../../tests/support/restore-ui';
+import { BACKUP, EMPTY_COUNTS, backupWith, probeAnswer } from '../../../tests/support/restore-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
@@ -145,7 +145,7 @@ describe('BackupStep: the backup found', () => {
   });
 
   it('names one of a kind in the singular', async () => {
-    const counts = { tags: 1, notes: 2, links: 0, savedRepos: 1, folders: 2 };
+    const counts = { ...EMPTY_COUNTS, tags: 1, notes: 2, savedRepos: 1, folders: 2 };
     background(probeAnswer({ backup: backupWith({ counts }) }));
     renderStep();
 

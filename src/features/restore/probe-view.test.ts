@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BACKUP, backupWith, probeAnswer } from '../../../tests/support/restore-ui';
+import { BACKUP, EMPTY_COUNTS, backupWith, probeAnswer } from '../../../tests/support/restore-ui';
 import { probeView, refusalView } from './probe-view';
 
 // D62, review F1: step 2 shows the found view only for a backup the restore can take whole;
 // otherwise the sync that is on, the data of this device, and no backup, in this order.
 
-const EMPTY = { tags: 0, notes: 0, links: 0, savedRepos: 0, folders: 0 };
+const EMPTY = EMPTY_COUNTS;
 
 describe('probeView', () => {
   it('shows the backup a device without data can take', () => {

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { backupWith, probeAnswer } from '../../../tests/support/restore-ui';
+import { EMPTY_COUNTS, backupWith, probeAnswer } from '../../../tests/support/restore-ui';
 import { createTranslator } from '@/shared/i18n/translate';
 import { restoredList, statLabel } from './restore-counts';
 import { offersRestore } from './restore-offer';
 
 // D62, R8: a new device offers the restore only when it can take the backup whole: there is one
 // that holds something, the sync is off and this device holds no record of its own. R7: what
-// came back, in one line, without the kinds that came back empty (review F4).
+// came back, in one line, without the kinds that came back empty (review F4). Review round 2 L5:
+// taggings and follow-ups come back too, though no tile shows them.
 
 describe('offersRestore', () => {
   it('offers a backup to a device without data whose sync is off', () => {
@@ -15,16 +16,20 @@ describe('offersRestore', () => {
 
   it.each([
     ['there is no backup', probeAnswer({ backup: null })],
-    [
-      'the backup holds nothing',
-      probeAnswer({
-        backup: backupWith({ counts: { tags: 0, notes: 0, links: 0, savedRepos: 0, folders: 0 } }),
-      }),
-    ],
+    ['the backup holds nothing', probeAnswer({ backup: backupWith({ counts: EMPTY_COUNTS }) })],
     ['the sync is on', probeAnswer({ syncOn: true })],
     ['the device has data of its own', probeAnswer({ localEmpty: false })],
   ])('offers nothing when %s', (_case, probe) => {
     expect(offersRestore(probe)).toBe(false);
+  });
+
+  it.each([
+    ['taggings', { repoTags: 3 }],
+    ['follow-ups', { followUps: 2 }],
+  ])('offers a backup that holds only %s', (_case, held) => {
+    const counts = { ...EMPTY_COUNTS, ...held };
+
+    expect(offersRestore(probeAnswer({ backup: backupWith({ counts }) }))).toBe(true);
   });
 });
 

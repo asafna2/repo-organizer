@@ -4,11 +4,30 @@ import type { BackupProbeView } from '../../src/shared/messaging/protocol-gist';
 
 type FoundBackup = NonNullable<BackupProbeView['backup']>;
 
+/** The counts of a backup that holds nothing. */
+export const EMPTY_COUNTS: FoundBackup['counts'] = {
+  tags: 0,
+  notes: 0,
+  links: 0,
+  savedRepos: 0,
+  folders: 0,
+  repoTags: 0,
+  followUps: 0,
+};
+
 /** A backup as the restore canvas shows it (A2-Backup.dc.html): 80 versions, the last saved. */
 export const BACKUP: FoundBackup = {
   gistUrl: 'https://gist.github.com/example-user/abc123',
   savedAt: '2026-12-23T13:10:00.000Z',
-  counts: { tags: 24, notes: 26, links: 16, savedRepos: 68, folders: 1 },
+  counts: {
+    tags: 24,
+    notes: 26,
+    links: 16,
+    savedRepos: 68,
+    folders: 1,
+    repoTags: 90,
+    followUps: 3,
+  },
   revisions: 80,
 };
 

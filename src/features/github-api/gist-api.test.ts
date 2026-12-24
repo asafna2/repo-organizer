@@ -12,12 +12,14 @@ import { failureOf, successOf, testClient } from '../../../tests/support/github-
 import { GitHubAuthError, GitHubHttpError, GitHubValidationError } from './errors';
 import {
   GIST_DESCRIPTION,
+  GIST_SEARCH_PAGES,
   countGistRevisions,
   createGist,
   deleteGist,
   findGistByFile,
   findSyncGists,
   getGist,
+  listSyncGists,
   updateGist,
 } from './gist-api';
 
@@ -116,6 +118,36 @@ describe('findSyncGists and findGistByFile', () => {
     gists.failWith(403);
     const error = await failureOf(findGistByFile(testClient(), META, GIST_DESCRIPTION));
     expect((error as GitHubHttpError).status).toBe(403);
+  });
+});
+
+// Review round 2 L5: whether the listing read every page, so "no sync gist" can be told for certain.
+describe('listSyncGists', () => {
+  it('says the listing is complete when GitHub had no page after the last one', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+
+    const listed = await successOf(listSyncGists(testClient(), META, GIST_DESCRIPTION));
+
+    expect(listed.complete).toBe(true);
+    expect(listed.gists.map((gist) => gist.id)).toEqual([id]);
+  });
+
+  it('says it is not when GitHub still had pages past the last one read', async () => {
+    let asked = 0;
+    server.use(
+      http.get(`${TEST_API}/gists`, ({ request }) => {
+        asked += 1;
+        const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+        const next = `<${TEST_API}/gists?per_page=100&page=${String(page + 1)}>; rel="next"`;
+        return HttpResponse.json([], { headers: { link: next } });
+      }),
+    );
+
+    const listed = await successOf(listSyncGists(testClient(), META, GIST_DESCRIPTION));
+
+    expect(listed).toEqual({ gists: [], complete: false });
+    expect(asked).toBe(GIST_SEARCH_PAGES);
   });
 });
 

@@ -154,6 +154,9 @@ export const backupProbeSchema = z.strictObject({
         links: countSchema,
         savedRepos: countSchema,
         folders: countSchema,
+        /** Review round 2 L5: no tile shows these, but the restore brings them back. */
+        repoTags: countSchema,
+        followUps: countSchema,
       }),
       /** Revisions GitHub keeps, the current one included; null when it did not say. */
       revisions: z.number().int().positive().nullable(),
@@ -161,7 +164,10 @@ export const backupProbeSchema = z.strictObject({
     .nullable(),
   /** The sync is on on this device. */
   syncOn: z.boolean(),
-  /** This device holds no user-data record at all, tombstones included. */
+  /**
+   * This device holds no user-data record at all, tombstones included, or (review round 2 M1),
+   * with the sync off, only those a restore of this backup saved before it stopped halfway.
+   */
   localEmpty: z.boolean(),
 });
 export type BackupProbeView = z.output<typeof backupProbeSchema>;

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { playBackground, type Answer } from '../../../tests/support/background';
 import { gistOn, gistStatus } from '../../../tests/support/gist-ui';
-import { backupWith, probeAnswer } from '../../../tests/support/restore-ui';
+import { EMPTY_COUNTS, backupWith, probeAnswer } from '../../../tests/support/restore-ui';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
@@ -13,7 +13,7 @@ import { BackupStep } from './BackupStep';
 // runs one sync and opens the library; one with data of its own is sent to the settings; an
 // empty backup counts as none. The background's refusals of the restore lead to the same views.
 
-const EMPTY = { tags: 0, notes: 0, links: 0, savedRepos: 0, folders: 0 };
+const EMPTY = EMPTY_COUNTS;
 
 function background(probe: unknown, restore: unknown = new Promise(() => undefined)) {
   const answer: Answer = ({ type }) => {
