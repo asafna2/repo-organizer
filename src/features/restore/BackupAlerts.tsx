@@ -1,8 +1,9 @@
 // D62, R14 (Alerts.dc.html): the alerts above the library when the backup is at risk (the rules
-// are in backup-alerts.ts), each with the one action that helps: renewing the token, or turning
-// the backup on in the settings. They take the place of the token banner, which still shows
-// while the backup is off, now leading to renewing the token too. R9: a profile connected before
-// the token's expiry was read learns it here, once.
+// are in backup-alerts.ts), each with the one action that helps: renewing the token, turning the
+// backup on in the settings, or (review F2) restoring the backup that waits on GitHub. They take
+// the place of the token banner, which still shows while the backup is off, now leading to
+// renewing the token too. R9: a profile connected before the token's expiry was read learns it
+// here, once.
 import type { ReactElement, ReactNode } from 'react';
 import { useExpiryBackfill } from '@/features/auth/expiry-backfill';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
@@ -14,9 +15,12 @@ import { useT } from '@/shared/i18n/use-t';
 import { formatDayMonthTime } from '@/shared/time/day-month';
 import { systemTimeZone } from '@/shared/time/zoned-time';
 import { backupAlerts, type BackupAlert } from './backup-alerts';
+import { tokenFactOf } from './landing';
 import { RENEW_ROUTE } from './restore-routes';
+import { useLanding } from './use-landing';
 
 const SETTINGS_ROUTE = '/settings';
+const RESTORE_ROUTE = '/onboarding';
 
 interface BannerProps {
   readonly role: 'alert' | 'status';
@@ -52,18 +56,13 @@ function Banner(props: BannerProps): ReactElement {
   );
 }
 
-function AlertView(props: {
-  readonly alert: BackupAlert;
-  readonly onNavigate: (route: string) => void;
+/** The renewal alerts: the backup stopped, or the token expires soon. */
+function RenewBanner(props: {
+  readonly alert: Extract<BackupAlert, { kind: 'stopped' | 'expiring' }>;
+  readonly onRenew: () => void;
 }): ReactElement {
   const { t, locale } = useT();
-  const { alert, onNavigate } = props;
-  const renew = () => {
-    onNavigate(RENEW_ROUTE);
-  };
-  if (alert.kind === 'refused') {
-    return <TokenInvalidBanner onReconnect={renew} />;
-  }
+  const { alert, onRenew } = props;
   if (alert.kind === 'stopped') {
     const time = alert.since === null ? null : formatDayMonthTime(alert.since, locale);
     return (
@@ -72,35 +71,59 @@ function AlertView(props: {
         danger
         title={t('restore.alert.stopped')}
         action="restore.alert.renew"
-        onAction={renew}
+        onAction={onRenew}
       >
         {time === null ? t('restore.alert.stoppedBody') : t('restore.alert.stoppedSince', { time })}
       </Banner>
     );
   }
-  if (alert.kind === 'expiring') {
-    const title =
-      alert.days === 0
-        ? t('restore.alert.expiresToday')
-        : t('restore.alert.expiring', { count: alert.days });
-    return (
-      <Banner role="status" title={title} action="restore.alert.renew" onAction={renew}>
-        {t('restore.alert.expiringBody')}
-      </Banner>
-    );
-  }
+  const title =
+    alert.days === 0
+      ? t('restore.alert.expiresToday')
+      : t('restore.alert.expiring', { count: alert.days });
+  return (
+    <Banner role="status" title={title} action="restore.alert.renew" onAction={onRenew}>
+      {t('restore.alert.expiringBody')}
+    </Banner>
+  );
+}
+
+/** The backup off after a failure, or (review F2) waiting on GitHub for this device. */
+function OffBanner(props: {
+  readonly waiting: boolean;
+  readonly onNavigate: (route: string) => void;
+}): ReactElement {
+  const { t } = useT();
+  const { waiting, onNavigate } = props;
   return (
     <Banner
       role="status"
-      title={t('restore.alert.off')}
-      action="restore.alert.turnOn"
+      title={t(waiting ? 'restore.alert.waiting' : 'restore.alert.off')}
+      action={waiting ? 'restore.alert.restore' : 'restore.alert.turnOn'}
       onAction={() => {
-        onNavigate(SETTINGS_ROUTE);
+        onNavigate(waiting ? RESTORE_ROUTE : SETTINGS_ROUTE);
       }}
     >
-      {t('restore.alert.offBody')}
+      {t(waiting ? 'restore.alert.waitingBody' : 'restore.alert.offBody')}
     </Banner>
   );
+}
+
+function AlertView(props: {
+  readonly alert: BackupAlert;
+  readonly onNavigate: (route: string) => void;
+}): ReactElement {
+  const { alert, onNavigate } = props;
+  const renew = () => {
+    onNavigate(RENEW_ROUTE);
+  };
+  if (alert.kind === 'refused') {
+    return <TokenInvalidBanner onReconnect={renew} />;
+  }
+  if (alert.kind === 'stopped' || alert.kind === 'expiring') {
+    return <RenewBanner alert={alert} onRenew={renew} />;
+  }
+  return <OffBanner waiting={alert.kind === 'waiting'} onNavigate={onNavigate} />;
 }
 
 export interface BackupAlertsProps {
@@ -110,14 +133,17 @@ export interface BackupAlertsProps {
 }
 
 export function BackupAlerts({ sync, now, onNavigate }: BackupAlertsProps): ReactElement {
-  const { profile } = useAuthStatus();
+  const auth = useAuthStatus();
+  const { profile } = auth;
   const gist = useGistStatus();
+  const landing = useLanding(tokenFactOf(auth.status, auth.lost), gist);
   useExpiryBackfill(profile);
   const alerts = backupAlerts({
     authFailed: sync.authFailed,
     gist: gist.status,
     gistLoading: gist.status === null && gist.error === null,
     expiresAt: profile?.expiresAt,
+    restorable: landing === null ? null : landing === 'restorable',
     now,
     timeZone: systemTimeZone(),
   });

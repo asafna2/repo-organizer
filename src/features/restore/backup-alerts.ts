@@ -7,6 +7,9 @@
 //   token needs renewing anyway, so either refusal takes the place of this one.
 // - `off`: the backup is off with a last error, so a failure stopped it (or an attempt to turn it
 //   on failed); turning it off by hand clears the error and shows nothing.
+// - `waiting` (review F2): the landing is `restorable` (landing.ts): the backup of this account
+//   waits on GitHub for a device without data. It takes the place of `off`, which waits for the
+//   landing so one does not flash into the other, and hides while the token is refused.
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { wallTimeOf } from '@/shared/time/zoned-time';
 
@@ -14,7 +17,8 @@ export type BackupAlert =
   | { readonly kind: 'stopped'; readonly since: string | null }
   | { readonly kind: 'refused' }
   | { readonly kind: 'expiring'; readonly days: number }
-  | { readonly kind: 'off' };
+  | { readonly kind: 'off' }
+  | { readonly kind: 'waiting' };
 
 export interface AlertFacts {
   /** The corpus sync stopped on GitHub's 401 (useSyncStatus). */
@@ -25,6 +29,8 @@ export interface AlertFacts {
   readonly gistLoading: boolean;
   /** The profile's expiry: null for none, undefined when it was never asked. */
   readonly expiresAt: string | null | undefined;
+  /** The landing is `restorable` (landing.ts); null until it is known. */
+  readonly restorable: boolean | null;
   readonly now: number;
   readonly timeZone: string;
 }
@@ -60,11 +66,21 @@ function refusal({ authFailed, gist, gistLoading }: AlertFacts): readonly Backup
   return authFailed && !gistLoading ? [{ kind: 'refused' }] : [];
 }
 
+function offOrWaiting(facts: AlertFacts, tokenRefused: boolean): readonly BackupAlert[] {
+  const { gist, restorable } = facts;
+  if (restorable === true) {
+    return tokenRefused ? [] : [{ kind: 'waiting' }];
+  }
+  const failed = gist !== null && !gist.enabled && gist.lastError !== null;
+  return restorable === false && failed ? [{ kind: 'off' }] : [];
+}
+
 export function backupAlerts(facts: AlertFacts): readonly BackupAlert[] {
   const refused = refusal(facts);
-  const { gist, authFailed } = facts;
-  const off: readonly BackupAlert[] =
-    gist !== null && !gist.enabled && gist.lastError !== null ? [{ kind: 'off' }] : [];
-  const tokenRefused = refused.length > 0 || authFailed;
-  return [...refused, ...(tokenRefused ? [] : expiring(facts)), ...off];
+  const tokenRefused = refused.length > 0 || facts.authFailed;
+  return [
+    ...refused,
+    ...(tokenRefused ? [] : expiring(facts)),
+    ...offOrWaiting(facts, tokenRefused),
+  ];
 }

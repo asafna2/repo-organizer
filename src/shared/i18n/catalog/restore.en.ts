@@ -112,4 +112,8 @@ export const restoreEn = {
   'restore.alert.offBody':
     'If the data on this computer is deleted, there is nothing to bring it back from.',
   'restore.alert.turnOn': 'Turn the backup on',
+  'restore.alert.waiting': 'Your backup is waiting on GitHub',
+  'restore.alert.waitingBody':
+    'Your tags, notes and links are not on this computer, but they are kept in your secret gist.',
+  'restore.alert.restore': 'Restore from the backup',
 } as const satisfies MessageCatalog;

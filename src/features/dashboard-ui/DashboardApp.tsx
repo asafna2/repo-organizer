@@ -185,6 +185,9 @@ function OnboardingPage(props: {
       onOpenSettings={() => {
         navigate(ROUTES.settings);
       }}
+      onRenew={() => {
+        navigate(ROUTES.onboardingRenew, { replace: true });
+      }}
       onAlreadyDone={() => {
         navigate(ROUTES.library, { replace: true });
       }}

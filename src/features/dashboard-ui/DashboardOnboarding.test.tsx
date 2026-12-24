@@ -2,7 +2,9 @@
 // `#/onboarding` and saw Welcome again. A connected user resumes at the first sync, or goes to the
 // library once it is done; a first-time user still starts at Welcome.
 // D62: a computer whose extension data was deleted opens the restore instead, and a new device
-// that finds a backup it can take whole is offered it right after connecting.
+// that finds a backup it can take whole is offered it right after connecting. Review F2: a lost
+// token on a computer that still holds data only needs renewing, and a connected device without
+// data whose backup waits on GitHub opens the restore at its backup step.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +22,8 @@ import { probeAnswer } from '../../../tests/support/restore-ui';
 import { stubElementWidth } from '../../../tests/support/ui';
 import { parseToken } from '@/features/auth/token-schema';
 import { createTokenStore } from '@/features/auth/token-store';
+import { SYNCED_ONCE_KEY } from '@/features/gist-sync/synced-once';
+import { tag } from '../../../tests/support/sync-data';
 import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
 import { DashboardApp } from './DashboardApp';
@@ -59,10 +63,11 @@ beforeEach(async () => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '#');
+  await getDb().tags.clear();
 });
 
 describe('returning to #/onboarding', () => {
@@ -177,6 +182,17 @@ describe('a computer whose extension data was deleted (D62)', () => {
     expect(window.location.hash).toBe('#/onboarding');
   });
 
+  it('only renews the token on a computer that still holds data', async () => {
+    await loseLocalData();
+    await getDb().tags.put(tag('t-1', 'React'));
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    expect(await heading(he['restore.renew.title'])).toBeDefined();
+    expect(window.location.hash).toBe('#/onboarding/renew');
+    expect(screen.queryByText(he['restore.token.title'])).toBeNull();
+  });
+
   it('still opens the full token step on its own route', async () => {
     await loseLocalData();
     window.history.replaceState(null, '', '#/onboarding/token');
@@ -184,6 +200,28 @@ describe('a computer whose extension data was deleted (D62)', () => {
     render(<DashboardApp />);
 
     expect(await heading(he['onboarding.token.title'])).toBeDefined();
+  });
+
+  it('opens the restore at its backup step where the backup waits on GitHub', async () => {
+    await connect();
+    await createTokenStore().saveProfile({
+      login: 'example-user',
+      verifiedAt: DONE_AT,
+      canReadPrivate: true,
+      canWriteStars: false,
+      canGists: true,
+      canLists: false,
+    });
+    await fakeBrowser.storage.local.set({ [SYNCED_ONCE_KEY]: { login: 'example-user' } });
+    const base = defaultAnswers(syncStatus({ starred: DONE, owned: DONE }));
+    const seen = playBackground((message) =>
+      message.type === 'gist/findBackup' ? probeAnswer() : base(message),
+    );
+    render(<DashboardApp />);
+
+    expect(await heading(he['restore.backup.title'])).toBeDefined();
+    expect(window.location.hash).toBe('#/onboarding');
+    expect(seen).toHaveBeenCalledWith({ type: 'gist/findBackup', payload: {} });
   });
 
   it('offers a new device the backup it found once the token is connected', async () => {

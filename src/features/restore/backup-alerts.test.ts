@@ -4,7 +4,8 @@ import { backupAlerts, type AlertFacts } from './backup-alerts';
 
 // D62, R14 (Alerts.dc.html): which alerts the library shows when the backup is at risk. The token
 // expires within a week; GitHub refuses the token while the backup is on (it stopped), or while
-// it is off (the banner of today); the backup is off after a failure.
+// it is off (the banner of today); the backup is off after a failure. Review F2: the backup waits
+// on GitHub for a device without data, in place of the backup that is off.
 
 const NOW = Date.parse('2026-12-24T10:00:00.000Z');
 const ZONE = 'Asia/Jerusalem';
@@ -16,6 +17,7 @@ function facts(overrides: Partial<AlertFacts> = {}): AlertFacts {
     gist: gistStatus(),
     gistLoading: false,
     expiresAt: null,
+    restorable: false,
     now: NOW,
     timeZone: ZONE,
     ...overrides,
@@ -103,6 +105,29 @@ describe('backupAlerts', () => {
 
     expect(backupAlerts(facts({ gist: failed }))).toEqual([{ kind: 'off' }]);
     expect(backupAlerts(facts({ gist: gistStatus() }))).toEqual([]);
+  });
+
+  it('says the backup waits on GitHub, in place of the backup that is off', () => {
+    const failed = gistStatus({
+      lastError: { code: 'permission', messageKey: 'errors.gist.permission', at: AT },
+    });
+
+    expect(backupAlerts(facts({ restorable: true }))).toEqual([{ kind: 'waiting' }]);
+    expect(backupAlerts(facts({ restorable: true, gist: failed }))).toEqual([{ kind: 'waiting' }]);
+  });
+
+  it('hides the waiting backup while GitHub refuses the token', () => {
+    expect(backupAlerts(facts({ restorable: true, authFailed: true }))).toEqual([
+      { kind: 'refused' },
+    ]);
+  });
+
+  it('says nothing of a backup that is off until the landing is known', () => {
+    const failed = gistStatus({
+      lastError: { code: 'permission', messageKey: 'errors.gist.permission', at: AT },
+    });
+
+    expect(backupAlerts(facts({ restorable: null, gist: failed }))).toEqual([]);
   });
 
   it('shows an expiry and a backup that is off together', () => {

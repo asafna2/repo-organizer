@@ -107,4 +107,8 @@ export const restoreHe: CatalogShape<typeof restoreEn> = {
   'restore.alert.off': 'הגיבוי כבוי',
   'restore.alert.offBody': 'אם המידע במחשב הזה יימחק, לא יהיה ממה להחזיר אותו.',
   'restore.alert.turnOn': 'הפעלת הגיבוי',
+  'restore.alert.waiting': 'הגיבוי שלכם מחכה ב-GitHub',
+  'restore.alert.waitingBody':
+    'התגים, ההערות והקישורים לא נמצאים במחשב הזה, אבל הם שמורים ב-Gist הסודי שלכם.',
+  'restore.alert.restore': 'שחזור מהגיבוי',
 };
