@@ -57,6 +57,10 @@ export const restoreEn = {
     'Without restoring, the backup stays on GitHub as it is. You can restore it later in the settings, in the {section} section.',
   'restore.backup.retry': 'Check again',
   'restore.backup.failedTitle': 'The backup could not be checked',
+  'restore.backup.notEmptyTitle': 'This computer already has data',
+  'restore.backup.notEmpty':
+    'It already has tags, notes or links, so the restore does not run from here. You can turn the backup on in the settings, in the {section} section.',
+  'restore.backup.openSettings': 'Open the settings',
   'restore.none.title': 'We found no backup',
   'restore.none.body':
     "GitHub has no Repo Organizer backup in this token's account. If the backup was on, the token may lack the Gists permission.",

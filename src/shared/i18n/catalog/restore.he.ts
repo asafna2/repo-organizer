@@ -50,6 +50,10 @@ export const restoreHe: CatalogShape<typeof restoreEn> = {
     'בלי שחזור, הגיבוי נשאר ב-GitHub כמו שהוא. אפשר לשחזר אותו אחר כך בהגדרות, בקטע {section}.',
   'restore.backup.retry': 'בדיקה שוב',
   'restore.backup.failedTitle': 'לא הצלחנו לבדוק את הגיבוי',
+  'restore.backup.notEmptyTitle': 'במחשב הזה כבר יש מידע',
+  'restore.backup.notEmpty':
+    'יש כאן כבר תגים, הערות או קישורים, ולכן השחזור לא רץ מכאן. אפשר להפעיל את הגיבוי בהגדרות, בקטע {section}.',
+  'restore.backup.openSettings': 'פתיחת ההגדרות',
   'restore.none.title': 'לא מצאנו גיבוי',
   'restore.none.body':
     'ב-GitHub אין גיבוי של Repo Organizer בחשבון של הטוקן הזה. אם הגיבוי היה דולק, אולי חסרה לטוקן ההרשאה Gists.',

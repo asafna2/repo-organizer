@@ -58,6 +58,7 @@ function control(overrides: Partial<GistControl> = {}): GistControl {
       })),
     ),
     findBackup: vi.fn(() => Promise.resolve({ success: true as const, data: PROBED })),
+    restore: vi.fn(() => Promise.resolve(SYNCED)),
     ...overrides,
   };
 }
@@ -122,7 +123,13 @@ describe('the Gist sync messages', () => {
     const gist = control();
     const app = router(gist);
 
-    for (const type of ['gist/status', 'gist/enable', 'gist/syncNow', 'gist/conflicts']) {
+    for (const type of [
+      'gist/status',
+      'gist/enable',
+      'gist/syncNow',
+      'gist/conflicts',
+      'gist/restore',
+    ]) {
       const payload = type === 'gist/enable' ? { acknowledgedSecretNotPrivate: true } : {};
       expect(await ask(app, githubSender('/example-org/tool'), type, payload)).toEqual({
         success: false,
@@ -130,6 +137,26 @@ describe('the Gist sync messages', () => {
       });
     }
     expect(gist.enable).not.toHaveBeenCalled();
+    expect(gist.restore).not.toHaveBeenCalled();
+  });
+
+  // Review F1: the restore asks no acknowledgement, and takes no field at all.
+  it('restores the backup gist and answers the outcome, a refusal too, with the state', async () => {
+    const refusal = { status: 'refused', reason: 'not-empty' } as const;
+    const gist = control({ restore: vi.fn(() => Promise.resolve(refusal)) });
+    const app = router(gist);
+
+    const answer = await ask(app, DASHBOARD_SENDER, 'gist/restore', {});
+    const extra = await ask(app, DASHBOARD_SENDER, 'gist/restore', {
+      acknowledgedSecretNotPrivate: true,
+    });
+
+    expect(answer).toMatchObject({
+      success: true,
+      data: { outcome: refusal, status: { enabled: false } },
+    });
+    expect(extra).toMatchObject({ success: false });
+    expect(gist.restore).toHaveBeenCalledTimes(1);
   });
 
   it('shows the gist page only on gist.github.com (security review L4)', async () => {

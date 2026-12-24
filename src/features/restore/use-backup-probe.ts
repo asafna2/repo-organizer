@@ -1,27 +1,36 @@
 // D62, R6: step 2 asks the background for the backup (`gist/findBackup`, which writes nothing)
 // with the token just saved, or starts from the backup the token step already found (R8). "Check
 // again" asks anew with the same stored token: a fine-grained token keeps its value when the user
-// adds a permission to it on GitHub.
-import { useCallback, useEffect, useState } from 'react';
-import type { MessageKey } from '@/shared/i18n/en';
+// adds a permission to it on GitHub. Review F1: the answer, and a refusal of the restore, become
+// the view of probe-view.ts; a device that syncs already runs one sync and leaves for the library.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { RestoreRefusalView } from '@/shared/messaging/protocol-gist';
 import { sendMessage } from '@/shared/messaging/client';
+import { probeView, refusalView, SEARCHING, type ProbeState } from './probe-view';
 import type { FoundBackupView } from './restore-offer';
-
-export type ProbeState =
-  | { readonly kind: 'searching' }
-  | { readonly kind: 'found'; readonly backup: FoundBackupView }
-  | { readonly kind: 'none' }
-  | { readonly kind: 'failed'; readonly error: MessageKey };
 
 export interface BackupProbe {
   readonly state: ProbeState;
   /** Looks for the backup again. */
   readonly retry: () => void;
+  /** The background refused the restore: the view of its reason. */
+  readonly refused: (reason: RestoreRefusalView) => void;
 }
 
-const SEARCHING: ProbeState = { kind: 'searching' };
+/** A device whose sync is on needs no restore: one sync now, then the library. */
+function useLeaveWhenSyncing(state: ProbeState, leave: () => void): void {
+  const left = useRef(false);
+  useEffect(() => {
+    if (state.kind !== 'syncOn' || left.current) {
+      return;
+    }
+    left.current = true;
+    void sendMessage('gist/syncNow', {});
+    leave();
+  }, [state.kind, leave]);
+}
 
-export function useBackupProbe(found: FoundBackupView | null): BackupProbe {
+export function useBackupProbe(found: FoundBackupView | null, leave: () => void): BackupProbe {
   const [state, setState] = useState<ProbeState>(
     found === null ? SEARCHING : { kind: 'found', backup: found },
   );
@@ -33,23 +42,21 @@ export function useBackupProbe(found: FoundBackupView | null): BackupProbe {
     }
     let live = true;
     void sendMessage('gist/findBackup', {}).then((answer) => {
-      if (!live) {
-        return;
+      if (live) {
+        setState(answer.success ? probeView(answer.data) : { kind: 'failed', error: answer.error });
       }
-      if (!answer.success) {
-        setState({ kind: 'failed', error: answer.error });
-        return;
-      }
-      const { backup } = answer.data;
-      setState(backup === null ? { kind: 'none' } : { kind: 'found', backup });
     });
     return () => {
       live = false;
     };
   }, [round]);
+  useLeaveWhenSyncing(state, leave);
   const retry = useCallback(() => {
     setState(SEARCHING);
     setRound((count) => count + 1);
   }, []);
-  return { state, retry };
+  const refused = useCallback((reason: RestoreRefusalView) => {
+    setState(refusalView(reason));
+  }, []);
+  return { state, retry, refused };
 }

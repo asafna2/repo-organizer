@@ -1,13 +1,16 @@
-// D62, R6: "Restore everything" turns the Gist sync on, which adopts the backup gist: its first
-// sync brings what the gist holds into this device. Only an outcome `synced` goes on to step 3;
-// a failure, a sync already running or a background that cannot answer stays on the step with
-// its message, and the button can be pressed again.
+// D62, R6, review F1: "Restore everything" asks the background to take the backup gist in
+// (`gist/restore`). The background owns the guard: under the sync lock it refuses while the sync
+// is on, on a device that holds any record and on an account without a sync gist, and it never
+// creates a gist, so the page acknowledges nothing. Only an outcome `synced` goes on to step 3;
+// a refusal goes to the view of its reason; a failure, a sync already running or a background
+// that cannot answer stays on the step with its message, and the button can be pressed again.
 import { useRef, useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { sendMessage } from '@/shared/messaging/client';
 import type { ResponseData } from '@/shared/messaging/protocol';
+import type { RestoreRefusalView } from '@/shared/messaging/protocol-gist';
 
-type Outcome = ResponseData<'gist/enable'>['outcome'];
+type Outcome = ResponseData<'gist/restore'>['outcome'];
 
 export interface RestoreRun {
   readonly running: boolean;
@@ -25,7 +28,10 @@ function outcomeError(outcome: Outcome): MessageKey | null {
   return outcome.status === 'off' ? 'errors.gist.off' : null;
 }
 
-export function useRestoreRun(onRestored: () => void): RestoreRun {
+export function useRestoreRun(
+  onRestored: () => void,
+  onRefused: (reason: RestoreRefusalView) => void,
+): RestoreRun {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const inFlight = useRef(false);
@@ -33,12 +39,13 @@ export function useRestoreRun(onRestored: () => void): RestoreRun {
     inFlight.current = true;
     setRunning(true);
     setError(null);
-    // The user acknowledged that a secret gist is not private when this gist was first made. The
-    // gist already holds this data, and this device has none of its own (its data was wiped, or
-    // R8 checked a new device holds none), so turning the sync on publishes nothing new.
-    const answer = await sendMessage('gist/enable', { acknowledgedSecretNotPrivate: true });
+    const answer = await sendMessage('gist/restore', {});
     inFlight.current = false;
     setRunning(false);
+    if (answer.success && answer.data.outcome.status === 'refused') {
+      onRefused(answer.data.outcome.reason);
+      return;
+    }
     const failed = answer.success ? outcomeError(answer.data.outcome) : answer.error;
     if (failed === null) {
       onRestored();

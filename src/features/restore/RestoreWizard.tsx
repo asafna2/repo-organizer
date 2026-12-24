@@ -27,13 +27,16 @@ const STEPS: StepperProps<View['step']>['steps'] = [
 export interface RestoreWizardProps {
   /** The user opens the library: after the restore, without it, or without a backup. */
   readonly onDone: () => void;
+  /** Review F1: a device with data of its own turns the backup on in the settings. */
+  readonly onOpenSettings: () => void;
   /** R8: the backup a new device found right after connecting; the wizard starts at step 2. */
   readonly found?: FoundBackupView | undefined;
   /** The sync state, when the page follows it. */
   readonly sync?: SyncStatusState | undefined;
 }
 
-export function RestoreWizard({ onDone, found, sync }: RestoreWizardProps): ReactElement {
+export function RestoreWizard(props: RestoreWizardProps): ReactElement {
+  const { onDone, onOpenSettings, found, sync } = props;
   const [view, setView] = useState<View>(
     found === undefined ? { step: 'token' } : { step: 'backup', found },
   );
@@ -57,6 +60,7 @@ export function RestoreWizard({ onDone, found, sync }: RestoreWizardProps): Reac
               setView({ step: 'done', counts });
             }}
             onSkip={onDone}
+            onOpenSettings={onOpenSettings}
           />
         ) : null}
         {view.step === 'done' ? (

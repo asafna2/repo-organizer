@@ -182,6 +182,9 @@ function OnboardingPage(props: {
       onDone={() => {
         navigate(ROUTES.library);
       }}
+      onOpenSettings={() => {
+        navigate(ROUTES.settings);
+      }}
       onAlreadyDone={() => {
         navigate(ROUTES.library, { replace: true });
       }}

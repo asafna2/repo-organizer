@@ -59,5 +59,6 @@ export function gistControl(scheduler: GistScheduler): GistControl {
       (await scheduler.exclusive(() => restoreSyncBackup(restoreDeps(), id))) ??
       err('errors.gist.busy'),
     findBackup: findWithToken,
+    restore: () => scheduler.restore(),
   };
 }

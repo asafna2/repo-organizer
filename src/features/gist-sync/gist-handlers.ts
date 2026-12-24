@@ -9,7 +9,8 @@
 // `repos` row or saved record) and end through the conflict store (note-conflicts-store.ts). The
 // sync backups are listed without their files, and one is restored under the lock with the sync
 // turned off first (gist-restore.ts). The look for the backup of the restore screens
-// (backup-probe.ts, D62) answers counts only, with the gist's page kept to gist.github.com.
+// (backup-probe.ts, D62) answers counts only, with the gist's page kept to gist.github.com; their
+// restore of the backup gist (review F1) goes through the scheduler's lock too.
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UserStoreDeps } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -24,7 +25,7 @@ import {
 import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok, type Result } from '@/shared/result';
 import type { BackupProbe } from './backup-probe';
-import type { ScheduledOutcome } from './gist-scheduler';
+import type { ScheduledOutcome, ScheduledRestore } from './gist-scheduler';
 import { loadGistState, updateGistState } from './gist-state-store';
 import { listSyncBackups } from './gist-restore';
 import { allowMassDeletion } from './gist-sync';
@@ -40,6 +41,8 @@ export interface GistControl {
   readonly restoreBackup: (id: string) => Promise<Result<void, MessageKey>>;
   /** The read-only look for the backup gist with the stored token (backup-probe.ts). */
   readonly findBackup: () => Promise<Result<BackupProbe, MessageKey>>;
+  /** Takes the backup gist in on a device without data (gist-enable.ts), under the lock. */
+  readonly restore: () => Promise<ScheduledRestore>;
 }
 
 export interface GistHandlerDeps {
@@ -133,7 +136,7 @@ async function withStatus(
 export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<MessageDefinitions> {
   const db = deps.db ?? getDb();
   const { control } = deps;
-  const withOutcome = async (run: () => Promise<ScheduledOutcome>) => {
+  const withOutcome = async <T>(run: () => Promise<T>) => {
     const outcome = await run();
     return ok({ outcome, status: await statusOf(db) });
   };
@@ -163,6 +166,7 @@ export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<Messa
     'gist/listBackups': async () => ok({ backups: await listSyncBackups(db) }),
     'gist/restoreBackup': async ({ id }) => withStatus(db, await control.restoreBackup(id)),
     'gist/findBackup': () => foundBackup(control),
+    'gist/restore': () => withOutcome(control.restore),
     'gist/dismissNotice': async () => {
       await updateGistState(db, (state) => ({ ...state, repairNotice: null }));
       return ok({ status: await statusOf(db) });

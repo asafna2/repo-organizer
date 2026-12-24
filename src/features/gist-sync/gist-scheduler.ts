@@ -8,7 +8,8 @@
 //   survive a restart; onInstalled does the same).
 // One run at a time across contexts (the `gist-sync` lock, like the corpus sync's); a run that
 // finds it taken answers `busy`. After every run the alarms follow the state: a run that turned
-// the sync off clears them. A run or an enable that synced sets the synced-once marker (D62).
+// the sync off clears them. A run, an enable or a restore of the backup gist (review F1) that
+// synced sets the synced-once marker (D62).
 import { browser } from 'wxt/browser';
 import type { AlarmsApi } from '@/features/corpus/sync-alarms';
 import { createSyncLock, type SyncLock } from '@/features/corpus/sync-lock';
@@ -18,7 +19,7 @@ import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { systemClock, type Clock } from '@/shared/time/clock';
 import { storedGistSync } from './gist-clients';
 import { loadGistState } from './gist-state-store';
-import { enableGistSync } from './gist-enable';
+import { enableGistSync, restoreFromGist, type RestoreOutcome } from './gist-enable';
 import { disableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
 import { ALARM_GIST_DEBOUNCE, armGistDebounce } from './gist-debounce';
 import { watchUserData } from './gist-watch';
@@ -32,6 +33,7 @@ export const GIST_LOCK_NAME = 'gist-sync';
 export const GIST_LOCK_KEY = 'gist.lock';
 
 export type ScheduledOutcome = GistSyncOutcome | { readonly status: 'busy' };
+export type ScheduledRestore = RestoreOutcome | { readonly status: 'busy' };
 
 export interface GistSchedulerDeps {
   readonly db?: RepoOrganizerDb;
@@ -41,6 +43,8 @@ export interface GistSchedulerDeps {
   readonly sync?: () => Promise<GistSyncOutcome>;
   /** The live check of the enable button (gist-enable.ts) with the stored token. */
   readonly enable?: () => Promise<GistSyncOutcome>;
+  /** The restore of the backup gist (gist-enable.ts) with the stored token. */
+  readonly restore?: () => Promise<RestoreOutcome>;
   /** Calls back on every change of user data, from any context; returns a stop function. */
   readonly watch?: (onChange: () => void) => () => void;
   readonly clock?: Clock;
@@ -54,6 +58,8 @@ export interface GistScheduler {
   readonly runNow: () => Promise<ScheduledOutcome>;
   /** The live check of the enable button, under the lock; then the alarms follow the state. */
   readonly enable: () => Promise<ScheduledOutcome>;
+  /** The restore of the backup gist, under the lock; then the alarms follow the state. */
+  readonly restore: () => Promise<ScheduledRestore>;
   /** Turns the sync off and clears its alarms. */
   readonly disable: () => Promise<void>;
   /** Runs `task` under the sync lock (delete the gist); null when a run holds the lock. */
@@ -74,6 +80,7 @@ interface Context {
   readonly lock: SyncLock;
   readonly sync: () => Promise<GistSyncOutcome>;
   readonly enable: () => Promise<GistSyncOutcome>;
+  readonly restore: () => Promise<RestoreOutcome>;
   readonly clock: Clock;
   readonly log: Logger;
   readonly storage: FlagStorage;
@@ -96,10 +103,10 @@ async function ensureAlarms(ctx: Context): Promise<void> {
 }
 
 /** Under the lock, then the alarms follow the state; a success sets the synced-once marker. */
-async function scheduled(
+async function scheduled<T extends { readonly status: string }>(
   ctx: Context,
-  run: () => Promise<GistSyncOutcome>,
-): Promise<ScheduledOutcome> {
+  run: () => Promise<T>,
+): Promise<T | { readonly status: 'busy' }> {
   const outcome = await ctx.lock.runExclusive(run);
   await ensureAlarms(ctx);
   if (!outcome.acquired) {
@@ -189,6 +196,7 @@ function contextOf(deps: GistSchedulerDeps): Context {
       }),
     sync: deps.sync ?? (() => storedGistSync(runGistSync)),
     enable: deps.enable ?? (() => storedGistSync(enableGistSync)),
+    restore: deps.restore ?? (() => storedGistSync(restoreFromGist)),
     clock,
     log: deps.logger ?? sharedLogger,
     storage: deps.storage ?? browser.storage.local,
@@ -202,6 +210,7 @@ export function createGistScheduler(deps: GistSchedulerDeps = {}): GistScheduler
   return {
     runNow: () => runNow(ctx),
     enable: () => enable(ctx),
+    restore: () => scheduled(ctx, ctx.restore),
     disable: () => disable(ctx),
     exclusive: (task) => exclusive(ctx, task),
     notifyChange: () => notifyChange(ctx),

@@ -32,7 +32,7 @@ function background(probe: unknown = probeAnswer()) {
     if (type === 'gist/findBackup') {
       return probe;
     }
-    if (type === 'gist/enable') {
+    if (type === 'gist/restore') {
       return { outcome: SYNCED_OUTCOME, status: gistOn() };
     }
     return type === 'sync/status' ? syncStatus({ running: true }) : { accepted: true };
@@ -73,7 +73,7 @@ describe('RestoreWizard: step 1, the token', () => {
       [SYNCED_ONCE_KEY]: { login: 'example-user' },
       [AUTH_PROFILE_KEY]: { login: 'example-user' },
     });
-    renderIn('he', <RestoreWizard onDone={vi.fn()} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
 
     expect(
       await screen.findByRole('heading', { level: 1, name: he['restore.token.titleKnown'] }),
@@ -88,7 +88,7 @@ describe('RestoreWizard: step 1, the token', () => {
       [SYNCED_ONCE_KEY]: { login: 'someone-else' },
       [AUTH_PROFILE_KEY]: { login: 'example-user' },
     });
-    renderIn('he', <RestoreWizard onDone={vi.fn()} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
 
     expect(
       await screen.findByRole('heading', { level: 1, name: he['restore.token.title'] }),
@@ -98,7 +98,7 @@ describe('RestoreWizard: step 1, the token', () => {
   });
 
   it("walks through renewing the token on GitHub's token page", async () => {
-    renderIn('he', <RestoreWizard onDone={vi.fn()} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
 
     const card = await screen.findByRole('heading', { level: 2, name: he['restore.card.title'] });
     expect(card.parentElement?.textContent).toContain(he['restore.card.intro']);
@@ -119,7 +119,7 @@ describe('RestoreWizard: step 1, the token', () => {
   });
 
   it('warns not to share the token and leads to a new token for a token not in the list', async () => {
-    renderIn('he', <RestoreWizard onDone={vi.fn()} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
 
     expect(await screen.findByText(he['restore.card.warning'])).toBeDefined();
     const create = screen.getByRole('link', { name: he['restore.card.createLink'] });
@@ -134,7 +134,7 @@ describe('RestoreWizard: step 1, the token', () => {
     'keeps the token label to the token field alone in %s',
     (locale) => {
       const c = locale === 'en' ? en : he;
-      renderIn(locale, <RestoreWizard onDone={vi.fn()} />);
+      renderIn(locale, <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
 
       const named = screen.getAllByLabelText(new RegExp(c['token.label'], 'iu'));
       expect(named.map((element) => element.tagName)).toEqual(['INPUT']);
@@ -144,7 +144,7 @@ describe('RestoreWizard: step 1, the token', () => {
   it('continues only with a verified token, then saves it and starts the full sync', async () => {
     serveAccount();
     const seen = background(new Promise(() => undefined));
-    renderIn('he', <RestoreWizard onDone={vi.fn()} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
     const next = screen.getByRole<HTMLButtonElement>('button', {
       name: he['restore.token.continue'],
     });
@@ -167,7 +167,7 @@ describe('RestoreWizard: step 1, the token', () => {
   it('reports a token that could not be saved and stays on the step', async () => {
     serveAccount();
     background();
-    renderIn('en', <RestoreWizard onDone={vi.fn()} />);
+    renderIn('en', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
     await verifyToken('en');
     vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('quota'));
 
@@ -183,7 +183,7 @@ describe('RestoreWizard: from the backup to the end', () => {
     serveAccount();
     background();
     const onDone = vi.fn();
-    renderIn('he', <RestoreWizard onDone={onDone} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={onDone} />);
     await verifyToken();
     fireEvent.click(screen.getByRole('button', { name: he['restore.token.continue'] }));
     fireEvent.click(await screen.findByRole('button', { name: he['restore.backup.restore'] }));
@@ -200,7 +200,7 @@ describe('RestoreWizard: from the backup to the end', () => {
 
   it('starts at the backup a new device found, with the token step done, and takes the focus', async () => {
     const seen = background();
-    renderIn('he', <RestoreWizard onDone={vi.fn()} found={BACKUP} />);
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} found={BACKUP} />);
 
     const title = screen.getByRole('heading', { level: 1, name: he['restore.backup.title'] });
     expect(document.activeElement).toBe(title);
@@ -214,7 +214,7 @@ describe('RestoreWizard: from the backup to the end', () => {
   it('opens the library without restoring', () => {
     background();
     const onDone = vi.fn();
-    renderIn('en', <RestoreWizard onDone={onDone} found={BACKUP} />);
+    renderIn('en', <RestoreWizard onOpenSettings={vi.fn()} onDone={onDone} found={BACKUP} />);
 
     fireEvent.click(screen.getByRole('button', { name: en['restore.backup.skip'] }));
 

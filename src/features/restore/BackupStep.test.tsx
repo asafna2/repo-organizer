@@ -12,27 +12,28 @@ import { BackupStep } from './BackupStep';
 import { TOKEN_SETTINGS_URL } from './restore-parts';
 
 // D62, R6 (A2-Backup.dc.html, Alerts.dc.html item 4): step 2 looks for the backup with the new
-// token and shows what it holds; "Restore everything" turns the sync on, which adopts the gist.
+// token and shows what it holds; "Restore everything" asks the background to take the gist in
+// (review F1), with nothing to acknowledge. BackupStep-routes.test.tsx has the other answers.
 
 const AT = '2026-12-24T10:00:00.000Z';
 
-function failedEnable(messageKey: MessageKey) {
+function failedRestore(messageKey: MessageKey) {
   return {
     outcome: { status: 'failed', error: { code: 'x', messageKey, at: AT }, disabled: true },
     status: gistStatus(),
   };
 }
 
-/** A background that answers the probe with `probe` and the enable with `enable`. */
+/** A background that answers the probe with `probe` and the restore with `restore`. */
 function background(
   probe: unknown,
-  enable: unknown = { outcome: SYNCED_OUTCOME, status: gistOn() },
+  restore: unknown = { outcome: SYNCED_OUTCOME, status: gistOn() },
 ) {
   const answer: Answer = ({ type }) => {
     if (type === 'gist/findBackup') {
       return probe;
     }
-    return type === 'gist/enable' ? enable : { accepted: true };
+    return type === 'gist/restore' ? restore : { accepted: true };
   };
   return playBackground(answer);
 }
@@ -40,7 +41,10 @@ function background(
 function renderStep(locale: 'he' | 'en' = 'he', found: typeof BACKUP | null = null) {
   const onRestored = vi.fn();
   const onSkip = vi.fn();
-  renderIn(locale, <BackupStep found={found} onRestored={onRestored} onSkip={onSkip} />);
+  renderIn(
+    locale,
+    <BackupStep found={found} onRestored={onRestored} onSkip={onSkip} onOpenSettings={vi.fn()} />,
+  );
   return { onRestored, onSkip };
 }
 
@@ -166,7 +170,7 @@ describe('BackupStep: the backup found', () => {
 });
 
 describe('BackupStep: restoring', () => {
-  it('turns the sync on with the acknowledgement, and goes on once it synced', async () => {
+  it('asks the background to restore, with nothing to acknowledge, and goes on once it synced', async () => {
     let finish: (value: unknown) => void = () => undefined;
     const seen = background(
       probeAnswer(),
@@ -181,9 +185,8 @@ describe('BackupStep: restoring', () => {
       name: he['restore.backup.restoring'],
     });
     expect(running.disabled).toBe(true);
-    expect(sentOf(seen, 'gist/enable')).toEqual([
-      [{ type: 'gist/enable', payload: { acknowledgedSecretNotPrivate: true } }],
-    ]);
+    expect(sentOf(seen, 'gist/restore')).toEqual([[{ type: 'gist/restore', payload: {} }]]);
+    expect(sentOf(seen, 'gist/enable')).toEqual([]);
     await act(async () => {
       finish({ outcome: SYNCED_OUTCOME, status: gistOn() });
       await Promise.resolve();
@@ -195,7 +198,7 @@ describe('BackupStep: restoring', () => {
   });
 
   it('shows how to add the permission when the token cannot use the gist', async () => {
-    const seen = background(probeAnswer(), failedEnable('errors.gist.permission'));
+    const seen = background(probeAnswer(), failedRestore('errors.gist.permission'));
     const { onRestored } = renderStep();
     fireEvent.click(await screen.findByRole('button', { name: he['restore.backup.restore'] }));
 
@@ -227,7 +230,7 @@ describe('BackupStep: restoring', () => {
   });
 
   it.each([
-    ['a failure', failedEnable('errors.gist.malformed'), 'errors.gist.malformed'],
+    ['a failure', failedRestore('errors.gist.malformed'), 'errors.gist.malformed'],
     ['a busy sync', { outcome: { status: 'busy' }, status: gistOn() }, 'errors.gist.busy'],
     ['a sync that is off', { outcome: { status: 'off' }, status: gistStatus() }, 'errors.gist.off'],
     [
@@ -235,8 +238,8 @@ describe('BackupStep: restoring', () => {
       'errors.messaging.unavailable',
       'errors.messaging.unavailable',
     ],
-  ] as const)('reports %s and lets the user try again', async (_case, enable, key) => {
-    const seen = background(probeAnswer(), enable);
+  ] as const)('reports %s and lets the user try again', async (_case, restore, key) => {
+    const seen = background(probeAnswer(), restore);
     renderStep();
     fireEvent.click(await screen.findByRole('button', { name: he['restore.backup.restore'] }));
 
@@ -247,7 +250,7 @@ describe('BackupStep: restoring', () => {
     expect(again.disabled).toBe(false);
     fireEvent.click(again);
     await waitFor(() => {
-      expect(sentOf(seen, 'gist/enable')).toHaveLength(2);
+      expect(sentOf(seen, 'gist/restore')).toHaveLength(2);
     });
   });
 });

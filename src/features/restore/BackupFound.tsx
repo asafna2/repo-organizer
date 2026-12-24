@@ -1,12 +1,13 @@
 // D62, R6 (A2-Backup.dc.html): step 2 once the backup was found. What it holds, what the click
-// does, "Restore everything" (Restoring… while the sync turns on) and "Continue without
-// restoring", with where the backup can still be restored later. A failed restore stays here:
-// the permission help when the token cannot use the gist, else the message in an alert, and the
-// restore button can be pressed again.
+// does, "Restore everything" (Restoring… while the background takes the gist in) and "Continue
+// without restoring", with where the backup can still be restored later. A failed restore stays
+// here: the permission help when the token cannot use the gist, else the message in an alert,
+// and the restore button can be pressed again. A refusal (review F1) goes to its own view.
 import type { ReactElement } from 'react';
 import { INTRO, PRIMARY, SECONDARY, TITLE } from '@/features/auth/onboarding-style';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
+import type { RestoreRefusalView } from '@/shared/messaging/protocol-gist';
 import { BackupCard } from './BackupCard';
 import { PermissionHelp } from './PermissionHelp';
 import type { BackupCountsView, FoundBackupView } from './restore-offer';
@@ -18,6 +19,8 @@ export interface BackupFoundProps {
   readonly onSkip: () => void;
   /** Looks for the backup again, after the user gave the token its permission. */
   readonly onRetry: () => void;
+  /** The background refused the restore (review F1). */
+  readonly onRefused: (reason: RestoreRefusalView) => void;
 }
 
 function RestoreFailure(props: {
@@ -56,11 +59,12 @@ export function BackupFound({
   onRestored,
   onSkip,
   onRetry,
+  onRefused,
 }: BackupFoundProps): ReactElement {
   const { t } = useT();
   const run = useRestoreRun(() => {
     onRestored(backup.counts);
-  });
+  }, onRefused);
   return (
     <>
       <div className="flex flex-col gap-2.5">

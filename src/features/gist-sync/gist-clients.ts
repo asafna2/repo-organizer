@@ -44,10 +44,10 @@ export async function noTokenOutcome(): Promise<GistSyncOutcome> {
   return { status: 'failed', error, disabled: false };
 }
 
-/** One sync with the stored token. */
-export async function storedGistSync(
-  run: (deps: GistSyncDeps) => Promise<GistSyncOutcome>,
-): Promise<GistSyncOutcome> {
+/** One sync (or a restore of the backup gist, D62) with the stored token. */
+export async function storedGistSync<T>(
+  run: (deps: GistSyncDeps) => Promise<T>,
+): Promise<T | GistSyncOutcome> {
   const deps = await storedGistDeps();
   return deps === null ? noTokenOutcome() : run(deps);
 }

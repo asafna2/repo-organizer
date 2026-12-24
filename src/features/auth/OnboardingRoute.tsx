@@ -23,6 +23,8 @@ export interface OnboardingRouteProps {
   readonly sync: SyncStatusState;
   /** The user opens the library from the last step. */
   readonly onDone: () => void;
+  /** D62, review F1: the restore sends a device with data of its own to the settings. */
+  readonly onOpenSettings: () => void;
   /** The first sync was done before this visit: the library takes the place of the wizard. */
   readonly onAlreadyDone: () => void;
 }
@@ -51,7 +53,7 @@ function useLeaveWhenDone(resumed: boolean, sync: SyncStatusState, leave: () => 
 }
 
 export function OnboardingRoute(props: OnboardingRouteProps): ReactElement | null {
-  const { atToken, auth, lost, sync, onDone, onAlreadyDone } = props;
+  const { atToken, auth, lost, sync, onDone, onOpenSettings, onAlreadyDone } = props;
   const [start, setStart] = useState<Start | null>(atToken ? 'token' : null);
   const [found, setFound] = useState<FoundBackupView | null>(null);
   if (start === null && auth !== 'loading') {
@@ -62,7 +64,14 @@ export function OnboardingRoute(props: OnboardingRouteProps): ReactElement | nul
     return null;
   }
   if (start === 'restore' || found !== null) {
-    return <RestoreWizard onDone={onDone} sync={sync} found={found ?? undefined} />;
+    return (
+      <RestoreWizard
+        onDone={onDone}
+        onOpenSettings={onOpenSettings}
+        sync={sync}
+        found={found ?? undefined}
+      />
+    );
   }
   return <OnboardingWizard initialStep={start} onDone={onDone} onBackupFound={setFound} />;
 }

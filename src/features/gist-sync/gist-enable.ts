@@ -9,7 +9,10 @@
 // found, a secret gist is created with this device's data, read back and checked by its write id.
 // Any failure, an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist`
 // deletes every sync gist on GitHub (with its revision history, security review L5) and turns the
-// sync off.
+// sync off. D62, review F1: `restoreFromGist` is the restore's "Restore everything". It refuses
+// while the sync is on, on a device that holds any user-data record (user-records.ts) and on an
+// account without a sync gist; otherwise it joins the oldest sync gist exactly as the enable
+// button joins one. It never creates a gist.
 import {
   GIST_DESCRIPTION,
   createGist,
@@ -42,6 +45,7 @@ import {
   type GistSyncOutcome,
 } from './gist-sync';
 import { hasLiveUserData } from './live-user-data';
+import { hasUserRecords } from './user-records';
 import { readLocalSnapshot } from './local-data';
 import { claimNoteRows } from './note-rows';
 import { decideNotes } from './note-vectors';
@@ -170,6 +174,50 @@ async function enableChecked(deps: GistSyncDeps): Promise<GistSyncOutcome> {
 export async function enableGistSync(deps: GistSyncDeps): Promise<GistSyncOutcome> {
   try {
     return await enableChecked(deps);
+  } catch {
+    await turnOff(deps);
+    return recordFailure(deps, UNEXPECTED_FAILURE);
+  }
+}
+
+/** Why the restore did not run; nothing was asked of GitHub or written for the first two. */
+export type RestoreRefusal = 'sync-on' | 'not-empty' | 'no-gist';
+
+export type RestoreOutcome =
+  GistSyncOutcome | { readonly status: 'refused'; readonly reason: RestoreRefusal };
+
+const refused = (reason: RestoreRefusal): RestoreOutcome => ({ status: 'refused', reason });
+
+async function restoreChecked(deps: GistSyncDeps): Promise<RestoreOutcome> {
+  if ((await loadGistState(deps.db)).enabled) {
+    return refused('sync-on');
+  }
+  if (await hasUserRecords(deps.db)) {
+    return refused('not-empty');
+  }
+  const found = await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION);
+  if (!found.success) {
+    return recordFailure(deps, apiFailure(found.error));
+  }
+  const [oldest] = found.data;
+  if (oldest === undefined) {
+    return refused('no-gist');
+  }
+  if (oldest.isPublic) {
+    return recordFailure(deps, PUBLIC_FAILURE);
+  }
+  await claimNoteRows(deps.db, oldest.id);
+  return joinFound(deps, oldest, found.data.length - 1);
+}
+
+/**
+ * Takes the backup gist in on a device without data. No acknowledgement of the "a secret gist is
+ * not private" warning is asked: this only adopts a gist that exists, which the user made after
+ * that warning, and a device without a single record pushes nothing of its own into it.
+ */
+export async function restoreFromGist(deps: GistSyncDeps): Promise<RestoreOutcome> {
+  try {
+    return await restoreChecked(deps);
   } catch {
     await turnOff(deps);
     return recordFailure(deps, UNEXPECTED_FAILURE);

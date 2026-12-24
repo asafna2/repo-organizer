@@ -1,8 +1,9 @@
 // Phase 8 messages of Gist sync (FR-13, PRD 3.2, 3.7; T8.06, T8.07, T8.05): the state the
 // settings screen shows, enabling (the live check of the user's button, which must carry the
 // acknowledgement of the "a secret gist is not private" warning), disabling, "Sync now", the
-// conflict copies of notes with their resolution, and the read-only look for the backup of the
-// restore screens (D62). Extension pages only: a compromised github.com
+// conflict copies of notes with their resolution, the read-only look for the backup of the
+// restore screens (D62), and their restore of it (review F1: no acknowledgement, since it only
+// adopts an existing gist on a device without data). Extension pages only: a compromised github.com
 // renderer must never turn the sync on or read the copies. No message carries the token or the
 // gist's content; errors and states carry i18n keys only.
 import { z } from 'zod';
@@ -91,6 +92,15 @@ export const gistOutcomeSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('failed'), error: gistErrorSchema, disabled: z.boolean() }),
 ]);
 
+/** Why the restore did not run (gist-enable.ts): it never creates a gist. */
+export const restoreRefusalSchema = z.enum(['sync-on', 'not-empty', 'no-gist']);
+
+/** D62, review F1: the restore's answer: its first sync's outcome, or why it did not run. */
+export const restoreOutcomeSchema = z.discriminatedUnion('status', [
+  ...gistOutcomeSchema.options,
+  z.strictObject({ status: z.literal('refused'), reason: restoreRefusalSchema }),
+]);
+
 const stampSchema = z.strictObject({
   updatedAt: isoDateTimeSchema,
   deviceId: z.string().min(1).max(64),
@@ -155,6 +165,7 @@ export const backupProbeSchema = z.strictObject({
   localEmpty: z.boolean(),
 });
 export type BackupProbeView = z.output<typeof backupProbeSchema>;
+export type RestoreRefusalView = z.output<typeof restoreRefusalSchema>;
 
 export const gistMessages = {
   'gist/status': { request: z.strictObject({}), response: withStatus, senders: EXTENSION_PAGES },
@@ -222,6 +233,15 @@ export const gistMessages = {
   'gist/findBackup': {
     request: z.strictObject({}),
     response: backupProbeSchema,
+    senders: EXTENSION_PAGES,
+  },
+  /**
+   * D62, review F1: "Restore everything". Joins the oldest sync gist on a device that does not
+   * sync and holds no record; refuses otherwise, and never creates a gist.
+   */
+  'gist/restore': {
+    request: z.strictObject({}),
+    response: z.strictObject({ outcome: restoreOutcomeSchema, status: gistStatusSchema }),
     senders: EXTENSION_PAGES,
   },
 } as const satisfies Readonly<Record<string, MessageDefinition>>;
