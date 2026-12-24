@@ -9,7 +9,7 @@ import { useExpiryBackfill } from '@/features/auth/expiry-backfill';
 import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import { useAuthStatus } from '@/features/auth/use-auth-status';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
-import { useGistStatus } from '@/features/gist-ui/use-gist-status';
+import type { GistStatusState } from '@/features/gist-ui/use-gist-status';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
 import { formatDayMonthTime } from '@/shared/time/day-month';
@@ -128,14 +128,15 @@ function AlertView(props: {
 
 export interface BackupAlertsProps {
   readonly sync: SyncStatusState;
+  /** The Gist sync's state, which the library's banners share (review F7). */
+  readonly gist: GistStatusState;
   readonly now: number;
   readonly onNavigate: (route: string) => void;
 }
 
-export function BackupAlerts({ sync, now, onNavigate }: BackupAlertsProps): ReactElement {
+export function BackupAlerts({ sync, gist, now, onNavigate }: BackupAlertsProps): ReactElement {
   const auth = useAuthStatus();
   const { profile } = auth;
-  const gist = useGistStatus();
   const landing = useLanding(tokenFactOf(auth.status, auth.lost), gist);
   useExpiryBackfill(profile);
   const alerts = backupAlerts({

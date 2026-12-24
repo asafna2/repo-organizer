@@ -14,7 +14,8 @@ import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
 import { formatDayMonthTime } from '@/shared/time/day-month';
-import { BackupAlerts } from './BackupAlerts';
+import { useGistStatus } from '@/features/gist-ui/use-gist-status';
+import { BackupAlerts, type BackupAlertsProps } from './BackupAlerts';
 
 // D62, R14 (Alerts.dc.html): the alerts above the library when the backup is at risk, each with
 // the one action that helps, and R9: a profile from before the expiry was read learns it once.
@@ -54,9 +55,14 @@ async function setUp(profile: Partial<AuthProfile>, gist: GistStatusView): Promi
   playBackground(({ type }) => (type === 'gist/status' ? { status: gist } : { accepted: true }));
 }
 
+/** The library's banners pass their Gist state to the alerts (DashboardScreen.tsx). */
+function Alerts(props: Omit<BackupAlertsProps, 'gist'>) {
+  return <BackupAlerts {...props} gist={useGistStatus()} />;
+}
+
 function show(locale: 'he' | 'en', refusedAt: string | null = null) {
   const onNavigate = vi.fn();
-  renderIn(locale, <BackupAlerts sync={sync(refusedAt)} now={NOW} onNavigate={onNavigate} />);
+  renderIn(locale, <Alerts sync={sync(refusedAt)} now={NOW} onNavigate={onNavigate} />);
   return onNavigate;
 }
 

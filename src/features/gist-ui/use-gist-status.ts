@@ -19,6 +19,17 @@ export interface GistStatusState {
   readonly refresh: () => void;
 }
 
+/**
+ * Whether the sync is on: null until the state was read, false when it could not be (the export
+ * reminder then shows, as before review F7).
+ */
+export function gistSyncOnOf(state: GistStatusState): boolean | null {
+  if (state.status !== null) {
+    return state.status.enabled;
+  }
+  return state.error === null ? null : false;
+}
+
 /** Calls `onChange` after each write of the sync's state or of the conflict copies. */
 function followWrites(db: RepoOrganizerDb, onChange: () => void): () => void {
   // Re-review N1: the first answer asks again too, so a write that lands between the first ask

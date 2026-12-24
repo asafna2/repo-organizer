@@ -15,7 +15,8 @@ import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
-import { BackupAlerts } from './BackupAlerts';
+import { useGistStatus } from '@/features/gist-ui/use-gist-status';
+import { BackupAlerts, type BackupAlertsProps } from './BackupAlerts';
 
 // D62, review F2: a connected device without a single record whose sync is off, where this
 // account's backup was made (the marker names the profile's login), is told the backup waits on
@@ -64,9 +65,14 @@ async function setUp(markerLogin = 'example-user', gist = gistStatus()): Promise
   );
 }
 
+/** The library's banners pass their Gist state to the alerts (DashboardScreen.tsx). */
+function Alerts(props: Omit<BackupAlertsProps, 'gist'>) {
+  return <BackupAlerts {...props} gist={useGistStatus()} />;
+}
+
 function show(locale: 'he' | 'en', authFailed = false) {
   const onNavigate = vi.fn();
-  renderIn(locale, <BackupAlerts sync={sync(authFailed)} now={NOW} onNavigate={onNavigate} />);
+  renderIn(locale, <Alerts sync={sync(authFailed)} now={NOW} onNavigate={onNavigate} />);
   return onNavigate;
 }
 

@@ -20,6 +20,7 @@ import { UnsortedQueue } from '@/features/folders/UnsortedQueue';
 import { DueNavEntry } from '@/features/follow-ups/DueNavEntry';
 import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
+import { gistSyncOnOf, useGistStatus } from '@/features/gist-ui/use-gist-status';
 import { OwnerHead } from '@/features/owners/OwnerHead';
 import { BackupAlerts } from '@/features/restore/BackupAlerts';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
@@ -80,11 +81,12 @@ export function liveOptionsOf(sync: SyncStatusState): LiveReposOptions {
 }
 
 /** The banners above the library: a refused token and a backup at risk (D62, renewing the token
- * or turning the backup on), the export reminder (T3.13) and a user data read that failed (Phase
- * 3 UI review M4). */
+ * or turning the backup on), the export reminder (T3.13, quiet while the Gist sync keeps the data,
+ * review F7) and a user data read that failed (Phase 3 UI review M4). They share the Gist state. */
 function Banners(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
   const { t } = useT();
+  const gist = useGistStatus();
   return (
     <>
       {props.userDataFailed === true ? (
@@ -92,8 +94,12 @@ function Banners(props: DashboardScreenProps): ReactElement {
           {t('errors.userData.read')}
         </p>
       ) : null}
-      <BackupAlerts sync={sync} now={now} onNavigate={onNavigate} />
-      <ExportReminder hasUserData={props.hasUserData ?? false} now={now} />
+      <BackupAlerts sync={sync} gist={gist} now={now} onNavigate={onNavigate} />
+      <ExportReminder
+        hasUserData={props.hasUserData ?? false}
+        gistSyncOn={gistSyncOnOf(gist)}
+        now={now}
+      />
     </>
   );
 }
