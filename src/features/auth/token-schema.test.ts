@@ -90,4 +90,13 @@ describe('authProfileSchema', () => {
     expect(authProfileSchema.safeParse({ ...profile, login: '' }).success).toBe(false);
     expect(authProfileSchema.safeParse({ ...profile, verifiedAt: 'today' }).success).toBe(false);
   });
+
+  it('keeps the token expiry: a time, null for none, or absent in an older profile (D62)', () => {
+    const at = '2026-12-31T12:00:00Z';
+
+    expect(authProfileSchema.parse({ ...profile, expiresAt: at }).expiresAt).toBe(at);
+    expect(authProfileSchema.parse({ ...profile, expiresAt: null }).expiresAt).toBeNull();
+    expect('expiresAt' in authProfileSchema.parse(profile)).toBe(false);
+    expect(authProfileSchema.safeParse({ ...profile, expiresAt: 'soon' }).success).toBe(false);
+  });
 });

@@ -1,6 +1,7 @@
 // Checks a token against GitHub before it is saved (PRD 3.9, T2.07): whose it is, whether it can
 // read private repositories and whether it can write stars. Two requests: `GET /user`, then one
-// private repository from `GET /user/repos` (no `type` parameter, GNF Q6).
+// private repository from `GET /user/repos` (no `type` parameter, GNF Q6). The answer to
+// `GET /user` also says when the token expires, for the library's renewal reminder (D62).
 import { GitHubHttpError, type GitHubApiError } from '@/features/github-api/errors';
 import {
   createGitHubClient,
@@ -22,6 +23,8 @@ export interface VerifiedToken {
   readonly login: string;
   readonly canReadPrivate: boolean;
   readonly canWriteStars: boolean;
+  /** When the token expires, as an ISO time; null for a token without an expiry. */
+  readonly expiresAt: string | null;
 }
 
 export type VerifyTokenOptions = Omit<GitHubClientOptions, 'token'>;
@@ -67,6 +70,7 @@ export async function verifyToken(
     login: user.data.data.login,
     canReadPrivate: canReadPrivate.data,
     canWriteStars: canWriteStarsFrom(user.data.oauthScopes),
+    expiresAt: user.data.tokenExpiresAt,
   });
 }
 
