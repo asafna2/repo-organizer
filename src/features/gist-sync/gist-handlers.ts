@@ -8,7 +8,8 @@
 // conflict copies come with the current note and the repository's name (from this device's
 // `repos` row or saved record) and end through the conflict store (note-conflicts-store.ts). The
 // sync backups are listed without their files, and one is restored under the lock with the sync
-// turned off first (gist-restore.ts).
+// turned off first (gist-restore.ts). The look for the backup of the restore screens
+// (backup-probe.ts, D62) answers counts only, with the gist's page kept to gist.github.com.
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UserStoreDeps } from '@/shared/db/user-store';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -16,11 +17,13 @@ import type { MessageDefinitions } from '@/shared/messaging/protocol';
 import {
   CONFLICTS_PAGE_LIMIT,
   GIST_PAGE,
+  type BackupProbeView,
   type GistStatusView,
   type NoteConflictView,
 } from '@/shared/messaging/protocol-gist';
 import type { MessageHandlers } from '@/shared/messaging/router';
 import { err, ok, type Result } from '@/shared/result';
+import type { BackupProbe } from './backup-probe';
 import type { ScheduledOutcome } from './gist-scheduler';
 import { loadGistState, updateGistState } from './gist-state-store';
 import { listSyncBackups } from './gist-restore';
@@ -35,6 +38,8 @@ export interface GistControl {
   readonly deleteGist: () => Promise<Result<void, MessageKey>>;
   /** Turns the sync off and restores one sync backup (gist-restore.ts). */
   readonly restoreBackup: (id: string) => Promise<Result<void, MessageKey>>;
+  /** The read-only look for the backup gist with the stored token (backup-probe.ts). */
+  readonly findBackup: () => Promise<Result<BackupProbe, MessageKey>>;
 }
 
 export interface GistHandlerDeps {
@@ -43,13 +48,31 @@ export interface GistHandlerDeps {
   readonly storeDeps?: UserStoreDeps;
 }
 
+/** A gist page on gist.github.com, or null (security review L4). */
+function gistPage(url: string | null): string | null {
+  return url !== null && GIST_PAGE.test(url) ? url : null;
+}
+
+function probeView(probe: BackupProbe): BackupProbeView {
+  const { backup } = probe;
+  return {
+    ...probe,
+    backup: backup === null ? null : { ...backup, gistUrl: gistPage(backup.gistUrl) },
+  };
+}
+
+async function foundBackup(control: GistControl): Promise<Result<BackupProbeView, MessageKey>> {
+  const probed = await control.findBackup();
+  return probed.success ? ok(probeView(probed.data)) : probed;
+}
+
 async function statusOf(db: RepoOrganizerDb): Promise<GistStatusView> {
   const state = await loadGistState(db);
   const url = state.htmlUrl;
   return {
     enabled: state.enabled,
     phase: state.phase,
-    gistUrl: state.enabled && url !== null && GIST_PAGE.test(url) ? url : null,
+    gistUrl: state.enabled ? gistPage(url) : null,
     lastSyncedAt: state.lastSyncedAt,
     lastAttemptAt: state.lastAttemptAt,
     lastError: state.lastError,
@@ -139,6 +162,7 @@ export function createGistHandlers(deps: GistHandlerDeps): MessageHandlers<Messa
     'gist/deleteGist': async () => withStatus(db, await control.deleteGist()),
     'gist/listBackups': async () => ok({ backups: await listSyncBackups(db) }),
     'gist/restoreBackup': async ({ id }) => withStatus(db, await control.restoreBackup(id)),
+    'gist/findBackup': () => foundBackup(control),
     'gist/dismissNotice': async () => {
       await updateGistState(db, (state) => ({ ...state, repairNotice: null }));
       return ok({ status: await statusOf(db) });

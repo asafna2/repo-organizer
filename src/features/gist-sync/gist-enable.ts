@@ -1,13 +1,15 @@
 // The live check of the enable button (T8.06, decision of 2026-11-19; fix round): a real action of
 // the user, never run on its own. First a pinned backup of the user data as it is (fix round
-// decision 4: rolling backups never push it out). The note rows of an earlier gist are forgotten
-// only when the gist changes (R3-6). Then it looks for the extension's gists by description and meta
-// file and takes the oldest, so two devices that each made one agree on it (code review M7; the
-// count of the others is kept for a notice). A public one is refused. When one is found, the
-// device syncs with it (a full run: pull, merge, push, read back); when none is found, a secret
-// gist is created with this device's data, read back and checked by its write id. Any failure,
-// an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist` deletes every
-// sync gist on GitHub (with its revision history, security review L5) and turns the sync off.
+// decision 4: rolling backups never push it out); none for a device without user data (D62): an
+// empty backup, restored, would end all the sync brought in. The note rows of an earlier gist are
+// forgotten only when the gist changes (R3-6). Then it looks for the extension's gists by
+// description and meta file and takes the oldest, so two devices that each made one agree on it
+// (code review M7; the count of the others is kept for a notice). A public one is refused. When
+// one is found, the device syncs with it (a full run: pull, merge, push, read back); when none is
+// found, a secret gist is created with this device's data, read back and checked by its write id.
+// Any failure, an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist`
+// deletes every sync gist on GitHub (with its revision history, security review L5) and turns the
+// sync off.
 import {
   GIST_DESCRIPTION,
   createGist,
@@ -39,6 +41,7 @@ import {
   runGistSync,
   type GistSyncOutcome,
 } from './gist-sync';
+import { hasLiveUserData } from './live-user-data';
 import { readLocalSnapshot } from './local-data';
 import { claimNoteRows } from './note-rows';
 import { decideNotes } from './note-vectors';
@@ -153,8 +156,10 @@ async function enableChecked(deps: GistSyncDeps): Promise<GistSyncOutcome> {
     return recordFailure(deps, PUBLIC_FAILURE);
   }
   const current = await readUserData(deps.db);
-  const at = nowIso(deps.clock);
-  await backUpUserData({ ...deps, newId: newIdOf(deps) }, current, { at, pinned: true });
+  if (hasLiveUserData(current)) {
+    const at = nowIso(deps.clock);
+    await backUpUserData({ ...deps, newId: newIdOf(deps) }, current, { at, pinned: true });
+  }
   if (oldest !== undefined) {
     // R3-6: the note rows stay when this is the gist they belong to; another gist clears them.
     await claimNoteRows(deps.db, oldest.id);

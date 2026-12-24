@@ -2,7 +2,8 @@
 // the sync. One secret gist holds the payload, split into files by entity (gist-sync/gist-files.ts).
 // `GET /gists` finds the extension's gists by description and meta file (oldest first, so two
 // devices that each made one agree on the same), `POST /gists` creates one secret, `GET /gists/{id}`
-// reads it, `PATCH /gists/{id}` writes and deletes files, `DELETE /gists/{id}` removes it. Every
+// reads it, `PATCH /gists/{id}` writes and deletes files, `DELETE /gists/{id}` removes it, and
+// `GET /gists/{id}/commits` counts its revisions for the restore screen (D62). Every
 // answer passes Zod. GitHub cuts a large file's `content` (`truncated: true`). Fix round decision:
 // the raw URL is never read (the release CSP allows only the API host, and the writer keeps every
 // file well under the limit), so a cut file is a clean failure of the caller (gist-pull.ts).
@@ -84,6 +85,8 @@ const gistSchema = z
   }));
 
 const gistListSchema = z.array(gistSchema).max(100);
+/** A page of revisions: only how many there are is read. */
+const gistCommitsSchema = z.array(z.unknown()).max(100);
 
 function badId<T>(): Promise<Result<T, GitHubApiError>> {
   return Promise.resolve(err(new GitHubValidationError(['id'])));
@@ -120,6 +123,30 @@ export function deleteGist(client: GitHubClient, id: string): Promise<GitHubResu
   return gistIdSchema.safeParse(id).success
     ? client.getStatus(`/gists/${id}`, [204], { method: 'DELETE' })
     : badId();
+}
+
+/** The page number of a Link URL, or null when it has none. */
+function pageNumber(url: string | undefined): number | null {
+  const page =
+    url !== undefined && URL.canParse(url) ? new URL(url).searchParams.get('page') : null;
+  const value = Number(page ?? Number.NaN);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/**
+ * How many revisions GitHub keeps of the gist: one revision per page, so the last page's number
+ * is the count; without a last page, the one page holds them all. `history` on the gist itself
+ * stops at 30, so it is not used.
+ */
+export async function countGistRevisions(
+  client: GitHubClient,
+  id: string,
+): Promise<Result<number, GitHubApiError>> {
+  if (!gistIdSchema.safeParse(id).success) {
+    return badId();
+  }
+  const page = await client.getJson(`/gists/${id}/commits?per_page=1`, gistCommitsSchema);
+  return page.success ? ok(pageNumber(page.data.links.last) ?? page.data.data.length) : page;
 }
 
 /** Every gist of the viewer with `description` and a file `fileName`, oldest first. */

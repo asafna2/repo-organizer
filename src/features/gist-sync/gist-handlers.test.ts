@@ -24,6 +24,17 @@ const SYNCED: ScheduledOutcome = {
   attempts: 1,
 };
 
+const PROBED = {
+  backup: {
+    gistUrl: 'https://gist.github.com/example-user/abc123',
+    savedAt: at(1),
+    counts: { tags: 3, notes: 1, links: 0, savedRepos: 2, folders: 1 },
+    revisions: 4,
+  },
+  syncOn: false,
+  localEmpty: true,
+};
+
 function control(overrides: Partial<GistControl> = {}): GistControl {
   return {
     runNow: vi.fn(() => Promise.resolve(SYNCED)),
@@ -46,6 +57,7 @@ function control(overrides: Partial<GistControl> = {}): GistControl {
         data: undefined,
       })),
     ),
+    findBackup: vi.fn(() => Promise.resolve({ success: true as const, data: PROBED })),
     ...overrides,
   };
 }
@@ -317,5 +329,42 @@ describe('the Gist sync messages', () => {
     expect(resolved).toEqual({ success: true, data: { remaining: 0 } });
     expect((await db.notes.get(1))?.body).toBe('Edited here');
     expect(again).toEqual({ success: false, error: 'errors.gist.conflictNotFound' });
+  });
+
+  it('finds the backup for the restore screens, and says why when it cannot (D62)', async () => {
+    const found = control();
+    const failing = control({
+      findBackup: vi.fn(() =>
+        Promise.resolve({ success: false as const, error: 'errors.gist.permission' as const }),
+      ),
+    });
+
+    const answer = await ask(router(found), DASHBOARD_SENDER, 'gist/findBackup', {});
+    const refused = await ask(router(failing), DASHBOARD_SENDER, 'gist/findBackup', {});
+    const fromGitHub = await ask(
+      router(found),
+      githubSender('/example-org/tool'),
+      'gist/findBackup',
+      {},
+    );
+
+    expect(answer).toEqual({ success: true, data: PROBED });
+    expect(refused).toEqual({ success: false, error: 'errors.gist.permission' });
+    expect(fromGitHub).toEqual({ success: false, error: 'errors.messaging.forbidden' });
+    expect(found.findBackup).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the found gist’s page only on gist.github.com (security review L4)', async () => {
+    const elsewhere = {
+      ...PROBED,
+      backup: { ...PROBED.backup, gistUrl: 'https://evil.example.test/abc123' },
+    };
+    const found = control({
+      findBackup: vi.fn(() => Promise.resolve({ success: true as const, data: elsewhere })),
+    });
+
+    const answer = await ask(router(found), DASHBOARD_SENDER, 'gist/findBackup', {});
+
+    expect(answer).toMatchObject({ success: true, data: { backup: { gistUrl: null } } });
   });
 });

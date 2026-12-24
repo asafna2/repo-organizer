@@ -20,6 +20,7 @@ import {
 } from './gist-scheduler';
 import { INITIAL_GIST_STATE, saveGistState } from './gist-state-store';
 import type { GistSyncOutcome } from './gist-sync';
+import { SYNCED_ONCE_KEY, readSyncedOnce } from './synced-once';
 
 const testDb = setupTestDb();
 
@@ -219,5 +220,37 @@ describe('the Gist scheduler', () => {
 
     expect(await alarmNames()).toEqual([]);
     expect(await made.runNow()).toEqual({ status: 'off' });
+  });
+});
+
+describe('the synced-once marker (D62)', () => {
+  const failed: GistSyncOutcome = {
+    status: 'failed',
+    error: { code: 'token', messageKey: 'errors.gist.tokenRefused', at: at(0) },
+    disabled: false,
+  };
+
+  it('is set after a run or an enable that synced, and not after a failure', async () => {
+    await turnOn();
+    const failing = scheduler({ sync: () => Promise.resolve(failed) });
+    await failing.made.runNow();
+    expect(await readSyncedOnce()).toBe(false);
+
+    await scheduler().made.runNow();
+    expect(await readSyncedOnce()).toBe(true);
+
+    await fakeBrowser.storage.local.remove(SYNCED_ONCE_KEY);
+    await scheduler({ enable: () => Promise.resolve(SYNCED) }).made.enable();
+    expect(await readSyncedOnce()).toBe(true);
+  });
+
+  it('keeps the outcome of a run when storage refuses the marker', async () => {
+    await turnOn();
+    const broken = {
+      get: () => Promise.reject(new Error('quota')),
+      set: () => Promise.reject(new Error('quota')),
+    };
+
+    expect(await scheduler({ storage: broken }).made.runNow()).toEqual(SYNCED);
   });
 });

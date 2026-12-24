@@ -4,7 +4,7 @@
 // `truncated`; the fix round removed the raw read, so nothing ever fetches its raw URL (the release
 // CSP allows only the API). 401, 403 and 404 come back as typed errors.
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { setupGistServer } from '../../../tests/support/gist-server';
@@ -12,6 +12,7 @@ import { failureOf, successOf, testClient } from '../../../tests/support/github-
 import { GitHubAuthError, GitHubHttpError, GitHubValidationError } from './errors';
 import {
   GIST_DESCRIPTION,
+  countGistRevisions,
   createGist,
   deleteGist,
   findGistByFile,
@@ -127,6 +128,44 @@ describe('a file GitHub cut', () => {
 
     expect(gist.data.files.get(META)?.truncated).toBe(true);
     expect(gists.calls('GET raw')).toBe(0);
+  });
+});
+
+describe('countGistRevisions (D62)', () => {
+  it('reads the number of revisions from the last page of one revision per page', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+    gists.write(id, { [META]: '{"v":2}' });
+    gists.write(id, { [META]: '{"v":3}' });
+    const asked = vi.fn<(url: URL) => void>();
+    server.events.on('request:start', ({ request }) => {
+      asked(new URL(request.url));
+    });
+
+    expect(await successOf(countGistRevisions(testClient(), id))).toBe(3);
+    const url = asked.mock.calls[0]?.[0];
+    expect(url?.pathname).toBe(`/gists/${id}/commits`);
+    expect(url?.searchParams.get('per_page')).toBe('1');
+    expect(gists.calls('GET /gists/:id/commits')).toBe(1);
+    server.events.removeAllListeners();
+  });
+
+  it('counts the answer when there is no last page: a gist never written since it was made', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+
+    expect(await successOf(countGistRevisions(testClient(), id))).toBe(1);
+  });
+
+  it('gives a failure for a missing gist and refuses a bad id without a request', async () => {
+    const gists = setupGistServer();
+
+    const missing = await failureOf(countGistRevisions(testClient(), 'abc123'));
+    const bad = await failureOf(countGistRevisions(testClient(), '../user'));
+
+    expect((missing as GitHubHttpError).status).toBe(404);
+    expect(bad).toBeInstanceOf(GitHubValidationError);
+    expect(gists.calls('GET /gists/:id/commits')).toBe(1);
   });
 });
 

@@ -62,6 +62,8 @@ describe('turning the sync on (code review L6, M5)', () => {
   it('leaves the sync off with the reason kept after an unexpected error', async () => {
     setupGistServer();
     const a = testDevice('device-a');
+    // D62: only a device with user data takes the pinned backup, whose write fails here.
+    await createNoteStore(a.db, { meta: a.deps.meta }).save(1, 'Kept');
     vi.spyOn(a.db.gistBackups, 'put').mockRejectedValue(new Error('disk full'));
 
     const outcome = await enableGistSync(a.deps);

@@ -8,7 +8,7 @@
 //   survive a restart; onInstalled does the same).
 // One run at a time across contexts (the `gist-sync` lock, like the corpus sync's); a run that
 // finds it taken answers `busy`. After every run the alarms follow the state: a run that turned
-// the sync off clears them.
+// the sync off clears them. A run or an enable that synced sets the synced-once marker (D62).
 import { browser } from 'wxt/browser';
 import type { AlarmsApi } from '@/features/corpus/sync-alarms';
 import { createSyncLock, type SyncLock } from '@/features/corpus/sync-lock';
@@ -22,6 +22,7 @@ import { enableGistSync } from './gist-enable';
 import { disableGistSync, runGistSync, type GistSyncOutcome } from './gist-sync';
 import { ALARM_GIST_DEBOUNCE, armGistDebounce } from './gist-debounce';
 import { watchUserData } from './gist-watch';
+import { markSyncedOnce, type FlagStorage } from './synced-once';
 
 export { ALARM_GIST_DEBOUNCE, GIST_DEBOUNCE_MS } from './gist-debounce';
 
@@ -44,6 +45,8 @@ export interface GistSchedulerDeps {
   readonly watch?: (onChange: () => void) => () => void;
   readonly clock?: Clock;
   readonly logger?: Logger;
+  /** Where the synced-once marker goes; `browser.storage.local` by default. */
+  readonly storage?: FlagStorage;
 }
 
 export interface GistScheduler {
@@ -73,6 +76,7 @@ interface Context {
   readonly enable: () => Promise<GistSyncOutcome>;
   readonly clock: Clock;
   readonly log: Logger;
+  readonly storage: FlagStorage;
 }
 
 async function ensureAlarms(ctx: Context): Promise<void> {
@@ -91,19 +95,31 @@ async function ensureAlarms(ctx: Context): Promise<void> {
   }
 }
 
+/** Under the lock, then the alarms follow the state; a success sets the synced-once marker. */
+async function scheduled(
+  ctx: Context,
+  run: () => Promise<GistSyncOutcome>,
+): Promise<ScheduledOutcome> {
+  const outcome = await ctx.lock.runExclusive(run);
+  await ensureAlarms(ctx);
+  if (!outcome.acquired) {
+    return { status: 'busy' };
+  }
+  if (outcome.value.status === 'synced') {
+    await markSyncedOnce(ctx.storage, ctx.log);
+  }
+  return outcome.value;
+}
+
 async function runNow(ctx: Context): Promise<ScheduledOutcome> {
   if (!(await loadGistState(ctx.db)).enabled) {
     return { status: 'off' };
   }
-  const outcome = await ctx.lock.runExclusive(() => ctx.sync());
-  await ensureAlarms(ctx);
-  return outcome.acquired ? outcome.value : { status: 'busy' };
+  return scheduled(ctx, ctx.sync);
 }
 
-async function enable(ctx: Context): Promise<ScheduledOutcome> {
-  const outcome = await ctx.lock.runExclusive(() => ctx.enable());
-  await ensureAlarms(ctx);
-  return outcome.acquired ? outcome.value : { status: 'busy' };
+function enable(ctx: Context): Promise<ScheduledOutcome> {
+  return scheduled(ctx, ctx.enable);
 }
 
 /** Any task under the sync lock, then the alarms follow the state; null when a run holds it. */
@@ -175,6 +191,7 @@ function contextOf(deps: GistSchedulerDeps): Context {
     enable: deps.enable ?? (() => storedGistSync(enableGistSync)),
     clock,
     log: deps.logger ?? sharedLogger,
+    storage: deps.storage ?? browser.storage.local,
   };
 }
 

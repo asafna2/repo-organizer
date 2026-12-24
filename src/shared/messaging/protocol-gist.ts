@@ -1,7 +1,8 @@
 // Phase 8 messages of Gist sync (FR-13, PRD 3.2, 3.7; T8.06, T8.07, T8.05): the state the
 // settings screen shows, enabling (the live check of the user's button, which must carry the
-// acknowledgement of the "a secret gist is not private" warning), disabling, "Sync now", and the
-// conflict copies of notes with their resolution. Extension pages only: a compromised github.com
+// acknowledgement of the "a secret gist is not private" warning), disabling, "Sync now", the
+// conflict copies of notes with their resolution, and the read-only look for the backup of the
+// restore screens (D62). Extension pages only: a compromised github.com
 // renderer must never turn the sync on or read the copies. No message carries the token or the
 // gist's content; errors and states carry i18n keys only.
 import { z } from 'zod';
@@ -130,6 +131,31 @@ export const syncBackupSummarySchema = z.strictObject({
   beforeRestore: z.boolean(),
 });
 
+/** D62: what the restore screens show of the backup gist; counts only, never its content. */
+export const backupProbeSchema = z.strictObject({
+  backup: z
+    .strictObject({
+      /** The gist's page on github.com only (security review L4); null otherwise. */
+      gistUrl: z.string().max(2048).regex(GIST_PAGE).nullable(),
+      savedAt: isoDateTimeSchema,
+      counts: z.strictObject({
+        tags: countSchema,
+        notes: countSchema,
+        links: countSchema,
+        savedRepos: countSchema,
+        folders: countSchema,
+      }),
+      /** Revisions GitHub keeps, the current one included; null when it did not say. */
+      revisions: z.number().int().positive().nullable(),
+    })
+    .nullable(),
+  /** The sync is on on this device. */
+  syncOn: z.boolean(),
+  /** This device holds no user data of its own. */
+  localEmpty: z.boolean(),
+});
+export type BackupProbeView = z.output<typeof backupProbeSchema>;
+
 export const gistMessages = {
   'gist/status': { request: z.strictObject({}), response: withStatus, senders: EXTENSION_PAGES },
   /** The live check: find or create the secret gist, write, read back. Never automatic. */
@@ -190,6 +216,12 @@ export const gistMessages = {
   'gist/restoreBackup': {
     request: z.strictObject({ id: recordIdSchema, confirmed: z.literal(true) }),
     response: withStatus,
+    senders: EXTENSION_PAGES,
+  },
+  /** D62: finds the backup gist with the stored token and says what it holds; writes nothing. */
+  'gist/findBackup': {
+    request: z.strictObject({}),
+    response: backupProbeSchema,
     senders: EXTENSION_PAGES,
   },
 } as const satisfies Readonly<Record<string, MessageDefinition>>;

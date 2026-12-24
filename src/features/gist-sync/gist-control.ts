@@ -1,12 +1,14 @@
 // The controls of the Gist sync messages in the background (gist-handlers.ts), on the scheduler's
 // lock: run now, enable, disable, delete the gist (security review L5) with the stored token, and
-// restore a sync backup (no token needed).
+// restore a sync backup (no token needed). The look for the backup (D62) reads only, so it takes
+// no lock; without a stored token it requests nothing and, unlike a run, leaves the state alone.
 import { getDb } from '@/shared/db/db';
 import type { MessageKey } from '@/shared/i18n/en';
 import { err, ok, type Result } from '@/shared/result';
 import { getSyncMeta } from '@/shared/sync-meta/sync-meta';
 import { systemClock } from '@/shared/time/clock';
 import { browser } from 'wxt/browser';
+import { probeBackup, type BackupProbe } from './backup-probe';
 import { storedGistDeps } from './gist-clients';
 import { deleteSyncGist } from './gist-enable';
 import { restoreSyncBackup, type RestoreDeps } from './gist-restore';
@@ -20,6 +22,15 @@ async function deleteWithToken(): Promise<Result<void, MessageKey>> {
   }
   const deleted = await deleteSyncGist(deps);
   return deleted.success ? ok(undefined) : err(deleted.error.messageKey);
+}
+
+async function findWithToken(): Promise<Result<BackupProbe, MessageKey>> {
+  const deps = await storedGistDeps();
+  if (deps === null) {
+    return err('errors.sync.noToken');
+  }
+  const probed = await probeBackup(deps);
+  return probed.success ? probed : err(probed.error.messageKey);
 }
 
 function restoreDeps(): RestoreDeps {
@@ -41,5 +52,6 @@ export function gistControl(scheduler: GistScheduler): GistControl {
     restoreBackup: async (id) =>
       (await scheduler.exclusive(() => restoreSyncBackup(restoreDeps(), id))) ??
       err('errors.gist.busy'),
+    findBackup: findWithToken,
   };
 }

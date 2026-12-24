@@ -5,7 +5,9 @@ import { server } from '../msw/server';
 
 // An in-memory mock of the Gist endpoints (Phase 8, T8.02, T8.06, T8.10): list, create, read and
 // update of secret gists, with GitHub's truncation of large file contents and the raw file host.
-// Synthetic hosts only: nothing here ever reaches api.github.com or gist.githubusercontent.com.
+// D62: each gist counts its revisions, and `GET /gists/{id}/commits` pages them with a Link
+// header. Synthetic hosts only: nothing here ever reaches api.github.com or
+// gist.githubusercontent.com.
 
 export const TEST_RAW_ORIGIN = 'https://gist.example.test';
 
@@ -16,6 +18,8 @@ interface StoredGist {
   readonly files: ReadonlyMap<string, string>;
   readonly version: number;
   readonly created: number;
+  /** Revisions in GitHub's history: 1 when created, one more for each write. */
+  readonly revisions: number;
 }
 
 export interface GistServerOptions {
@@ -78,6 +82,28 @@ function applyFiles(
   return new Map([...entries, ...written]);
 }
 
+/** One page of a gist's revisions, newest first, with GitHub's Link header past the first page. */
+function commitsPage(gist: StoredGist, url: URL): Response {
+  const perPage = Math.min(Number(url.searchParams.get('per_page') ?? '30') || 30, 100);
+  const page = Math.max(Number(url.searchParams.get('page') ?? '1') || 1, 1);
+  const lastPage = Math.max(Math.ceil(gist.revisions / perPage), 1);
+  const first = (page - 1) * perPage;
+  const shown = Math.max(Math.min(perPage, gist.revisions - first), 0);
+  const commits = Array.from({ length: shown }, (_, index) => ({
+    version: `v${String(gist.revisions - first - index)}`,
+    committed_at: '2026-11-19T09:00:00Z',
+  }));
+  const pageUrl = (n: number) =>
+    `<${TEST_API}/gists/${gist.id}/commits?per_page=${String(perPage)}&page=${String(n)}>`;
+  const link =
+    lastPage === 1
+      ? {}
+      : {
+          link: `${pageUrl(Math.min(page + 1, lastPage))}; rel="next", ${pageUrl(lastPage)}; rel="last"`,
+        };
+  return HttpResponse.json(commits, { headers: link });
+}
+
 export function setupGistServer(options: GistServerOptions = {}): GistServer {
   const truncateAt = options.truncateAt ?? 1024 * 1024;
   const start = options.start ?? Date.parse('2026-11-19T09:00:00Z');
@@ -112,7 +138,7 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
     const id = `${String(next).padStart(4, '0')}abcdef0123456789abcdef0123456`.slice(0, 32);
     next += 1;
     const version = tick();
-    const gist = { id, description, isPublic, files, version, created: version };
+    const gist = { id, description, isPublic, files, version, created: version, revisions: 1 };
     put(gist);
     return gist;
   };
@@ -191,9 +217,22 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
       }
       const body = updateSchema.parse(await request.json());
       patched = [...patched, Object.keys(body.files)];
-      const updated = { ...gist, files: applyFiles(gist.files, body.files), version: tick() };
+      const updated = {
+        ...gist,
+        files: applyFiles(gist.files, body.files),
+        version: tick(),
+        revisions: gist.revisions + 1,
+      };
       put(updated);
       return HttpResponse.json(gistJson(updated, true));
+    }),
+    http.get(`${TEST_API}/gists/:id/commits`, async ({ params, request }) => {
+      await count('GET /gists/:id/commits');
+      const gist = gists.get(String(params.id));
+      if (gist === undefined) {
+        return failed() ?? HttpResponse.json({ message: 'Not Found' }, { status: 404 });
+      }
+      return failed() ?? commitsPage(gist, new URL(request.url));
     }),
     http.get(`${TEST_RAW_ORIGIN}/:user/:id/raw/:version/:name`, async ({ params }) => {
       await count('GET raw');
@@ -218,7 +257,12 @@ export function setupGistServer(options: GistServerOptions = {}): GistServer {
             content === null ? null : { content },
           ]),
         );
-        put({ ...gist, files: applyFiles(gist.files, changes), version: tick() });
+        put({
+          ...gist,
+          files: applyFiles(gist.files, changes),
+          version: tick(),
+          revisions: gist.revisions + 1,
+        });
       }
     },
     remove: (id) => {
