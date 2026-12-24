@@ -80,6 +80,35 @@ describe('useLanding after a restore that stopped halfway', () => {
     });
   });
 
+  it('waits for the Gist state before it tells those records apart for a lost token', async () => {
+    await halfway();
+    const loading: GistStatusState = { ...syncOff, status: null };
+    const { result, rerender } = renderHook(({ gist }) => useLanding('lost', gist), {
+      initialProps: { gist: loading },
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(result.current).toBeNull();
+
+    rerender({ gist: syncOff });
+
+    await waitFor(() => {
+      expect(result.current).toBe('restore');
+    });
+  });
+
+  it('renews a lost token at once when the records are this device’s own', async () => {
+    await getDb().tags.put(tag('t-1', 'React'));
+    const loading: GistStatusState = { ...syncOff, status: null };
+    const { result } = renderHook(() => useLanding('lost', loading));
+
+    await waitFor(() => {
+      expect(result.current).toBe('renew');
+    });
+  });
+
   it('restores from the token step when the token was lost', async () => {
     await halfway();
     const { result } = renderHook(() => useLanding('lost', syncOff));
