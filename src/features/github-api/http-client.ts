@@ -17,6 +17,7 @@ import {
 import { configuredApiBase, resolveApiBase } from './api-base';
 import { readCappedText } from './body-reader';
 import { parseLinkHeader, type LinkRelations } from './link-header';
+import { parseTokenExpiry } from './token-expiry';
 import {
   classifyLimit,
   readRateLimit,
@@ -96,6 +97,8 @@ export interface GitHubResponse<T> {
   readonly rateLimit: RateLimitInfo;
   /** `x-oauth-scopes` of a classic token; null for a fine-grained token, which sends none. */
   readonly oauthScopes: readonly string[] | null;
+  /** When the token expires, as an ISO time; null for a token without an expiry (D62). */
+  readonly tokenExpiresAt: string | null;
 }
 
 export type GitHubResult<T> = Result<GitHubResponse<T>, GitHubApiError>;
@@ -270,6 +273,9 @@ function describeResponse<T>(response: Response, data: T): GitHubResponse<T> {
     nextUrl: links.next ?? null,
     rateLimit: readRateLimit(response.headers),
     oauthScopes: readScopes(response.headers),
+    tokenExpiresAt: parseTokenExpiry(
+      response.headers.get('github-authentication-token-expiration'),
+    ),
   };
 }
 

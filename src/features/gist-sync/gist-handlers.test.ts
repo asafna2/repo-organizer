@@ -24,6 +24,17 @@ const SYNCED: ScheduledOutcome = {
   attempts: 1,
 };
 
+const PROBED = {
+  backup: {
+    gistUrl: 'https://gist.github.com/example-user/abc123',
+    savedAt: at(1),
+    counts: { tags: 3, notes: 1, links: 0, savedRepos: 2, folders: 1, repoTags: 4, followUps: 0 },
+    revisions: 4,
+  },
+  syncOn: false,
+  localEmpty: true,
+};
+
 function control(overrides: Partial<GistControl> = {}): GistControl {
   return {
     runNow: vi.fn(() => Promise.resolve(SYNCED)),
@@ -46,6 +57,8 @@ function control(overrides: Partial<GistControl> = {}): GistControl {
         data: undefined,
       })),
     ),
+    findBackup: vi.fn(() => Promise.resolve({ success: true as const, data: PROBED })),
+    restore: vi.fn(() => Promise.resolve(SYNCED)),
     ...overrides,
   };
 }
@@ -110,7 +123,13 @@ describe('the Gist sync messages', () => {
     const gist = control();
     const app = router(gist);
 
-    for (const type of ['gist/status', 'gist/enable', 'gist/syncNow', 'gist/conflicts']) {
+    for (const type of [
+      'gist/status',
+      'gist/enable',
+      'gist/syncNow',
+      'gist/conflicts',
+      'gist/restore',
+    ]) {
       const payload = type === 'gist/enable' ? { acknowledgedSecretNotPrivate: true } : {};
       expect(await ask(app, githubSender('/example-org/tool'), type, payload)).toEqual({
         success: false,
@@ -118,6 +137,26 @@ describe('the Gist sync messages', () => {
       });
     }
     expect(gist.enable).not.toHaveBeenCalled();
+    expect(gist.restore).not.toHaveBeenCalled();
+  });
+
+  // Review F1: the restore asks no acknowledgement, and takes no field at all.
+  it('restores the backup gist and answers the outcome, a refusal too, with the state', async () => {
+    const refusal = { status: 'refused', reason: 'not-empty' } as const;
+    const gist = control({ restore: vi.fn(() => Promise.resolve(refusal)) });
+    const app = router(gist);
+
+    const answer = await ask(app, DASHBOARD_SENDER, 'gist/restore', {});
+    const extra = await ask(app, DASHBOARD_SENDER, 'gist/restore', {
+      acknowledgedSecretNotPrivate: true,
+    });
+
+    expect(answer).toMatchObject({
+      success: true,
+      data: { outcome: refusal, status: { enabled: false } },
+    });
+    expect(extra).toMatchObject({ success: false });
+    expect(gist.restore).toHaveBeenCalledTimes(1);
   });
 
   it('shows the gist page only on gist.github.com (security review L4)', async () => {
@@ -317,5 +356,42 @@ describe('the Gist sync messages', () => {
     expect(resolved).toEqual({ success: true, data: { remaining: 0 } });
     expect((await db.notes.get(1))?.body).toBe('Edited here');
     expect(again).toEqual({ success: false, error: 'errors.gist.conflictNotFound' });
+  });
+
+  it('finds the backup for the restore screens, and says why when it cannot (D62)', async () => {
+    const found = control();
+    const failing = control({
+      findBackup: vi.fn(() =>
+        Promise.resolve({ success: false as const, error: 'errors.gist.permission' as const }),
+      ),
+    });
+
+    const answer = await ask(router(found), DASHBOARD_SENDER, 'gist/findBackup', {});
+    const refused = await ask(router(failing), DASHBOARD_SENDER, 'gist/findBackup', {});
+    const fromGitHub = await ask(
+      router(found),
+      githubSender('/example-org/tool'),
+      'gist/findBackup',
+      {},
+    );
+
+    expect(answer).toEqual({ success: true, data: PROBED });
+    expect(refused).toEqual({ success: false, error: 'errors.gist.permission' });
+    expect(fromGitHub).toEqual({ success: false, error: 'errors.messaging.forbidden' });
+    expect(found.findBackup).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the found gist’s page only on gist.github.com (security review L4)', async () => {
+    const elsewhere = {
+      ...PROBED,
+      backup: { ...PROBED.backup, gistUrl: 'https://evil.example.test/abc123' },
+    };
+    const found = control({
+      findBackup: vi.fn(() => Promise.resolve({ success: true as const, data: elsewhere })),
+    });
+
+    const answer = await ask(router(found), DASHBOARD_SENDER, 'gist/findBackup', {});
+
+    expect(answer).toMatchObject({ success: true, data: { backup: { gistUrl: null } } });
   });
 });

@@ -102,16 +102,26 @@ function isPrivateItem(item: unknown): boolean {
   return typeof item === 'object' && item !== null && 'private' in item && item.private === true;
 }
 
-/** `GET /user` with an optional `x-oauth-scopes` header (classic tokens only). */
+/**
+ * `GET /user` with an optional `x-oauth-scopes` header (classic tokens only) and an optional
+ * `github-authentication-token-expiration` header, as GitHub writes it (D62).
+ */
 export function userHandler(
   user: JsonBodyType,
-  options: { readonly baseUrl?: string; readonly scopes?: string } = {},
+  options: {
+    readonly baseUrl?: string;
+    readonly scopes?: string;
+    readonly expiresAt?: string;
+  } = {},
 ): HttpHandler {
   return http.get(`${options.baseUrl ?? TEST_API}/user`, () =>
     HttpResponse.json(user, {
       headers: {
         ...rateLimitHeaders(),
         ...(options.scopes === undefined ? {} : { 'x-oauth-scopes': options.scopes }),
+        ...(options.expiresAt === undefined
+          ? {}
+          : { 'github-authentication-token-expiration': options.expiresAt }),
       },
     }),
   );

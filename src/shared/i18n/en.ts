@@ -28,6 +28,7 @@ import { forksEn } from './catalog/forks.en';
 import { popupBootEn } from './catalog/popup-boot.en';
 import { gistSyncEn } from './catalog/gist-sync.en';
 import { gistUiEn } from './catalog/gist-ui.en';
+import { restoreEn } from './catalog/restore.en';
 import type { CatalogShape, MessageCatalog } from './types';
 
 export const en = {
@@ -55,6 +56,7 @@ export const en = {
   ...popupBootEn,
   ...gistSyncEn,
   ...gistUiEn,
+  ...restoreEn,
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

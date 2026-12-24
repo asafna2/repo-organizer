@@ -225,10 +225,12 @@ describe('the head of a repository outside the library', () => {
     expect(await screen.findByRole('textbox', { name: 'Note on this repo' })).toBeTruthy();
     expect(send).toHaveBeenCalledWith('saved/add', { fullName: FULL_NAME });
     expect(onChanged).toHaveBeenCalled();
+    // Hide takes the focus in an effect after the head renders, so a slow runner can see the
+    // new head before the focus moves: wait for both.
     await vi.waitFor(() => {
       expect(headButtons()).toEqual(['Edit in dashboard', 'Hide details', '']);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide details' }));
     });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide details' }));
   });
 
   it('ignores a synthetic click on Save in extension', async () => {

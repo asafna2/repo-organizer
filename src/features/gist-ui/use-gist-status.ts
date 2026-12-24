@@ -19,6 +19,19 @@ export interface GistStatusState {
   readonly refresh: () => void;
 }
 
+/**
+ * Whether the sync keeps the backup: on, with no error since its last success (review round 2
+ * M2: the mass-delete guard and the payload, storage or unexpected errors keep it on but stop
+ * it). Null until the state was read, false when it could not be (the export reminder then
+ * shows, as before review F7).
+ */
+export function gistBackupWorksOf(state: GistStatusState): boolean | null {
+  if (state.status !== null) {
+    return state.status.enabled && state.status.lastError === null;
+  }
+  return state.error === null ? null : false;
+}
+
 /** Calls `onChange` after each write of the sync's state or of the conflict copies. */
 function followWrites(db: RepoOrganizerDb, onChange: () => void): () => void {
   // Re-review N1: the first answer asks again too, so a write that lands between the first ask

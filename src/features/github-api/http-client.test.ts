@@ -168,6 +168,7 @@ describe('createGitHubClient: requests', () => {
           resource: 'core',
         },
         oauthScopes: ['public_repo', 'read:user'],
+        tokenExpiresAt: null,
       },
     });
   });

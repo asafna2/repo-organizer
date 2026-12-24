@@ -296,4 +296,20 @@ describe('OnboardingWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: en['onboarding.sync.open'] }));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
+
+  // Review L6: the second click of a double click finds the save under way.
+  it('saves once on a double click of Continue', async () => {
+    serveAccount([]);
+    const seen = playBackground(defaultAnswers());
+    renderIn('en', <OnboardingWizard onDone={vi.fn()} />);
+    await checkToken(TEST_TOKEN);
+    const next = screen.getByRole('button', { name: en['onboarding.continue'] });
+
+    fireEvent.click(next);
+    fireEvent.click(next);
+
+    await screen.findByRole('heading', { level: 1, name: en['onboarding.sync.title'] });
+    const starts = seen.mock.calls.filter(([message]) => message.type === 'sync/start');
+    expect(starts).toHaveLength(1);
+  });
 });

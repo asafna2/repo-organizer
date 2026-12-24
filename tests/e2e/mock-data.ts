@@ -10,6 +10,11 @@ export interface MockDataset {
   readonly starWrite?: boolean;
   /** T7.25: public repositories of the organization TEAM_OWNER (forks and archived among them). */
   readonly team?: number;
+  /**
+   * D62: `/user` sends the token's expiry in GitHub's format ("2026-12-31 12:00:00 UTC"). Like
+   * GitHub, the mock does not list the header in Access-Control-Expose-Headers.
+   */
+  readonly tokenExpiresAt?: string;
 }
 
 /** T7.25: an organization the user neither stars nor owns, for the owner-page import. */

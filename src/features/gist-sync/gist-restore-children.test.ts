@@ -6,6 +6,7 @@ import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { folder, item, link, meta, tag, tagging } from '../../../tests/support/sync-data';
 import { createFolderStore } from '@/features/folders/folder-store';
+import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
 import { listSyncBackups, restoreSyncBackup } from './gist-restore';
 import { runGistSync, type GistSyncOutcome } from './gist-sync';
@@ -28,6 +29,8 @@ async function pairWithBackup() {
   setupGistServer();
   const a = testDevice('device-a');
   const b = testDevice('device-b');
+  // D62: a device without user data takes no pinned backup; this one has a note to back up.
+  await createNoteStore(a.db, { meta: a.deps.meta }).save(99, 'Before the sync');
   synced(await enableGistSync(a.deps));
   synced(await enableGistSync(b.deps));
   const [pinned] = (await listSyncBackups(a.db)).filter((backup) => backup.pinned);

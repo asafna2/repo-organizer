@@ -3,7 +3,8 @@
 // changed (`derived`) get stamps of this device, as ordinary changes (a repaired folder, an ended
 // duplicate link, a moved tagging), so devices that repaired the same thing converge by last
 // write wins. Then the user data is read again and the plan made against it (local-plan.ts);
-// when it writes anything, a backup of the user data as it was comes first (gist-backups.ts).
+// when it writes anything, a backup of the user data as it was comes first (gist-backups.ts),
+// unless the device holds no user data of its own (D62).
 // Deletes run before puts, tags first, so the `&normalized` index never sees one name twice.
 // Every put passes its store's schema; a follow-up's notification mark after now is written as
 // none (import-follow-ups.ts). The lost note texts are kept as conflict copies, and rows left
@@ -30,6 +31,7 @@ import {
 } from '@/shared/sync-meta/sync-meta';
 import type { Clock } from '@/shared/time/clock';
 import { backUpUserData } from './gist-backups';
+import { hasLiveUserData } from './live-user-data';
 import { newerRecord } from './lww';
 import { PART_SCHEMAS } from './gist-schemas';
 import { readRepoRows } from './local-data';
@@ -244,7 +246,9 @@ export function applyMerged(
     checkStop(current, plan, input);
     const written = planSize(plan);
     if (written > 0) {
-      if (input.backup) {
+      // D62: a device without user data of its own has nothing to back up; restored, such a
+      // backup would end all the sync brings in now.
+      if (input.backup && hasLiveUserData(current)) {
         await backUpUserData(deps, current, { at, pinned: false });
       }
       await writePlan(db, plan, now);

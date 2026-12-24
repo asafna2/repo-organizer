@@ -1,13 +1,21 @@
 // The live check of the enable button (T8.06, decision of 2026-11-19; fix round): a real action of
 // the user, never run on its own. First a pinned backup of the user data as it is (fix round
-// decision 4: rolling backups never push it out). The note rows of an earlier gist are forgotten
-// only when the gist changes (R3-6). Then it looks for the extension's gists by description and meta
-// file and takes the oldest, so two devices that each made one agree on it (code review M7; the
-// count of the others is kept for a notice). A public one is refused. When one is found, the
-// device syncs with it (a full run: pull, merge, push, read back); when none is found, a secret
-// gist is created with this device's data, read back and checked by its write id. Any failure,
-// an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist` deletes every
-// sync gist on GitHub (with its revision history, security review L5) and turns the sync off.
+// decision 4: rolling backups never push it out); none for a device without user data (D62): an
+// empty backup, restored, would end all the sync brought in. The note rows of an earlier gist are
+// forgotten only when the gist changes (R3-6). Then it looks for the extension's gists by
+// description and meta file and takes the oldest, so two devices that each made one agree on it
+// (code review M7; the count of the others is kept for a notice). A public one is refused. When
+// one is found, the device syncs with it (a full run: pull, merge, push, read back); when none is
+// found, a secret gist is created with this device's data, read back and checked by its write id.
+// Any failure, an unexpected one too, leaves the sync off, with the reason kept. `deleteSyncGist`
+// deletes every sync gist on GitHub (with its revision history, security review L5) and turns the
+// sync off. D62, review F1: `restoreFromGist` is the restore's "Restore everything". It refuses
+// while the sync is on, on a device that holds any user-data record (user-records.ts) and on an
+// account without a sync gist; otherwise it joins the oldest sync gist exactly as the enable
+// button joins one. It never creates a gist. Review round 2 M1: the restore names its gist in the
+// restoring marker before it joins (restoring-marker.ts), so a restore whose write to GitHub
+// failed after the records came in may run again over them. A restore or an enable that synced
+// forgets the marker, and so does a restore that stopped before any record came in.
 import {
   GIST_DESCRIPTION,
   createGist,
@@ -39,9 +47,12 @@ import {
   runGistSync,
   type GistSyncOutcome,
 } from './gist-sync';
+import { hasLiveUserData } from './live-user-data';
+import { hasUserRecords } from './user-records';
 import { readLocalSnapshot } from './local-data';
 import { claimNoteRows } from './note-rows';
 import { decideNotes } from './note-vectors';
+import { clearRestoring, markRestoring, readRestoring } from './restoring-marker';
 
 interface Created {
   readonly id: string;
@@ -153,8 +164,10 @@ async function enableChecked(deps: GistSyncDeps): Promise<GistSyncOutcome> {
     return recordFailure(deps, PUBLIC_FAILURE);
   }
   const current = await readUserData(deps.db);
-  const at = nowIso(deps.clock);
-  await backUpUserData({ ...deps, newId: newIdOf(deps) }, current, { at, pinned: true });
+  if (hasLiveUserData(current)) {
+    const at = nowIso(deps.clock);
+    await backUpUserData({ ...deps, newId: newIdOf(deps) }, current, { at, pinned: true });
+  }
   if (oldest !== undefined) {
     // R3-6: the note rows stay when this is the gist they belong to; another gist clears them.
     await claimNoteRows(deps.db, oldest.id);
@@ -164,7 +177,81 @@ async function enableChecked(deps: GistSyncDeps): Promise<GistSyncOutcome> {
 
 export async function enableGistSync(deps: GistSyncDeps): Promise<GistSyncOutcome> {
   try {
-    return await enableChecked(deps);
+    const outcome = await enableChecked(deps);
+    if (outcome.status === 'synced') {
+      // The records here are the sync's now: no restore is left to finish.
+      await clearRestoring();
+    }
+    return outcome;
+  } catch {
+    await turnOff(deps);
+    return recordFailure(deps, UNEXPECTED_FAILURE);
+  }
+}
+
+/**
+ * Why the restore did not run. Nothing was written for any; GitHub was asked nothing for the
+ * first, nor for the second unless a restore that stopped halfway left its records here.
+ */
+export type RestoreRefusal = 'sync-on' | 'not-empty' | 'no-gist';
+
+export type RestoreOutcome =
+  GistSyncOutcome | { readonly status: 'refused'; readonly reason: RestoreRefusal };
+
+const refused = (reason: RestoreRefusal): RestoreOutcome => ({ status: 'refused', reason });
+
+/** Joins the gist with the restoring marker set; it stays only when records came in. */
+async function restoreJoined(
+  deps: GistSyncDeps,
+  found: Gist,
+  others: number,
+): Promise<GistSyncOutcome> {
+  await markRestoring(found.id);
+  await claimNoteRows(deps.db, found.id);
+  const outcome = await joinFound(deps, found, others);
+  if (outcome.status === 'synced' || !(await hasUserRecords(deps.db))) {
+    await clearRestoring();
+  }
+  return outcome;
+}
+
+async function restoreChecked(deps: GistSyncDeps): Promise<RestoreOutcome> {
+  if ((await loadGistState(deps.db)).enabled) {
+    return refused('sync-on');
+  }
+  const hasRecords = await hasUserRecords(deps.db);
+  const restoring = hasRecords ? await readRestoring() : null;
+  if (hasRecords && restoring === null) {
+    return refused('not-empty');
+  }
+  const found = await findSyncGists(deps.client, META_FILE, GIST_DESCRIPTION);
+  if (!found.success) {
+    return recordFailure(deps, apiFailure(found.error));
+  }
+  const [oldest] = found.data;
+  if (oldest === undefined) {
+    return refused('no-gist');
+  }
+  if (oldest.isPublic) {
+    return recordFailure(deps, PUBLIC_FAILURE);
+  }
+  // M1: records that a restore of this very gist saved here before its write to GitHub failed
+  // are no data of this device's own, and the user already chose to turn the backup on: the
+  // retry takes them in. Records with no such restore behind them, or another gist's, stay.
+  if (hasRecords && restoring !== oldest.id) {
+    return refused('not-empty');
+  }
+  return restoreJoined(deps, oldest, found.data.length - 1);
+}
+
+/**
+ * Takes the backup gist in on a device without data. No acknowledgement of the "a secret gist is
+ * not private" warning is asked: this only adopts a gist that exists, which the user made after
+ * that warning, and a device without a single record pushes nothing of its own into it.
+ */
+export async function restoreFromGist(deps: GistSyncDeps): Promise<RestoreOutcome> {
+  try {
+    return await restoreChecked(deps);
   } catch {
     await turnOff(deps);
     return recordFailure(deps, UNEXPECTED_FAILURE);

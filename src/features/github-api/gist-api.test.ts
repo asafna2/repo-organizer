@@ -4,7 +4,7 @@
 // `truncated`; the fix round removed the raw read, so nothing ever fetches its raw URL (the release
 // CSP allows only the API). 401, 403 and 404 come back as typed errors.
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { setupGistServer } from '../../../tests/support/gist-server';
@@ -12,11 +12,15 @@ import { failureOf, successOf, testClient } from '../../../tests/support/github-
 import { GitHubAuthError, GitHubHttpError, GitHubValidationError } from './errors';
 import {
   GIST_DESCRIPTION,
+  GIST_REVISION_PAGES,
+  GIST_SEARCH_PAGES,
+  countGistRevisions,
   createGist,
   deleteGist,
   findGistByFile,
   findSyncGists,
   getGist,
+  listSyncGists,
   updateGist,
 } from './gist-api';
 
@@ -118,6 +122,36 @@ describe('findSyncGists and findGistByFile', () => {
   });
 });
 
+// Review round 2 L5: whether the listing read every page, so "no sync gist" can be told for certain.
+describe('listSyncGists', () => {
+  it('says the listing is complete when GitHub had no page after the last one', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+
+    const listed = await successOf(listSyncGists(testClient(), META, GIST_DESCRIPTION));
+
+    expect(listed.complete).toBe(true);
+    expect(listed.gists.map((gist) => gist.id)).toEqual([id]);
+  });
+
+  it('says it is not when GitHub still had pages past the last one read', async () => {
+    let asked = 0;
+    server.use(
+      http.get(`${TEST_API}/gists`, ({ request }) => {
+        asked += 1;
+        const page = Number(new URL(request.url).searchParams.get('page') ?? '1');
+        const next = `<${TEST_API}/gists?per_page=100&page=${String(page + 1)}>; rel="next"`;
+        return HttpResponse.json([], { headers: { link: next } });
+      }),
+    );
+
+    const listed = await successOf(listSyncGists(testClient(), META, GIST_DESCRIPTION));
+
+    expect(listed).toEqual({ gists: [], complete: false });
+    expect(asked).toBe(GIST_SEARCH_PAGES);
+  });
+});
+
 describe('a file GitHub cut', () => {
   it('comes back marked truncated, with no raw read anywhere (decision of the fix round)', async () => {
     const gists = setupGistServer({ truncateAt: 10 });
@@ -127,6 +161,133 @@ describe('a file GitHub cut', () => {
 
     expect(gist.data.files.get(META)?.truncated).toBe(true);
     expect(gists.calls('GET raw')).toBe(0);
+  });
+});
+
+// D62: GitHub pages a gist's revisions by per_page and page, with rel="next" while more remain and
+// never rel="last" on this route (checked on the live API: a gist of 80 revisions is one page of
+// 80 at per_page=100, with no Link header). The count adds up pages of 100 until one has no next
+// page, reading GIST_REVISION_PAGES at most; past them, or on any page that fails or is malformed,
+// it is unknown (a failure), never a partial count.
+describe('countGistRevisions (D62)', () => {
+  /** The URLs the test asks for, oldest first. */
+  function urls(): () => readonly URL[] {
+    let seen: readonly URL[] = [];
+    const listener = ({ request }: { readonly request: Request }) => {
+      seen = [...seen, new URL(request.url)];
+    };
+    server.events.on('request:start', listener);
+    onTestFinished(() => {
+      server.events.removeListener('request:start', listener);
+    });
+    return () => seen;
+  }
+
+  it('counts one page of 100 that comes without a Link header', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({
+      description: GIST_DESCRIPTION,
+      files: { [META]: '{}' },
+      revisions: 80,
+    });
+    const asked = urls();
+
+    expect(await successOf(countGistRevisions(testClient(), id))).toBe(80);
+    const [url] = asked();
+    expect(url?.pathname).toBe(`/gists/${id}/commits`);
+    expect(url?.searchParams.get('per_page')).toBe('100');
+    expect(gists.calls('GET /gists/:id/commits')).toBe(1);
+  });
+
+  it('adds up the pages, following rel="next" to the page without one', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({
+      description: GIST_DESCRIPTION,
+      files: { [META]: '{}' },
+      revisions: 150,
+    });
+    const asked = urls();
+
+    expect(await successOf(countGistRevisions(testClient(), id))).toBe(150);
+    expect(asked().map((url) => url.searchParams.get('page'))).toEqual([null, '2']);
+  });
+
+  it('counts a gist never written since it was made', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' } });
+
+    expect(await successOf(countGistRevisions(testClient(), id))).toBe(1);
+  });
+
+  it('counts every page up to the cap when the last of them has no next page', async () => {
+    const gists = setupGistServer();
+    const revisions = GIST_REVISION_PAGES * 100;
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' }, revisions });
+
+    expect(await successOf(countGistRevisions(testClient(), id))).toBe(revisions);
+    expect(gists.calls('GET /gists/:id/commits')).toBe(GIST_REVISION_PAGES);
+  });
+
+  it('leaves the count unknown once the cap is reached with a next page still to come', async () => {
+    const gists = setupGistServer();
+    const revisions = GIST_REVISION_PAGES * 100 + 1;
+    const id = gists.seed({ description: GIST_DESCRIPTION, files: { [META]: '{}' }, revisions });
+
+    expect(await failureOf(countGistRevisions(testClient(), id))).toBeInstanceOf(
+      GitHubValidationError,
+    );
+    expect(gists.calls('GET /gists/:id/commits')).toBe(GIST_REVISION_PAGES);
+  });
+
+  it.each([
+    ['a page that is no list', () => HttpResponse.json({ total_count: 3 })],
+    [
+      'a page of more than 100',
+      () =>
+        HttpResponse.json(
+          Array.from({ length: 101 }, (_, index) => ({ version: `v${String(index)}` })),
+        ),
+    ],
+    [
+      'a next page off the API',
+      () =>
+        HttpResponse.json([{ version: 'v2' }], {
+          headers: {
+            link: '<https://elsewhere.example.test/gists/abc123/commits?page=2>; rel="next"',
+          },
+        }),
+    ],
+  ])('leaves the count unknown for %s', async (_case, answer) => {
+    server.use(http.get(`${TEST_API}/gists/abc123/commits`, answer));
+
+    expect(await failureOf(countGistRevisions(testClient(), 'abc123'))).toBeInstanceOf(
+      GitHubValidationError,
+    );
+  });
+
+  it('leaves the count unknown when a later page fails', async () => {
+    const gists = setupGistServer();
+    const id = gists.seed({
+      description: GIST_DESCRIPTION,
+      files: { [META]: '{}' },
+      revisions: 150,
+    });
+    gists.onRequest('GET /gists/:id/commits', (made) => {
+      gists.failWith(made === 2 ? 500 : null);
+    });
+
+    expect(await failureOf(countGistRevisions(testClient(), id))).toBeInstanceOf(GitHubHttpError);
+  });
+
+  it('gives a failure for a missing gist and refuses a bad id without a request', async () => {
+    const gists = setupGistServer();
+
+    const missing = await failureOf(countGistRevisions(testClient(), 'abc123'));
+    const bad = await failureOf(countGistRevisions(testClient(), '../user'));
+
+    expect((missing as GitHubHttpError).status).toBe(404);
+    expect(bad).toBeInstanceOf(GitHubValidationError);
+    expect(gists.calls('GET /gists/:id/commits')).toBe(1);
   });
 });
 

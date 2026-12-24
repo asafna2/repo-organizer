@@ -5,7 +5,6 @@
 // with the page's folder tree in one context (folders/folder-context.tsx). Phase 5 adds the
 // follow-up view at `#/due`, its sidebar entry and the follow-up filter's "now" (T5.07).
 import { useCallback, useEffect, useMemo, type ReactElement, type ReactNode } from 'react';
-import { TokenInvalidBanner } from '@/features/auth/TokenInvalidBanner';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { ExportReminder } from '@/features/export-import/ExportReminder';
 import {
@@ -21,7 +20,9 @@ import { UnsortedQueue } from '@/features/folders/UnsortedQueue';
 import { DueNavEntry } from '@/features/follow-ups/DueNavEntry';
 import { DueView } from '@/features/follow-ups/DueView';
 import { useFollowUpServices } from '@/features/follow-ups/follow-up-services';
+import { gistBackupWorksOf, useGistStatus } from '@/features/gist-ui/use-gist-status';
 import { OwnerHead } from '@/features/owners/OwnerHead';
+import { BackupAlerts } from '@/features/restore/BackupAlerts';
 import { AddRepoByName } from '@/features/saved/AddRepoByName';
 import { isTimedDueFilter } from '@/features/search/due-filter';
 import { languageFacets } from '@/features/search/filters';
@@ -79,11 +80,13 @@ export function liveOptionsOf(sync: SyncStatusState): LiveReposOptions {
   };
 }
 
-/** The banners above the library: a refused token (review L7: straight to the token step), the
- * export reminder (T3.13) and a user data read that failed (Phase 3 UI review M4). */
+/** The banners above the library: a refused token and a backup at risk (D62, renewing the token
+ * or turning the backup on), the export reminder (T3.13, quiet while the Gist sync keeps the data,
+ * review F7) and a user data read that failed (Phase 3 UI review M4). They share the Gist state. */
 function Banners(props: DashboardScreenProps): ReactElement {
   const { sync, now, onNavigate } = props;
   const { t } = useT();
+  const gist = useGistStatus();
   return (
     <>
       {props.userDataFailed === true ? (
@@ -91,14 +94,12 @@ function Banners(props: DashboardScreenProps): ReactElement {
           {t('errors.userData.read')}
         </p>
       ) : null}
-      {sync.authFailed ? (
-        <TokenInvalidBanner
-          onReconnect={() => {
-            onNavigate('/onboarding/token');
-          }}
-        />
-      ) : null}
-      <ExportReminder hasUserData={props.hasUserData ?? false} now={now} />
+      <BackupAlerts sync={sync} gist={gist} now={now} onNavigate={onNavigate} />
+      <ExportReminder
+        hasUserData={props.hasUserData ?? false}
+        gistBackupWorks={gistBackupWorksOf(gist)}
+        now={now}
+      />
     </>
   );
 }

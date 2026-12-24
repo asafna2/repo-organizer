@@ -32,8 +32,24 @@ describe('verifyToken', () => {
 
     expect(await verifyToken(token(), options)).toEqual({
       success: true,
-      data: { login: 'example-user', canReadPrivate: true, canWriteStars: false },
+      data: {
+        login: 'example-user',
+        canReadPrivate: true,
+        canWriteStars: false,
+        expiresAt: null,
+      },
     });
+  });
+
+  it('reads the token expiry that GitHub sends with the user (D62)', async () => {
+    server.use(
+      userHandler(user, { expiresAt: '2026-12-31 12:00:00 UTC' }),
+      userReposHandler(owned),
+    );
+
+    const verified = await verifyToken(token(), options);
+
+    expect(verified.success && verified.data.expiresAt).toBe('2026-12-31T12:00:00.000Z');
   });
 
   it('sends the token as a bearer token and probes one private repository without type', async () => {
@@ -107,7 +123,12 @@ describe('toAuthProfile', () => {
   it('stamps the verification time and leaves Gists and Lists off', () => {
     const now = Date.UTC(2026, 10, 3, 9, 30, 0);
     const profile = toAuthProfile(
-      { login: 'example-user', canReadPrivate: false, canWriteStars: true },
+      {
+        login: 'example-user',
+        canReadPrivate: false,
+        canWriteStars: true,
+        expiresAt: '2026-12-31T12:00:00.000Z',
+      },
       fixedClock(now),
     );
 
@@ -118,7 +139,17 @@ describe('toAuthProfile', () => {
       canWriteStars: true,
       canGists: false,
       canLists: false,
+      expiresAt: '2026-12-31T12:00:00.000Z',
     });
     expect(authProfileSchema.safeParse(profile).success).toBe(true);
+  });
+
+  it('records a token without an expiry as null, not as unknown', () => {
+    const profile = toAuthProfile(
+      { login: 'example-user', canReadPrivate: false, canWriteStars: false, expiresAt: null },
+      fixedClock(0),
+    );
+
+    expect(profile.expiresAt).toBeNull();
   });
 });

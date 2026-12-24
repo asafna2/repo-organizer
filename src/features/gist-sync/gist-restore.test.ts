@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
+import { meta, tag } from '../../../tests/support/sync-data';
 import { createNoteStore } from '@/features/notes/note-store';
 import { enableGistSync } from './gist-enable';
 import { listSyncBackups, restoreSyncBackup } from './gist-restore';
@@ -65,8 +66,8 @@ describe('restoreSyncBackup', () => {
   it('changes nothing for an unknown id or a damaged file', async () => {
     setupGistServer();
     const a = testDevice('device-a');
-    await enableGistSync(a.deps);
     await notes(a).save(1, 'Stays');
+    await enableGistSync(a.deps);
     const [pinned] = await listSyncBackups(a.db);
     await a.db.gistBackups.update(pinned?.id ?? '', { file: { format: 'other' } as never });
 
@@ -97,5 +98,31 @@ describe('pinned backups (re-review N13)', () => {
     const bodies = pinned.map((backup) => backup.file.notes[0]?.body);
 
     expect(bodies).toEqual(['Round 1', 'Round 4', 'Round 5']);
+  });
+});
+
+describe('backups of a device without user data (D62)', () => {
+  it('takes none when the sync is turned on, nor before the first sync fills the device', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    await notes(a).save(1, 'On A');
+    await enableGistSync(a.deps);
+    const b = testDevice('device-b');
+    await b.db.tags.put(tag('t-1', 'Gone', meta(0, 'device-b', true)));
+
+    expect((await enableGistSync(b.deps)).status).toBe('synced');
+
+    expect((await notes(b).get(1))?.body).toBe('On A');
+    expect(await listSyncBackups(b.db)).toEqual([]);
+  });
+
+  it('still takes the pinned backup of a device that has data', async () => {
+    setupGistServer();
+    const a = testDevice('device-a');
+    await a.db.tags.put(tag('t-1', 'Kept', meta(0, 'device-a')));
+
+    await enableGistSync(a.deps);
+
+    expect((await listSyncBackups(a.db)).map((backup) => backup.pinned)).toEqual([true]);
   });
 });

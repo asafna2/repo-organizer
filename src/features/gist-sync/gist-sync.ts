@@ -17,6 +17,7 @@ import { err, ok, type Result } from '@/shared/result';
 import {
   MASS_DELETE_FAILURE,
   RACE_FAILURE,
+  TOKEN_FAILURE,
   UNEXPECTED_FAILURE,
   type SyncFailure,
 } from './gist-errors';
@@ -79,12 +80,24 @@ async function syncLoop(deps: GistSyncDeps, state: GistState): Promise<LoopResul
   return err(RACE_FAILURE);
 }
 
+/** When a failure happened: a refusal of the token, when the run loaded it (review round 2 L4). */
+function failedAt(deps: GistSyncDeps, failure: SyncFailure): string {
+  const { tokenLoadedAt } = deps;
+  return failure.code === TOKEN_FAILURE.code && tokenLoadedAt !== undefined
+    ? new Date(tokenLoadedAt).toISOString()
+    : nowIso(deps.clock);
+}
+
 /** Keeps the failure in the state row; a failure that disables turns the sync off. */
 export async function recordFailure(
   deps: GistSyncDeps,
   failure: SyncFailure,
 ): Promise<GistSyncOutcome> {
-  const error = { code: failure.code, messageKey: failure.messageKey, at: nowIso(deps.clock) };
+  const error = {
+    code: failure.code,
+    messageKey: failure.messageKey,
+    at: failedAt(deps, failure),
+  };
   await updateGistState(deps.db, (state) =>
     failure.disable
       ? { ...state, enabled: false, phase: 'off', gistId: null, htmlUrl: null, lastError: error }

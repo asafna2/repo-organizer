@@ -20,6 +20,8 @@ import {
 } from './gist-scheduler';
 import { INITIAL_GIST_STATE, saveGistState } from './gist-state-store';
 import type { GistSyncOutcome } from './gist-sync';
+import { AUTH_PROFILE_KEY } from '@/features/auth/auth-keys';
+import { SYNCED_ONCE_KEY } from './synced-once';
 
 const testDb = setupTestDb();
 
@@ -219,5 +221,77 @@ describe('the Gist scheduler', () => {
 
     expect(await alarmNames()).toEqual([]);
     expect(await made.runNow()).toEqual({ status: 'off' });
+  });
+});
+
+describe('the synced-once marker (D62)', () => {
+  const failed: GistSyncOutcome = {
+    status: 'failed',
+    error: { code: 'token', messageKey: 'errors.gist.tokenRefused', at: at(0) },
+    disabled: false,
+  };
+  const marker = async () =>
+    (await fakeBrowser.storage.local.get(SYNCED_ONCE_KEY))[SYNCED_ONCE_KEY];
+
+  // Review F5a: it names the profile's login at the time of the synced outcome.
+  it('is set after a run or an enable that synced, and not after a failure', async () => {
+    await turnOn();
+    await fakeBrowser.storage.local.set({ [AUTH_PROFILE_KEY]: { login: 'example-user' } });
+    const failing = scheduler({ sync: () => Promise.resolve(failed) });
+    await failing.made.runNow();
+    expect(await marker()).toBeUndefined();
+
+    await scheduler().made.runNow();
+    expect(await marker()).toEqual({ login: 'example-user' });
+
+    await fakeBrowser.storage.local.remove(SYNCED_ONCE_KEY);
+    await scheduler({ enable: () => Promise.resolve(SYNCED) }).made.enable();
+    expect(await marker()).toEqual({ login: 'example-user' });
+  });
+
+  // Review F1: the restore of the backup gist goes through the same lock and sets the marker.
+  it('restores under the lock, sets the marker when it synced, and passes a refusal on', async () => {
+    await fakeBrowser.storage.local.set({ [AUTH_PROFILE_KEY]: { login: 'example-user' } });
+    const refusal = { status: 'refused', reason: 'not-empty' } as const;
+
+    expect(await scheduler({ restore: () => Promise.resolve(refusal) }).made.restore()).toEqual(
+      refusal,
+    );
+    expect(await marker()).toBeUndefined();
+    expect(await scheduler({ restore: () => Promise.resolve(SYNCED) }).made.restore()).toEqual(
+      SYNCED,
+    );
+    expect(await marker()).toEqual({ login: 'example-user' });
+    expect(await alarmNames()).toEqual([]);
+  });
+
+  it('answers busy to a restore while a run holds the lock', async () => {
+    await turnOn();
+    let release: () => void = () => undefined;
+    const slow = vi.fn(
+      () =>
+        new Promise<GistSyncOutcome>((resolve) => {
+          release = () => resolve(SYNCED);
+        }),
+    );
+    const restore = vi.fn(() => Promise.resolve(SYNCED));
+    const { made } = scheduler({ sync: slow, restore });
+
+    const first = made.runNow();
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    const second = await made.restore();
+    release();
+
+    expect(second).toEqual({ status: 'busy' });
+    expect(restore).not.toHaveBeenCalled();
+    expect(await first).toEqual(SYNCED);
+  });
+
+  it('keeps the outcome of a run when storage refuses the marker', async () => {
+    await turnOn();
+    const refuse = () => Promise.reject(new Error('quota'));
+    const broken = { get: refuse, set: refuse, remove: refuse };
+
+    expect(await scheduler({ storage: broken }).made.runNow()).toEqual(SYNCED);
   });
 });

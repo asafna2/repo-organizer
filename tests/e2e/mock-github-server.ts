@@ -1,8 +1,10 @@
 // T2.17 (A3): a local stand-in for api.github.com with synthetic data, for the E2E build, which
 // points WXT_GITHUB_API_BASE here (scripts/build-mode.ts). It answers the endpoints Phase 2 uses
 // with Link pagination and rate limit headers, refuses any other token with 401, and sends
-// permissive CORS headers, so the extension needs no extra host permission. Synthetic owners
-// only (example-user, example-org); the fake token has no real token prefix.
+// permissive CORS headers. D62: the Gist endpoints too (mock-gists.ts), and the token's expiry on
+// `/user`, which GitHub does not expose to CORS: the extension reads it by its host permission,
+// as it does on api.github.com (the e2e build adds the mock's origin, wxt.config.ts). Synthetic
+// owners only (example-user, example-org); the fake token has no real token prefix.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { E2E_API_BASE } from '../../scripts/build-mode.ts';
 import {
@@ -15,6 +17,7 @@ import {
   teamRepoJson,
   type MockDataset,
 } from './mock-data';
+import { createMockGists, type GistReply, type MockGists } from './mock-gists';
 
 export { SAVABLE_REPOS, ownedRepoJson, starredItemJson, type MockDataset } from './mock-data';
 
@@ -26,6 +29,10 @@ export interface MockGitHub {
   readonly requests: () => readonly string[];
   /** T7.25: the repositories a PUT starred that the dataset does not star, lower case. */
   readonly starsAdded: () => readonly string[];
+  /** D62: how many gists the mock holds now. */
+  readonly gistCount: () => number;
+  /** D62: the revisions of each gist the mock holds, oldest gist first. */
+  readonly gistRevisions: () => readonly number[];
   readonly close: () => Promise<void>;
 }
 
@@ -33,8 +40,8 @@ const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   // Phase 3: POST for GraphQL (saved repositories, T3.24, T3.26) and PUT for a star (T3.25).
   // Phase 6: DELETE for a bulk unstar (T6.11); T7.25: DELETE also for the unstar of an owner
-  // import's undo.
-  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  // import's undo. D62: PATCH for a gist write.
+  'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
   'access-control-allow-headers':
     'Authorization, Accept, Content-Type, X-GitHub-Api-Version, If-None-Match',
   'access-control-allow-private-network': 'true',
@@ -61,20 +68,32 @@ function send(response: ServerResponse, status: number, body: unknown, headers =
   response.end(body === null ? undefined : JSON.stringify(body));
 }
 
-function linkHeader(url: URL, page: number, last: number): Record<string, string> {
+/** GitHub's Link of a page; some routes (a gist's commits) give no rel="last". */
+function linkHeader(
+  url: URL,
+  page: number,
+  last: number,
+  withLast: boolean,
+): Record<string, string> {
   const at = (target: number) => {
     const params = new URLSearchParams(url.searchParams);
     params.set('page', String(target));
     return `${E2E_API_BASE}${url.pathname}?${params.toString()}`;
   };
   const links = [
-    ...(page < last ? [`<${at(page + 1)}>; rel="next"`, `<${at(last)}>; rel="last"`] : []),
+    ...(page < last ? [`<${at(page + 1)}>; rel="next"`] : []),
+    ...(page < last && withLast ? [`<${at(last)}>; rel="last"`] : []),
     ...(page > 1 ? [`<${at(1)}>; rel="first"`, `<${at(page - 1)}>; rel="prev"`] : []),
   ];
   return links.length === 0 ? {} : { link: links.join(', ') };
 }
 
-function sendPage(response: ServerResponse, url: URL, items: readonly unknown[]): void {
+function sendPage(
+  response: ServerResponse,
+  url: URL,
+  items: readonly unknown[],
+  withLast = true,
+): void {
   const perPage = Math.min(100, Number(url.searchParams.get('per_page') ?? '30'));
   const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
   const last = Math.max(1, Math.ceil(items.length / perPage));
@@ -82,7 +101,7 @@ function sendPage(response: ServerResponse, url: URL, items: readonly unknown[])
     response,
     200,
     items.slice((page - 1) * perPage, page * perPage),
-    linkHeader(url, page, last),
+    linkHeader(url, page, last, withLast),
   );
 }
 
@@ -205,7 +224,11 @@ function route(dataset: MockDataset, request: RouteRequest, response: ServerResp
   const path = url.pathname;
   if (path === '/user') {
     const scopes = dataset.starWrite === true ? { 'x-oauth-scopes': 'public_repo' } : {};
-    send(response, 200, { login: 'example-user', id: 501 }, scopes);
+    const expiry =
+      dataset.tokenExpiresAt === undefined
+        ? {}
+        : { 'github-authentication-token-expiration': dataset.tokenExpiresAt };
+    send(response, 200, { login: 'example-user', id: 501 }, { ...scopes, ...expiry });
   } else if (path === '/rate_limit') {
     send(response, 200, rateLimitJson());
   } else if (path === '/user/repos') {
@@ -279,20 +302,38 @@ function teamRoute(dataset: MockDataset, url: URL, response: ServerResponse): bo
   return false;
 }
 
-function handler(dataset: MockDataset, stars: StarState, seen: (line: string) => void) {
+function sendGist(response: ServerResponse, url: URL, reply: GistReply): void {
+  if ('page' in reply) {
+    sendPage(response, url, reply.page, reply.withoutLast !== true);
+  } else {
+    send(response, reply.status, reply.body);
+  }
+}
+
+interface MockState {
+  readonly stars: StarState;
+  readonly gists: MockGists;
+}
+
+function handler(dataset: MockDataset, state: MockState, seen: (line: string) => void) {
   return (request: IncomingMessage, response: ServerResponse): void => {
     const url = new URL(request.url ?? '/', E2E_API_BASE);
-    seen(`${request.method ?? 'GET'} ${url.pathname}`);
-    if (request.method === 'OPTIONS') {
+    const method = request.method ?? 'GET';
+    seen(`${method} ${url.pathname}`);
+    if (method === 'OPTIONS') {
       send(response, 204, null);
     } else if (request.headers.authorization !== `Bearer ${MOCK_TOKEN}`) {
       send(response, 401, { message: 'Bad credentials' });
-    } else if (request.method === 'POST' && url.pathname === '/graphql') {
+    } else if (method === 'POST' && url.pathname === '/graphql') {
       void readBody(request).then((body) => {
         send(response, 200, graphqlAnswer(body));
       });
+    } else if (state.gists.handles(url.pathname)) {
+      void readBody(request).then((body) => {
+        sendGist(response, url, state.gists.answer(method, url.pathname, body));
+      });
     } else {
-      route(dataset, { url, method: request.method ?? 'GET', stars }, response);
+      route(dataset, { url, method, stars: state.stars }, response);
     }
   };
 }
@@ -311,8 +352,9 @@ function listen(server: Server): Promise<void> {
 export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub> {
   let lines: readonly string[] = [];
   const stars = createStarState(dataset);
+  const gists = createMockGists();
   const server = createServer(
-    handler(dataset, stars, (line) => {
+    handler(dataset, { stars, gists }, (line) => {
       lines = [...lines, line];
     }),
   );
@@ -321,6 +363,8 @@ export async function startMockGitHub(dataset: MockDataset): Promise<MockGitHub>
     origin: E2E_API_BASE,
     requests: () => lines,
     starsAdded: () => stars.added().map((star) => star.key),
+    gistCount: () => gists.count(),
+    gistRevisions: () => gists.revisions(),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

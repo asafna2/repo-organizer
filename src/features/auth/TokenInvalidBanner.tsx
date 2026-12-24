@@ -1,5 +1,6 @@
 // T2.15, PRD 3.5: after GitHub answered 401, syncing stops and the local data stays; the banner
-// says so and leads to the token step of onboarding to connect a new token.
+// says so and leads to connecting a token again: renewing it (D62, the library's backup alerts
+// show it while the Gist sync is off).
 import type { ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 

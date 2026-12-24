@@ -6,6 +6,8 @@ import type { MessageCatalog } from '../types';
 export const gistSyncEn = {
   'errors.gist.permission':
     'The token cannot use Gists. Give it the account permission "Gists: Read and write", then turn Gist sync on again. Sync is off.',
+  'errors.gist.tokenRefused':
+    'GitHub no longer accepts the token. Once the token is renewed, sync goes on by itself. Nothing was changed on this device.',
   'errors.gist.deleted':
     'The sync gist is no longer on GitHub. Sync is off; turning it on again makes a new one.',
   'errors.gist.public':

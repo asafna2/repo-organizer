@@ -2,7 +2,8 @@
 // user's existing fine-grained token, which now has "Gists: Read and write"; no separate slot).
 // The REST client reads gist answers up to GIST_MAX_BODY_BYTES and only ever reaches the API base:
 // the raw file host is never contacted (fix round decision 1). Without a stored token nothing is
-// requested, and the state says so.
+// requested, and the state says so. Review round 2 L4: the deps carry when the token was loaded,
+// so GitHub's refusal of it dates from then.
 import { browser } from 'wxt/browser';
 import { createTokenStore } from '@/features/auth/token-store';
 import { GIST_MAX_BODY_BYTES } from '@/features/github-api/gist-api';
@@ -16,6 +17,7 @@ import type { GistSyncOutcome } from './gist-sync';
 
 /** The sync's dependencies with the stored token, or null when none is stored. */
 export async function storedGistDeps(): Promise<GistSyncDeps | null> {
+  const tokenLoadedAt = systemClock.now();
   const token = await createTokenStore().loadToken();
   if (!token.success || token.data === null) {
     return null;
@@ -26,6 +28,7 @@ export async function storedGistDeps(): Promise<GistSyncDeps | null> {
     meta: getSyncMeta(),
     clock: systemClock,
     appVersion: browser.runtime.getManifest().version,
+    tokenLoadedAt,
   };
 }
 
@@ -44,10 +47,10 @@ export async function noTokenOutcome(): Promise<GistSyncOutcome> {
   return { status: 'failed', error, disabled: false };
 }
 
-/** One sync with the stored token. */
-export async function storedGistSync(
-  run: (deps: GistSyncDeps) => Promise<GistSyncOutcome>,
-): Promise<GistSyncOutcome> {
+/** One sync (or a restore of the backup gist, D62) with the stored token. */
+export async function storedGistSync<T>(
+  run: (deps: GistSyncDeps) => Promise<T>,
+): Promise<T | GistSyncOutcome> {
   const deps = await storedGistDeps();
   return deps === null ? noTokenOutcome() : run(deps);
 }

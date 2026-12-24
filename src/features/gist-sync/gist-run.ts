@@ -37,6 +37,11 @@ export interface GistSyncDeps {
   readonly appVersion: string;
   readonly newId?: () => string;
   readonly logger?: Logger;
+  /**
+   * When the run loaded its token (epoch ms; review round 2 L4). GitHub's refusal is of that
+   * token, so the failure dates from then: a token saved while the run was under way is newer.
+   */
+  readonly tokenLoadedAt?: number;
 }
 
 export interface AttemptSummary {

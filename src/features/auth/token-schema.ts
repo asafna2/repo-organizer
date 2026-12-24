@@ -46,7 +46,11 @@ export const obfuscatedTokenSchema = z
   .readonly();
 export type ObfuscatedToken = z.output<typeof obfuscatedTokenSchema>;
 
-/** `auth.profile`: what verification found. Gists (P8) and Lists (P4, P9) are checked later. */
+/**
+ * `auth.profile`: what verification found. Gists (P8) and Lists (P4, P9) are checked later.
+ * `expiresAt` (D62): null for a token without an expiry; absent in a profile saved before it was
+ * read, which the library asks GitHub for once.
+ */
 export const authProfileSchema = z
   .object({
     login: z.string().min(1).max(100),
@@ -55,6 +59,7 @@ export const authProfileSchema = z
     canWriteStars: z.boolean(),
     canGists: z.boolean().default(false),
     canLists: z.boolean().default(false),
+    expiresAt: z.iso.datetime().nullable().optional(),
   })
   .readonly();
 export type AuthProfile = z.output<typeof authProfileSchema>;

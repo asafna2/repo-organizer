@@ -96,6 +96,8 @@ describe('what a restore ends (round 3 review M3-2)', () => {
     setupGistServer();
     const a = testDevice('device-a');
     const b = testDevice('device-b');
+    // D62: a device without user data takes no pinned backup; this one has a note to back up.
+    await notes(a).save(99, 'Before the sync');
     synced(await enableGistSync(a.deps));
     synced(await enableGistSync(b.deps));
     const [pinned] = (await listSyncBackups(a.db)).filter((backup) => backup.pinned);
