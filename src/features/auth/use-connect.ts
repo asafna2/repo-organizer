@@ -2,8 +2,9 @@
 // and starts the full sync. D62, R8: when the caller takes a backup, it then looks for one this
 // new device could restore whole (`gist/findBackup`); `searching` holds while it looks. No backup,
 // or a look that failed, goes on to the first sync exactly as before. Review F3: a Gist sync that
-// is on runs at once with the new token (resume-gist-sync.ts).
-import { useState } from 'react';
+// is on runs at once with the new token (resume-gist-sync.ts). Review L6: a click while a save is
+// under way does nothing, so a double click saves once; a failed save can be tried again.
+import { useRef, useState } from 'react';
 import { resumeGistSync } from '@/features/gist-ui/resume-gist-sync';
 import { findRestorableBackup, type FoundBackupView } from '@/features/restore/restore-offer';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -23,9 +24,12 @@ export function useConnect(
 ): Connect {
   const [saveError, setSaveError] = useState<MessageKey | null>(null);
   const [searching, setSearching] = useState(false);
+  const inFlight = useRef(false);
   const connect = async (): Promise<void> => {
+    inFlight.current = true;
     const connected = await check.connect();
     if (!connected.success) {
+      inFlight.current = false;
       setSaveError(connected.error);
       return;
     }
@@ -47,7 +51,9 @@ export function useConnect(
     saveError,
     searching,
     start: () => {
-      void connect();
+      if (!inFlight.current) {
+        void connect();
+      }
     },
   };
 }

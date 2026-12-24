@@ -161,7 +161,25 @@ describe('RestoreWizard: step 1, the token', () => {
     expect(JSON.stringify(stored)).not.toContain(TEST_TOKEN);
     expect(seen).toHaveBeenCalledWith({ type: 'sync/start', payload: { mode: 'full' } });
     expect(stepStates(he['restore.steps'])).toEqual([null, 'step', null]);
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    });
+  });
+
+  // Review L6: the second click of a double click finds the save under way.
+  it('saves once on a double click of the button', async () => {
+    serveAccount();
+    const seen = background(new Promise(() => undefined));
+    renderIn('he', <RestoreWizard onOpenSettings={vi.fn()} onDone={vi.fn()} />);
+    await verifyToken();
+    const next = screen.getByRole('button', { name: he['restore.token.continue'] });
+
+    fireEvent.click(next);
+    fireEvent.click(next);
+
+    await screen.findByRole('heading', { level: 1, name: he['restore.backup.searching'] });
+    const starts = seen.mock.calls.filter(([message]) => message.type === 'sync/start');
+    expect(starts).toHaveLength(1);
   });
 
   it('reports a token that could not be saved and stays on the step', async () => {
@@ -189,7 +207,9 @@ describe('RestoreWizard: from the backup to the end', () => {
     fireEvent.click(await screen.findByRole('button', { name: he['restore.backup.restore'] }));
 
     const done = await screen.findByRole('heading', { level: 1, name: he['restore.done.title'] });
-    expect(document.activeElement).toBe(done);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(done);
+    });
     expect(stepStates(he['restore.steps'])).toEqual([null, null, 'step']);
     expect(plain(document.body.textContent)).toContain(
       'חזרו מהגיבוי: 24 תגים, 26 הערות, 16 קישורים, 68 ריפוזיטוריז שמורים, תיקייה אחת.',

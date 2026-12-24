@@ -1,8 +1,9 @@
 // D62, R6 (Alerts.dc.html item 4): how to give the token the Gists permission on GitHub's token
 // page: edit the token, add Gists on the Account tab, Read and write, Update. The block stands in
 // step 2 when the token could not read the backup (its heading is then the step's h1) or could
-// not use it on restoring (an h2 below the buttons). "Check again" looks for the backup anew with
-// the same stored token, since editing a fine-grained token keeps its value.
+// not use it on restoring (an h2 below the buttons, which takes the focus, review L7). "Check
+// again" looks for the backup anew with the same stored token, since editing a fine-grained token
+// keeps its value.
 import { useId, type ReactElement } from 'react';
 import { PRIMARY } from '@/features/auth/onboarding-style';
 import { RichMessage } from '@/shared/i18n/RichMessage';
@@ -50,11 +51,7 @@ export function PermissionHelp({ level, onRetry }: PermissionHelpProps): ReactEl
   return (
     <section role="alert" aria-labelledby={id} className={`${CARD} gap-3`}>
       <div className="flex flex-col gap-1">
-        <Heading
-          id={id}
-          tabIndex={level === 1 ? -1 : undefined}
-          className="text-[19px] font-extrabold text-danger"
-        >
+        <Heading id={id} tabIndex={-1} className="text-[19px] font-extrabold text-danger">
           {t('restore.permission.title')}
         </Heading>
         <p>

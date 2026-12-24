@@ -2,8 +2,10 @@
 // does, "Restore everything" (Restoring… while the background takes the gist in) and "Continue
 // without restoring", with where the backup can still be restored later. A failed restore stays
 // here: the permission help when the token cannot use the gist, else the message in an alert,
-// and the restore button can be pressed again. A refusal (review F1) goes to its own view.
-import type { ReactElement } from 'react';
+// and the restore button can be pressed again. A refusal (review F1) goes to its own view. Review
+// L5: going on without the backup waits for the restore under way; L7: a failure takes the focus
+// (the help's heading, or the alert), since the restore button only changed its label back.
+import { useEffect, useRef, type ReactElement, type RefObject } from 'react';
 import { INTRO, PRIMARY, SECONDARY, TITLE } from '@/features/auth/onboarding-style';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
@@ -35,10 +37,28 @@ function RestoreFailure(props: {
     return <PermissionHelp level={2} onRetry={props.onRetry} />;
   }
   return (
-    <p role="alert" className="font-bold text-danger">
+    <p role="alert" tabIndex={-1} className="font-bold text-danger">
       {t(props.error)}
     </p>
   );
+}
+
+/** Moves the focus to the failure of a restore that just ended. */
+function useFocusFailure(
+  running: boolean,
+  error: MessageKey | null,
+  box: RefObject<HTMLDivElement | null>,
+): void {
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running && error !== null) {
+      const target =
+        box.current?.querySelector<HTMLElement>('h2') ??
+        box.current?.querySelector<HTMLElement>('[role="alert"]');
+      target?.focus();
+    }
+    wasRunning.current = running;
+  }, [running, error, box]);
 }
 
 function WhatHappens(): ReactElement {
@@ -65,6 +85,8 @@ export function BackupFound({
   const run = useRestoreRun(() => {
     onRestored(backup.counts);
   }, onRefused);
+  const failure = useRef<HTMLDivElement>(null);
+  useFocusFailure(run.running, run.error, failure);
   return (
     <>
       <div className="flex flex-col gap-2.5">
@@ -80,7 +102,12 @@ export function BackupFound({
           <button type="button" disabled={run.running} onClick={run.restore} className={PRIMARY}>
             {t(run.running ? 'restore.backup.restoring' : 'restore.backup.restore')}
           </button>
-          <button type="button" onClick={onSkip} className={SECONDARY}>
+          <button
+            type="button"
+            disabled={run.running}
+            onClick={onSkip}
+            className={`${SECONDARY} disabled:cursor-not-allowed disabled:opacity-50`}
+          >
             {t('restore.backup.skip')}
           </button>
         </div>
@@ -88,7 +115,9 @@ export function BackupFound({
           {t('restore.backup.skipHint', { section: t('gistUi.title') })}
         </p>
       </div>
-      <RestoreFailure error={run.error} onRetry={onRetry} />
+      <div ref={failure} className="contents">
+        <RestoreFailure error={run.error} onRetry={onRetry} />
+      </div>
     </>
   );
 }

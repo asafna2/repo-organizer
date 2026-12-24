@@ -185,6 +185,10 @@ describe('BackupStep: restoring', () => {
       name: he['restore.backup.restoring'],
     });
     expect(running.disabled).toBe(true);
+    // Review L5: going on without the backup waits for the restore under way.
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: he['restore.backup.skip'] }).disabled,
+    ).toBe(true);
     expect(sentOf(seen, 'gist/restore')).toEqual([[{ type: 'gist/restore', payload: {} }]]);
     expect(sentOf(seen, 'gist/enable')).toEqual([]);
     await act(async () => {
@@ -203,9 +207,12 @@ describe('BackupStep: restoring', () => {
     fireEvent.click(await screen.findByRole('button', { name: he['restore.backup.restore'] }));
 
     const help = await screen.findByRole('alert');
-    expect(within(help).getByRole('heading', { level: 2 }).textContent).toBe(
-      he['restore.permission.title'],
-    );
+    const title = within(help).getByRole('heading', { level: 2 });
+    expect(title.textContent).toBe(he['restore.permission.title']);
+    // Review L7: the focus goes to the help, since the restore button's label changed back.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(title);
+    });
     expect(
       within(help)
         .getAllByRole('listitem')
@@ -243,7 +250,11 @@ describe('BackupStep: restoring', () => {
     renderStep();
     fireEvent.click(await screen.findByRole('button', { name: he['restore.backup.restore'] }));
 
-    expect((await screen.findByRole('alert')).textContent).toBe(he[key]);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(he[key]);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(alert);
+    });
     const again = screen.getByRole<HTMLButtonElement>('button', {
       name: he['restore.backup.restore'],
     });
