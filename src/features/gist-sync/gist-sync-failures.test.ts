@@ -1,8 +1,8 @@
 // T8.06 (PRD 3.7, decision of 2026-11-19): a failed sync never harms the local database. A gist
-// deleted on GitHub, or a token without the Gists permission (401, 403, 404), turns the sync off
-// with a clear message; a network failure or a server error leaves it on for the next try; a gist
-// written by a newer version is never written over. Both sides editing one note keep the losing
-// text as a conflict copy, and a tree repair is kept for a one-time notice.
+// deleted on GitHub, or a token without the Gists permission (403, 404), turns the sync off with a
+// clear message; a token GitHub refuses (401, D62), a network failure or a server error leaves it
+// on for the next try; a gist written by a newer version is never written over. Both sides editing
+// one note keep the losing text as a conflict copy, and a tree repair is kept for a one-time notice.
 import { describe, expect, it, vi } from 'vitest';
 import { setupGistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
@@ -48,13 +48,42 @@ describe('a sync that cannot go on', () => {
     expect((await notes(a).get(1))?.body).toBe('Keep me');
   });
 
-  it.each([401, 403])('turns off and asks for the Gists permission on %i', async (status) => {
+  it('turns off and asks for the Gists permission on 403', async () => {
     const { server, a } = await enabledDevice();
-    server.failWith(status);
+    server.failWith(403);
 
     const outcome = failure(await runGistSync(a.deps));
 
     expect(outcome.error.messageKey).toBe('errors.gist.permission');
+    expect((await loadGistState(a.db)).enabled).toBe(false);
+  });
+
+  it('stays on when GitHub refuses the token (401), so a renewed token resumes it (D62)', async () => {
+    const { server, a } = await enabledDevice();
+    server.failWith(401);
+
+    const outcome = failure(await runGistSync(a.deps));
+    const state = await loadGistState(a.db);
+
+    expect(outcome.error).toMatchObject({ code: 'token', messageKey: 'errors.gist.tokenRefused' });
+    expect(outcome.disabled).toBe(false);
+    expect(state).toMatchObject({ enabled: true, phase: 'error' });
+    expect(state.lastError?.code).toBe('token');
+    expect(state.gistId).not.toBeNull();
+
+    server.failWith(null);
+    expect((await runGistSync(a.deps)).status).toBe('synced');
+  });
+
+  it('never turns on, and makes no gist, when GitHub refuses the token', async () => {
+    const server = setupGistServer();
+    const a = testDevice('device-a');
+    server.failWith(401);
+
+    const outcome = failure(await enableGistSync(a.deps));
+
+    expect(outcome.error.messageKey).toBe('errors.gist.tokenRefused');
+    expect(server.calls('POST /gists')).toBe(0);
     expect((await loadGistState(a.db)).enabled).toBe(false);
   });
 

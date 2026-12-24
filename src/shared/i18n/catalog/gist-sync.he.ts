@@ -5,6 +5,8 @@ import type { gistSyncEn } from './gist-sync.en';
 export const gistSyncHe: CatalogShape<typeof gistSyncEn> = {
   'errors.gist.permission':
     'הטוקן לא יכול להשתמש ב-Gists. צריך לתת לו את הרשאת החשבון "Gists: Read and write", ואז להפעיל שוב את הסנכרון. הסנכרון כבוי.',
+  'errors.gist.tokenRefused':
+    'GitHub כבר לא מקבל את הטוקן. אחרי שמחדשים את הטוקן, הסנכרון ממשיך לבד. שום דבר לא השתנה במחשב הזה.',
   'errors.gist.deleted':
     'ה-Gist של הסנכרון כבר לא נמצא ב-GitHub. הסנכרון כבוי; הפעלה מחדש יוצרת Gist חדש.',
   'errors.gist.public':
