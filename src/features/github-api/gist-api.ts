@@ -135,8 +135,9 @@ function pageNumber(url: string | undefined): number | null {
 
 /**
  * How many revisions GitHub keeps of the gist: one revision per page, so the last page's number
- * is the count; without a last page, the one page holds them all. `history` on the gist itself
- * stops at 30, so it is not used.
+ * is the count; without a next page, the one page holds them all. A next page without a usable
+ * last one says nothing of the count, so it is a failure (review F5d), never one page's worth.
+ * `history` on the gist itself stops at 30, so it is not used.
  */
 export async function countGistRevisions(
   client: GitHubClient,
@@ -146,7 +147,15 @@ export async function countGistRevisions(
     return badId();
   }
   const page = await client.getJson(`/gists/${id}/commits?per_page=1`, gistCommitsSchema);
-  return page.success ? ok(pageNumber(page.data.links.last) ?? page.data.data.length) : page;
+  if (!page.success) {
+    return page;
+  }
+  const { links, data } = page.data;
+  const last = pageNumber(links.last);
+  if (last !== null) {
+    return ok(last);
+  }
+  return links.next === undefined ? ok(data.length) : err(new GitHubValidationError(['link']));
 }
 
 /** Every gist of the viewer with `description` and a file `fileName`, oldest first. */

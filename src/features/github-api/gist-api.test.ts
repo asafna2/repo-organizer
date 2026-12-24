@@ -157,6 +157,25 @@ describe('countGistRevisions (D62)', () => {
     expect(await successOf(countGistRevisions(testClient(), id))).toBe(1);
   });
 
+  // Review F5d: a next page without a last one leaves the count unknown, not one page's worth.
+  it.each([
+    ['no last page', `<${TEST_API}/gists/abc123/commits?page=2>; rel="next"`],
+    [
+      'a last page without a number',
+      `<${TEST_API}/gists/abc123/commits?page=2>; rel="next", <${TEST_API}/gists/abc123/commits>; rel="last"`,
+    ],
+  ])('gives a failure for a next page with %s', async (_case, link) => {
+    server.use(
+      http.get(`${TEST_API}/gists/abc123/commits`, () =>
+        HttpResponse.json([{ version: 'v9' }], { headers: { link } }),
+      ),
+    );
+
+    expect(await failureOf(countGistRevisions(testClient(), 'abc123'))).toBeInstanceOf(
+      GitHubValidationError,
+    );
+  });
+
   it('gives a failure for a missing gist and refuses a bad id without a request', async () => {
     const gists = setupGistServer();
 
