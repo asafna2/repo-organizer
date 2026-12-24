@@ -132,7 +132,11 @@ async function runNow(ctx: Context): Promise<ScheduledOutcome> {
 /** Only the time of the stored profile's last token save (token-schema.ts has the record). */
 const savedProfileSchema = z.object({ verifiedAt: z.iso.datetime() });
 
-/** GitHub refused the token and none was saved since: the runs of their own wait (review F3). */
+/**
+ * GitHub refused the token and none was saved since: the runs of their own wait (review F3). A
+ * save time later than now (review round 2 L6: the clock ran ahead at the save) tells nothing, so
+ * they wait for it too; "Sync now", and the resume after a token save, still run.
+ */
 async function waitsForToken(ctx: Context): Promise<boolean> {
   const { lastError } = await loadGistState(ctx.db);
   if (lastError?.code !== 'token') {
@@ -141,7 +145,11 @@ async function waitsForToken(ctx: Context): Promise<boolean> {
   try {
     const stored = await ctx.storage.get([AUTH_PROFILE_KEY]);
     const profile = savedProfileSchema.safeParse(stored[AUTH_PROFILE_KEY]);
-    return !(profile.success && Date.parse(profile.data.verifiedAt) > Date.parse(lastError.at));
+    if (!profile.success) {
+      return true;
+    }
+    const saved = Date.parse(profile.data.verifiedAt);
+    return !(saved <= ctx.clock.now() && saved > Date.parse(lastError.at));
   } catch {
     return true;
   }

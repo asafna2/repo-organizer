@@ -1,7 +1,8 @@
 // D62, review F3: a token GitHub refused is not sent again by the alarms, the browser start or an
 // edit; a token saved since the refusal (any token save sets the profile's verifiedAt) lets them
 // run again. "Sync now" always runs. Review round 2: a save at the very time of the refusal does
-// not count as a new token, and a profile that cannot be read leaves the runs waiting.
+// not count as a new token, and a profile that cannot be read leaves the runs waiting. Review round
+// 2 L6: neither does a save at a time still to come (the clock ran ahead when the token was saved).
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { describe, expect, it, vi } from 'vitest';
 import { AUTH_PROFILE_KEY } from '@/features/auth/auth-keys';
@@ -80,6 +81,7 @@ describe('the Gist scheduler after GitHub refused the token', () => {
   it.each([
     ['the token it refused', profileSavedAt(at(1))],
     ['a token saved at the very time of the refusal', profileSavedAt(REFUSED_AT)],
+    ['a token saved at a time still to come', profileSavedAt(at(20))],
     ['no stored profile', undefined],
     ['a profile that is not one', 'example-user'],
     ['a profile whose save time is not a time', profileSavedAt('yesterday')],

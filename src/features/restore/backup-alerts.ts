@@ -17,9 +17,13 @@
 // that set the profile's verifiedAt (every token save sets it): right after a renewal, neither
 // `stopped` nor `refused` shows for a failure of the old token. Until the profile was read, no
 // refusal counts; without a profile, every one does. `off` and `waiting` hide while one lasts.
+// Review round 2 L6: a save time later than now (the clock ran ahead when the token was saved),
+// or one that cannot be read, tells nothing either, so every refusal counts. The library's time
+// moves in steps (use-now.ts), so a save within one step of it counts as made already.
 import type { SyncStatusData } from '@/features/corpus/use-sync-status';
 import type { Landing } from './landing';
 import type { GistStatusView } from '@/shared/messaging/protocol-gist';
+import { NOW_STEP_MS } from '@/shared/time/use-now';
 import { wallTimeOf } from '@/shared/time/zoned-time';
 
 export type BackupAlert =
@@ -80,19 +84,20 @@ export function corpusRefusedAt(status: SyncStatusData | null): string | null {
 }
 
 /** Whether a refusal at `at` happened with the token in use. */
-function isCurrent(at: string | null, verifiedAt: string | null | undefined): boolean {
+function isCurrent(at: string | null, verifiedAt: string | null | undefined, now: number): boolean {
   if (at === null || verifiedAt === undefined) {
     return false;
   }
-  return verifiedAt === null || Date.parse(at) >= Date.parse(verifiedAt);
+  const saved = verifiedAt === null ? Number.NaN : Date.parse(verifiedAt);
+  return !(saved <= now + NOW_STEP_MS) || Date.parse(at) >= saved;
 }
 
 /** The corpus sync's and the Gist sync's refusals of the token in use. */
-function refusedNow({ authFailedAt, verifiedAt, gist }: AlertFacts) {
+function refusedNow({ authFailedAt, verifiedAt, gist, now }: AlertFacts) {
   const error = gist?.lastError;
   return {
-    corpus: isCurrent(authFailedAt, verifiedAt),
-    gist: error?.code === 'token' && isCurrent(error.at, verifiedAt),
+    corpus: isCurrent(authFailedAt, verifiedAt, now),
+    gist: error?.code === 'token' && isCurrent(error.at, verifiedAt, now),
   };
 }
 

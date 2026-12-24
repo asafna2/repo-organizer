@@ -178,6 +178,26 @@ describe('backupAlerts', () => {
       ]);
     });
 
+    // Review round 2 L6: a save time still to come (the clock ran ahead when the token was saved),
+    // or one that is no time, tells nothing, so every refusal counts.
+    it.each([
+      ['still to come', inHours(2)],
+      ['that cannot be read', 'yesterday'],
+    ])('counts every refusal for a save time %s', (_case, verifiedAt) => {
+      const old = gistStatus({ lastError: oldGist });
+
+      expect(backupAlerts(facts({ authFailedAt: BEFORE, verifiedAt }))).toEqual([
+        { kind: 'refused' },
+      ]);
+      expect(backupAlerts(facts({ gist: old, verifiedAt }))).toEqual([{ kind: 'refused' }]);
+    });
+
+    it("takes a save within one step of the library's clock as made already", () => {
+      const justSaved = new Date(NOW + 20_000).toISOString();
+
+      expect(backupAlerts(facts({ authFailedAt: BEFORE, verifiedAt: justSaved }))).toEqual([]);
+    });
+
     it('counts none until the profile was read', () => {
       expect(backupAlerts(facts({ authFailedAt: AT, verifiedAt: undefined }))).toEqual([]);
     });
