@@ -3,7 +3,8 @@
 // non-extractable CryptoKey in the extension's IndexedDB (`meta` entry `obfuscationKey`), out of
 // reach of content scripts, which can read storage.local (security review M2). Every read goes
 // through Zod, and an unreadable value counts as absent and leaves a value-free diagnostic. The
-// token is never logged and never put into a message.
+// token is never logged and never put into a message. `readToken` tells an absent token apart
+// from one that is stored but unreadable, as after the IndexedDB with the key was wiped (D62).
 import { browser } from 'wxt/browser';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import { metaEntrySchema } from '@/shared/db/schema';
@@ -34,10 +35,18 @@ export interface LocalStorageArea {
   readonly remove: (keys: string[]) => Promise<void>;
 }
 
+/** What `auth.token` holds: nothing, a token, or a record that can no longer be read back. */
+export type StoredToken =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'readable'; readonly token: GitHubToken }
+  | { readonly kind: 'unreadable' };
+
 export interface TokenStore {
   readonly saveToken: (token: GitHubToken) => Promise<Result<void, TokenStorageError>>;
   /** The stored token; null when none is stored or it can no longer be read back. */
   readonly loadToken: () => Promise<Result<GitHubToken | null, TokenStorageError>>;
+  /** As `loadToken`, but an unreadable token is told apart from none (D62). */
+  readonly readToken: () => Promise<Result<StoredToken, TokenStorageError>>;
   /** Forgets the token and its profile. The key stays: it is not a secret. */
   readonly clearToken: () => Promise<Result<void, TokenStorageError>>;
   readonly saveProfile: (profile: AuthProfile) => Promise<Result<void, TokenStorageError>>;
@@ -103,16 +112,18 @@ async function dropLegacy({ storage, log }: Deps): Promise<void> {
   });
 }
 
-function ignoreToken(log: Logger, reason: 'schema' | 'key' | 'crypto'): null {
+const UNREADABLE: StoredToken = { kind: 'unreadable' };
+
+function ignoreToken(log: Logger, reason: 'schema' | 'key' | 'crypto'): StoredToken {
   log.warn('The stored token is unreadable and was ignored.', { key: AUTH_TOKEN_KEY, reason });
-  return null;
+  return UNREADABLE;
 }
 
-async function loadToken(deps: Deps): Promise<GitHubToken | null> {
+async function readToken(deps: Deps): Promise<StoredToken> {
   await dropLegacy(deps);
   const stored = (await deps.storage.get([AUTH_TOKEN_KEY]))[AUTH_TOKEN_KEY];
   if (stored === undefined) {
-    return null;
+    return { kind: 'none' };
   }
   const record = obfuscatedTokenSchema.safeParse(stored);
   if (!record.success) {
@@ -124,7 +135,14 @@ async function loadToken(deps: Deps): Promise<GitHubToken | null> {
   }
   const revealed = await revealToken(record.data, key);
   const token = revealed.success ? githubTokenSchema.safeParse(revealed.data) : null;
-  return token?.success === true ? token.data : ignoreToken(deps.log, 'crypto');
+  return token?.success === true
+    ? { kind: 'readable', token: token.data }
+    : ignoreToken(deps.log, 'crypto');
+}
+
+async function loadToken(deps: Deps): Promise<GitHubToken | null> {
+  const stored = await readToken(deps);
+  return stored.kind === 'readable' ? stored.token : null;
 }
 
 async function saveToken(deps: Deps, token: GitHubToken): Promise<void> {
@@ -156,6 +174,7 @@ export function createTokenStore(options: TokenStoreOptions = {}): TokenStore {
   return {
     saveToken: (token) => tryCatchAsync(() => saveToken(deps, token), failure),
     loadToken: () => tryCatchAsync(() => loadToken(deps), failure),
+    readToken: () => tryCatchAsync(() => readToken(deps), failure),
     clearToken: () =>
       tryCatchAsync(() => deps.storage.remove([AUTH_TOKEN_KEY, AUTH_PROFILE_KEY]), failure),
     saveProfile: (profile) =>

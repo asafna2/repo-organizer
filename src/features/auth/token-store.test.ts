@@ -198,6 +198,69 @@ describe('createTokenStore: the token', () => {
   });
 });
 
+describe('createTokenStore: none, readable or unreadable (D62)', () => {
+  it('tells no token apart from a readable one', async () => {
+    const { store } = setup();
+
+    expect(await store.readToken()).toEqual({ success: true, data: { kind: 'none' } });
+    await store.saveToken(token());
+    expect(await store.readToken()).toEqual({
+      success: true,
+      data: { kind: 'readable', token: FAKE_TOKEN },
+    });
+  });
+
+  it('reads a token whose key went with the IndexedDB as stored but unreadable', async () => {
+    const { log, store } = setup();
+    await store.saveToken(token());
+    await testDb().meta.delete('obfuscationKey');
+
+    expect(await store.readToken()).toEqual({ success: true, data: { kind: 'unreadable' } });
+    expect(await store.loadToken()).toEqual({ success: true, data: null });
+    expect(log.entries().map((entry) => entry.context?.['reason'])).toEqual(['key', 'key']);
+  });
+
+  it.each([
+    ['a record of another shape', { v: 9 }],
+    ['a plain-text value', FAKE_TOKEN],
+  ])('reads %s as stored but unreadable', async (_label, value) => {
+    const { store } = setup();
+    await fakeBrowser.storage.local.set({ [AUTH_TOKEN_KEY]: value });
+
+    expect(await store.readToken()).toEqual({ success: true, data: { kind: 'unreadable' } });
+  });
+
+  it('reads a token sealed with another key as unreadable, until a new token is saved', async () => {
+    const { store } = setup();
+    await store.saveToken(token());
+    const other = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ]);
+    await testDb().meta.put({ key: 'obfuscationKey', value: other } as never);
+
+    expect(await store.readToken()).toEqual({ success: true, data: { kind: 'unreadable' } });
+    await store.saveToken(token('fake_token_for_tests_0002'));
+    expect(await store.readToken()).toMatchObject({ data: { kind: 'readable' } });
+  });
+
+  it('returns TokenStorageError when storage refuses', async () => {
+    const store = createTokenStore({
+      storage: {
+        get: () => Promise.reject(new Error('quota')),
+        set: () => Promise.resolve(),
+        remove: () => Promise.resolve(),
+      },
+      db: testDb(),
+      logger: createLogger({ dev: false }),
+    });
+
+    const read = await store.readToken();
+
+    expect(!read.success && read.error).toBeInstanceOf(TokenStorageError);
+  });
+});
+
 describe('createTokenStore: the profile', () => {
   it('saves and loads the verified profile', async () => {
     const { store } = setup();
