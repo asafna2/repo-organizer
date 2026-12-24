@@ -89,6 +89,39 @@ describe('backfillExpiry', () => {
     expect(await storedProfile()).toEqual(renewed);
   });
 
+  // Review F5c: the answer belongs to the token that asked. A token saved during the ask has a
+  // newer verifiedAt, and its profile is left as it is, even one that lacks an expiry.
+  it('writes nothing when a token was saved while GitHub answered', async () => {
+    const saved = { ...PROFILE, verifiedAt: '2026-12-24T10:00:00.000Z' };
+    server.use(
+      http.get(`${TEST_API}/user`, async () => {
+        await createTokenStore().saveProfile(saved);
+        return HttpResponse.json(USER, {
+          headers: { 'github-authentication-token-expiration': '2027-01-30 12:00:00 UTC' },
+        });
+      }),
+    );
+
+    await backfillExpiry();
+
+    expect(await storedProfile()).toEqual(saved);
+  });
+
+  it('asks nothing for a profile that has its expiry', async () => {
+    await createTokenStore().saveProfile({ ...PROFILE, expiresAt: null });
+    const asked = vi.fn();
+    server.use(
+      http.get(`${TEST_API}/user`, () => {
+        asked();
+        return HttpResponse.json(USER);
+      }),
+    );
+
+    await backfillExpiry();
+
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it('asks nothing without a stored token', async () => {
     await createTokenStore().clearToken();
     const asked = vi.fn();
