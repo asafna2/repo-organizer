@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setupGistServer, type GistServer } from '../../../tests/support/gist-server';
 import { testDevice, type TestDevice } from '../../../tests/support/gist-sync';
 import { folder, meta, note, tag } from '../../../tests/support/sync-data';
@@ -76,6 +76,32 @@ describe('restoreFromGist', () => {
       error: { code: 'public' },
     });
     expect(await loadGistState(b.db)).toMatchObject({ enabled: false });
+  });
+
+  it('leaves the sync off with the reason when GitHub cannot list the gists', async () => {
+    const server = setupGistServer();
+    server.failWith(500);
+    const b = testDevice('device-b');
+
+    expect(await restoreFromGist(b.deps)).toMatchObject({ status: 'failed' });
+    expect(await loadGistState(b.db)).toMatchObject({ enabled: false });
+    expect((await loadGistState(b.db)).lastError).not.toBeNull();
+  });
+
+  it('leaves the sync off with the reason kept after an unexpected error', async () => {
+    const server = setupGistServer();
+    const b = testDevice('device-b');
+    vi.spyOn(b.db.tags, 'limit').mockImplementation(() => {
+      throw new Error('Broken');
+    });
+
+    const outcome = await restoreFromGist(b.deps);
+
+    expect(outcome.status === 'failed' ? outcome.error.messageKey : null).toBe(
+      'errors.gist.unexpected',
+    );
+    expect(await loadGistState(b.db)).toMatchObject({ enabled: false });
+    expect(server.calls('GET /gists')).toBe(0);
   });
 
   it('leaves the sync off when the first sync with the gist fails', async () => {
