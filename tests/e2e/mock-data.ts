@@ -15,6 +15,11 @@ export interface MockDataset {
    * GitHub, the mock does not list the header in Access-Control-Expose-Headers.
    */
   readonly tokenExpiresAt?: string;
+  /**
+   * D63: the upstream of every owned fork (example-org/<the fork's name>) is starred too, as the
+   * newest stars, so each own fork has its original in the library.
+   */
+  readonly forkUpstreams?: boolean;
 }
 
 /** T7.25: an organization the user neither stars nor owns, for the owner-page import. */
@@ -108,6 +113,37 @@ export function ownedRepoJson(index: number, dataset: MockDataset) {
     stars: index,
     pushed: NEWEST - index * 60 * MINUTE,
   });
+}
+
+/** D63: the starred upstream of owned fork `index` (example-org/<its name>), newer than the rest. */
+export function upstreamItemJson(index: number, dataset: MockDataset) {
+  const fork = ownedRepoJson(index, dataset);
+  return {
+    starred_at: iso(NEWEST + (index + 1) * MINUTE),
+    repo: repoJson({
+      id: 500_000 + index,
+      owner: 'example-org',
+      name: fork.name,
+      description: `The upstream of your toolkit ${String(index)}`,
+      language: fork.language,
+      fork: false,
+      archived: false,
+      isPrivate: false,
+      stars: 1000 + index,
+      pushed: NEWEST - index * MINUTE,
+    }),
+  };
+}
+
+/** The starred items of `dataset`, newest first: D63 the upstreams of its forks, then the rest. */
+export function starredItems(dataset: MockDataset) {
+  const forks = Array.from({ length: dataset.owned }, (_, index) => index).filter(
+    (index) => dataset.forkUpstreams === true && ownedRepoJson(index, dataset).fork,
+  );
+  return [
+    ...forks.toReversed().map((index) => upstreamItemJson(index, dataset)),
+    ...Array.from({ length: dataset.starred }, (_, index) => starredItemJson(index)),
+  ];
 }
 
 /** T7.25: public repo `index` of TEAM_OWNER; every fifth from 3 is a fork, from 4 archived. */

@@ -4,7 +4,8 @@
 // permissive CORS headers. D62: the Gist endpoints too (mock-gists.ts), and the token's expiry on
 // `/user`, which GitHub does not expose to CORS: the extension reads it by its host permission,
 // as it does on api.github.com (the e2e build adds the mock's origin, wxt.config.ts). Synthetic
-// owners only (example-user, example-org); the fake token has no real token prefix.
+// owners only (example-user, example-org); the fake token has no real token prefix. D63: a
+// dataset may star the upstreams of the owned forks too (mock-data.ts `forkUpstreams`).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { E2E_API_BASE } from '../../scripts/build-mode.ts';
 import {
@@ -13,7 +14,7 @@ import {
   ownedRepoJson,
   rateLimitJson,
   savableNodeJson,
-  starredItemJson,
+  starredItems,
   teamRepoJson,
   type MockDataset,
 } from './mock-data';
@@ -171,9 +172,7 @@ interface StarState {
 
 function createStarState(dataset: MockDataset): StarState {
   const base: ReadonlySet<string> = new Set(
-    Array.from({ length: dataset.starred }, (_, i) =>
-      starredItemJson(i).repo.full_name.toLowerCase(),
-    ),
+    starredItems(dataset).map((item) => item.repo.full_name.toLowerCase()),
   );
   let unstarred: ReadonlySet<string> = new Set();
   let added: readonly AddedStar[] = [];
@@ -205,9 +204,7 @@ function starredFor(dataset: MockDataset, stars: StarState): readonly unknown[] 
     const repo = team.find((each) => each.full_name.toLowerCase() === key);
     return repo === undefined ? [] : [{ starred_at: new Date(at).toISOString(), repo }];
   });
-  const listed = Array.from({ length: dataset.starred }, (_, i) => starredItemJson(i)).filter(
-    (item) => stars.isStarred(item.repo.full_name),
-  );
+  const listed = starredItems(dataset).filter((item) => stars.isStarred(item.repo.full_name));
   return [...added, ...listed];
 }
 
