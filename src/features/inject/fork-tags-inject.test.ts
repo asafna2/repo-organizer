@@ -230,4 +230,47 @@ describe('the original tags of an own fork on github.com (D63)', () => {
     expect(detail.tags).toEqual([]);
     expect(detail.inherited).toEqual({ from: FORK, tags: [chip('react'), chip('trials')] });
   });
+
+  it('gives none to a fork without a parent, without its original stored, or of itself', async () => {
+    const db = getDb();
+    await seedFork(db);
+    const fork = (id: number, fullName: string) =>
+      storedRepo(id, {
+        fullName,
+        isFork: true,
+        sources: { starred: false, owned: true },
+        starredAt: null,
+      });
+    await db.repos.bulkPut([
+      fork(33, 'example-user/no-parent'),
+      fork(34, 'example-user/lost'),
+      fork(35, 'example-user/self'),
+    ]);
+    await db.forkStatus.bulkPut([
+      {
+        ...statusOf(33, 'example-user/no-parent', ORIGINAL),
+        parentFullName: null,
+        parentKey: null,
+      },
+      statusOf(34, 'example-user/lost', 'example-org/not-stored'),
+      statusOf(35, 'example-user/self', 'example-user/self'),
+    ]);
+    await tag(db, 35, ['self-tag']);
+    const fullNames = ['example-user/no-parent', 'example-user/lost', 'example-user/self'];
+
+    const answer = await ask(
+      stateRouter(db),
+      githubSender(REPOS_TAB, 1),
+      'annotations/byFullNames',
+      {
+        fullNames,
+      },
+    );
+    const { items } = (answer as { data: { items: readonly AnnotationSummary[] } }).data;
+
+    expect(items.map((item) => item.fullName)).toEqual(fullNames);
+    expect(items.filter((item) => 'inherited' in item)).toEqual([]);
+    const alone = await detailOf(db, 'annotations/get', { fullName: 'example-user/no-parent' });
+    expect(alone.inherited).toBeUndefined();
+  });
 });
