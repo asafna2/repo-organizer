@@ -114,6 +114,10 @@ async function openOriginalFromFork(page: Page): Promise<void> {
   const pane = details(page);
   await expect(pane.getByRole('list', { name: en['tags.fromOriginal.list'] })).toHaveText(TAG);
   await expect(pane.getByText(en['tags.fromOriginal'], { exact: true })).toBeVisible();
+  // The pane scrolls on its own: bring the whole box, down to its link, into the screenshot.
+  const edit = pane.getByRole('button', { name: en['tags.fromOriginal.edit'] });
+  await expect(edit).toBeVisible();
+  await edit.scrollIntoViewIfNeeded();
   await shot(page, 'fork-details');
   await pane.getByRole('button', { name: en['fork.openOriginal'] }).click();
   await expect(pane.getByRole('heading', { level: 2 })).toHaveText(new RegExp(ORIGINAL, 'u'));
