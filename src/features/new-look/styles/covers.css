@@ -1,0 +1,25 @@
+/*
+ * D64 (N6): the covers of the new look. A cover fills its frame and is cropped to it, like the
+ * design's slice; a fork of yours wears its source's cover mirrored and drawn closer. The shared
+ * gradients sit in an SVG with no size, out of the layout, never hidden with display: none.
+ */
+.rn-cover {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.rn-cover-mirror {
+  transform: scaleX(-1) scale(1.55);
+  transform-origin: 56% 35%;
+}
+
+.rn-cover-defs {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  pointer-events: none;
+}

@@ -13,3 +13,4 @@
    tokens, set only under data-look="new". */
 @import '../../assets/fonts/new-look-fonts.css';
 @import '../../features/new-look/styles/tokens.css';
+@import '../../features/new-look/styles/covers.css' layer(components);
