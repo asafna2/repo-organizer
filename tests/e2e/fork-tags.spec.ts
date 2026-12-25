@@ -5,11 +5,15 @@
 // matches. On github.com the fork's closed head draws the tag dashed, and the original's page
 // links "You have a fork: ..." to the fork, in the same tab. With FORK_SHOTS set to a folder,
 // full-page screenshots of the filtered library, the fork's details, the settings section and
-// the fork's page go there (they are never committed).
+// the fork's page go there (they are never committed), and the same four in Hebrew go to the
+// folder of that name with "-he" after it. The details are shot in a viewport tall enough for
+// the whole pane, with the window at its top (review of 2026-12-25: a scrolled window painted
+// the pane's sticky strip in the middle of the page).
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { en } from '../../src/shared/i18n/en';
+import { he } from '../../src/shared/i18n/he';
 import { openLibrary, openSettings } from './backup';
 import { partTexts, pieceMatches, pieceStyle } from './closed-shadow';
 import { expect, test } from './fixtures';
@@ -41,18 +45,41 @@ function pageFor(url: URL): string | null {
     : null;
 }
 
-/** A full-page screenshot in FORK_SHOTS, when it is set. */
-async function shot(page: Page, name: string): Promise<void> {
+/** The labels the helpers look for, in the page's language. */
+type Labels = Readonly<Record<'grid.label' | 'details.label', string>>;
+
+/** FORK_SHOTS, or null when screenshots are not asked for. */
+function shotsFolder(): string | null {
   const folder = process.env.FORK_SHOTS;
-  if (folder === undefined || folder === '') {
+  return folder === undefined || folder === '' ? null : folder;
+}
+
+/** A full-page screenshot in FORK_SHOTS (the Hebrew ones in FORK_SHOTS-he), when it is set. */
+async function shot(page: Page, name: string, locale: 'en' | 'he' = 'en'): Promise<void> {
+  const base = shotsFolder();
+  if (base === null) {
     return;
   }
+  const folder = locale === 'en' ? base : `${base}-he`;
   await mkdir(folder, { recursive: true });
   await page.screenshot({ path: join(folder, `${name}.png`), fullPage: true });
 }
 
-function grid(page: Page) {
-  return page.getByRole('list', { name: en['grid.label'] });
+/** The details, shot whole: a viewport tall enough for the pane, the window at its top. */
+async function detailsShot(page: Page, locale: 'en' | 'he' = 'en'): Promise<void> {
+  if (shotsFolder() === null) {
+    return;
+  }
+  await page.setViewportSize({ width: 1440, height: 1700 });
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await shot(page, 'fork-details', locale);
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+function grid(page: Page, labels: Labels = en) {
+  return page.getByRole('list', { name: labels['grid.label'] });
 }
 
 /** The grid's item of `fullName`: its card and the button that opens it. */
@@ -62,16 +89,16 @@ function cardOf(page: Page, fullName: string) {
     .filter({ has: page.getByRole('button', { name: new RegExp(fullName, 'u') }) });
 }
 
-function details(page: Page) {
-  return page.getByRole('complementary', { name: en['details.label'] });
+function details(page: Page, labels: Labels = en) {
+  return page.getByRole('complementary', { name: labels['details.label'] });
 }
 
 /** Opens the details of `fullName` from its card. */
-async function openDetails(page: Page, fullName: string): Promise<void> {
-  await grid(page)
+async function openDetails(page: Page, fullName: string, labels: Labels = en): Promise<void> {
+  await grid(page, labels)
     .getByRole('button', { name: new RegExp(fullName, 'u') })
     .click();
-  await expect(details(page).getByRole('heading', { level: 2 })).toHaveText(
+  await expect(details(page, labels).getByRole('heading', { level: 2 })).toHaveText(
     new RegExp(fullName, 'u'),
   );
 }
@@ -114,11 +141,8 @@ async function openOriginalFromFork(page: Page): Promise<void> {
   const pane = details(page);
   await expect(pane.getByRole('list', { name: en['tags.fromOriginal.list'] })).toHaveText(TAG);
   await expect(pane.getByText(en['tags.fromOriginal'], { exact: true })).toBeVisible();
-  // The pane scrolls on its own: bring the whole box, down to its link, into the screenshot.
-  const edit = pane.getByRole('button', { name: en['tags.fromOriginal.edit'] });
-  await expect(edit).toBeVisible();
-  await edit.scrollIntoViewIfNeeded();
-  await shot(page, 'fork-details');
+  await expect(pane.getByRole('button', { name: en['tags.fromOriginal.edit'] })).toBeVisible();
+  await detailsShot(page);
   await pane.getByRole('button', { name: en['fork.openOriginal'] }).click();
   await expect(pane.getByRole('heading', { level: 2 })).toHaveText(new RegExp(ORIGINAL, 'u'));
   await pane.getByRole('button', { name: en['details.close'] }).click();
@@ -164,6 +188,39 @@ async function setForkTags(page: Page, on: boolean, name?: string): Promise<void
   await openLibrary(page);
 }
 
+/** The same four screenshots in Hebrew, the setting on: the language is switched in settings. */
+async function hebrewShots(page: Page, site: Page): Promise<void> {
+  await openSettings(page);
+  await page
+    .getByRole('group', { name: en['settings.language'] })
+    .getByText(he['settings.language.he'], { exact: true })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: he['settings.title'] })).toBeVisible();
+  await page.getByRole('checkbox', { name: he['settings.forks.tags'] }).scrollIntoViewIfNeeded();
+  await shot(page, 'settings-forks', 'he');
+
+  await page.getByRole('link', { name: he['header.library'] }).click();
+  await expect(page.getByRole('heading', { level: 1, name: he['head.all.title'] })).toBeVisible();
+  await page.getByRole('searchbox', { name: he['search.label'] }).fill('');
+  await page
+    .getByRole('region', { name: he['tags.sidebar.title'] })
+    .getByRole('button', { name: new RegExp(TAG, 'u') })
+    .click();
+  await expect(grid(page, he).getByRole('article')).toHaveCount(2);
+  await shot(page, 'library-filtered', 'he');
+  await openDetails(page, FORK, he);
+  await expect(details(page, he).getByText(he['tags.fromOriginal'], { exact: true })).toBeVisible();
+  await detailsShot(page, 'he');
+
+  await site.goto(`https://github.com/${FORK}`);
+  const state = () => partTexts(site, 'panel', 'ro-state-part');
+  await expect.poll(state).toContain(he['inject.state.inLibrary']);
+  await expect
+    .poll(() => partTexts(site, 'panel', 'ro-tag'))
+    .toEqual([expect.stringContaining(TAG)]);
+  await shot(site, 'fork-github-head', 'he');
+}
+
 test('shows the original tags on the own fork, finds it by them, and follows the setting', async ({
   context,
   page,
@@ -202,4 +259,8 @@ test('shows the original tags on the own fork, finds it by them, and follows the
   // On again: the fork matches again.
   await setForkTags(page, true);
   await expectFound(page, TAG.toLowerCase(), [ORIGINAL, FORK]);
+
+  if (shotsFolder() !== null) {
+    await hebrewShots(page, site);
+  }
 });
