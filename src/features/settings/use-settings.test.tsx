@@ -25,7 +25,13 @@ describe('useSettings', () => {
     await waitFor(() => {
       expect(result.current.ready).toBe(true);
     });
-    expect(result.current.settings).toEqual({ locale: 'en', theme: 'dark', listMode: 'compact' });
+    // D63: a record from before the fork tags setting reads it as on.
+    expect(result.current.settings).toEqual({
+      locale: 'en',
+      theme: 'dark',
+      listMode: 'compact',
+      forkTags: true,
+    });
   });
 
   it('applies a change at once and keeps it in storage', async () => {
@@ -59,6 +65,23 @@ describe('useSettings', () => {
 
     await waitFor(() => {
       expect(result.current.settings.theme).toBe('light');
+    });
+  });
+
+  // D63: an open dashboard follows the fork tags switch of the settings page at once.
+  it('follows the fork tags switch saved by another page', async () => {
+    const { result } = renderHook(() => useSettings());
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings.forkTags).toBe(true);
+
+    await act(async () => {
+      await createSettingsStore().save({ forkTags: false });
+    });
+
+    await waitFor(() => {
+      expect(result.current.settings.forkTags).toBe(false);
     });
   });
 

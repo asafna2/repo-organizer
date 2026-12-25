@@ -72,6 +72,68 @@ describe('SettingsPage', () => {
     expect(onChange).toHaveBeenLastCalledWith({ locale: 'en' });
   });
 
+  // D63: the forks section comes right after the appearance, with one switch whose text says
+  // what it does; the switch saves at once, as the other settings do.
+  it('puts the forks section right after the appearance (D63)', () => {
+    renderIn(
+      'en',
+      <SettingsPage settings={DEFAULT_SETTINGS} onChange={vi.fn()} onNavigate={vi.fn()} />,
+    );
+
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((each) => each.textContent);
+    expect(titles.slice(0, 2)).toEqual([en['settings.appearance'], en['settings.forks.title']]);
+    const section = screen.getByRole('region', { name: en['settings.forks.title'] });
+    expect(within(section).getByText(en['settings.forks.intro'])).toBeDefined();
+  });
+
+  it.each([
+    ['en', en],
+    ['he', he],
+  ] as const)('turns the original tags on forks off and on (D63, %s)', (locale, catalog) => {
+    const onChange = vi.fn();
+    const view = renderIn(
+      locale,
+      <SettingsPage settings={DEFAULT_SETTINGS} onChange={onChange} onNavigate={vi.fn()} />,
+    );
+    const toggle = screen.getByRole('checkbox', { name: catalog['settings.forks.tags'] });
+
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+    expect(toggle.getAttribute('aria-describedby')).not.toBeNull();
+    const hint = document.getElementById(toggle.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe(catalog['settings.forks.tagsHint']);
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith({ forkTags: false });
+
+    view.rerender(
+      <SettingsPage
+        settings={{ ...DEFAULT_SETTINGS, forkTags: false }}
+        onChange={onChange}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const off = screen.getByRole('checkbox', { name: catalog['settings.forks.tags'] });
+    expect((off as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(off);
+    expect(onChange).toHaveBeenLastCalledWith({ forkTags: true });
+  });
+
+  it('words the forks section as the design canvas does (D63)', () => {
+    expect(he['settings.forks.title']).toBe('Forks');
+    expect(he['settings.forks.intro']).toBe('ה-forks שיצרתם מריפוזיטוריז של אחרים.');
+    expect(he['settings.forks.tags']).toBe('התגים של המקור מופיעים גם על ה-forks שלי');
+    expect(he['settings.forks.tagsHint']).toBe(
+      'תג שמוסיפים למקור מופיע גם על ה-fork, במסגרת מקווקווה, וה-fork נמצא בחיפוש ובסינון לפי ' +
+        'התג. כשהאפשרות כבויה, כל fork מראה רק את התגים שלו.',
+    );
+    expect(en['settings.forks.title']).toBe('Forks');
+    expect(en['settings.forks.intro']).toBe("The forks you made of other people's repositories.");
+    expect(en['settings.forks.tags']).toBe("Show the original's tags on my forks");
+    expect(en['settings.forks.tagsHint']).toBe(
+      'A tag you add to the original also shows on the fork, with a dashed border, and search ' +
+        'and the tag filter find the fork. When this is off, each fork shows only its own tags.',
+    );
+  });
+
   it('offers to connect a token when none is stored', async () => {
     const onNavigate = vi.fn();
     renderIn(
