@@ -8,7 +8,7 @@
 // with a check mark, so the panel says at a glance that the repository is already there. D63
 // (GitHub.dc.html): "You have a fork: ..." links to the fork, in the same tab, once the answer
 // names it (within the tab's budget of names); the address is built from that validated
-// `owner/name` alone, each part encoded.
+// `owner/name` alone, whose ASCII shape needs no escaping (github-names.ts).
 import type { ReactElement } from 'react';
 import { forkStatusText } from '@/features/forks/fork-text';
 import type { Translate } from '@/shared/i18n/translate';
