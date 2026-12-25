@@ -1,15 +1,17 @@
 // D63 (the user's request of 2026-12-25): on github.com, as in the dashboard (fork-links.ts), an
 // own fork shows its original's live tags after its own while the setting `forkTags` is on. The
 // original is the repository whose full name in lower case is the `parentKey` of the fork's
-// status row, among the stored rows (an active one first, then the lower id), never the fork
-// itself. One level only: the original's own tags, never what it would inherit. Tags the fork
-// has itself are left out, and so is an original whose name the answers could not carry. Read in
-// one batch for every fork asked: the statuses, the originals, then their tags.
+// status row, among the stored rows the library has (rule A of the review of 2026-12-25: active,
+// and starred, owned or saved in the extension; then the lower id), never the fork itself. One
+// level only: the original's own tags, never what it would inherit. Tags the fork has itself are
+// left out, and so is an original whose name the answers could not carry. Read in one batch for
+// every fork asked: the statuses, the originals and their saves, then their tags.
 import { isOwnFork, reposByName } from '@/features/search/fork-links';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
 import { fullNameSchema } from '@/shared/db/user-schema';
 import type { InheritedTags, TagChip } from '@/shared/messaging/protocol-inject';
+import { isLive } from '@/shared/sync-meta/sync-meta';
 import { tagsByRepo } from './tag-chips';
 
 /** A repository asked for: its id and its stored row (null for one only saved). */
@@ -39,7 +41,11 @@ async function originalsOf(
     return [];
   }
   const rows = await db.repos.where('fullName').anyOfIgnoreCase(keys).toArray();
-  const byName = reposByName(rows, new Set(keys));
+  const saves = await db.savedRepos.bulkGet(rows.map((row) => row.id));
+  const saved = new Set(
+    saves.flatMap((row) => (row !== undefined && isLive(row) ? [row.repoId] : [])),
+  );
+  const byName = reposByName(rows, new Set(keys), saved);
   return forks.flatMap((fork, index) => {
     const key = keyOf(index);
     const original = key === null ? undefined : byName.get(key);

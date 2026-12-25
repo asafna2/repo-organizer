@@ -18,6 +18,7 @@ import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folder
 import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { ask, githubSender } from '../../../tests/support/inject';
 import { NOTHING_DRAWN, askState, stateRouter } from '../../../tests/support/library-state';
+import { saved } from '../../../tests/support/sync-data';
 import { testStoreDeps } from '../../../tests/support/user-data';
 
 const getDb = setupTestDb();
@@ -175,7 +176,7 @@ describe('the original tags of an own fork on github.com (D63)', () => {
     expect(late.data['summary']).toBeNull();
   });
 
-  it('names the fork on the page of an original outside the library too', async () => {
+  it('names the fork on the page of an original outside the library, which gives it no tags', async () => {
     const db = getDb();
     await seedFork(db);
     await db.repos.put(
@@ -191,6 +192,30 @@ describe('the original tags of an own fork on github.com (D63)', () => {
         summary: null,
       },
     });
+    const [fork] = await badges(db);
+    expect(fork !== undefined && 'inherited' in fork).toBe(false);
+    expect('inherited' in (await detailOf(db, 'annotations/get', { fullName: FORK }))).toBe(false);
+    const state = (await askState(db, FORK)) as { data: { summary: object } };
+    expect('inherited' in state.data.summary).toBe(false);
+  });
+
+  it('takes an original only while the library has it: unstarred no, saved yes', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.repos.put(
+      storedRepo(30, {
+        fullName: ORIGINAL,
+        ownerLogin: 'example-org',
+        sources: { starred: false, owned: false },
+        starredAt: null,
+      }),
+    );
+
+    expect('inherited' in (await detailOf(db, 'annotations/get', { fullName: FORK }))).toBe(false);
+    await db.savedRepos.put({ ...saved(30, ORIGINAL), fullName: ORIGINAL });
+    expect((await detailOf(db, 'annotations/get', { fullName: FORK })).inherited).toEqual(
+      INHERITED,
+    );
   });
 
   it('carries no original tags with the setting off, read per request, and keeps the fork name', async () => {

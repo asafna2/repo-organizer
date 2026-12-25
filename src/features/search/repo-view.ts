@@ -377,6 +377,7 @@ export function buildRepoViews(
   data: RepoUserData = EMPTY_USER_DATA,
   options: RepoViewOptions = {},
 ): readonly RepoView[] {
-  const context = { forks: linkForks(repos, data.forkByRepo), forkTags: options.forkTags ?? false };
+  const forks = linkForks(repos, data.forkByRepo, data.savedAtByRepo);
+  const context = { forks, forkTags: options.forkTags ?? false };
   return repos.map((repo) => viewOf(repo, data, context));
 }

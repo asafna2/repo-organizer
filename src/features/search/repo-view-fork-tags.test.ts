@@ -4,7 +4,7 @@
 // for search and the filters. With the setting off, or without a link, a fork shows its own only.
 import { describe, expect, it } from 'vitest';
 import { ownFork, statusOf } from '../../../tests/support/forks';
-import { meta, tag, tagging } from '../../../tests/support/sync-data';
+import { meta, saved, tag, tagging } from '../../../tests/support/sync-data';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { planBulk } from '@/features/bulk/bulk-plan';
 import { isUnsorted } from '@/features/folders/unsorted';
@@ -113,6 +113,39 @@ describe('the original tags of an own fork (D63)', () => {
     expect(isUnsorted(viewOf(on, 1))).toBe(false);
     expect(applyFilters(off, untagged).map((view) => view.id)).toEqual([1]);
     expect(isUnsorted(viewOf(off, 1))).toBe(true);
+  });
+
+  it('gives no tags from an original the library no longer has, and counts the fork out', () => {
+    const unstarred = { ...UPSTREAM, sources: { starred: false, owned: false }, starredAt: null };
+    const gone = { ...UPSTREAM, status: 'gone' as const, goneAt: '2026-12-01T00:00:00.000Z' };
+    for (const original of [unstarred, gone]) {
+      const views = buildRepoViews([original, ownFork(1), OTHER], DATA, { forkTags: true });
+      const fork = viewOf(views, 1);
+      const without = buildRepoViews([original, OTHER], DATA, { forkTags: true });
+      const drawing = (list: readonly RepoView[]) =>
+        tagFacets(list).find((facet) => facet.tag.id === DRAWING.id)?.count ?? 0;
+
+      expect(fork.inheritedTags).toEqual([]);
+      expect(fork.originalId).toBeNull();
+      expect(fork.shownTagIds).toEqual(['tag-react', 'tag-trials']);
+      expect(viewOf(views, 10).ownForks).toEqual([]);
+      expect(drawing(views)).toBe(drawing(without));
+    }
+  });
+
+  it('takes an original the user saved in the extension, though not starred', () => {
+    const unstarred = { ...UPSTREAM, sources: { starred: false, owned: false }, starredAt: null };
+    const data = indexUserData({
+      tags: [REACT, DRAWING],
+      repoTags: [tagging(10, DRAWING.id)],
+      savedRepos: [{ ...saved(10, UPSTREAM.fullName), fullName: UPSTREAM.fullName }],
+      forkStatus: [statusOf(1)],
+    });
+
+    const fork = viewOf(buildRepoViews([unstarred, ownFork(1)], data, { forkTags: true }), 1);
+
+    expect(fork.inheritedTags.map((each) => each.name)).toEqual(['Drawing']);
+    expect(fork.originalId).toBe(10);
   });
 
   it('counts the original tags in the tag facets, once per repository', () => {

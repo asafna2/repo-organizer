@@ -93,7 +93,7 @@ describe('linkForks', () => {
     expect(links.forksOf.get(2)?.map((fork) => fork.id)).toEqual([1]);
   });
 
-  it('prefers an active repository of that name to a gone one, then the lowest id', () => {
+  it('takes the lowest id among the library rows of that name, never a gone one', () => {
     const gone = original(5, 'example-org/fork-1', {
       status: 'gone',
       goneAt: '2026-12-01T00:00:00.000Z',
@@ -102,7 +102,24 @@ describe('linkForks', () => {
     const rows = statuses(statusOf(1));
 
     expect(linkForks([gone, later, UPSTREAM, ownFork(1)], rows).originalOf.get(1)?.id).toBe(10);
-    expect(linkForks([gone, ownFork(1)], rows).originalOf.get(1)?.id).toBe(5);
+    expect(linkForks([gone, ownFork(1)], rows).originalOf.has(1)).toBe(false);
+    expect(linkForks([gone, ownFork(1)], rows).forksOf.size).toBe(0);
+  });
+
+  it('links only an original the library has: active, and starred, owned or saved', () => {
+    const unstarred = original(10, 'example-org/fork-1', {
+      sources: { starred: false, owned: false },
+      starredAt: null,
+    });
+    const owned = original(11, 'example-org/fork-1', {
+      sources: { starred: false, owned: true },
+      starredAt: null,
+    });
+    const rows = statuses(statusOf(1));
+
+    expect(linkForks([unstarred, ownFork(1)], rows).originalOf.has(1)).toBe(false);
+    expect(linkForks([unstarred, ownFork(1)], rows, new Set([10])).originalOf.get(1)?.id).toBe(10);
+    expect(linkForks([unstarred, owned, ownFork(1)], rows).originalOf.get(1)?.id).toBe(11);
   });
 
   it('never links a fork to itself', () => {

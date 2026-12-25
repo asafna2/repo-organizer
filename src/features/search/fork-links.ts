@@ -2,10 +2,13 @@
 // views (repo-view.ts). An own fork is an active repository the user owns that GitHub marks as a
 // fork (code review L6 of round 3: a status row may outlive it). Its original is the repository,
 // among the ones the views are built from, whose full name in lower case is the `parentKey` of the
-// fork's status row; without a status, a parent, or that repository, it has none. One level
-// only: the views give a fork its original's own tags, never what the original inherits, so a
-// chain or a cycle adds nothing. Several own forks may share one original: each links to it, and
-// the original lists them all by name. Built once per call, in O(n) over the repositories.
+// fork's status row; without a status, a parent, or that repository, it has none. Review of
+// 2026-12-25 (rule A): only a repository the library has counts as the original, active and
+// starred, owned or saved in the extension, as isUnsorted and libraryReposOf count it, so an
+// unstarred or gone row lends its stale tags to no fork. One level only: the views give a fork
+// its original's own tags, never what the original inherits, so a chain or a cycle adds nothing.
+// Several own forks may share one original: each links to it, and the original lists them all by
+// name. Built once per call, in O(n) over the repositories.
 import type { ForkStatus, Repo } from '@/shared/db/types';
 
 /** One of the user's own forks of a repository, as that repository's details list it. */
@@ -29,30 +32,40 @@ export function isOwnFork(repo: Repo): boolean {
   return repo.status === 'active' && repo.isFork && repo.sources.owned;
 }
 
+/** The live saves of the extension, by repository id (repo-view's `savedAtByRepo` fits). */
+export type SavedIds = Pick<ReadonlySet<number>, 'has'>;
+
+const NONE_SAVED: SavedIds = new Set<number>();
+
+/** Rule A: whether the library has the repository, so that it may be an original. */
+function inLibrary(repo: Repo, saved: SavedIds): boolean {
+  return (
+    repo.status === 'active' && (repo.sources.starred || repo.sources.owned || saved.has(repo.id))
+  );
+}
+
 interface ForkRow {
   readonly fork: Repo;
   readonly status: ForkStatus;
   readonly parentKey: string;
 }
 
-/** Of two repositories with one name: the active one, then the lower id. */
+/** Of two repositories of the library with one name: the lower id. */
 function preferred(kept: Repo, other: Repo): Repo {
-  if ((kept.status === 'active') !== (other.status === 'active')) {
-    return kept.status === 'active' ? kept : other;
-  }
   return other.id < kept.id ? other : kept;
 }
 
 /**
- * The repository of each wanted name in lower case, by that name; the background's own lookup of
- * an original on github.com shares it (inject/original-tags.ts).
+ * The repository of the library (rule A) of each wanted name in lower case, by that name; the
+ * background's own lookup of an original on github.com shares it (inject/original-tags.ts).
  */
 export function reposByName(
   repos: readonly Repo[],
   wanted: ReadonlySet<string>,
+  saved: SavedIds = NONE_SAVED,
 ): ReadonlyMap<string, Repo> {
   const named = Map.groupBy(
-    repos.filter((repo) => wanted.has(repo.fullName.toLowerCase())),
+    repos.filter((repo) => wanted.has(repo.fullName.toLowerCase()) && inLibrary(repo, saved)),
     (repo) => repo.fullName.toLowerCase(),
   );
   return new Map([...named].map(([key, list]) => [key, list.reduce(preferred)]));
@@ -64,10 +77,11 @@ function compareForks(a: OwnForkRef, b: OwnForkRef): number {
   return left < right ? -1 : left > right ? 1 : a.id - b.id;
 }
 
-/** Links each own fork to its original, and each original to its own forks. */
+/** Links each own fork to its original in the library, and each original to its own forks. */
 export function linkForks(
   repos: readonly Repo[],
   forkByRepo: ReadonlyMap<number, ForkStatus>,
+  saved: SavedIds = NONE_SAVED,
 ): ForkLinks {
   if (forkByRepo.size === 0) {
     return NO_FORK_LINKS;
@@ -80,7 +94,7 @@ export function linkForks(
   if (rows.length === 0) {
     return NO_FORK_LINKS;
   }
-  const byName = reposByName(repos, new Set(rows.map((row) => row.parentKey)));
+  const byName = reposByName(repos, new Set(rows.map((row) => row.parentKey)), saved);
   const pairs = rows.flatMap((row) => {
     const original = byName.get(row.parentKey);
     return original === undefined || original.id === row.fork.id ? [] : [{ ...row, original }];

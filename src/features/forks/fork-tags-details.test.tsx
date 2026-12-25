@@ -16,6 +16,7 @@ import { buildRepoViews, indexUserData } from '@/features/search/repo-view';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import type { Locale } from '@/shared/i18n/locale';
+import type { Repo } from '@/shared/db/types';
 
 const NOW = Date.parse('2026-11-08T12:00:00.000Z');
 const PARENT = 'example-org/tool';
@@ -24,8 +25,8 @@ const TRIALS = tag('tag-trials', 'Trials');
 const DRAWING = tag('tag-drawing', 'Drawing');
 const REACT = tag('tag-react', 'React');
 
-function views(forkTags: boolean) {
-  const upstream = sampleRepo({ id: 9, nodeId: 'R_9', fullName: PARENT });
+function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}) {
+  const upstream = sampleRepo({ id: 9, nodeId: 'R_9', fullName: PARENT, ...upstreamFields });
   const fork = sampleRepo({
     id: 10,
     nodeId: 'R_10',
@@ -55,9 +56,14 @@ function views(forkTags: boolean) {
   return { original, own };
 }
 
-function details(locale: Locale, which: 'original' | 'own', forkTags = true) {
+function details(
+  locale: Locale,
+  which: 'original' | 'own',
+  forkTags = true,
+  upstreamFields: Partial<Repo> = {},
+) {
   const onOpenRepo = vi.fn();
-  const repo = views(forkTags)[which];
+  const repo = views(forkTags, upstreamFields)[which];
   renderIn(
     locale,
     <RepoDetails
@@ -115,6 +121,15 @@ describe('the original tags in the details of an own fork (D63)', () => {
       .filter((label) => label !== '');
     expect(removable.some((label) => label.includes('Trials'))).toBe(true);
     expect(removable.some((label) => label.includes('Drawing'))).toBe(false);
+  });
+
+  it('shows no box and no "Open the original" once the original left the library', () => {
+    details('en', 'own', true, { sources: { starred: false, owned: false }, starredAt: null });
+
+    const section = screen.getByRole('region', { name: en['fork.title'] });
+    expect(plain(section.textContent)).toContain(PARENT);
+    expect(screen.queryByText(en['tags.fromOriginal'])).toBeNull();
+    expect(screen.queryByRole('button', { name: en['fork.openOriginal'] })).toBeNull();
   });
 
   it('shows no box with the setting off', () => {
