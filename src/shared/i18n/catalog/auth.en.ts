@@ -73,8 +73,8 @@ export const authEn = {
   'perm.repoAccess': 'Include your private repos, not only the public ones',
   'perm.metadata': 'See your repos, including private ones and forks',
   'perm.contents': 'Asked for now, until a test shows whether private repos need it',
-  'perm.starWrite': 'Star and unstar in bulk, with a preview and undo (a later version)',
-  'perm.gists': 'Sync across devices through a secret Gist of your own (a later version)',
+  'perm.starWrite': 'Star and unstar in bulk, with a preview and undo',
+  'perm.gists': 'Sync and back up across devices through a secret Gist of your own',
   'privacy.title': 'Privacy',
   'privacy.noServer':
     'No server and no analytics. The extension talks only to the GitHub API, and everything you add stays in this browser.',
