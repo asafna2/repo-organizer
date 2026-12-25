@@ -18,7 +18,8 @@ import {
 import type { MessageKey } from '@/shared/i18n/en';
 import type { MessageDefinition } from './protocol';
 
-const LOGIN = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/iu;
+/** ASCII only, both cases spelled out: with `u`, an `i` flag lets U+017F and U+212A match [a-z]. */
+const LOGIN = /^[A-Za-z\d](?:[A-Za-z\d-]{0,37}[A-Za-z\d])?$/u;
 const loginSchema = z.string().max(39).regex(LOGIN);
 const countSchema = z.number().int().min(0).max(USER_DATA_LIMITS.importItems);
 /** Security review M3: never the content script. */

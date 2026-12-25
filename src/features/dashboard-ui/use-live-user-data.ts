@@ -8,9 +8,17 @@
 // Code review L5 (round 3): the fork statuses (GitHub-derived) have a live query of their own,
 // delivered at most once a second, so the writes of "Check now" (about one a second, outside a
 // sync) read no other table and index no user data again. Perf (2026-11-12): `enabled` false reads
-// nothing (the popup on a repository page reads every user table only on demand).
+// nothing (the popup on a repository page reads every user table only on demand). Code review
+// LOW-3 (D63): the statuses can come after the user data, so the data counts as read only once both
+// are in (a fork that shows only its original's tags is never unsorted for one render, which the
+// triage queue would record); a failed read of the statuses gives none instead of holding it back.
+// Perf (E2E grid scroll, 2026-12-25): when a sync stops, both are read again (A20, `refreshKey`);
+// a read that finds the same rows keeps the objects on screen, so the library does not build every
+// view again for nothing (same-rows.ts). A read after a failed one always delivers. Only the first
+// read of a subscription is compared: a later one follows a write, which always changes a row, and
+// on a big library the comparison costs tens of milliseconds (code review, 2026-12-25).
 import { liveQuery } from 'dexie';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EMPTY_USER_DATA,
   indexForks,
@@ -22,6 +30,7 @@ import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { ForkStatus, Tag } from '@/shared/db/types';
 import { logger } from '@/shared/logger';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { sameRows } from './same-rows';
 import { throttleLatest } from './throttle-latest';
 
 export interface LiveUserDataOptions {
@@ -110,6 +119,11 @@ export function toLiveUserData(records: Records): LiveUserData {
   };
 }
 
+/** Whether two reads of the user tables found the same rows in every table. */
+function sameRecords(a: Records, b: Records): boolean {
+  return (Object.keys(a) as (keyof Records)[]).every((key) => sameRows(a[key], b[key]));
+}
+
 /** The fork statuses; a database that cannot give them fails the read, it never throws. */
 function readForkStatus(db: RepoOrganizerDb): Promise<readonly ForkStatus[]> {
   try {
@@ -119,24 +133,27 @@ function readForkStatus(db: RepoOrganizerDb): Promise<readonly ForkStatus[]> {
   }
 }
 
-/** L5: the fork statuses, live and throttled, apart from the user data. */
+/** L5: the fork statuses, live and throttled, apart from the user data; null until first read. */
 function useLiveForkStatus(
   db: RepoOrganizerDb,
   refreshKey: string,
   enabled: boolean,
-): readonly ForkStatus[] {
-  const [forks, setForks] = useState<readonly ForkStatus[]>([]);
+): readonly ForkStatus[] | null {
+  const [forks, setForks] = useState<readonly ForkStatus[] | null>(null);
   useEffect(() => {
     if (!enabled) {
       return undefined;
     }
-    const gate = throttleLatest<readonly ForkStatus[]>(FORK_STATUS_THROTTLE_MS, setForks);
+    const gate = throttleLatest<readonly ForkStatus[]>(FORK_STATUS_THROTTLE_MS, (rows) => {
+      setForks((current) => (current !== null && sameRows(current, rows) ? current : rows));
+    });
     const subscription = liveQuery(() => readForkStatus(db)).subscribe({
       next: (rows) => {
         gate.push(rows);
       },
       error: () => {
         logger.warn('The fork statuses could not be read.');
+        setForks((current) => current ?? []);
       },
     });
     return () => {
@@ -150,14 +167,22 @@ function useLiveForkStatus(
 export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData {
   const { refreshKey = '', throttleMs = 0, db = getDb(), enabled = true } = options;
   const [state, setState] = useState<LiveUserData>(EMPTY);
+  const shown = useRef<Records | null>(null);
   const forks = useLiveForkStatus(db, refreshKey, enabled);
 
   useEffect(() => {
     if (!enabled) {
       return undefined;
     }
+    const first = { current: true };
     const deliver = (records: Records): void => {
-      setState(toLiveUserData(records));
+      const same = first.current && shown.current !== null && sameRecords(shown.current, records);
+      first.current = false;
+      // The rows kept on screen stay the baseline, so only one copy of them is held.
+      shown.current = same ? shown.current : records;
+      setState((current) =>
+        same && current !== EMPTY && !current.failed ? current : toLiveUserData(records),
+      );
     };
     const gate = throttleMs > 0 ? throttleLatest(throttleMs, deliver) : null;
     const subscription = liveQuery(() => readRecords(db)).subscribe({
@@ -179,9 +204,12 @@ export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData
     };
   }, [db, refreshKey, throttleMs, enabled]);
 
-  // Before the first read nothing is shown, whatever the fork statuses say.
+  // Before the first read of both nothing is shown (LOW-3); a failed read of the user data shows.
   return useMemo(
-    () => (state === EMPTY ? EMPTY : { ...state, data: { ...state.data, ...indexForks(forks) } }),
+    () =>
+      state === EMPTY || (forks === null && !state.failed)
+        ? EMPTY
+        : { ...state, data: { ...state.data, ...indexForks(forks ?? []) } },
     [state, forks],
   );
 }

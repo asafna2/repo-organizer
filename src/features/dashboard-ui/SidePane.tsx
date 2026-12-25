@@ -2,6 +2,7 @@
 // repository the library does not have (RepoMissing). Try-out 2026-11-12: a route with the "just
 // saved" mark (the popup's quick save) waits a while for its repository instead, since the popup's
 // write may reach this tab a moment after the route does; "not in your library" never flashes.
+// D63: the details open an own fork's original and an original's forks through `onOpenRepo`.
 import type { ReactElement } from 'react';
 import { RepoMissing } from '@/features/saved/RepoMissing';
 import type { RepoView } from '@/features/search/repo-view';
@@ -27,6 +28,10 @@ export interface SidePaneProps {
   readonly onClose: () => void;
   /** Opens the route's repository once "Save in extension" saved it. */
   readonly onOpen: (id: number, notice: SavedMark) => void;
+  /** D63: opens another repository's details from the open one's. */
+  readonly onOpenRepo?: (id: number) => void;
+  /** D63: own forks show their original's tags (settings.v1 `forkTags`). */
+  readonly forkTags?: boolean;
 }
 
 const PANE =
@@ -51,6 +56,8 @@ export function SidePane(props: SidePaneProps): ReactElement | null {
       <RepoDetails
         repo={props.open}
         {...{ notice: props.notice, focus: props.focus, now: props.now }}
+        {...(props.onOpenRepo === undefined ? {} : { onOpenRepo: props.onOpenRepo })}
+        {...(props.forkTags === undefined ? {} : { forkTags: props.forkTags })}
         onClose={props.onClose}
       />
     );

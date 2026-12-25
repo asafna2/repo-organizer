@@ -3,7 +3,8 @@
 // shows (FR-09, NFR-04). Opening the dashboard asks for an incremental sync (D16). Phase 4 adds
 // the folder route, the unsorted view and the folder parts of the sidebar (use-library-route.ts),
 // with the page's folder tree in one context (folders/folder-context.tsx). Phase 5 adds the
-// follow-up view at `#/due`, its sidebar entry and the follow-up filter's "now" (T5.07).
+// follow-up view at `#/due`, its sidebar entry and the follow-up filter's "now" (T5.07). D63: the
+// views follow the fork tags setting, so an open library changes at once when it is switched.
 import { useCallback, useEffect, useMemo, type ReactElement, type ReactNode } from 'react';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { ExportReminder } from '@/features/export-import/ExportReminder';
@@ -61,6 +62,8 @@ export interface DashboardScreenProps {
   readonly hasUserData?: boolean;
   /** The user data could not be read (review M4): the library says so. */
   readonly userDataFailed?: boolean;
+  /** D63: own forks show their original's tags (settings.v1 `forkTags`); off when left out. */
+  readonly forkTags?: boolean;
 }
 
 /** While a sync runs, the library reads the table at most this often (review M2). */
@@ -250,15 +253,15 @@ function TriageRoute(props: {
  * The stored repositories as views with the user data, rebuilt once per change of either.
  * Opening the dashboard asks for an incremental sync (D16).
  */
-function useViews(sync: SyncStatusState, userData: RepoUserData) {
+function useViews(sync: SyncStatusState, userData: RepoUserData, forkTags: boolean) {
   const { start } = sync;
   useEffect(() => {
     start('incremental');
   }, [start]);
   const { repos, failed } = useLiveRepos(liveOptionsOf(sync));
   const views = useMemo(
-    () => (repos === null ? null : buildRepoViews(repos, userData)),
-    [repos, userData],
+    () => (repos === null ? null : buildRepoViews(repos, userData, { forkTags })),
+    [repos, userData, forkTags],
   );
   return { views, failed };
 }
@@ -291,7 +294,8 @@ function useRouteOpen(
 
 /**
  * The openings of a saved repository from the sidebar (code review M2: on its own after the save,
- * without the focus) and from the route's "Save in extension", each with its notice.
+ * without the focus) and from the route's "Save in extension", each with its notice. D63: and the
+ * opening of an own fork's original, or of an original's fork, from the details.
  */
 function useSavedOpenings(openRepo: ReturnType<typeof useOpenRepo>['openRepo']) {
   const fromSidebar = useCallback(
@@ -306,13 +310,19 @@ function useSavedOpenings(openRepo: ReturnType<typeof useOpenRepo>['openRepo']) 
     },
     [openRepo],
   );
-  return { fromSidebar, fromPane };
+  const fromDetails = useCallback(
+    (id: number) => {
+      openRepo(id, { reveal: true });
+    },
+    [openRepo],
+  );
+  return { fromSidebar, fromPane, fromDetails };
 }
 
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
   const { sync, now } = props;
   const userData = props.userData ?? EMPTY_USER_DATA;
-  const { views, failed } = useViews(sync, userData);
+  const { views, failed } = useViews(sync, userData, props.forkTags ?? false);
   const route = useLibraryRoute();
   const { effective, query, setQuery } = route;
   const shown = useShown(views, effective, now);
@@ -350,6 +360,8 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           <SidePane
             {...{ open, notice, focus, missing, waitKey, now, onClose: close }}
             onOpen={saves.fromPane}
+            onOpenRepo={saves.fromDetails}
+            forkTags={props.forkTags ?? false}
           />
         </main>
       </div>

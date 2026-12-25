@@ -137,7 +137,10 @@ describe('a damaged gist', () => {
 
     // Then step 3, with its acknowledgement to tick again: nothing turns on by itself.
     const step = await screen.findByRole('heading', { name: 'שלב 3: לפני שמפעילים' });
-    expect(document.activeElement).toBe(step);
+    // The focus moves in an effect after the step renders, so the check waits for it.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(step);
+    });
     expect(seen).toHaveBeenCalledWith({ type: 'gist/deleteGist', payload: { confirmed: true } });
     expect(seen).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'gist/enable' }));
     expect(screen.getByRole('checkbox', { name: 'הבנתי ש-Gist סודי זה לא פרטי' })).toHaveProperty(

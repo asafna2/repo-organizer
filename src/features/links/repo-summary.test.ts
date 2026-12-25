@@ -61,6 +61,22 @@ describe('repoSummaryOf', () => {
     expect(summaryFor(ORGANIZED, 'he')?.folders).toEqual(['מחקר', 'Research', 'Tools']);
   });
 
+  it('lists the original tags of an own fork after its own (D63)', () => {
+    const data = indexUserData({
+      tags: [tagOf('t-react', 'React')],
+      repoTags: [taggingOf('t-react')],
+    });
+    const view = {
+      ...toRepoView(storedRepo(1, { fullName: 'example-user/tool' }), data),
+      inheritedTags: [tagOf('t-ui', 'UI')],
+    };
+
+    expect(repoSummaryOf(view, buildFolderTree([]), 'en')).toEqual({
+      folders: [],
+      tags: ['React', 'UI'],
+    });
+  });
+
   it('leaves out a folder the tree does not have', () => {
     const data = indexUserData(ORGANIZED);
     const view = toRepoView(storedRepo(1), data);

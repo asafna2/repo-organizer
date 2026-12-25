@@ -30,6 +30,6 @@ export const forksHe: CatalogShape<typeof forksEn> = {
     other: '{count} forks לא נבדקו; הבדיקה הבאה תנסה אותם שוב.',
   },
   'fork.checkStopped': 'הבדיקה נעצרה מוקדם; הבדיקה הבאה תמשיך משם.',
-  'fork.title': 'Upstream',
+  'fork.title': 'המקור',
   'filters.forkBehind': 'forks שמאחור ב-upstream',
 };

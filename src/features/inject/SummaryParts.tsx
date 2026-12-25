@@ -1,19 +1,27 @@
 // The parts of a repository's summary in the quiet variant (T7.08, T7.15, D53, GitHubInject #2):
 // its tags as small stickers, the beginning of its note, the number of its links (never which,
 // T7.15), the next follow-up date, when it was starred (which GitHub does not show), and the saved
-// mark (FR-19). The badges of both tabs and the panel of a repository page share them.
+// mark (FR-19). The badges of both tabs and the panel of a repository page share them. D63: an own
+// fork's tags from its original follow its own, dashed; a fork with them is not "No tags yet".
 import type { ReactElement } from 'react';
 import { describeDue } from '@/features/follow-ups/due-label';
 import { tagTone } from '@/features/tags/TagBadge';
-import type { AnnotationSummary, TagChip } from '@/shared/messaging/protocol-inject';
+import type { AnnotationSummary, InheritedTags, TagChip } from '@/shared/messaging/protocol-inject';
 import { useT } from '@/shared/i18n/use-t';
 import { useTextDirection } from '@/shared/text/use-text-direction';
 import { BookmarkIcon, ClockIcon, InboxIcon, LinkIcon } from '@/shared/ui/icons';
 import { useInjectServices } from './inject-services';
+import { OriginalTagChips } from './OriginalTagChips';
 
-export function TagChips({ tags }: { readonly tags: readonly TagChip[] }): ReactElement {
+export interface TagChipsProps {
+  readonly tags: readonly TagChip[];
+  /** D63: an own fork's tags from its original. */
+  readonly inherited?: InheritedTags | undefined;
+}
+
+export function TagChips({ tags, inherited }: TagChipsProps): ReactElement {
   const { t } = useT();
-  if (tags.length === 0) {
+  if (tags.length === 0 && inherited === undefined) {
     return (
       <span className="ro-chip">
         <InboxIcon className="ro-icon" />
@@ -28,6 +36,7 @@ export function TagChips({ tags }: { readonly tags: readonly TagChip[] }): React
           <bdi>{tag.name}</bdi>
         </span>
       ))}
+      {inherited === undefined ? null : <OriginalTagChips inherited={inherited} />}
     </>
   );
 }
@@ -138,7 +147,7 @@ export function SavedMark(): ReactElement {
 export function SummaryParts({ summary }: { readonly summary: AnnotationSummary }): ReactElement {
   return (
     <>
-      <TagChips tags={summary.tags} />
+      <TagChips tags={summary.tags} inherited={summary.inherited} />
       {summary.notePreview === null ? null : <NotePreview text={summary.notePreview} />}
       {summary.linkCount > 0 ? <LinkCount count={summary.linkCount} /> : null}
       {summary.dueAt === null ? null : <DueMark dueAt={summary.dueAt} />}

@@ -65,7 +65,7 @@ function PopupFrame(props: {
 }
 
 export function PopupApp(props: PopupAppProps): ReactElement {
-  const { settings, primed } = useSettings();
+  const { settings, primed, ready } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
   if (!primed) {
@@ -89,6 +89,8 @@ export function PopupApp(props: PopupAppProps): ReactElement {
       >
         <CaptureScreen
           mode="popup"
+          // Final code audit LOW-3: off until the stored settings arrive, never on while off.
+          forkTags={ready && settings.forkTags}
           onOpenDashboard={openThenClose}
           onClose={close}
           {...(props.readTab === undefined ? {} : { readTab: props.readTab })}

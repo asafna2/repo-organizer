@@ -122,9 +122,10 @@ describe('annotations/state', () => {
       success: true,
       data: { ...IN, fork: behind },
     });
+    // D63: within the tab's budget of names, the upstream's page also names the fork, for its link.
     expect(await askState(db, 'example-org/upstream')).toEqual({
       success: true,
-      data: { ...OUT, upstreamFork: behind },
+      data: { ...OUT, upstreamFork: { ...behind, fullName: 'example-user/repo-2' } },
     });
   });
 

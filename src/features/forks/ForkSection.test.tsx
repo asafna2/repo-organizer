@@ -1,14 +1,17 @@
 // Round 3, the user's item 17: on the dashboard, an own fork's card and row carry how it stands
 // against its upstream, and its details name the upstream, the status, when it was checked, and
 // "Check now" (forks/refresh for that fork). A repository that is not an own fork shows nothing.
+// D63: the section is "Original", and "Open the original" opens the original's details.
 import { fireEvent, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { playBackground } from '../../../tests/support/background';
 import { plain, renderIn } from '../../../tests/support/ui';
-import { toRepoView, indexUserData } from '@/features/search/repo-view';
+import { buildRepoViews, toRepoView, indexUserData } from '@/features/search/repo-view';
 import type { ForkStatus } from '@/shared/db/types';
+import { en } from '@/shared/i18n/en';
+import { he } from '@/shared/i18n/he';
 import { ForkSection } from './ForkSection';
 import { ForkStatusChip } from './ForkStatusChip';
 
@@ -25,14 +28,17 @@ const STATUS: ForkStatus = {
   checkedAt: '2026-11-08T09:00:00.000Z',
 };
 
-function forkView(status: ForkStatus | null = STATUS) {
-  const repo = sampleRepo({
+function forkRepo() {
+  return sampleRepo({
     id: 7,
     fullName: 'example-user/tool',
     isFork: true,
     sources: { starred: false, owned: true },
   });
-  return toRepoView(repo, indexUserData({ forkStatus: status === null ? [] : [status] }));
+}
+
+function forkView(status: ForkStatus | null = STATUS) {
+  return toRepoView(forkRepo(), indexUserData({ forkStatus: status === null ? [] : [status] }));
 }
 
 beforeEach(() => {
@@ -62,7 +68,7 @@ describe('ForkSection', () => {
     );
     renderIn('en', <ForkSection repo={forkView()} now={NOW} />);
 
-    const section = screen.getByRole('region', { name: 'Upstream' });
+    const section = screen.getByRole('region', { name: en['fork.title'] });
     const text = plain(section.textContent);
     expect(text).toContain('Fork of example-org/tool');
     expect(text).toContain('Diverged: 2 ahead, 5 behind');
@@ -77,13 +83,50 @@ describe('ForkSection', () => {
   it('says a fork was not checked yet, and shows nothing for a repository that is no own fork', () => {
     playBackground(() => 'errors.messaging.unsupported');
     const { unmount } = renderIn('en', <ForkSection repo={forkView(null)} now={NOW} />);
-    expect(plain(screen.getByRole('region', { name: 'Upstream' }).textContent)).toContain(
+    expect(plain(screen.getByRole('region', { name: en['fork.title'] }).textContent)).toContain(
       'Not checked yet',
     );
     unmount();
 
     renderIn('en', <ForkSection repo={toRepoView(sampleRepo({ id: 8 }))} now={NOW} />);
-    expect(screen.queryByRole('region', { name: 'Upstream' })).toBeNull();
+    expect(screen.queryByRole('region', { name: en['fork.title'] })).toBeNull();
+  });
+
+  // D63: the section names the original; with the original among the views, its details are a
+  // click away, after "Check now".
+  it.each([
+    ['en', en],
+    ['he', he],
+  ] as const)('opens the original from the section (%s)', (locale, catalog) => {
+    playBackground(() => 'errors.messaging.unsupported');
+    const upstream = sampleRepo({ id: 3, nodeId: 'R_3', fullName: 'example-org/tool' });
+    const [, fork] = buildRepoViews(
+      [upstream, forkRepo()],
+      indexUserData({ forkStatus: [STATUS] }),
+    );
+    const onOpenRepo = vi.fn();
+    renderIn(locale, <ForkSection repo={fork ?? forkView()} now={NOW} onOpenRepo={onOpenRepo} />);
+
+    const section = screen.getByRole('region', { name: catalog['fork.title'] });
+    const buttons = [...section.querySelectorAll('button')].map((button) => button.textContent);
+    expect(buttons).toEqual([catalog['fork.checkNow'], catalog['fork.openOriginal']]);
+    expect(screen.getByText('example-org/tool').tagName).toBe('BDI');
+    fireEvent.click(screen.getByRole('button', { name: catalog['fork.openOriginal'] }));
+    expect(onOpenRepo).toHaveBeenCalledWith(3);
+  });
+
+  it('offers no opening without the original among the views', () => {
+    playBackground(() => 'errors.messaging.unsupported');
+    renderIn('en', <ForkSection repo={forkView()} now={NOW} onOpenRepo={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: en['fork.openOriginal'] })).toBeNull();
+  });
+
+  it('calls the section Original in English and המקור in Hebrew (D63)', () => {
+    expect(en['fork.title']).toBe('Original');
+    expect(he['fork.title']).toBe('המקור');
+    expect(en['fork.openOriginal']).toBe('Open the original');
+    expect(he['fork.openOriginal']).toBe('פתיחת המקור');
   });
 
   // Code review L4 (round 3): "Check now" said nothing when GitHub could not be asked about a fork,

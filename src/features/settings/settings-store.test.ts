@@ -160,3 +160,28 @@ describe('createSettingsStore', () => {
     expect(seen).not.toHaveBeenCalled();
   });
 });
+
+// Security review LOW-2 (D63): the worker turns the original's tags off when the settings cannot
+// be read, so `tryLoad` says so instead of falling back to the defaults; an unset field still
+// reads as its default.
+describe('tryLoad', () => {
+  it('gives null when the storage cannot be read', async () => {
+    const store = createSettingsStore({
+      storage: { get: () => Promise.reject(new Error('broken')), set: () => Promise.resolve() },
+      logger: testLogger(),
+    });
+
+    expect(await store.tryLoad()).toBeNull();
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('gives the stored settings, with the default for a field left out', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+
+    expect(await createSettingsStore().tryLoad()).toEqual({
+      ...DEFAULT_SETTINGS,
+      theme: 'dark',
+      forkTags: true,
+    });
+  });
+});

@@ -37,6 +37,7 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
   'bulk.tag.pick': 'התג להסרה',
   'bulk.tag.removePreview': 'תצוגה מקדימה של ההסרה',
   'bulk.tag.none': 'לריפוזיטוריז שנבחרו אין תגים.',
+  'bulk.tag.noneOwn': 'לריפוזיטוריז שנבחרו אין תגים משלהם. התגים שמופיעים עליהם מגיעים מהמקור.',
   'bulk.folder.title': {
     one: 'תיקייה לריפו אחד',
     two: 'תיקייה לשני ריפוזיטוריז',
@@ -92,6 +93,11 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
     one: 'לריפו אחד אין את התג',
     two: 'לשני ריפוזיטוריז אין את התג',
     other: 'ל-{count} ריפוזיטוריז אין את התג',
+  },
+  'bulk.noOp.inheritedTag': {
+    one: 'ריפו אחד מקבל את התג מהמקור שלו',
+    two: 'שני ריפוזיטוריז מקבלים את התג מהמקור שלהם',
+    other: '{count} ריפוזיטוריז מקבלים את התג מהמקור שלהם',
   },
   'bulk.noOp.inFolder': {
     one: 'ריפו אחד כבר בתיקייה',

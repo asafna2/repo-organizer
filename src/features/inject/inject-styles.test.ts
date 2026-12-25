@@ -342,3 +342,21 @@ describe('the note row and the note card (D60)', () => {
     expect(declarationsOf('.ro-note-card')).toContain('overscroll-behavior: contain');
   });
 });
+
+describe('a repository name inside a sentence (D63)', () => {
+  // The coordinator's look at the Hebrew shot (2026-12-25): a repository name inside a sentence
+  // is one box that never splits across the sentence's lines, and wraps inside itself only when
+  // it is longer than a whole line.
+  it('keeps a repository name whole inside a sentence', () => {
+    const name = declarationsOf('.ro-name');
+    for (const declaration of [
+      'display: inline-block',
+      'direction: ltr',
+      'max-width: 100%',
+      'overflow-wrap: anywhere',
+      'vertical-align: baseline',
+    ]) {
+      expect(name).toContain(declaration);
+    }
+  });
+});

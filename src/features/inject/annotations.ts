@@ -2,18 +2,25 @@
 // transaction from the user data tables. A repository is in the library when its row is active
 // and starred or owned, or when it is saved in the extension (FR-19, with or without a row). A
 // summary carries the live tags, the beginning of the note, the next due time of an open
-// follow-up and the number of live links, never their URLs or titles.
+// follow-up and the number of live links, never their URLs or titles. D63: with the setting
+// `forkTags` on, an own fork's summary also carries its original's tags (original-tags.ts).
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { Repo, SavedRepo, Tag } from '@/shared/db/types';
+import type { Repo, SavedRepo } from '@/shared/db/types';
 import {
   NOTE_PREVIEW_MAX,
-  TAGS_PER_REPO_MAX,
   type AnnotationDetail,
   type AnnotationSummary,
-  type TagChip,
+  type InheritedTags,
 } from '@/shared/messaging/protocol-inject';
 import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
 import { isLive } from '@/shared/sync-meta/sync-meta';
+import { inheritedTagsOf } from './original-tags';
+import { tagsByRepo } from './tag-chips';
+
+/** D63: whether an own fork's answers carry its original's tags (settings.v1 `forkTags`). */
+export interface ForkTagsOption {
+  readonly forkTags?: boolean;
+}
 
 export interface LibraryEntry {
   /** As the request spelled it. */
@@ -67,37 +74,6 @@ export async function findLibraryEntries(
   return names.flatMap((name) => entryOf(name, rows, saved) ?? []);
 }
 
-function chipOf(tag: Tag): TagChip {
-  return { id: tag.id, name: tag.name, color: tag.color };
-}
-
-/** The live tags of each repository of `ids`, by normalized name, at most TAGS_PER_REPO_MAX. */
-export async function tagsByRepo(
-  db: RepoOrganizerDb,
-  ids: readonly number[],
-): Promise<ReadonlyMap<number, readonly TagChip[]>> {
-  const links = await db.repoTags
-    .where('repoId')
-    .anyOf([...ids])
-    .filter(isLive)
-    .toArray();
-  const tagIds = [...new Set(links.map((link) => link.tagId))];
-  const tags = (await db.tags.bulkGet(tagIds)).filter(
-    (tag): tag is Tag => tag !== undefined && isLive(tag),
-  );
-  const byId = new Map(tags.map((tag) => [tag.id, tag]));
-  return new Map(
-    ids.map((id) => {
-      const own = links.flatMap((link) => {
-        const tag = link.repoId === id ? byId.get(link.tagId) : undefined;
-        return tag === undefined ? [] : [tag];
-      });
-      const sorted = own.toSorted((a, b) => a.normalized.localeCompare(b.normalized));
-      return [id, sorted.slice(0, TAGS_PER_REPO_MAX).map(chipOf)];
-    }),
-  );
-}
-
 async function linkCounts(
   db: RepoOrganizerDb,
   ids: readonly number[],
@@ -118,6 +94,7 @@ async function linkCounts(
 async function readDetails(
   db: RepoOrganizerDb,
   entries: readonly LibraryEntry[],
+  { forkTags = false }: ForkTagsOption,
 ): Promise<readonly AnnotationDetail[]> {
   const ids = entries.map((entry) => entry.repoId);
   const [tags, counts, notes, followUps] = await Promise.all([
@@ -126,12 +103,16 @@ async function readDetails(
     db.notes.bulkGet(ids),
     db.followUps.bulkGet(ids),
   ]);
+  const inherited: ReadonlyMap<number, InheritedTags> = forkTags
+    ? await inheritedTagsOf(db, entries, tags)
+    : new Map();
   return entries.map((entry, index) => {
     const note = notes[index];
     const followUp = followUps[index];
     const body = note !== undefined && isLive(note) ? note.body : null;
     const open = followUp !== undefined && isLive(followUp) && followUp.status === 'open';
     const sourced = entry.row !== null && isSourced(entry.row) ? entry.row : null;
+    const fromOriginal = inherited.get(entry.repoId);
     return {
       fullName: entry.fullName,
       repoId: entry.repoId,
@@ -145,6 +126,7 @@ async function readDetails(
       notePreview: body === null ? null : body.slice(0, NOTE_PREVIEW_MAX),
       dueAt: open ? (followUp.nextFireAt ?? followUp.dueAt) : null,
       linkCount: counts.get(entry.repoId) ?? 0,
+      ...(fromOriginal === undefined ? {} : { inherited: fromOriginal }),
       note: body,
     };
   });
@@ -152,20 +134,31 @@ async function readDetails(
 
 function summaryOf(detail: AnnotationDetail): AnnotationSummary {
   const { fullName, repoId, sources, starredAt, tags, notePreview, dueAt, linkCount } = detail;
-  return { fullName, repoId, sources, starredAt, tags, notePreview, dueAt, linkCount };
+  const summary = { fullName, repoId, sources, starredAt, tags, notePreview, dueAt, linkCount };
+  return detail.inherited === undefined ? summary : { ...summary, inherited: detail.inherited };
 }
 
 function readTables(db: RepoOrganizerDb) {
-  return [db.repos, db.savedRepos, db.repoTags, db.tags, db.notes, db.followUps, db.links];
+  return [
+    db.repos,
+    db.savedRepos,
+    db.repoTags,
+    db.tags,
+    db.notes,
+    db.followUps,
+    db.links,
+    db.forkStatus,
+  ];
 }
 
 /** The badge summaries of the library's repositories among `fullNames`, in request order. */
 export function loadSummaries(
   db: RepoOrganizerDb,
   fullNames: readonly string[],
+  options: ForkTagsOption = {},
 ): Promise<readonly AnnotationSummary[]> {
   return db.transaction('r', readTables(db), async () => {
-    const details = await readDetails(db, await findLibraryEntries(db, fullNames));
+    const details = await readDetails(db, await findLibraryEntries(db, fullNames), options);
     return details.map(summaryOf);
   });
 }
@@ -174,9 +167,10 @@ export function loadSummaries(
 export function loadDetail(
   db: RepoOrganizerDb,
   fullName: string,
+  options: ForkTagsOption = {},
 ): Promise<AnnotationDetail | null> {
   return db.transaction('r', readTables(db), async () => {
-    const [detail] = await readDetails(db, await findLibraryEntries(db, [fullName]));
+    const [detail] = await readDetails(db, await findLibraryEntries(db, [fullName]), options);
     return detail ?? null;
   });
 }

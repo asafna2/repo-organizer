@@ -3,8 +3,9 @@
 // with the stored token; the new status reaches the dashboard through liveQuery, so the button
 // only waits, says "Checking…", and shows a failure. Code review L4 (round 3): it also says when
 // some forks could not be checked, or when the run stopped early (GitHub's limit, a network
-// failure), since the statuses alone would not show it.
-import { useState, type ReactElement } from 'react';
+// failure), since the statuses alone would not show it. D63: what sits beside the button (the
+// fork's "Open the original") shares its row, above what the check says.
+import { useState, type ReactElement, type ReactNode } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
@@ -15,6 +16,9 @@ export interface CheckForksButtonProps {
   readonly repoId?: number;
   readonly labelKey: 'fork.checkNow' | 'fork.checkAll';
   readonly className: string;
+  /** D63: buttons after this one, in one row with it (`rowClassName`). */
+  readonly beside?: ReactNode;
+  readonly rowClassName?: string;
 }
 
 interface Outcome {
@@ -49,11 +53,21 @@ export function CheckForksButton(props: CheckForksButtonProps): ReactElement {
     });
   };
   const said = outcomeText(t, outcome);
+  const button = (
+    <button type="button" onClick={check} disabled={busy} className={className}>
+      {t(busy ? 'fork.checking' : props.labelKey)}
+    </button>
+  );
   return (
     <>
-      <button type="button" onClick={check} disabled={busy} className={className}>
-        {t(busy ? 'fork.checking' : props.labelKey)}
-      </button>
+      {props.beside === undefined || props.beside === null ? (
+        button
+      ) : (
+        <div className={props.rowClassName}>
+          {button}
+          {props.beside}
+        </div>
+      )}
       {error === null ? null : (
         <p role="alert" className="text-sm font-bold text-danger">
           {t(error)}

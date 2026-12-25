@@ -40,6 +40,9 @@ export const bulkUiEn = {
   'bulk.tag.pick': 'Tag to remove',
   'bulk.tag.removePreview': 'Preview removing',
   'bulk.tag.none': 'The selected repositories have no tags.',
+  // D63: none of the selection has a tag of its own, but a fork in it shows its original's tags.
+  'bulk.tag.noneOwn':
+    'The selected repositories have no tags of their own. The tags on them come from their original.',
   'bulk.folder.title': {
     one: 'Folder of 1 repository',
     other: 'Folder of {count} repositories',
@@ -83,6 +86,11 @@ export const bulkUiEn = {
   'bulk.step.unstar': 'Unstar on GitHub',
   'bulk.noOp.hasTag': { one: '1 already has the tag', other: '{count} already have the tag' },
   'bulk.noOp.lacksTag': { one: '1 does not have the tag', other: '{count} do not have the tag' },
+  // D63: a fork that only shows the tag from its original keeps it after a removal.
+  'bulk.noOp.inheritedTag': {
+    one: '1 gets the tag from its original',
+    other: '{count} get the tag from their original',
+  },
   'bulk.noOp.inFolder': {
     one: '1 is already in the folder',
     other: '{count} are already in the folder',

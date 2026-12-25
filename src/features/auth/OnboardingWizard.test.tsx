@@ -97,6 +97,33 @@ describe('OnboardingWizard', () => {
     ).toBeDefined();
   });
 
+  // The user's request of 2026-12-25: bulk starring and the Gist sync and backup are in the
+  // extension now, so their permissions no longer say "a later version".
+  it.each([
+    [
+      'en',
+      [
+        'Star and unstar in bulk, with a preview and undo',
+        'Sync and back up across devices through a secret Gist of your own',
+      ],
+    ],
+    [
+      'he',
+      [
+        'סימון והסרה של כוכבים בכמות, עם תצוגה מקדימה וביטול',
+        'סנכרון וגיבוי בין מכשירים, דרך Gist סודי משלך',
+      ],
+    ],
+  ] as const)('says what the optional permissions are for, as they are now (%s)', (locale, why) => {
+    renderIn(locale, <OnboardingWizard onDone={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: (locale === 'en' ? en : he)['onboarding.start'] }),
+    );
+
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(-2);
+    expect(rows.map((row) => plain(within(row).getAllByRole('cell')[3]?.textContent))).toEqual(why);
+  });
+
   // The E2E steps find the token field by a part of its label (Playwright matches substrings), so
   // nothing else on the token step may carry the word in its accessible name.
   it.each(['en', 'he'] as const)(

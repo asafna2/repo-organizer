@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
+import { statusOf } from '../../../tests/support/forks';
+import { tag, tagging } from '../../../tests/support/sync-data';
 import { USER_NOW_ISO, TEST_DEVICE } from '../../../tests/support/user-data';
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
 import { createRepoStore } from '@/features/corpus/repo-store';
@@ -77,6 +79,121 @@ describe('DashboardScreen and the Phase 3 user data', () => {
 
     expect(await screen.findByText(en['empty.title'])).toBeDefined();
     expect(screen.queryByRole('list', { name: en['grid.label'] })).toBeNull();
+  });
+
+  // D63: the library builds its views with the fork tags setting, so a search for a tag of the
+  // original finds the user's own fork only while the setting is on.
+  it.each([
+    [true, ['example-org/catalog', 'example-user/catalog']],
+    [false, ['example-org/catalog']],
+  ] as const)(
+    'finds an own fork by a tag of its original when the setting is %s',
+    async (on, names) => {
+      window.history.replaceState(null, '', '#/?q=drawing');
+      await createRepoStore(getDb()).putMany([
+        storedRepo(3, {
+          fullName: 'example-user/catalog',
+          isFork: true,
+          sources: { starred: false, owned: true },
+        }),
+      ]);
+      const userData = indexUserData({
+        tags: [tag('tag-drawing', 'Drawing')],
+        repoTags: [tagging(1, 'tag-drawing')],
+        forkStatus: [
+          statusOf(3, {
+            fullName: 'example-user/catalog',
+            parentFullName: 'example-org/catalog',
+            parentKey: 'example-org/catalog',
+          }),
+        ],
+      });
+
+      renderIn('en', <DashboardScreen {...screenProps()} userData={userData} forkTags={on} />);
+
+      await waitFor(() => {
+        expect(cardNames().toSorted()).toEqual(names);
+      });
+    },
+  );
+
+  // Code review LOW-8 (D63): the setting changes a library that is already open, both ways.
+  it('follows the fork tags setting in a mounted library, off and on again', async () => {
+    window.history.replaceState(null, '', '#/?q=drawing');
+    await createRepoStore(getDb()).putMany([
+      storedRepo(3, {
+        fullName: 'example-user/catalog',
+        isFork: true,
+        sources: { starred: false, owned: true },
+      }),
+    ]);
+    const userData = indexUserData({
+      tags: [tag('tag-drawing', 'Drawing')],
+      repoTags: [tagging(1, 'tag-drawing')],
+      forkStatus: [
+        statusOf(3, {
+          fullName: 'example-user/catalog',
+          parentFullName: 'example-org/catalog',
+          parentKey: 'example-org/catalog',
+        }),
+      ],
+    });
+    const props = { ...screenProps(), userData };
+    const both = ['example-org/catalog', 'example-user/catalog'];
+    const { rerender } = renderIn('en', <DashboardScreen {...props} forkTags />);
+    await waitFor(() => {
+      expect(cardNames().toSorted()).toEqual(both);
+    });
+
+    rerender(<DashboardScreen {...props} forkTags={false} />);
+    await waitFor(() => {
+      expect(cardNames()).toEqual(['example-org/catalog']);
+    });
+
+    rerender(<DashboardScreen {...props} forkTags />);
+    await waitFor(() => {
+      expect(cardNames().toSorted()).toEqual(both);
+    });
+  });
+
+  // D63: the details of an own fork open its original's, and the original's open the fork's.
+  it('opens the original from the details of its fork, and the fork from the original', async () => {
+    window.history.replaceState(null, '', '#/');
+    await createRepoStore(getDb()).putMany([
+      storedRepo(3, {
+        fullName: 'example-user/catalog',
+        isFork: true,
+        sources: { starred: false, owned: true },
+      }),
+    ]);
+    const userData = indexUserData({
+      forkStatus: [
+        statusOf(3, {
+          fullName: 'example-user/catalog',
+          parentFullName: 'example-org/catalog',
+          parentKey: 'example-org/catalog',
+        }),
+      ],
+    });
+    renderIn('en', <DashboardScreen {...screenProps()} userData={userData} forkTags />);
+    const openName = async () =>
+      plain(
+        within(await screen.findByRole('complementary', { name: en['details.label'] })).getByRole(
+          'heading',
+          { level: 2 },
+        ).textContent,
+      );
+
+    fireEvent.click(await screen.findByRole('button', { name: /example-user\/catalog/ }));
+    expect(await openName()).toBe('example-user/catalog');
+    fireEvent.click(screen.getByRole('button', { name: en['fork.openOriginal'] }));
+    await waitFor(async () => {
+      expect(await openName()).toBe('example-org/catalog');
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['fork.openFork'] }));
+    await waitFor(async () => {
+      expect(await openName()).toBe('example-user/catalog');
+    });
   });
 
   // Review M4: a failed read of the user data is said, not shown as a library without any.

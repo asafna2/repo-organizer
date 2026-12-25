@@ -1,8 +1,11 @@
 // Pieces that the index card, the compact row and the details pane share: the owner prefix, the
 // source icons, the flags, the star count and the date line. Text comes from i18n; names and
-// counts from GitHub are shown as data (in a bdi when they are names).
+// counts from GitHub are shown as data (in a bdi when they are names). D63: the flags tell the
+// user's own fork ("Your fork") from any other fork, and mark a repository they have an own fork
+// of ("You have a fork").
 import { memo, type ReactElement } from 'react';
 import { SavedBadge } from '@/features/saved/SavedBadge';
+import { isOwnFork } from '@/features/search/fork-links';
 import type { RepoView } from '@/features/search/repo-view';
 import type { Locale } from '@/shared/i18n/locale';
 import type { Translate } from '@/shared/i18n/translate';
@@ -61,7 +64,10 @@ export const RepoFlags = memo(function RepoFlags({
   const { t } = useT();
   return (
     <>
-      {repo.isFork ? <span className={FLAG}>{t('card.fork')}</span> : null}
+      {repo.isFork ? (
+        <span className={FLAG}>{t(isOwnFork(repo) ? 'card.ownFork' : 'card.fork')}</span>
+      ) : null}
+      {repo.ownForks.length > 0 ? <span className={FLAG}>{t('card.hasFork')}</span> : null}
       {repo.isPrivate ? <span className={FLAG}>{t('card.private')}</span> : null}
       {repo.isArchived ? <span className={FLAG}>{t('card.archived')}</span> : null}
       {repo.status === 'gone' ? <span className={FLAG}>{t('card.gone')}</span> : null}

@@ -12,10 +12,15 @@ export interface LivePageEntry {
   readonly failed: boolean;
 }
 
-export function usePageEntry(db: RepoOrganizerDb, fullName: string): LivePageEntry {
+/** D63: `forkTags` gives an own fork's view its original's tags (settings.v1). */
+export function usePageEntry(
+  db: RepoOrganizerDb,
+  fullName: string,
+  forkTags = false,
+): LivePageEntry {
   const [state, setState] = useState<LivePageEntry>({ page: null, failed: false });
   useEffect(() => {
-    const subscription = liveQuery(() => loadPageEntry(db, fullName)).subscribe({
+    const subscription = liveQuery(() => loadPageEntry(db, fullName, { forkTags })).subscribe({
       next: (page) => {
         setState({ page, failed: false });
       },
@@ -27,6 +32,6 @@ export function usePageEntry(db: RepoOrganizerDb, fullName: string): LivePageEnt
     return () => {
       subscription.unsubscribe();
     };
-  }, [db, fullName]);
+  }, [db, fullName, forkTags]);
   return state;
 }

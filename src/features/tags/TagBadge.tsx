@@ -1,8 +1,11 @@
 // A tag as a sticker (D50): ink text on one of the eight fills, its own color or, when it has
 // none, a fill picked from its id, so a tag looks the same on every card and after a reload. The
-// name sits in a bdi, so a Hebrew tag in an English page (or the reverse) keeps its order.
+// name sits in a bdi, so a Hebrew tag in an English page (or the reverse) keeps its order. D63: a
+// tag an own fork shows from its original is the same sticker with a dashed border, whose title
+// and hidden prefix say where it comes from.
 import type { ReactElement } from 'react';
 import type { Tag } from '@/shared/db/types';
+import { useT } from '@/shared/i18n/use-t';
 import { TagSticker } from '@/shared/ui/TagSticker';
 import { STICKER_TONES, type StickerTone } from '@/shared/ui/theme/tokens';
 
@@ -24,6 +27,23 @@ export interface TagBadgeProps {
 export function TagBadge({ tag }: TagBadgeProps): ReactElement {
   return (
     <TagSticker tone={tagTone(tag)}>
+      <bdi className="truncate">{tag.name}</bdi>
+    </TagSticker>
+  );
+}
+
+export interface InheritedTagBadgeProps {
+  readonly tag: TagLook;
+  /** The original's `owner/name`. */
+  readonly from: string;
+}
+
+/** D63: a tag of the original on its own fork: dashed, and it says where it comes from. */
+export function InheritedTagBadge({ tag, from }: InheritedTagBadgeProps): ReactElement {
+  const { t } = useT();
+  return (
+    <TagSticker tone={tagTone(tag)} dashed title={t('tags.fromOriginal.title', { parent: from })}>
+      <span className="sr-only">{t('tags.fromOriginal.prefix')} </span>
       <bdi className="truncate">{tag.name}</bdi>
     </TagSticker>
   );

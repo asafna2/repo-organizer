@@ -4,13 +4,16 @@
 // here: changes that take something away happen in the dashboard ("Edit in dashboard"). Code
 // review M4: the field takes the focus when the adder opens, Escape or Cancel closes it, and the
 // focus goes back to "+ Tag" when it closes, also after a tag was added. Security review LOW-2:
-// "+ Tag" opens the adder from a trusted click only, since its field takes the focus.
+// "+ Tag" opens the adder from a trusted click only, since its field takes the focus. D63: an own
+// fork's tags from its original follow its own, dashed and read-only, with a line that says they
+// come from the original and change with it; "+ Tag" adds to the fork's own tags only.
 import { useEffect, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
+import { RichMessage } from '@/shared/i18n/RichMessage';
 import { useT } from '@/shared/i18n/use-t';
-import type { AnnotationDetail, TagChip } from '@/shared/messaging/protocol-inject';
+import type { AnnotationDetail, InheritedTags, TagChip } from '@/shared/messaging/protocol-inject';
 import { err, ok, type Result } from '@/shared/result';
 import { PlusIcon } from './inject-icons';
 import { useInjectServices, useTrusted } from './inject-services';
@@ -20,6 +23,8 @@ import { TagChips } from './SummaryParts';
 export interface RepoPageTagsProps {
   readonly fullName: string;
   readonly tags: readonly TagChip[];
+  /** D63: an own fork's tags from its original. */
+  readonly inherited?: InheritedTags | undefined;
   readonly onDetail: (detail: AnnotationDetail) => void;
 }
 
@@ -171,7 +176,7 @@ export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
     <div className="ro-section">
       <h3 className="ro-section-title">{t('inject.tags.title')}</h3>
       <div className="ro-line">
-        <TagChips tags={props.tags} />
+        <TagChips tags={props.tags} inherited={props.inherited} />
         {adding ? null : (
           <button
             ref={plus}
@@ -188,6 +193,21 @@ export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
           </button>
         )}
       </div>
+      {props.inherited === undefined ? null : (
+        <p className="ro-muted ro-from-original">
+          {/* The name stays one box that never splits across the sentence's lines (.ro-name). */}
+          <RichMessage
+            text={t('tags.fromOriginal.body')}
+            slots={{
+              parent: (
+                <bdi dir="ltr" className="ro-name">
+                  {props.inherited.from}
+                </bdi>
+              ),
+            }}
+          />
+        </p>
+      )}
       {adding ? <TagAdder {...props} onDone={close} /> : null}
     </div>
   );

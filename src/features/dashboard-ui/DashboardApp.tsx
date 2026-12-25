@@ -118,10 +118,18 @@ function PhaseSevenPages(props: {
   readonly page: Page;
   readonly route: string;
   readonly navigate: ReturnType<typeof useHashState>['navigate'];
+  readonly forkTags: boolean;
 }): ReactElement | null {
   const { visit } = useHashState();
   if (props.page === 'capture') {
-    return <CaptureRoute key={visit ?? ''} visit={visit} navigate={props.navigate} />;
+    return (
+      <CaptureRoute
+        key={visit ?? ''}
+        visit={visit}
+        navigate={props.navigate}
+        forkTags={props.forkTags}
+      />
+    );
   }
   if (props.page !== 'owner-import') {
     return null;
@@ -214,6 +222,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
       {page === 'library' ? (
         <LibraryRoute
           listMode={settings.listMode}
+          forkTags={settings.forkTags}
           onListModeChange={(listMode) => {
             update({ listMode });
           }}
@@ -236,7 +245,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
       ) : null}
       {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
       {page === 'conflicts' ? <NoteConflictsPage onNavigate={navigate} /> : null}
-      <PhaseSevenPages page={page} route={route} navigate={navigate} />
+      <PhaseSevenPages page={page} route={route} navigate={navigate} forkTags={settings.forkTags} />
       <DashboardFooter />
     </div>
   );

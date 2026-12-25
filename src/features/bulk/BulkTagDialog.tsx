@@ -1,6 +1,8 @@
 // The tag picker of the bulk bar (T6.08): add a tag by name (an existing tag in any spelling, or a
 // new one, which the preview announces) or remove one of the tags the selection has. Either way
-// it hands a plan to the preview; a refused name is an alert here.
+// it hands a plan to the preview; a refused name is an alert here. D63 (the K item of the review
+// of 2026-12-25): only the selection's own tags can be removed, so when it has none but a fork in
+// it shows its original's tags, the dialog says that those come from the original.
 import { useId, useState, type ReactElement } from 'react';
 import { FIELD, PRIMARY, SECONDARY } from '@/features/folders/folder-ui';
 import type { RepoView } from '@/features/search/repo-view';
@@ -43,8 +45,18 @@ function tagsOf(targets: readonly RepoView[]): readonly Tag[] {
   return [...byId.values()].toSorted((a, b) => a.normalized.localeCompare(b.normalized));
 }
 
+/** The sentence of a selection without tags of its own; D63: or with its original's only. */
+function NoOwnTags({ fromOriginals }: { readonly fromOriginals: boolean }) {
+  const { t } = useT();
+  return (
+    <p className="text-sm text-ink2">{t(fromOriginals ? 'bulk.tag.noneOwn' : 'bulk.tag.none')}</p>
+  );
+}
+
 function RemoveTag(props: {
   readonly tags: readonly Tag[];
+  /** D63: a selected fork shows its original's tags. */
+  readonly fromOriginals: boolean;
   readonly onRemove: (id: string) => void;
 }) {
   const { t } = useT();
@@ -52,7 +64,7 @@ function RemoveTag(props: {
   const [first] = props.tags;
   const [chosen, setChosen] = useState(first?.id ?? '');
   if (first === undefined) {
-    return <p className="text-sm text-ink2">{t('bulk.tag.none')}</p>;
+    return <NoOwnTags fromOriginals={props.fromOriginals} />;
   }
   return (
     <form
@@ -135,6 +147,7 @@ export function BulkTagDialog(props: PickerProps): ReactElement {
       <AddTag onAdd={(name) => go({ kind: 'addTag', tag: { name } })} />
       <RemoveTag
         tags={tagsOf(props.targets)}
+        fromOriginals={props.targets.some((view) => view.inheritedTags.length > 0)}
         onRemove={(tagId) => go({ kind: 'removeTag', tagId })}
       />
       {error === null ? null : (

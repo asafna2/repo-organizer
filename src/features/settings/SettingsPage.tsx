@@ -1,7 +1,8 @@
 // T2.16, T2.19, FR-15: the settings, on the dashboard's settings route and on the options page:
 // the theme (D51), the dashboard view (D52), the interface language (D8), the GitHub account and
 // the privacy statement. Each change applies at once and is saved in settings.v1. Phase 3 adds
-// the tag manager (T3.09) and the backup panel: export and import (T3.13).
+// the tag manager (T3.09) and the backup panel: export and import (T3.13). D63 adds the forks
+// section right after the appearance.
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { ViewModeToggle } from '@/features/dashboard-ui/ViewModeToggle';
 import { ExportImportPanel } from '@/features/export-import/ExportImportPanel';
@@ -12,6 +13,7 @@ import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
 import { GistSyncSection } from '@/features/gist-ui/GistSyncSection';
 import { AccountSection } from './AccountSection';
 import { Diagnostics } from './Diagnostics';
+import { ForkSettings } from './ForkSettings';
 import { InjectionSettings } from './InjectionSettings';
 import { PrivacyStatement } from './PrivacyStatement';
 import type { Settings, SettingsPatch } from './settings-schema';
@@ -67,41 +69,58 @@ function LanguageSwitch({
   );
 }
 
-export function SettingsPage({ settings, onChange, onNavigate }: SettingsPageProps): ReactElement {
+/** The theme, the dashboard view and the language. */
+function AppearanceSection({
+  settings,
+  onChange,
+}: Pick<SettingsPageProps, 'settings' | 'onChange'>): ReactElement {
   const { t } = useT();
   const appearanceId = useId();
   return (
+    <section aria-labelledby={appearanceId} className="flex flex-col">
+      <h2 id={appearanceId} className="mb-2 font-display text-[26px]">
+        {t('settings.appearance')}
+      </h2>
+      <Row label={t('theme.legend')}>
+        <ThemeSwitch
+          value={settings.theme}
+          onChange={(theme) => {
+            onChange({ theme });
+          }}
+        />
+      </Row>
+      <Row label={t('settings.listMode')}>
+        <ViewModeToggle
+          mode={settings.listMode}
+          onChange={(listMode) => {
+            onChange({ listMode });
+          }}
+        />
+      </Row>
+      <Row label={t('settings.language')}>
+        <LanguageSwitch
+          value={settings.locale}
+          onChange={(locale) => {
+            onChange({ locale });
+          }}
+        />
+      </Row>
+    </section>
+  );
+}
+
+export function SettingsPage({ settings, onChange, onNavigate }: SettingsPageProps): ReactElement {
+  const { t } = useT();
+  return (
     <main className="mx-auto flex w-full max-w-[960px] flex-col gap-10 px-7 py-10">
       <h1 className="font-display text-[44px] leading-[1.05]">{t('settings.title')}</h1>
-      <section aria-labelledby={appearanceId} className="flex flex-col">
-        <h2 id={appearanceId} className="mb-2 font-display text-[26px]">
-          {t('settings.appearance')}
-        </h2>
-        <Row label={t('theme.legend')}>
-          <ThemeSwitch
-            value={settings.theme}
-            onChange={(theme) => {
-              onChange({ theme });
-            }}
-          />
-        </Row>
-        <Row label={t('settings.listMode')}>
-          <ViewModeToggle
-            mode={settings.listMode}
-            onChange={(listMode) => {
-              onChange({ listMode });
-            }}
-          />
-        </Row>
-        <Row label={t('settings.language')}>
-          <LanguageSwitch
-            value={settings.locale}
-            onChange={(locale) => {
-              onChange({ locale });
-            }}
-          />
-        </Row>
-      </section>
+      <AppearanceSection settings={settings} onChange={onChange} />
+      <ForkSettings
+        forkTags={settings.forkTags}
+        onChange={(forkTags) => {
+          onChange({ forkTags });
+        }}
+      />
       <AccountSection onNavigate={onNavigate} />
       <GistSyncSection onNavigate={onNavigate} />
       <TagManager />

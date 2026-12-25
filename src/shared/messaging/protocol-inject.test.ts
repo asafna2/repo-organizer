@@ -181,6 +181,89 @@ describe('the inject messages (Phase 7)', () => {
     expect(response.safeParse(withSummary({ linkCount: 51 })).success).toBe(false);
   });
 
+  // D63: an own fork shows its original's tags after its own. The badges and the panel's details
+  // carry them with the original's name; the head only those it draws, in the places its own
+  // folders and tags leave. The original's page names the viewer's fork, for its link.
+  it('give the badges and the details the original tags of a fork, by the original name (D63)', () => {
+    const inherited = {
+      from: 'example-org/tool',
+      tags: [{ id: 't-1', name: 'React', color: 'sky' }],
+    };
+    const parse = (change: object) => annotationSummarySchema.safeParse({ ...SUMMARY, ...change });
+    const detail = injectMessages['annotations/get'].response;
+
+    expect(parse({ inherited }).success).toBe(true);
+    expect(detail.safeParse({ annotation: { ...SUMMARY, inherited, note: null } }).success).toBe(
+      true,
+    );
+    expect(parse({ inherited: { ...inherited, tags: [] } }).success).toBe(false);
+    expect(parse({ inherited: { tags: inherited.tags } }).success).toBe(false);
+    expect(parse({ inherited: { ...inherited, from: 'not a name' } }).success).toBe(false);
+    expect(parse({ inherited: { ...inherited, note: 'A private note' } }).success).toBe(false);
+  });
+
+  it('give the head no more original tags than the places its own items leave (D63)', () => {
+    const { response } = injectMessages['annotations/state'];
+    const own = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        kind: 'tag',
+        id: `o-${String(i)}`,
+        name: 'x',
+        color: null,
+      }));
+    const stateOf = (items: readonly object[], inherited: number) => ({
+      inLibrary: true,
+      fork: null,
+      upstreamFork: null,
+      summary: {
+        items,
+        moreCount: 0,
+        noteStart: null,
+        noteCut: false,
+        links: [],
+        linkCount: 0,
+        inherited: {
+          from: 'example-org/tool',
+          tags: Array.from({ length: inherited }, (_, i) => ({
+            id: `t-${String(i)}`,
+            name: 'React',
+            color: null,
+          })),
+        },
+      },
+    });
+
+    expect(response.safeParse(stateOf(own(3), 1)).success).toBe(true);
+    expect(response.safeParse(stateOf([], 4)).success).toBe(true);
+    expect(response.safeParse(stateOf(own(3), 2)).success).toBe(false);
+    expect(response.safeParse(stateOf([], 5)).success).toBe(false);
+    expect(response.safeParse(stateOf([], 0)).success).toBe(false);
+  });
+
+  it('name the viewer fork on its original page by a repository name only (D63)', () => {
+    const { response } = injectMessages['annotations/state'];
+    const fork = { state: 'behind', aheadBy: 0, behindBy: 12 };
+    const out = { inLibrary: false, fork: null, summary: null };
+    const named = (change: object) => ({ ...out, upstreamFork: { ...fork, ...change } });
+
+    expect(response.safeParse({ ...out, upstreamFork: fork }).success).toBe(true);
+    expect(response.safeParse(named({ fullName: 'example-user/tool' })).success).toBe(true);
+    const shapes = ['example-user/..', 'example-user/.', 'example-user/tool\uD800', 'a/b%2F'];
+    for (const fullName of ['https://example.test/x', 'example-user', 'a b/c', '', ...shapes]) {
+      expect(response.safeParse(named({ fullName })).success, fullName).toBe(false);
+    }
+    expect(response.safeParse(named({ url: 'https://github.com/example-user/tool' })).success).toBe(
+      false,
+    );
+    expect(
+      response.safeParse({
+        ...out,
+        fork: { ...fork, fullName: 'example-user/tool' },
+        upstreamFork: null,
+      }).success,
+    ).toBe(false);
+  });
+
   // Code review L7 (2026-11-12): the folder name limit of the store and of the messages is one.
   it('take the folder name limit of the folder store', () => {
     expect(USER_DATA_LIMITS.folderName).toBe(FOLDER_NAME_MAX);
