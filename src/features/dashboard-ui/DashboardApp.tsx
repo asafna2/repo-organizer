@@ -25,6 +25,7 @@ import { nextLocale } from '@/shared/i18n/locale';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider } from '@/shared/i18n/use-t';
 import { useNow } from '@/shared/time/use-now';
+import { useLook } from '@/shared/ui/look/use-look';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { DashboardFooter, DashboardHeader } from './DashboardHeader';
 import { LibraryRoute } from './LibraryRoute';
@@ -255,6 +256,7 @@ export function DashboardApp(): ReactElement | null {
   const { settings, ready, error, update } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
+  useLook(settings.look);
   if (!ready) {
     return null;
   }

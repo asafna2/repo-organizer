@@ -100,7 +100,7 @@ describe('export: the file (T3.11)', () => {
   it('holds no token, no settings and nothing but the file fields', async () => {
     await fakeBrowser.storage.local.set({
       'auth.token': TEST_TOKEN,
-      'settings.v1': { theme: 'dark', listMode: 'compact' },
+      'settings.v1': { theme: 'dark', listMode: 'compact', look: 'original' },
     });
     await seedExportableData(testDb());
 
@@ -110,7 +110,8 @@ describe('export: the file (T3.11)', () => {
     expect(Object.keys(file)).toEqual(TOP_LEVEL_KEYS);
     expect(text).not.toContain(TEST_TOKEN);
     expect(text).not.toContain('compact');
-    expect(text).not.toMatch(/token|settings|listMode|theme/i);
+    // D64: the look stays on the device, like the theme.
+    expect(text).not.toMatch(/token|settings|listMode|theme|"look"/i);
   });
 
   it('refers to the repositories of the records, from the corpus or the saved record', async () => {

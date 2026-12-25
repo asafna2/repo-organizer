@@ -2,13 +2,15 @@
 // interface language (D8), the theme (light, dark or system; default system) and the dashboard
 // list mode (cards or compact rows; default cards). Later phases add their own fields: D63 adds
 // `forkTags`, whether the user's own forks show their original's tags (on by default, so a record
-// from before it reads as on). Storage is untrusted: each field is read on its own, so one bad
-// value falls back to its default and the others survive; the caller logs which fields fell back
-// (never their values).
+// from before it reads as on); D64 adds `look`, the new design or the original one (the new look
+// by default, so a record from before it reads as new). Storage is untrusted: each field is read
+// on its own, so one bad value falls back to its default and the others survive; the caller logs
+// which fields fell back (never their values).
 import { z } from 'zod';
 import type { MessageKey } from '@/shared/i18n/en';
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/shared/i18n/locale';
 import { err, ok, type Result } from '@/shared/result';
+import { DEFAULT_LOOK, LOOKS, type Look } from '@/shared/ui/look/look';
 import { DEFAULT_THEME_SETTING, THEME_SETTINGS, type ThemeSetting } from '@/shared/ui/theme/theme';
 
 export const SETTINGS_KEY = 'settings.v1';
@@ -23,6 +25,8 @@ export interface Settings {
   readonly listMode: ListMode;
   /** D63: the user's own forks show their original's tags, in search and the filters too. */
   readonly forkTags: boolean;
+  /** D64: how the pages look; a switch changes no data. On the device only, like the theme. */
+  readonly look: Look;
 }
 
 export type SettingName = keyof Settings;
@@ -33,15 +37,17 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: DEFAULT_THEME_SETTING,
   listMode: DEFAULT_LIST_MODE,
   forkTags: true,
+  look: DEFAULT_LOOK,
 };
 
-const SETTING_NAMES: readonly SettingName[] = ['locale', 'theme', 'listMode', 'forkTags'];
+const SETTING_NAMES: readonly SettingName[] = ['locale', 'theme', 'listMode', 'forkTags', 'look'];
 
 const fieldSchemas = {
   locale: z.enum(LOCALES),
   theme: z.enum(THEME_SETTINGS),
   listMode: z.enum(LIST_MODES),
   forkTags: z.boolean(),
+  look: z.enum(LOOKS),
 } as const;
 
 const patchSchema = z.strictObject({
@@ -49,6 +55,7 @@ const patchSchema = z.strictObject({
   theme: fieldSchemas.theme.optional(),
   listMode: fieldSchemas.listMode.optional(),
   forkTags: fieldSchemas.forkTags.optional(),
+  look: fieldSchemas.look.optional(),
 });
 
 export interface ParsedSettings {
@@ -88,6 +95,7 @@ export function parseSettings(raw: unknown): ParsedSettings {
     theme: readField(raw, 'theme'),
     listMode: readField(raw, 'listMode'),
     forkTags: readField(raw, 'forkTags'),
+    look: readField(raw, 'look'),
   };
   return {
     settings: {
@@ -95,6 +103,7 @@ export function parseSettings(raw: unknown): ParsedSettings {
       theme: fields.theme.value,
       listMode: fields.listMode.value,
       forkTags: fields.forkTags.value,
+      look: fields.look.value,
     },
     invalid: SETTING_NAMES.filter((name) => fields[name].invalid),
   };
@@ -106,11 +115,12 @@ export function parseSettingsPatch(raw: unknown): Result<SettingsPatch, MessageK
   if (!parsed.success) {
     return err('errors.settings.invalid');
   }
-  const { locale, theme, listMode, forkTags } = parsed.data;
+  const { locale, theme, listMode, forkTags, look } = parsed.data;
   return ok({
     ...(locale === undefined ? {} : { locale }),
     ...(theme === undefined ? {} : { theme }),
     ...(listMode === undefined ? {} : { listMode }),
     ...(forkTags === undefined ? {} : { forkTags }),
+    ...(look === undefined ? {} : { look }),
   });
 }

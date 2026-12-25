@@ -7,6 +7,7 @@ import { DASHBOARD_PATH } from '@/shared/navigation/open-dashboard';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider, useT } from '@/shared/i18n/use-t';
 import { BrandMark } from '@/shared/ui/BrandMark';
+import { useLook } from '@/shared/ui/look/use-look';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Settings, SettingsPatch } from './settings-schema';
@@ -56,6 +57,7 @@ export function OptionsApp(): ReactElement | null {
   const { settings, ready, error, update } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
+  useLook(settings.look);
   if (!ready) {
     return null;
   }

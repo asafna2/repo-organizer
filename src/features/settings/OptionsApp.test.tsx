@@ -8,6 +8,7 @@ import { createSettingsStore } from './settings-store';
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('data-look');
   localStorage.clear();
 });
 
@@ -41,6 +42,22 @@ describe('OptionsApp (T2.19)', () => {
     expect(
       screen.getByRole('link', { name: he['settings.openDashboard'] }).getAttribute('href'),
     ).toMatch(/dashboard\.html#\/$/);
+  });
+
+  // D64: the options page follows the look chosen on another page, as it follows the theme.
+  it('follows a look switched on another page', async () => {
+    playBackground(defaultAnswers());
+    render(<OptionsApp />);
+    await screen.findByRole('heading', { level: 1, name: he['settings.title'] });
+    expect(document.documentElement.getAttribute('data-look')).toBe('new');
+
+    await act(async () => {
+      await createSettingsStore().save({ look: 'original' });
+    });
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-look')).toBe('original');
+    });
   });
 
   // Review M7: a save that fails is said, not silently undone.

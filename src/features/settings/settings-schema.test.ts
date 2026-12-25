@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOOKS } from '@/shared/ui/look/look';
 import {
   DEFAULT_LIST_MODE,
   DEFAULT_SETTINGS,
@@ -9,7 +10,7 @@ import {
 } from './settings-schema';
 
 describe('settings.v1', () => {
-  it('lives under settings.v1 with the documented defaults (D51, D52)', () => {
+  it('lives under settings.v1 with the documented defaults (D51, D52, D64)', () => {
     expect(SETTINGS_KEY).toBe('settings.v1');
     expect(LIST_MODES).toEqual(['cards', 'compact']);
     expect(DEFAULT_LIST_MODE).toBe('cards');
@@ -18,11 +19,18 @@ describe('settings.v1', () => {
       theme: 'system',
       listMode: 'cards',
       forkTags: true,
+      look: 'new',
     });
   });
 
   it('reads a valid record as it is', () => {
-    const stored = { locale: 'en', theme: 'dark', listMode: 'compact', forkTags: false };
+    const stored = {
+      locale: 'en',
+      theme: 'dark',
+      listMode: 'compact',
+      forkTags: false,
+      look: 'original',
+    };
 
     expect(parseSettings(stored)).toEqual({ settings: stored, invalid: [] });
   });
@@ -46,6 +54,7 @@ describe('settings.v1', () => {
       theme: 'dark',
       listMode: 'cards',
       forkTags: true,
+      look: 'new',
     });
     expect(parsed.invalid).toEqual(['locale', 'listMode']);
   });
@@ -61,10 +70,24 @@ describe('settings.v1', () => {
     });
   });
 
+  // D64: the new look is the default, so a record from before the setting, and a bad value of
+  // it, open in the new look; 'original' is the one stored value that keeps today's look.
+  it('reads the look on its own, the new look when it is missing or bad (D64)', () => {
+    expect(LOOKS).toEqual(['new', 'original']);
+    expect(parseSettings({ theme: 'dark' }).settings.look).toBe('new');
+    expect(parseSettings({ look: 'original' }).settings.look).toBe('original');
+    expect(parseSettings({ look: 'new' }).settings.look).toBe('new');
+    expect(parseSettings({ look: 'retro', listMode: 'compact' })).toEqual({
+      settings: { ...DEFAULT_SETTINGS, listMode: 'compact' },
+      invalid: ['look'],
+    });
+    expect(parseSettings({ look: 7 }).invalid).toEqual(['look']);
+  });
+
   it.each([null, 'dark', 7, ['dark']])('falls back to every default for %j', (raw) => {
     expect(parseSettings(raw)).toEqual({
       settings: DEFAULT_SETTINGS,
-      invalid: ['locale', 'theme', 'listMode', 'forkTags'],
+      invalid: ['locale', 'theme', 'listMode', 'forkTags', 'look'],
     });
   });
 
@@ -101,13 +124,29 @@ describe('parseSettingsPatch', () => {
     });
   });
 
-  it.each([{ theme: 'neon' }, { colour: 'red' }, { forkTags: 'off' }, null, 'dark'])(
-    'rejects %j',
-    (patch) => {
-      expect(parseSettingsPatch(patch)).toEqual({
-        success: false,
-        error: 'errors.settings.invalid',
-      });
-    },
-  );
+  it('accepts a switch of the look either way (D64)', () => {
+    expect(parseSettingsPatch({ look: 'original' })).toEqual({
+      success: true,
+      data: { look: 'original' },
+    });
+    expect(parseSettingsPatch({ look: 'new', theme: 'dark' })).toEqual({
+      success: true,
+      data: { look: 'new', theme: 'dark' },
+    });
+  });
+
+  it.each([
+    { theme: 'neon' },
+    { colour: 'red' },
+    { forkTags: 'off' },
+    { look: 'retro' },
+    { look: null },
+    null,
+    'dark',
+  ])('rejects %j', (patch) => {
+    expect(parseSettingsPatch(patch)).toEqual({
+      success: false,
+      error: 'errors.settings.invalid',
+    });
+  });
 });

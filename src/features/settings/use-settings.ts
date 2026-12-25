@@ -3,10 +3,12 @@
 // default theme while the stored settings load. A change applies at once and is then saved; when
 // the save fails, the page shows the error and returns to what is stored. Perf (2026-11-12): the
 // first render uses the mirrored language too, and with it the page is `primed`: it may draw
-// before the stored settings come (the popup draws its frame at once).
+// before the stored settings come (the popup draws its frame at once). D64: the first render uses
+// the mirrored look as well, the one theme-boot.js already wrote to data-look.
 import { useCallback, useEffect, useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { readLocaleMirror } from '@/shared/i18n/locale-mirror';
+import { readLookMirror } from '@/shared/ui/look/look-mirror';
 import { readThemeMirror } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from './settings-schema';
 import { createSettingsStore, type SettingsStore } from './settings-store';
@@ -31,8 +33,9 @@ interface Start {
 function startOf(): Start {
   const locale = readLocaleMirror();
   const theme = readThemeMirror() ?? DEFAULT_SETTINGS.theme;
+  const look = readLookMirror() ?? DEFAULT_SETTINGS.look;
   return {
-    settings: { ...DEFAULT_SETTINGS, theme, locale: locale ?? DEFAULT_SETTINGS.locale },
+    settings: { ...DEFAULT_SETTINGS, theme, look, locale: locale ?? DEFAULT_SETTINGS.locale },
     mirrored: locale !== null,
   };
 }

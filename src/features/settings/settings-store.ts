@@ -3,11 +3,13 @@
 // by value. A saved theme is mirrored to localStorage (no-flash start), and every extension page
 // that watches the store applies a change at once, without a reload. Perf (2026-11-12): the
 // language is mirrored too, whenever it is read, saved or seen, so a page can draw before it loads.
+// D64: so is the look, so theme-boot.js writes data-look before the first paint.
 import { browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
 import { writeLocaleMirror } from '@/shared/i18n/locale-mirror';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
+import { writeLookMirror } from '@/shared/ui/look/look-mirror';
 import { writeThemeMirror } from '@/shared/ui/theme/theme-mirror';
 import {
   DEFAULT_SETTINGS,
@@ -61,6 +63,7 @@ async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
     const settings = read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
     // Perf (2026-11-12): the next page start knows the language before it reads the settings.
     writeLocaleMirror(settings.locale);
+    writeLookMirror(settings.look);
     return settings;
   } catch {
     log.warn('The settings could not be read; the defaults apply.', { key: SETTINGS_KEY });
@@ -95,6 +98,7 @@ async function save(
       writeThemeMirror(change.data.theme);
     }
     writeLocaleMirror(next.locale);
+    writeLookMirror(next.look);
     return ok(next);
   } catch {
     log.warn('The settings could not be saved.', { key: SETTINGS_KEY });
@@ -111,6 +115,7 @@ function watch(log: Logger, onChange: (settings: Settings) => void): () => void 
     const settings = read(change.newValue, log);
     writeThemeMirror(settings.theme);
     writeLocaleMirror(settings.locale);
+    writeLookMirror(settings.look);
     onChange(settings);
   };
   browser.storage.onChanged.addListener(listener);
