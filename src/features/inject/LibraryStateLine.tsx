@@ -13,6 +13,7 @@ import type { ReactElement } from 'react';
 import { forkStatusText } from '@/features/forks/fork-text';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
+import { githubRepoAddress } from '@/shared/messaging/github-names';
 import type { LibraryState } from '@/shared/messaging/protocol-inject';
 import { CheckIcon } from '@/shared/ui/icons';
 import type { OwnerCount } from './use-library-state';
@@ -25,10 +26,10 @@ interface Part {
   readonly href?: string;
 }
 
-/** D63: the github.com address of a repository, from its validated `owner/name`. */
-function repoAddress(fullName: string): string {
-  const [owner = '', name = ''] = fullName.split('/');
-  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+/** D63: the link to the viewer's fork; none for a name of another shape (security LOW-3). */
+function linkTo(fullName: string | undefined): Pick<Part, 'href'> {
+  const href = fullName === undefined ? null : githubRepoAddress(fullName);
+  return href === null ? {} : { href };
 }
 
 function partsOf(t: Translate, state: LibraryState): readonly Part[] {
@@ -43,7 +44,7 @@ function partsOf(t: Translate, state: LibraryState): readonly Part[] {
       : [
           {
             text: t('inject.state.yourFork', { status: forkStatusText(t, mine) }),
-            ...(mine.fullName === undefined ? {} : { href: repoAddress(mine.fullName) }),
+            ...linkTo(mine.fullName),
           },
         ];
   return [membership, ...fork, ...upstream];

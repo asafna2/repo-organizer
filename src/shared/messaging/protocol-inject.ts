@@ -17,15 +17,12 @@ import {
   tagColorSchema,
 } from '@/shared/db/user-schema';
 import { LOCALES } from '@/shared/i18n/locale';
+import { githubFullNameSchema, loginSchema } from './github-names';
 import type { MessageDefinition } from './protocol';
 
 // The content script must not reach the database schemas (content-script-closure.test.ts), so
-// these two stand here: FORK_COUNT_MAX of shared/db/schema.ts, and GitHub's login rule.
+// FORK_COUNT_MAX of shared/db/schema.ts stands here, and GitHub's login rule in github-names.ts.
 const FORK_COUNT_MAX = 10_000_000;
-const loginSchema = z
-  .string()
-  .max(39)
-  .regex(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/iu);
 
 /** PRD 3.2: at most 200 names per `annotations/byFullNames`. */
 export const ANNOTATION_NAMES_MAX = 200;
@@ -124,9 +121,11 @@ export type ForkView = z.output<typeof forkViewSchema>;
 
 /**
  * The viewer's fork of the page's repository; D63: with its `owner/name`, for the link to it, only
- * within the tab's budget of names (R5-M1).
+ * within the tab's budget of names (R5-M1), and only of GitHub's shape (security review LOW-3).
  */
-export const upstreamForkSchema = forkViewSchema.extend({ fullName: fullNameSchema.optional() });
+export const upstreamForkSchema = forkViewSchema.extend({
+  fullName: githubFullNameSchema.optional(),
+});
 export type UpstreamFork = z.output<typeof upstreamForkSchema>;
 
 /**

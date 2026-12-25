@@ -6,7 +6,9 @@
 // link, within the tab's budget of names (security review R5-M1). With the setting `forkTags`
 // off, which the background reads per request, no answer carries the original's tags; the
 // fork's name stays.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { SETTINGS_KEY } from '@/features/settings/settings-schema';
 import { createSettingsStore } from '@/features/settings/settings-store';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore } from '@/features/tags/tag-store';
@@ -19,6 +21,7 @@ import { setupTestDb } from '../../../tests/support/corpus-sync';
 import { ask, githubSender } from '../../../tests/support/inject';
 import { NOTHING_DRAWN, askState, stateRouter } from '../../../tests/support/library-state';
 import { saved } from '../../../tests/support/sync-data';
+import { loadLibraryState } from './library-state';
 import { testStoreDeps } from '../../../tests/support/user-data';
 
 const getDb = setupTestDb();
@@ -235,6 +238,76 @@ describe('the original tags of an own fork on github.com (D63)', () => {
     await settings.save({ forkTags: true });
     const [again] = await badges(db);
     expect(again?.inherited).toEqual(INHERITED);
+  });
+
+  it('spends a name of the budget on the page of an original outside the library', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.repos.bulkPut([
+      storedRepo(30, { fullName: ORIGINAL, status: 'gone', goneAt: '2026-12-01T00:00:00Z' }),
+      ...Array.from({ length: 5 }, (_, index) =>
+        storedRepo(20 + index, { fullName: `example-org/repo-${String(index)}` }),
+      ),
+    ]);
+    const on = stateRouter(db);
+
+    await Promise.all(
+      [0, 1, 2, 3, 4].map((index) =>
+        askState(db, `example-org/repo-${String(index)}`, { tabId: 2, on }),
+      ),
+    );
+    const late = (await askState(db, ORIGINAL, { tabId: 2, on })) as {
+      data: Record<string, unknown>;
+    };
+
+    expect(late.data).toEqual({
+      inLibrary: false,
+      fork: null,
+      upstreamFork: BEHIND,
+      summary: null,
+    });
+  });
+
+  it('sends no fork name of another shape, and spends no name of the budget on it', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.repos.bulkPut([
+      storedRepo(30, { fullName: ORIGINAL, status: 'gone', goneAt: '2026-12-01T00:00:00Z' }),
+      storedRepo(31, {
+        fullName: 'example-user/..',
+        isFork: true,
+        sources: { starred: false, owned: true },
+        starredAt: null,
+      }),
+    ]);
+    const mayName = vi.fn(() => true);
+
+    const state = await loadLibraryState(db, ORIGINAL, { mayName, forkTags: true });
+
+    expect(state.upstreamFork).toEqual(BEHIND);
+    expect(mayName).not.toHaveBeenCalled();
+  });
+
+  it('carries no original tags when the settings cannot be read, and does when unset', async () => {
+    const db = getDb();
+    await seedFork(db);
+    // The promise form of storage.get, which the stores use.
+    const local = fakeBrowser.storage.local as unknown as {
+      get: (keys?: unknown) => Promise<Record<string, unknown>>;
+    };
+    const read = local.get.bind(local);
+    const get = vi
+      .spyOn(local, 'get')
+      .mockImplementation((keys) =>
+        keys === SETTINGS_KEY ? Promise.reject(new Error('broken')) : read(keys),
+      );
+
+    expect('inherited' in (await detailOf(db, 'annotations/get', { fullName: FORK }))).toBe(false);
+    get.mockRestore();
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+    expect((await detailOf(db, 'annotations/get', { fullName: FORK })).inherited).toEqual(
+      INHERITED,
+    );
   });
 
   it('passes on the original own tags only, one level', async () => {

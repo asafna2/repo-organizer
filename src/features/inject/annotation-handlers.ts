@@ -6,7 +6,8 @@
 // review M1: badge summaries serve the viewer's own stars and repositories tabs only (LOW-3);
 // M3: a github.com page cannot clear a note (the panel opens the dashboard for that); L4: a
 // github.com page opens only the dashboard routes of content-routes.ts. D63: the setting
-// `forkTags` is read per request, so a change in the settings reaches the next answer.
+// `forkTags` is read per request, so a change in the settings reaches the next answer; security
+// review LOW-2: settings that cannot be read turn it off.
 import { storedProfileLogin } from '@/features/corpus/sync-account';
 import { createNoteVersionStore } from '@/features/notes/note-versions';
 import { createSettingsStore } from '@/features/settings/settings-store';
@@ -53,8 +54,9 @@ type Answer<T extends keyof Defs> = Promise<Result<HandlerDataOf<Defs, T>, Messa
 
 const DEFAULT_TAG_RESULTS = 10;
 
+/** Security review LOW-2: off when the settings cannot be read; an unset field reads as on. */
 async function storedForkTags(): Promise<boolean> {
-  return (await createSettingsStore().load()).forkTags;
+  return (await createSettingsStore().tryLoad())?.forkTags ?? false;
 }
 
 function chip(tag: Tag) {

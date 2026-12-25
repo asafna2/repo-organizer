@@ -32,6 +32,11 @@ export interface SettingsStoreOptions {
 export interface SettingsStore {
   /** The stored settings, with defaults for missing or invalid fields; never throws. */
   readonly load: () => Promise<Settings>;
+  /**
+   * Security review LOW-2 (D63): as `load`, but null when the storage cannot be read at all, for a
+   * reader that must not take the defaults then; an unset or invalid field still reads as its own.
+   */
+  readonly tryLoad: () => Promise<Settings | null>;
   /** Validates and saves a change; resolves with the full settings that were written. */
   readonly save: (patch: SettingsPatch) => Promise<Result<Settings, MessageKey>>;
   /** Calls `onChange` whenever any page saves the settings; returns a function that stops. */
@@ -60,6 +65,15 @@ async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
   } catch {
     log.warn('The settings could not be read; the defaults apply.', { key: SETTINGS_KEY });
     return DEFAULT_SETTINGS;
+  }
+}
+
+async function tryLoad(storage: SettingsStorage, log: Logger): Promise<Settings | null> {
+  try {
+    return read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
+  } catch {
+    log.warn('The settings could not be read.', { key: SETTINGS_KEY });
+    return null;
   }
 }
 
@@ -110,6 +124,7 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
   const log = options.logger ?? sharedLogger;
   return {
     load: () => load(storage, log),
+    tryLoad: () => tryLoad(storage, log),
     save: (patch) => save(storage, log, patch),
     watch: (onChange) => watch(log, onChange),
   };

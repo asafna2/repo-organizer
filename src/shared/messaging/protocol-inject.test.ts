@@ -248,7 +248,8 @@ describe('the inject messages (Phase 7)', () => {
 
     expect(response.safeParse({ ...out, upstreamFork: fork }).success).toBe(true);
     expect(response.safeParse(named({ fullName: 'example-user/tool' })).success).toBe(true);
-    for (const fullName of ['https://example.test/x', 'example-user', 'a b/c', '']) {
+    const shapes = ['example-user/..', 'example-user/.', 'example-user/tool\uD800', 'a/b%2F'];
+    for (const fullName of ['https://example.test/x', 'example-user', 'a b/c', '', ...shapes]) {
       expect(response.safeParse(named({ fullName })).success, fullName).toBe(false);
     }
     expect(response.safeParse(named({ url: 'https://github.com/example-user/tool' })).success).toBe(

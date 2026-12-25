@@ -141,6 +141,22 @@ describe('the original tags of an own fork on github.com (D63)', () => {
     );
   });
 
+  it.each(['example-user/tool\uD800', 'example-user/..'])(
+    'keeps the fork text plain, without throwing, for a name of another shape (%j)',
+    (fullName) => {
+      renderInFrame(
+        <LibraryStateLine
+          state={libraryStateOf({ inLibrary: false, upstreamFork: { ...BEHIND, fullName } })}
+        />,
+      );
+
+      expect(screen.queryByRole('link')).toBeNull();
+      expect(plain(document.querySelector('.ro-state')?.textContent)).toContain(
+        'You have a fork: Behind by 12 commits',
+      );
+    },
+  );
+
   it('dashes the original tags and draws the fork link in the stylesheet', () => {
     expect(INJECT_CSS).toContain(".ro-tag[data-origin='original'] { border-style: dashed; }");
     expect(INJECT_CSS).toMatch(/\.ro-state-link \{[^}]*text-decoration: underline/u);

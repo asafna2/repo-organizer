@@ -16,12 +16,15 @@
 // also carries its original's tags (original-tags.ts) in the places its own folders and tags
 // leave, "+N" counting the rest. The original's page names the viewer's fork, for the link to
 // it, in the same budget: `mayName` is asked once per state, for a repository in the library or
-// with a fork of the viewer, and its answer serves the summary and the fork's name alike.
+// with a fork of the viewer, and its answer serves the summary and the fork's name alike. Security
+// review LOW-3: only a fork name of GitHub's shape is sent, and none spends a slot of the budget.
 import { linkHost, sentLinkTitle } from '@/features/links/link-schema';
 import { listByOwner } from '@/features/links/link-store';
+import { isOwnFork } from '@/features/search/fork-links';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { Folder, ForkStatus, Link, Note, Repo } from '@/shared/db/types';
-import { USER_DATA_LIMITS, fullNameSchema } from '@/shared/db/user-schema';
+import type { Folder, ForkStatus, Link, Note } from '@/shared/db/types';
+import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
+import { isGitHubFullName } from '@/shared/messaging/github-names';
 import {
   SUMMARY_ITEMS_MAX,
   SUMMARY_LINKS_MAX,
@@ -42,12 +45,6 @@ import { findLibraryEntries, type LibraryEntry } from './annotations';
 import { inheritedTagsOf } from './original-tags';
 import { tagsByRepo } from './tag-chips';
 
-function isOwnFork(row: Repo | null | undefined): row is Repo {
-  return (
-    row !== null && row !== undefined && row.status === 'active' && row.sources.owned && row.isFork
-  );
-}
-
 function viewOf(status: ForkStatus | undefined): ForkView | null {
   return status === undefined || status.state === null
     ? null
@@ -56,7 +53,7 @@ function viewOf(status: ForkStatus | undefined): ForkView | null {
 
 interface UpstreamOf {
   readonly view: ForkView;
-  /** The fork's `owner/name`, or null when the answer could not carry it. */
+  /** The fork's `owner/name`, or null for a name of another shape (security review LOW-3). */
   readonly fullName: string | null;
 }
 
@@ -64,12 +61,13 @@ interface UpstreamOf {
 async function upstreamForkOf(db: RepoOrganizerDb, fullName: string): Promise<UpstreamOf | null> {
   const statuses = await db.forkStatus.where('parentKey').equals(fullName.toLowerCase()).toArray();
   const rows = await db.repos.bulkGet(statuses.map((status) => status.repoId));
-  const index = statuses.findIndex((status, at) => isOwnFork(rows[at]) && status.state !== null);
+  const index = statuses.findIndex((status, at) => {
+    const row = rows[at];
+    return row !== undefined && isOwnFork(row) && status.state !== null;
+  });
   const view = viewOf(statuses[index]);
   const name = rows[index]?.fullName ?? '';
-  return view === null
-    ? null
-    : { view, fullName: fullNameSchema.safeParse(name).success ? name : null };
+  return view === null ? null : { view, fullName: isGitHubFullName(name) ? name : null };
 }
 
 /** D63: the fork's name joins how it stands only when the state may name repositories. */
@@ -188,8 +186,8 @@ export interface LibraryStateOptions {
 
 /**
  * The library state of the repository `fullName` (see the file comment). `mayName` is asked only
- * for a repository in the library or with a fork of the viewer (D63), so a tab spends its budget
- * of names on those alone.
+ * for a repository in the library or with a fork of the viewer to name (D63), so a tab spends its
+ * budget of names on those alone.
  */
 export function loadLibraryState(
   db: RepoOrganizerDb,
@@ -198,9 +196,11 @@ export function loadLibraryState(
 ): Promise<LibraryState> {
   return db.transaction('r', stateTables(db), async () => {
     const [entry] = await findLibraryEntries(db, [fullName]);
-    const ownFork = entry !== undefined && isOwnFork(entry.row);
+    const ownFork = entry?.row !== undefined && entry.row !== null && isOwnFork(entry.row);
     const upstream = await upstreamForkOf(db, fullName);
-    const named = (entry !== undefined || upstream !== null) && mayName();
+    // Security review nit: no name slot is spent when no name would be sent.
+    const sends = entry !== undefined || (upstream !== null && upstream.fullName !== null);
+    const named = sends && mayName();
     return {
       inLibrary: entry !== undefined,
       fork: ownFork ? viewOf(await db.forkStatus.get(entry.repoId)) : null,
