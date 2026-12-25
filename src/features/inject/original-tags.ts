@@ -5,13 +5,13 @@
 // and starred, owned or saved in the extension; then the lower id), never the fork itself. One
 // level only: the original's own tags, never what it would inherit. Tags the fork has itself are
 // left out, and so is an original whose name the answers could not carry. Read in one batch for
-// every fork asked: the statuses, the originals and their saves, then their tags.
-import { isOwnFork, reposByName } from '@/features/search/fork-links';
+// every fork asked: the statuses, the originals and their saves (forks/original-lookup.ts, which
+// the popup shares), then their tags.
+import { originalsOf, type ForkOriginal } from '@/features/forks/original-lookup';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { Repo } from '@/shared/db/types';
 import { fullNameSchema } from '@/shared/db/user-schema';
 import type { InheritedTags, TagChip } from '@/shared/messaging/protocol-inject';
-import { isLive } from '@/shared/sync-meta/sync-meta';
 import { tagsByRepo } from './tag-chips';
 
 /** A repository asked for: its id and its stored row (null for one only saved). */
@@ -20,41 +20,14 @@ export interface AskedRepo {
   readonly row: Repo | null;
 }
 
-interface ForkPair {
-  readonly forkId: number;
-  readonly original: Repo;
-}
-
-/** The original of each own fork among `asked` that has one. */
-async function originalsOf(
+/** The original of each own fork among `asked` whose name the answers can carry. */
+async function originalPairs(
   db: RepoOrganizerDb,
   asked: readonly AskedRepo[],
-): Promise<readonly ForkPair[]> {
-  const forks = asked.filter((entry) => entry.row !== null && isOwnFork(entry.row));
-  if (forks.length === 0) {
-    return [];
-  }
-  const statuses = await db.forkStatus.bulkGet(forks.map((fork) => fork.repoId));
-  const keyOf = (index: number) => statuses[index]?.parentKey ?? null;
-  const keys = forks.flatMap((_, index) => keyOf(index) ?? []);
-  if (keys.length === 0) {
-    return [];
-  }
-  const rows = await db.repos.where('fullName').anyOfIgnoreCase(keys).toArray();
-  const saves = await db.savedRepos.bulkGet(rows.map((row) => row.id));
-  const saved = new Set(
-    saves.flatMap((row) => (row !== undefined && isLive(row) ? [row.repoId] : [])),
-  );
-  const byName = reposByName(rows, new Set(keys), saved);
-  return forks.flatMap((fork, index) => {
-    const key = keyOf(index);
-    const original = key === null ? undefined : byName.get(key);
-    return original === undefined ||
-      original.id === fork.repoId ||
-      !fullNameSchema.safeParse(original.fullName).success
-      ? []
-      : [{ forkId: fork.repoId, original }];
-  });
+): Promise<readonly ForkOriginal[]> {
+  const rows = asked.flatMap((entry) => (entry.row === null ? [] : [entry.row]));
+  const pairs = await originalsOf(db, rows);
+  return pairs.filter((pair) => fullNameSchema.safeParse(pair.original.fullName).success);
 }
 
 /**
@@ -66,7 +39,7 @@ export async function inheritedTagsOf(
   asked: readonly AskedRepo[],
   own: ReadonlyMap<number, readonly TagChip[]>,
 ): Promise<ReadonlyMap<number, InheritedTags>> {
-  const pairs = await originalsOf(db, asked);
+  const pairs = await originalPairs(db, asked);
   if (pairs.length === 0) {
     return new Map();
   }

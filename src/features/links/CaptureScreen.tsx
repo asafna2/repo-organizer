@@ -168,6 +168,7 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
         setLinkFormOpen((open) => !open);
       }}
       onSaved={props.onClose ?? stayOpen}
+      forkTags={props.forkTags ?? false}
     />
   );
 }

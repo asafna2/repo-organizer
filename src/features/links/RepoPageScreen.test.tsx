@@ -59,6 +59,15 @@ describe('RepoPageScreen', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('reads the page entry with the setting of the original tags (D63)', () => {
+    vi.mocked(usePageEntry).mockReturnValue({ page: null, failed: false });
+    const props = screenProps();
+
+    renderIn('en', <RepoPageScreen {...props} forkTags />);
+
+    expect(usePageEntry).toHaveBeenLastCalledWith(props.db, 'example-org/atlas', true);
+  });
+
   it('says that the first read failed when there is no view yet', () => {
     vi.mocked(usePageEntry).mockReturnValue({ page: null, failed: true });
 

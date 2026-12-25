@@ -27,10 +27,12 @@ export interface RepoPageScreenProps {
   readonly onOpenDashboard: (route?: DashboardRoute) => void;
   /** After a quick save: the background opens the dashboard, and the popup closes. */
   readonly onSaved: () => void;
+  /** D63: an own fork lists its original's tags (settings.v1 `forkTags`); off when left out. */
+  readonly forkTags?: boolean;
 }
 
 export function RepoPageScreen(props: RepoPageScreenProps): ReactElement {
-  const { page, failed } = usePageEntry(props.db, props.repo.fullName);
+  const { page, failed } = usePageEntry(props.db, props.repo.fullName, props.forkTags ?? false);
   const folders = useMemo(() => (page === null ? null : folderInfoOf(page.tree)), [page]);
   if (page === null || folders === null) {
     return <CaptureBody mode="popup">{readNotice({ failed, loading: page === null })}</CaptureBody>;

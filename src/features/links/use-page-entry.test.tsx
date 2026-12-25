@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
+import { statusOf } from '../../../tests/support/forks';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import { usePageEntry } from './use-page-entry';
@@ -13,6 +14,31 @@ const testDb = setupTestDb();
 const META = { updatedAt: '2026-11-12T10:00:00.000Z', deletedAt: null, deviceId: 'device-test' };
 
 describe('usePageEntry', () => {
+  it('reads with the setting of the original tags, and again when it changes (D63)', async () => {
+    const db = testDb();
+    const fork = { isFork: true, sources: { starred: false, owned: true }, starredAt: null };
+    await createRepoStore(db).putMany([
+      storedRepo(30, { fullName: 'example-org/tool' }),
+      storedRepo(31, { fullName: 'example-user/tool', ...fork }),
+    ]);
+    await db.forkStatus.put(
+      statusOf(31, { fullName: 'example-user/tool', parentKey: 'example-org/tool' }),
+    );
+    await db.tags.put({ id: 't-ui', name: 'UI', normalized: 'ui', color: null, ...META });
+    await db.repoTags.put({ repoId: 30, tagId: 't-ui', origin: 'manual', ...META });
+    const { result, rerender } = renderHook(({ on }) => usePageEntry(db, 'example-user/tool', on), {
+      initialProps: { on: true },
+    });
+
+    await waitFor(() => {
+      expect(result.current.page?.entry?.inheritedTags.map((tag) => tag.name)).toEqual(['UI']);
+    });
+    rerender({ on: false });
+    await waitFor(() => {
+      expect(result.current.page?.entry?.inheritedTags).toEqual([]);
+    });
+  });
+
   it('reads the repository of the page, and follows a write', async () => {
     const db = testDb();
     await createRepoStore(db).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);

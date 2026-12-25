@@ -3,14 +3,18 @@
 // the library has (active, and starred, owned or saved in the extension, as capture-targets.ts
 // libraryReposOf keeps them), that repository's own user data, and every folder for the tree. Its
 // view is built as the library builds it (search/repo-view.ts), so it is the same view, at a cost
-// that does not grow with the library, with one exception (code review P-L2): the GitHub Lists and
-// the fork status are not read, so its `listIds` is always empty and its `forkStatus` null. The
-// popup shows neither; do not draw them from this view. One read transaction, so a write never
-// splits it.
+// that does not grow with the library, with one exception (code review P-L2): the GitHub Lists are
+// not read, so its `listIds` is always empty, and the fork status only for D63 below, so its
+// `forkStatus` is null otherwise. The popup shows neither; do not draw them from this view. D63
+// (code review LOW-2): with the setting `forkTags` on, an own fork's view also gets its original's
+// tags, the original found as the background finds it (forks/original-lookup.ts, rule A: only one
+// the library has), and both views are built together as the library builds them. One read
+// transaction, so a write never splits it.
 import { buildFolderTree, type FolderTree } from '@/features/folders/folder-tree';
+import { originalsOf, type ForkOriginal } from '@/features/forks/original-lookup';
 import {
+  buildRepoViews,
   indexUserData,
-  toRepoView,
   type RepoUserData,
   type RepoView,
 } from '@/features/search/repo-view';
@@ -44,37 +48,55 @@ function tablesOf(db: RepoOrganizerDb) {
     db.folders,
     db.folderItems,
     db.followUps,
+    db.forkStatus,
   ];
 }
 
-/** The user data of repository `id` alone, indexed as the library indexes everyone's. */
+export interface PageEntryOptions {
+  /** D63: an own fork shows its original's tags (settings.v1 `forkTags`); off when left out. */
+  readonly forkTags?: boolean;
+}
+
+/**
+ * The user data of repository `id` alone, indexed as the library indexes everyone's; D63: with
+ * the taggings, the save and the fork status that its original lends it.
+ */
 async function userDataOf(
   db: RepoOrganizerDb,
   id: number,
   saved: SavedRepo | undefined,
   folders: readonly Folder[],
+  original: ForkOriginal | undefined,
 ): Promise<RepoUserData> {
-  const [repoTags, note, links, folderItems, followUp] = await Promise.all([
-    db.repoTags.where('repoId').equals(id).toArray(),
+  const tagged = original === undefined ? [id] : [id, original.original.id];
+  const [repoTags, note, links, folderItems, followUp, lent] = await Promise.all([
+    db.repoTags.where('repoId').anyOf(tagged).toArray(),
     db.notes.get(id),
     db.links.where('repoId').equals(id).toArray(),
     db.folderItems.where('repoId').equals(id).toArray(),
     db.followUps.get(id),
+    original === undefined ? undefined : db.savedRepos.get(original.original.id),
   ]);
-  const tags = await db.tags.bulkGet(repoTags.map((tagging) => tagging.tagId));
+  const tags = await db.tags.bulkGet([...new Set(repoTags.map((tagging) => tagging.tagId))]);
   return indexUserData({
     tags: tags.filter((tag): tag is Tag => tag !== undefined),
     repoTags,
     notes: note === undefined ? [] : [note],
     links,
-    savedRepos: saved === undefined ? [] : [saved],
+    savedRepos: [saved, lent].filter((row): row is SavedRepo => row !== undefined),
     folders,
     folderItems,
     followUps: followUp === undefined ? [] : [followUp],
+    forkStatus: original === undefined ? [] : [original.status],
   });
 }
 
-export function loadPageEntry(db: RepoOrganizerDb, fullName: string): Promise<PageEntry> {
+export function loadPageEntry(
+  db: RepoOrganizerDb,
+  fullName: string,
+  options: PageEntryOptions = {},
+): Promise<PageEntry> {
+  const forkTags = options.forkTags ?? false;
   return db.transaction('r', tablesOf(db), async () => {
     const rows = await db.repos.where('fullName').equalsIgnoreCase(fullName).sortBy('id');
     const saved = await db.savedRepos.bulkGet(rows.map((row) => row.id));
@@ -84,7 +106,10 @@ export function loadPageEntry(db: RepoOrganizerDb, fullName: string): Promise<Pa
     if (row === undefined) {
       return { entry: null, tree: buildFolderTree(folders) };
     }
-    const data = await userDataOf(db, row.id, saved[index], folders);
-    return { entry: toRepoView(row, data), tree: data.folderTree };
+    const [original] = forkTags ? await originalsOf(db, [row]) : [];
+    const data = await userDataOf(db, row.id, saved[index], folders, original);
+    const repos = original === undefined ? [row] : [row, original.original];
+    const [entry = null] = buildRepoViews(repos, data, { forkTags });
+    return { entry, tree: data.folderTree };
   });
 }

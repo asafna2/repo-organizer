@@ -4,7 +4,8 @@
 // order of the details pane. Both come from what the popup already reads: the repository's view
 // (search/repo-view.ts) and the folder tree of the same index, so nothing more is read for it.
 // The line is cut at its end; its title tooltip says it all, one part per line, with every name
-// isolated from the text around it.
+// isolated from the text around it. D63 (code review LOW-2): an own fork's tags from its original
+// follow its own, as its view has them (page-entry.ts reads them).
 import type { FolderTree } from '@/features/folders/folder-tree';
 import type { RepoView } from '@/features/search/repo-view';
 import type { Locale } from '@/shared/i18n/locale';
@@ -33,7 +34,7 @@ export function repoSummaryOf(
     })
     .toSorted((a, b) => a.name.localeCompare(b.name, locale) || a.id.localeCompare(b.id))
     .map((folder) => folder.name);
-  const tags = view.tags.map((tag) => tag.name);
+  const tags = [...view.tags, ...view.inheritedTags].map((tag) => tag.name);
   return folders.length === 0 && tags.length === 0 ? null : { folders, tags };
 }
 

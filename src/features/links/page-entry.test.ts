@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
 import { setupTestDb } from '../../../tests/support/corpus-sync';
+import { statusOf } from '../../../tests/support/forks';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { buildRepoViews, indexUserData } from '@/features/search/repo-view';
 import type { RepoOrganizerDb } from '@/shared/db/db';
-import type { Link, RepoTag, SavedRepo, Tag } from '@/shared/db/types';
+import type { Link, Repo, RepoTag, SavedRepo, Tag } from '@/shared/db/types';
 import { libraryReposOf } from './capture-targets';
 import { loadPageEntry } from './page-entry';
 
@@ -126,5 +127,56 @@ describe('loadPageEntry', () => {
     ]);
 
     expect((await loadPageEntry(db, 'example-org/moved')).entry?.id).toBe(9);
+  });
+});
+
+// Code review LOW-2 (D63): on an own fork's page the popup lists the original's tags after the
+// fork's own, as the library does, with the setting on, and only from an original the library has.
+describe('the page of an own fork (D63)', () => {
+  const FORK = 'example-user/tool';
+  const ORIGINAL = 'example-org/tool';
+
+  async function seedFork(db: RepoOrganizerDb, original: Partial<Repo> = {}): Promise<void> {
+    await db.repos.bulkPut([
+      storedRepo(30, { fullName: ORIGINAL, ...original }),
+      storedRepo(31, {
+        fullName: FORK,
+        isFork: true,
+        sources: { starred: false, owned: true },
+        starredAt: null,
+      }),
+    ]);
+    await db.forkStatus.put(
+      statusOf(31, { fullName: FORK, parentFullName: ORIGINAL, parentKey: ORIGINAL }),
+    );
+    await db.tags.bulkPut([tagOf('t-react', 'React'), tagOf('t-ui', 'UI')]);
+    await db.repoTags.bulkPut([
+      taggingOf(30, 't-react'),
+      taggingOf(30, 't-ui'),
+      taggingOf(31, 't-react'),
+    ]);
+  }
+
+  const shown = async (db: RepoOrganizerDb, forkTags?: boolean) => {
+    const { entry } = await loadPageEntry(db, FORK, forkTags === undefined ? {} : { forkTags });
+    return [entry?.tags.map((tag) => tag.name), entry?.inheritedTags.map((tag) => tag.name)];
+  };
+
+  it('gives the original tags the fork lacks after its own, with the setting on', async () => {
+    const db = testDb();
+    await seedFork(db);
+
+    expect(await shown(db, true)).toEqual([['React'], ['UI']]);
+    expect(await shown(db, false)).toEqual([['React'], []]);
+    expect(await shown(db)).toEqual([['React'], []]);
+  });
+
+  it('takes the original only while the library has it', async () => {
+    const db = testDb();
+    await seedFork(db, NO_SOURCE);
+
+    expect(await shown(db, true)).toEqual([['React'], []]);
+    await db.savedRepos.put(savedOf(30, ORIGINAL));
+    expect(await shown(db, true)).toEqual([['React'], ['UI']]);
   });
 });
