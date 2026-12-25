@@ -51,7 +51,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Typed linting holds the whole TypeScript program in memory. The default heap of the runner
+      # (about 2 GB) ran out on the fork tags branch, so lint gets 4 GB.
       - run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - run: pnpm format:check
 
