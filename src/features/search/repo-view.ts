@@ -269,7 +269,7 @@ function listIdsFor(repo: Repo, data: RepoUserData): readonly string[] {
   const byRepo = data.listsByRepo.get(repo.id);
   const byNode = repo.nodeId === null ? undefined : data.listsByNode.get(repo.nodeId);
   if (byRepo === undefined && byNode === undefined) {
-    return [];
+    return NONE;
   }
   return [...new Set([...(byRepo ?? []), ...(byNode ?? [])])].toSorted(compareText);
 }
@@ -299,6 +299,13 @@ function searchFields(
   ];
 }
 
+/**
+ * Perf (E2E grid scroll, 2026-12-25): the one empty list that every view without tags, inherited
+ * tags, own forks, folders or Lists holds, so a rebuild of 10,000 views allocates none and a
+ * view's empty lists stay the same from build to build. Frozen: no caller may change it.
+ */
+const NONE: readonly never[] = Object.freeze([]);
+
 /** D63: what the views of one build share: the fork links and the setting. */
 interface ViewContext {
   readonly forks: ForkLinks;
@@ -316,10 +323,11 @@ function inheritedTagsOf(
 ): readonly Tag[] {
   const original = context.forks.originalOf.get(repo.id);
   if (!context.forkTags || original === undefined) {
-    return [];
+    return NONE;
   }
   const own: ReadonlySet<string> = new Set(tags.map((tag) => tag.id));
-  return (data.tagsByRepo.get(original.id) ?? []).filter((tag) => !own.has(tag.id));
+  const inherited = (data.tagsByRepo.get(original.id) ?? NONE).filter((tag) => !own.has(tag.id));
+  return inherited.length === 0 ? NONE : inherited;
 }
 
 /** One repository's view; without the fork links of a build, it has no original or forks. */
@@ -329,11 +337,11 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
 
 function viewOf(repo: Repo, data: RepoUserData, context: ViewContext): RepoView {
   const name = repoName(repo.fullName);
-  const tags = data.tagsByRepo.get(repo.id) ?? [];
+  const tags = data.tagsByRepo.get(repo.id) ?? NONE;
   const inheritedTags = inheritedTagsOf(repo, tags, data, context);
-  const tagIds = tags.map((tag) => tag.id);
+  const tagIds = tags.length === 0 ? NONE : tags.map((tag) => tag.id);
   const note = data.noteByRepo.get(repo.id) ?? null;
-  const links = data.linksByRepo.get(repo.id) ?? [];
+  const links = data.linksByRepo.get(repo.id) ?? NONE;
   const savedAt = data.savedAtByRepo.get(repo.id) ?? null;
   const folders = data.foldersByRepo.get(repo.id);
   const followUp = data.followUpsByRepo.get(repo.id) ?? null;
@@ -353,11 +361,11 @@ function viewOf(repo: Repo, data: RepoUserData, context: ViewContext): RepoView 
     shownTagIds:
       inheritedTags.length === 0 ? tagIds : [...tagIds, ...inheritedTags.map((t) => t.id)],
     originalId: context.forks.originalOf.get(repo.id)?.id ?? null,
-    ownForks: context.forks.forksOf.get(repo.id) ?? [],
+    ownForks: context.forks.forksOf.get(repo.id) ?? NONE,
     note,
     linkCount: links.length,
-    folderIds: folders?.direct ?? [],
-    folderScopeIds: folders?.scope ?? [],
+    folderIds: folders?.direct ?? NONE,
+    folderScopeIds: folders?.scope ?? NONE,
     listIds: listIdsFor(repo, data),
     followUp,
     followUpAt: fireAt === null ? null : Date.parse(fireAt),
