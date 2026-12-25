@@ -17,6 +17,7 @@ export const forkTagsHe: CatalogShape<typeof forkTagsEn> = {
   'tags.fromOriginal.body': 'התגים האלה מגיעים מ-{parent}, ומשתנים יחד איתו.',
   'tags.fromOriginal.edit': 'עריכה במקור',
   'tags.onForks': 'התגים האלה מופיעים גם על ה-fork שלך.',
+  'tags.picker.labelFork': 'הוספת תג ל-fork',
   'fork.openOriginal': 'פתיחת המקור',
   'fork.yourFork': 'ה-fork שלך',
   'fork.openFork': 'פתיחת ה-fork',

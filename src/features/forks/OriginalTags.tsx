@@ -15,11 +15,17 @@ export interface OriginalTagsProps {
   readonly onOpenRepo?: (id: number) => void;
 }
 
+/** D63: whether the details draw the box of the original's tags for `repo`. */
+export function showsOriginalTags(repo: RepoView): boolean {
+  const parent = repo.forkStatus?.parentFullName ?? null;
+  return repo.inheritedTags.length > 0 && repo.originalId !== null && parent !== null;
+}
+
 export function OriginalTags({ repo, onOpenRepo }: OriginalTagsProps): ReactElement | null {
   const { t } = useT();
   const { originalId } = repo;
   const parent = repo.forkStatus?.parentFullName ?? null;
-  if (repo.inheritedTags.length === 0 || originalId === null || parent === null) {
+  if (!showsOriginalTags(repo) || originalId === null || parent === null) {
     return null;
   }
   return (

@@ -32,6 +32,10 @@ export interface TagPickerProps {
   readonly vocabulary: readonly Tag[];
   readonly tagStore: Pick<TagStore, 'ensure'>;
   readonly repoTagStore: Pick<RepoTagStore, 'add' | 'remove'>;
+  /** D63, code review LOW-6: an own fork's field says that the tag goes on the fork. */
+  readonly ownFork?: boolean;
+  /** D63: the original's tags are drawn beside, so no "No tags yet" is said above them. */
+  readonly originalTagsShown?: boolean;
 }
 
 interface Feedback {
@@ -131,10 +135,16 @@ function onPickerKey(event: KeyboardEvent<HTMLInputElement>, picker: Picker): vo
   }
 }
 
-function CurrentTags({ tags, onRemove }: { tags: readonly Tag[]; onRemove: (tag: Tag) => void }) {
+interface CurrentTagsProps {
+  readonly tags: readonly Tag[];
+  readonly onRemove: (tag: Tag) => void;
+  readonly originalTagsShown: boolean;
+}
+
+function CurrentTags({ tags, onRemove, originalTagsShown }: CurrentTagsProps) {
   const { t } = useT();
   if (tags.length === 0) {
-    return <p className="text-sm text-ink2">{t('tags.none')}</p>;
+    return originalTagsShown ? null : <p className="text-sm text-ink2">{t('tags.none')}</p>;
   }
   return (
     <ul className="flex flex-wrap items-center gap-x-2">
@@ -249,10 +259,14 @@ export function TagPicker(props: TagPickerProps): ReactElement {
   };
   return (
     <div className="flex flex-col gap-2">
-      <CurrentTags tags={props.current} onRemove={remove} />
+      <CurrentTags
+        tags={props.current}
+        onRemove={remove}
+        originalTagsShown={props.originalTagsShown ?? false}
+      />
       <div className="flex flex-col">
         <label htmlFor={id} className="sr-only">
-          {t('tags.picker.label')}
+          {t(props.ownFork === true ? 'tags.picker.labelFork' : 'tags.picker.label')}
         </label>
         <PickerInput picker={picker} id={id} listId={listId} expanded={expanded} field={field} />
         {expanded ? <OptionList picker={picker} listId={listId} /> : null}

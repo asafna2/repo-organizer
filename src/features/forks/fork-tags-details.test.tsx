@@ -25,7 +25,7 @@ const TRIALS = tag('tag-trials', 'Trials');
 const DRAWING = tag('tag-drawing', 'Drawing');
 const REACT = tag('tag-react', 'React');
 
-function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}) {
+function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}, forkOwnTags = true) {
   const upstream = sampleRepo({ id: 9, nodeId: 'R_9', fullName: PARENT, ...upstreamFields });
   const fork = sampleRepo({
     id: 10,
@@ -38,7 +38,11 @@ function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}) {
   });
   const data = indexUserData({
     tags: [TRIALS, DRAWING, REACT],
-    repoTags: [tagging(10, TRIALS.id), tagging(9, DRAWING.id), tagging(9, REACT.id)],
+    repoTags: [
+      ...(forkOwnTags ? [tagging(10, TRIALS.id)] : []),
+      tagging(9, DRAWING.id),
+      tagging(9, REACT.id),
+    ],
     forkStatus: [
       statusOf(10, {
         fullName: 'example-user/tool',
@@ -61,9 +65,10 @@ function details(
   which: 'original' | 'own',
   forkTags = true,
   upstreamFields: Partial<Repo> = {},
+  forkOwnTags = true,
 ) {
   const onOpenRepo = vi.fn();
-  const repo = views(forkTags, upstreamFields)[which];
+  const repo = views(forkTags, upstreamFields, forkOwnTags)[which];
   renderIn(
     locale,
     <RepoDetails
@@ -130,6 +135,40 @@ describe('the original tags in the details of an own fork (D63)', () => {
     expect(plain(section.textContent)).toContain(PARENT);
     expect(screen.queryByText(en['tags.fromOriginal'])).toBeNull();
     expect(screen.queryByRole('button', { name: en['fork.openOriginal'] })).toBeNull();
+  });
+
+  // The user's look at the screenshots (2026-12-25): "No tags yet" stood right above the box.
+  it('says no "No tags yet" above the box of a fork with only the original tags', () => {
+    details('en', 'own', true, {}, false);
+
+    expect(screen.getByText(en['tags.fromOriginal'])).toBeDefined();
+    expect(screen.queryByText(en['tags.none'])).toBeNull();
+  });
+
+  it('says "No tags yet" for that fork with the setting off, with no box', () => {
+    details('en', 'own', false, {}, false);
+
+    expect(screen.getByText(en['tags.none'])).toBeDefined();
+    expect(screen.queryByText(en['tags.fromOriginal'])).toBeNull();
+  });
+
+  // Code review LOW-6 (Details.dc.html): the picker of an own fork adds to the fork.
+  it.each([
+    ['en', en],
+    ['he', he],
+  ] as const)(
+    'labels the picker of an own fork and of the original apart (%s)',
+    (locale, catalog) => {
+      details(locale, 'own');
+      expect(screen.getByLabelText(catalog['tags.picker.labelFork'])).toBeDefined();
+    },
+  );
+
+  it('keeps "Add a tag" on the picker of the original', () => {
+    details('he', 'original');
+
+    expect(screen.getByLabelText(he['tags.picker.label'])).toBeDefined();
+    expect(screen.queryByLabelText(he['tags.picker.labelFork'])).toBeNull();
   });
 
   it('shows no box with the setting off', () => {

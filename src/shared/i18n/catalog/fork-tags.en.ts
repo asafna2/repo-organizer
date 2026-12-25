@@ -21,6 +21,8 @@ export const forkTagsEn = {
   'tags.fromOriginal.body': 'These tags come from {parent} and change with it.',
   'tags.fromOriginal.edit': 'Edit in the original',
   'tags.onForks': 'These tags also show on your fork.',
+  // Code review LOW-6 (Details.dc.html): the label of an own fork's tag field.
+  'tags.picker.labelFork': 'Add a tag to the fork',
   // The fork's section opens its original; the original's section lists the user's own forks.
   'fork.openOriginal': 'Open the original',
   'fork.yourFork': 'Your fork',

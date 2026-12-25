@@ -13,12 +13,13 @@ import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'rea
 import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
 import { RepoFollowUpSection } from '@/features/follow-ups/RepoFollowUpSection';
 import { ForkSection } from '@/features/forks/ForkSection';
-import { OriginalTags } from '@/features/forks/OriginalTags';
+import { OriginalTags, showsOriginalTags } from '@/features/forks/OriginalTags';
 import { OwnForksSection } from '@/features/forks/OwnForksSection';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
 import { NoteRestore } from '@/features/notes/NoteRestore';
 import { StarAction } from '@/features/saved/StarAction';
+import { isOwnFork } from '@/features/search/fork-links';
 import type { RepoView } from '@/features/search/repo-view';
 import { TagPicker } from '@/features/tags/TagPicker';
 import { useT } from '@/shared/i18n/use-t';
@@ -214,6 +215,8 @@ function UserDataSections({ repo, onOpenRepo, forkTags = false }: SectionProps):
           vocabulary={vocabulary}
           tagStore={stores.tags}
           repoTagStore={stores.repoTags}
+          ownFork={isOwnFork(repo)}
+          originalTagsShown={showsOriginalTags(repo)}
         />
         <OriginalTags repo={repo} {...(onOpenRepo === undefined ? {} : { onOpenRepo })} />
         {forkTags && repo.ownForks.length > 0 ? (

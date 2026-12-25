@@ -106,6 +106,17 @@ describe('the original tags of an own fork on github.com (D63)', () => {
     },
   );
 
+  it('says no "No tags yet" in the panel of a fork with only the original tags', () => {
+    renderInFrame(
+      <RepoPageTags fullName={FORK} tags={[]} inherited={INHERITED} onDetail={vi.fn()} />,
+    );
+
+    const section = screen.getByRole('heading', { name: en['inject.tags.title'] })
+      .parentElement as HTMLElement;
+    expect(plain(section.textContent)).not.toContain(en['inject.badge.untagged']);
+    expect(stickers(section).map((tag) => tag.original)).toEqual([true, true]);
+  });
+
   it('says nothing of the original in the details of a repository without its tags', () => {
     renderInFrame(<RepoPageTags fullName={FORK} tags={[TRIALS]} onDetail={vi.fn()} />);
 
