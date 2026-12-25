@@ -21,6 +21,7 @@ import { createSettingsStore } from '@/features/settings/settings-store';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
+import { SHEET_ROOM_QUERY } from './use-narrow-window';
 
 async function seedRepos(): Promise<void> {
   await createRepoStore(getDb()).putMany([
@@ -114,6 +115,51 @@ describe('the library in the new look', () => {
     });
   });
 
+  it('makes the details a modal on a narrow window, no card under it in reach (review G)', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === SHEET_ROOM_QUERY,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    // jsdom has no inert: a part under it takes no focus, as in a browser.
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its element below.
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function inertAware(
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest('[inert]') === null) {
+        focus.call(this, options);
+      }
+    });
+    await openLibrary();
+    fireEvent.click(cardButton('example-org/catalog'));
+    const sheet = await screen.findByRole('complementary', { name: he['details.label'] });
+
+    // The library behind is out of reach and under a backdrop; the sheet keeps the focus.
+    expect(document.querySelector('main.rn-main')?.hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('.rn-side')?.hasAttribute('inert')).toBe(true);
+    expect(sheet.hasAttribute('inert')).toBe(false);
+    const backdrop = document.querySelector('.rn-sheet-backdrop');
+    expect(backdrop?.getAttribute('aria-hidden')).toBe('true');
+
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(cardButton('example-org/catalog'));
+    });
+    expect(document.querySelector('main.rn-main')?.hasAttribute('inert')).toBe(false);
+    expect(document.querySelector('.rn-sheet-backdrop')).toBeNull();
+
+    // A press on the backdrop closes the details too.
+    fireEvent.click(cardButton('example-org/catalog'));
+    await screen.findByRole('complementary', { name: he['details.label'] });
+    fireEvent.click(document.querySelector('.rn-sheet-backdrop') ?? document.body);
+    await waitFor(() => {
+      expect(screen.queryByRole('complementary', { name: he['details.label'] })).toBeNull();
+    });
+  });
+
   it('shows what a repository is, its topics, and copies its address', async () => {
     const writeText = vi.fn(() => Promise.resolve());
     // jsdom has no clipboard: the page's navigator, with one.
@@ -137,12 +183,34 @@ describe('the library in the new look', () => {
     ).toEqual(expect.arrayContaining(['maps', 'search']));
     fireEvent.click(within(sheet).getByRole('button', { name: he['look.sheet.copy'] }));
 
-    expect(writeText).toHaveBeenCalledWith('https://github.com/example-org/catalog');
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('https://github.com/example-org/catalog');
+    });
     expect(await within(sheet).findByText(he['look.sheet.copied'])).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: he['details.close'] }));
     await waitFor(() => {
       expect(screen.queryByRole('complementary', { name: he['details.label'] })).toBeNull();
     });
+  });
+
+  it('shows and says when the address could not be copied (review P)', async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error('Refused.')));
+    vi.stubGlobal(
+      'navigator',
+      new Proxy(navigator, {
+        get: (target, key): unknown =>
+          key === 'clipboard' ? { writeText } : (Reflect.get(target, key, target) as unknown),
+      }),
+    );
+    await openLibrary();
+    fireEvent.click(cardButton('example-org/catalog'));
+    const sheet = await screen.findByRole('complementary', { name: he['details.label'] });
+
+    fireEvent.click(within(sheet).getByRole('button', { name: he['look.sheet.copy'] }));
+
+    const failed = await within(sheet).findByText(he['look.card.copyFailed']);
+    expect(failed.getAttribute('role')).toBe('status');
+    expect(failed.classList.contains('sr-only')).toBe(false);
   });
 
   it("opens today's filters in a panel and today's save form in a dialog", async () => {

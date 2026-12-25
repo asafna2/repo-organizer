@@ -60,7 +60,7 @@ interface CardItemProps {
   readonly describedBy: string | undefined;
   /** D64: draws the card; today's index card when left out. */
   readonly renderCard: RepoGridProps['renderCard'];
-  /** S5: the card takes two cells, and what it shows over itself after its button. */
+  /** S5: the card takes two cells and draws its own actions; its button comes first. */
   readonly wide: boolean;
   readonly hovered: boolean;
   readonly renderActions: RepoGridProps['renderActions'];
@@ -74,6 +74,29 @@ function IndexCard(repo: RepoView, state: CardState): ReactElement {
       selected={state.selected}
       lead={state.lead}
       active={state.current}
+    />
+  );
+}
+
+/** The card's button: it opens the details, and is the grid's stop for the arrows and Tab. */
+function CardButton(props: CardItemProps & { readonly onActivate: () => void }): ReactElement {
+  const { index, onActivate } = props;
+  // The open card is current on the button, which takes the focus (review M3). A click also
+  // puts it in the tab order, so closing the details returns there.
+  return (
+    <button
+      type="button"
+      data-nav-index={index}
+      tabIndex={props.tabbable ? 0 : -1}
+      aria-label={props.label}
+      aria-describedby={props.selected ? props.describedBy : undefined}
+      aria-current={props.current ? 'true' : undefined}
+      onClick={() => {
+        onActivate();
+        props.onOpen(props.repo.id);
+      }}
+      onFocus={onActivate}
+      className="absolute inset-0 cursor-pointer"
     />
   );
 }
@@ -94,7 +117,7 @@ function selectLead(props: CardItemProps): ReactNode {
 }
 
 const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
-  const { repo, index, top, start, width, onOpen, onFocusItem } = props;
+  const { repo, index, top, start, width, onFocusItem } = props;
   const state: CardState = {
     ...{ current: props.current, selected: props.selected, now: props.now },
     ...{ wide: props.wide, tabbable: props.tabbable, hovered: props.hovered },
@@ -110,25 +133,11 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       className="absolute"
       style={{ insetBlockStart: top, insetInlineStart: start, inlineSize: width }}
     >
+      {/* A wide card (D64's reminder) draws its actions inside it, so its button comes first:
+          Tab goes to the card, then to its actions, as on the other cards (review N). */}
+      {props.wide ? <CardButton {...props} onActivate={state.focusItem} /> : null}
       {(props.renderCard ?? IndexCard)(repo, state)}
-      {/* The open card is current on the button, which takes the focus (review M3). A click
-          also puts it in the tab order, so closing the details returns there. */}
-      <button
-        type="button"
-        data-nav-index={index}
-        tabIndex={props.tabbable ? 0 : -1}
-        aria-label={props.label}
-        aria-describedby={props.selected ? props.describedBy : undefined}
-        aria-current={props.current ? 'true' : undefined}
-        onClick={() => {
-          onFocusItem(repo.id);
-          onOpen(repo.id);
-        }}
-        onFocus={() => {
-          onFocusItem(repo.id);
-        }}
-        className="absolute inset-0 cursor-pointer"
-      />
+      {props.wide ? null : <CardButton {...props} onActivate={state.focusItem} />}
       {props.renderActions?.(repo, state)}
     </li>
   );
@@ -178,6 +187,7 @@ function useCardGrid(props: RepoGridProps, listRef: RefObject<HTMLUListElement |
   const virtualizer = useVirtualRows({
     ...{ count: rowCount(repos.length, cells), rowSize },
     ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow: rowOf(nav.focusIndex, cells) },
+    scrollPaddingEnd: layout.scrollEnd ?? 0,
   });
   const onKeyDown = listKeyHandler(props, nav, (next) => {
     virtualizer.scrollToIndex(rowOf(next, cells));

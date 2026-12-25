@@ -1,9 +1,11 @@
 // D64 (N5, N6, N7): the new look lives beside today's look without touching it. Every rule of its
-// stylesheets is scoped to it (a selector with an .rn- class or [data-look='new']), :root rules
-// set only --rn-* variables, nothing loads from a data: URL (the CSP forbids it), the highlight of
-// today's look (D50) and its state attributes never reach a new part, the poster cards draw no
-// backdrop blur (only the one reminder of today's panel does, round 24), and the fonts of the new
-// look are named only by its own stylesheets.
+// stylesheets is scoped to it: a selector with an .rn- class, or the look on the dashboard's own
+// page ([data-look='new'] with [data-page='dashboard']). The popup and the options page carry
+// the look too and load the same styles, so a selector scoped by the look alone, like a :root
+// rule, sets only --rn-* variables (review J). Nothing loads from a data: URL (the CSP forbids
+// it), the highlight of today's look (D50) and its state attributes never reach a new part, the
+// poster cards draw no backdrop blur (only the one reminder of today's panel does, round 24), and
+// the fonts of the new look are named only by its own stylesheets.
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,7 +95,22 @@ const SHEETS = filesIn(['.css']).map((file) => ({
 const RULES = SHEETS.flatMap((sheet) => styleRules(sheet.path, sheet.text));
 const SCRIPTS = filesIn(['.ts', '.tsx']);
 
-const SCOPED = /\.rn-[\w-]|\[data-look=(?:'new'|"new")\]/;
+const RN_CLASS = /\.rn-[\w-]/;
+const LOOK = /\[data-look=(?:'new'|"new")\]/;
+const DASHBOARD = /\[data-page=(?:'dashboard'|"dashboard")\]/;
+
+/** An .rn- class, or the new look on the dashboard's own page. */
+function scoped(selector: string): boolean {
+  return RN_CLASS.test(selector) || (LOOK.test(selector) && DASHBOARD.test(selector));
+}
+
+/** The declarations of a rule's body. */
+function declarationsOf(rule: StyleRule): readonly string[] {
+  return rule.body
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+}
 const STATE_ATTRIBUTE = /data-(?:hl|selected|state|due)\b/;
 
 describe('the scope of the new look', () => {
@@ -115,13 +132,25 @@ describe('the scope of the new look', () => {
     expect(() => styleRules('nested.css', '.rn-a { .b { c: d; } }')).toThrow(/nested/);
   });
 
-  it('scopes every selector to the new look', () => {
+  it('scopes every selector to the new look, or to the look for its variables', () => {
     const unscoped = RULES.flatMap((rule) =>
       rule.selectors
-        .filter((selector) => !SCOPED.test(selector))
+        .filter((selector) => !scoped(selector) && !LOOK.test(selector))
         .map((selector) => `${rule.file}: ${selector}`),
     );
     expect(unscoped).toEqual([]);
+  });
+
+  it('lets a selector scoped by the look alone set only --rn-* variables', () => {
+    const declarations = RULES.filter((rule) =>
+      rule.selectors.some((selector) => LOOK.test(selector) && !scoped(selector)),
+    )
+      .flatMap((rule) => declarationsOf(rule).map((declaration) => `${rule.file}: ${declaration}`))
+      .filter((declaration) => !declaration.split(': ').slice(1).join(': ').startsWith('--rn-'));
+    expect(declarations).toEqual([]);
+    expect(scoped("html[data-look='new'] body")).toBe(false);
+    expect(scoped("html[data-look='new'][data-page='dashboard'] body")).toBe(true);
+    expect(scoped("html[data-page='dashboard'] body")).toBe(false);
   });
 
   it('sets only --rn-* variables on :root', () => {

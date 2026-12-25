@@ -115,10 +115,16 @@
 }
 
 /* The page: its ground (from the first paint, before the library draws), its type, its focus ring.
-   Today's pages in the new look paint their own ground over it (.rn-legacy). */
-html[data-look='new'],
-html[data-look='new'] body {
+   Today's pages in the new look paint their own ground over it (.rn-legacy). Only the dashboard's
+   own page (data-page on its <html>): the popup and the options page carry the look too (review
+   I). A row the keys reach stays above the panel's fade at the window's foot (review F). */
+html[data-look='new'][data-page='dashboard'],
+html[data-look='new'][data-page='dashboard'] body {
   background-color: var(--rn-ground);
+}
+
+html[data-look='new'][data-page='dashboard'] {
+  scroll-padding-block-end: 74px;
 }
 
 .rn-page {

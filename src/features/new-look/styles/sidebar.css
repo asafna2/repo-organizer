@@ -122,6 +122,8 @@
   margin-inline: -6px;
   padding-inline: 6px;
   padding-block: 2px 44px;
+  /* A row the keys reach stays above the fade of the last 44px (review F). */
+  scroll-padding-block-end: 44px;
   -webkit-mask-image: linear-gradient(to bottom, #000000 calc(100% - 44px), transparent);
   mask-image: linear-gradient(to bottom, #000000 calc(100% - 44px), transparent);
 }

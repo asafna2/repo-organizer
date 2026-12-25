@@ -1,11 +1,12 @@
 // D64 (S01, S5): the library's results in the new look. A late follow-up's repository comes first
 // in the grid, across two columns, with its own actions; the other cards have quick actions, in
 // the tab order only on the card that has it, drawn only on that card and on the one under the
-// pointer, and none while selecting. "Done" takes the reminder
-// away, says so, and puts the focus on the card in its place; a card's tags action opens the
-// details on their tag field.
+// pointer, and none while selecting. "Done" and a snooze take the reminder away, say so with its
+// name, and put the focus on the card in its place, whether the data or the write's answer comes
+// first, and never later (review A); a card's tags action opens the details on their tag field.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../../tests/fixtures/corpus';
 import {
   cardButton,
@@ -21,6 +22,27 @@ import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
 
 const DAY = 86_400_000;
+
+/** Lets a held refresh of the reminders go, so the next test's writes are not queued behind it. */
+let release: (() => void) | null = null;
+
+/** Holds the refresh of the reminders after a write: the data reload lands before its answer. */
+function holdTheWritesAnswer(): void {
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // The fake's type says void; the scheduler awaits the answer.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the answer must be held.
+  vi.spyOn(fakeBrowser.action, 'setBadgeText').mockImplementation(() => held);
+}
+
+function said(): readonly string[] {
+  return screen.getAllByRole('status').map((region) => plain(region.textContent));
+}
+
+function focusedIndex(): string | null | undefined {
+  return document.activeElement?.getAttribute('data-nav-index');
+}
 
 async function openResults(): Promise<void> {
   await connectAccount();
@@ -63,7 +85,11 @@ beforeEach(async () => {
   await getDb().followUps.clear();
 });
 
-afterEach(cleanLibraryPage);
+afterEach(() => {
+  release?.();
+  release = null;
+  cleanLibraryPage();
+});
 
 describe('the results in the new look', () => {
   it('puts the late follow-up first, across two columns, with its own actions', async () => {
@@ -117,14 +143,64 @@ describe('the results in the new look', () => {
     await waitFor(() => {
       expect(document.querySelector('.rn-due')).toBeNull();
     });
-    const said = screen.getAllByRole('status').map((region) => region.textContent);
-    expect(said).toContain(he['followUps.announce.done']);
     await waitFor(() => {
-      expect(document.activeElement?.getAttribute('data-nav-index')).toBe('0');
+      expect(said()).toContain(
+        plain(he['due.announce.done'].replace('{name}', 'example-org/atlas')),
+      );
+    });
+    await waitFor(() => {
+      expect(focusedIndex()).toBe('0');
     });
     expect((await getDb().followUps.get(2))?.status).toBe('done');
     // The card in its place is in the tab order now, with its quick actions.
     expect(allActions()).toHaveLength(1);
+  });
+
+  it('focuses the card in its place after a snooze, which takes it to tomorrow or later', async () => {
+    await openResults();
+
+    fireEvent.click(screen.getByRole('button', { name: he['followUps.snooze'] }));
+    const menu = screen.getByRole('menu', { name: he['followUps.snooze.label'] });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: he['followUps.pick.tomorrow'] }));
+
+    await waitFor(() => {
+      expect(document.querySelector('.rn-due')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(focusedIndex()).toBe('0');
+    });
+    await waitFor(() => {
+      expect(said().some((text) => text.startsWith('example-org/atlas נדחה: '))).toBe(true);
+    });
+  });
+
+  it('focuses the card in its place when the data lands before the answer, and never later', async () => {
+    await openResults();
+    holdTheWritesAnswer();
+
+    fireEvent.click(screen.getByRole('button', { name: he['followUps.done'] }));
+
+    // The data has reloaded while the write's answer is still held.
+    await waitFor(() => {
+      expect(document.querySelector('.rn-due')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(focusedIndex()).toBe('0');
+    });
+    release?.();
+    await waitFor(() => {
+      expect(said()).toContain(
+        plain(he['due.announce.done'].replace('{name}', 'example-org/atlas')),
+      );
+    });
+
+    // A later change of the first place leaves the focus where the user put it.
+    cardButton('example-org/catalog').focus();
+    await createUserStores(getDb()).followUps.set(3, { dueAt: Date.now() - DAY, reason: null });
+    await waitFor(() => {
+      expect(document.querySelector('.rn-due')).not.toBeNull();
+    });
+    expect(document.activeElement).toBe(cardButton('example-org/catalog'));
   });
 
   it("opens the details on their tag field from a card's tags action", async () => {

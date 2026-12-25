@@ -3,8 +3,10 @@
 // today comes first at double width (due-lead.ts, DueCard.tsx), and every other card has its quick
 // actions (CardActions.tsx), drawn on the card under the pointer and on the one in the tab order,
 // except in selection mode, where the select box takes their corner.
-// What an action did is said in the page's status, a failure in an alert. After "Done" the
-// reminder leaves the grid, so the focus goes to the card that takes its place.
+// What an action did is said in the page's status, a failure in an alert. "Done" and every pick of
+// the reminder take it from the first place: the grid notes which repository is leaving as the
+// action is pressed, and once the first place changes away from it, puts the focus on the card
+// that takes it, whether the data or the write's answer comes first. A failed write clears it.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { BulkSelection } from '@/features/bulk/use-bulk-selection';
 import { EmptyState } from '@/features/dashboard-ui/EmptyState';
@@ -62,7 +64,7 @@ function SaidLine({ said }: { readonly said: Said | null }): ReactElement {
   );
 }
 
-/** The grid's order with the reminder of today first, and the focus after its "Done". */
+/** The grid's order with the reminder of today first, and the focus once it leaves that place. */
 function useLead(pane: LibraryScreen['pane']) {
   const { timeZone } = useFollowUpServices();
   const lead = useMemo(
@@ -71,30 +73,30 @@ function useLead(pane: LibraryScreen['pane']) {
   );
   const repos = useMemo(() => leadFirst(pane.shown, lead), [pane.shown, lead]);
   const grid = useRef<HTMLDivElement>(null);
-  const refocus = useRef(false);
+  const leaving = useRef<number | null>(null);
   const leadId = lead?.id ?? null;
   useEffect(() => {
-    if (refocus.current) {
-      refocus.current = false;
+    if (leaving.current !== null && leaving.current !== leadId) {
+      leaving.current = null;
       grid.current?.querySelector<HTMLElement>('[data-nav-index="0"]')?.focus();
     }
   }, [leadId]);
-  const onDone = (): void => {
-    refocus.current = true;
+  const onLeave = (id: number | null): void => {
+    leaving.current = id;
   };
-  return { lead, repos, grid, onDone };
+  return { lead, repos, grid, onLeave };
 }
 
 function PosterResults(props: ResultsProps): ReactElement {
   const { pane, bulk, onOpenCard } = props;
   const [said, setSaid] = useState<Said | null>(null);
-  const { lead, repos, grid, onDone } = useLead(pane);
+  const { lead, repos, grid, onLeave } = useLead(pane);
   const onSay = (text: string, failed: boolean): void => {
     setSaid({ text, failed });
   };
   const renderCard = (repo: RepoView, state: CardState) =>
     state.wide ? (
-      <DueCard repo={repo} state={state} onSay={onSay} onDone={onDone} />
+      <DueCard repo={repo} state={state} onSay={onSay} onLeave={onLeave} />
     ) : (
       renderPosterCard(repo, state)
     );

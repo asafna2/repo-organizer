@@ -15,7 +15,10 @@ import { DueCard, dueNameSize } from './DueCard';
 // D64 (S01, S5): the reminder of today, the grid's first card at double width: the follow-up in
 // today's words, its reason, the owner and the name, and three actions on the card itself. Only a
 // late follow-up takes the accent; "Change" turns to "Snooze" once the follow-up is due (today's
-// rule), and both offer only the quick picks later than it. Each action says what it did.
+// rule), and both offer only the quick picks later than it. Each action says what it did, with the
+// repository's name, and tells the grid as it is pressed that the card is leaving the first place
+// (review A), or that it stays when the write fails. Its actions take the tab order only with the
+// card's button, as the quick actions do (review N).
 const HOUR = 3_600_000;
 /** 14:00 in Jerusalem, two hours after the test's "now". */
 const LATER_TODAY = UI_NOW + 2 * HOUR;
@@ -53,12 +56,14 @@ function stateOf(overrides: Partial<CardState> = {}): CardState {
   };
 }
 
-function renderCard(repo: RepoView) {
+function renderCard(repo: RepoView, state: CardState = stateOf()) {
   const onSay = vi.fn<(text: string, failed: boolean) => void>();
-  const onDone = vi.fn<(id: number) => void>();
-  renderFollowUps('he', <DueCard repo={repo} state={stateOf()} onSay={onSay} onDone={onDone} />);
-  return { onSay, onDone };
+  const onLeave = vi.fn<(id: number | null) => void>();
+  renderFollowUps('he', <DueCard repo={repo} state={state} onSay={onSay} onLeave={onLeave} />);
+  return { onSay, onLeave };
 }
+
+const NAME = 'octo-org/atlas';
 
 const CHIP_START = he['followUps.chip'].split('{when}')[0] ?? '';
 
@@ -112,8 +117,8 @@ describe('DueCard', () => {
     expect(document.querySelector('.rn-due-why')).toBeNull();
   });
 
-  it('snoozes to a later quick pick from its menu, and says so', async () => {
-    const { onSay, onDone } = renderCard(await storedView(LATE));
+  it('snoozes to a later quick pick from its menu, and says so with the name', async () => {
+    const { onSay, onLeave } = renderCard(await storedView(LATE));
 
     const trigger = screen.getByRole('button', { name: he['followUps.snooze'] });
     fireEvent.click(trigger);
@@ -121,16 +126,18 @@ describe('DueCard', () => {
     const menu = screen.getByRole('menu', { name: he['followUps.snooze.label'] });
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id);
     fireEvent.click(within(menu).getByRole('menuitem', { name: he['followUps.pick.inWeek'] }));
+    // The grid hears it at once, before the write answers.
+    expect(onLeave.mock.calls).toEqual([[7]]);
 
     await waitFor(() => {
       expect(onSay).toHaveBeenCalledOnce();
     });
     const [text, failed] = onSay.mock.calls[0] ?? [];
     expect(failed).toBe(false);
-    expect(plain(String(text))).toMatch(/^נדחה: /u);
+    expect(plain(String(text)).startsWith(`${NAME} נדחה: `)).toBe(true);
     const fireAt = (await getDb().followUps.get(7))?.nextFireAt ?? '';
     expect(Date.parse(fireAt)).toBeGreaterThan(UI_NOW);
-    expect(onDone).not.toHaveBeenCalled();
+    expect(onLeave.mock.calls).toEqual([[7]]);
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -146,22 +153,26 @@ describe('DueCard', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('marks it done, says so and tells the grid', async () => {
-    const { onSay, onDone } = renderCard(await storedView(LATE));
+  it('marks it done, says so with the name and tells the grid as it is pressed', async () => {
+    const { onSay, onLeave } = renderCard(await storedView(LATE));
 
     fireEvent.click(screen.getByRole('button', { name: he['followUps.done'] }));
+    expect(onLeave.mock.calls).toEqual([[7]]);
 
     await waitFor(() => {
-      expect(onSay).toHaveBeenCalledWith(he['followUps.announce.done'], false);
+      expect(onSay).toHaveBeenCalledOnce();
     });
-    expect(onDone).toHaveBeenCalledWith(7);
+    const [text, failed] = onSay.mock.calls[0] ?? [];
+    expect(plain(String(text))).toBe(plain(he['due.announce.done'].replace('{name}', NAME)));
+    expect(failed).toBe(false);
+    expect(onLeave.mock.calls).toEqual([[7]]);
     expect((await getDb().followUps.get(7))?.status).toBe('done');
   });
 
   it('says why "Done" could not be written, and keeps the card', async () => {
     // The view has a follow-up the store does not hold, so the write fails.
     const late = new Date(LATE).toISOString();
-    const { onSay, onDone } = renderCard(
+    const { onSay, onLeave } = renderCard(
       viewOf([{ ...followUp(7, meta(0)), dueAt: late, nextFireAt: late }]),
     );
 
@@ -171,7 +182,24 @@ describe('DueCard', () => {
       expect(onSay).toHaveBeenCalledOnce();
     });
     expect(onSay.mock.calls[0]?.[1]).toBe(true);
-    expect(onDone).not.toHaveBeenCalled();
+    // It stays first, so the grid forgets it was leaving.
+    expect(onLeave.mock.calls).toEqual([[7], [null]]);
+  });
+
+  it('keeps its actions out of the tab order with its button, and a focus puts it there', async () => {
+    const focusItem = vi.fn();
+    renderCard(await storedView(LATE), stateOf({ tabbable: false, focusItem }));
+
+    const link = screen.getByRole('link', {
+      name: (name) => plain(name).includes(he['details.openGitHub']),
+    });
+    const snooze = screen.getByRole('button', { name: he['followUps.snooze'] });
+    const done = screen.getByRole('button', { name: he['followUps.done'] });
+    for (const control of [link, snooze, done]) {
+      expect(control.getAttribute('tabindex')).toBe('-1');
+    }
+    done.focus();
+    expect(focusItem).toHaveBeenCalledOnce();
   });
 });
 

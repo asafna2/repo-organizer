@@ -70,6 +70,14 @@ describe('CardActions', () => {
     }
   });
 
+  it('puts its card in the tab order as the focus comes to any action, the link too', () => {
+    const props = renderActions({ tabbable: false });
+
+    within(group()).getByRole('link').focus();
+
+    expect(props.focusItem).toHaveBeenCalled();
+  });
+
   it('opens the details on their tag field, the card first in the tab order', () => {
     const props = renderActions({ tabbable: false });
 
@@ -84,7 +92,8 @@ describe('CardActions', () => {
 
     const more = screen.getByRole('button', { name: he['look.card.more'] });
     fireEvent.click(more);
-    expect(props.focusItem).toHaveBeenCalledOnce();
+    // The press, and the focus on the menu's first item, put the card in the tab order.
+    expect(props.focusItem).toHaveBeenCalled();
     const menu = screen.getByRole('menu', { name: he['look.card.more'] });
     expect(more.getAttribute('aria-controls')).toBe(menu.id);
     fireEvent.click(within(menu).getByRole('menuitem', { name: he['look.card.details'] }));

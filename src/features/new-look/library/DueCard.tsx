@@ -3,9 +3,12 @@
 // panel of smoked glass (round 24) with the follow-up in today's words ("Follow-up: today,
 // 14:00"), its reason, the language and when it joined, and three actions: "Open on GitHub", the
 // change or snooze menu (today's rule: "Change" while it is not due yet, "Snooze" once it is,
-// offering only the quick picks later than it) and "Done". The actions sit above the card's
-// button (RepoGrid.tsx), which opens the details, and are described by the repository's name;
-// each says what it did through `onSay`, in the page's status, since "Done" takes the card away.
+// offering only the quick picks later than it) and "Done". The actions follow the card's button
+// (RepoGrid.tsx draws a wide card's button first), which opens the details, and take the tab
+// order with it, as the quick actions do; they are described by the repository's name. Each says
+// what it did with that name through `onSay`, as the due list does, since "Done" and every pick
+// (all of them tomorrow or later) take the card from the first place: `onLeave` tells the grid
+// as the action is pressed, so the focus can go to the card in its place.
 // Only a late follow-up is drawn in the accent; one due today stays neutral (round 19).
 import { useId, type ReactElement, type ReactNode, type Ref } from 'react';
 import type { CardState } from '@/features/dashboard-ui/grid-props';
@@ -31,8 +34,11 @@ export interface DueCardProps {
   readonly repo: RepoView;
   readonly state: CardState;
   readonly onSay: DueSay;
-  /** Called once "Done" is written, before the card goes away. */
-  readonly onDone: (id: number) => void;
+  /**
+   * Called with the repository's id as "Done" or a pick is pressed, since the card is about to
+   * leave the first place, and with null when the write fails and it stays.
+   */
+  readonly onLeave: (id: number | null) => void;
 }
 
 /** The design fits the name to the card (parts.mjs fit(name, 560, 44)): 44px down to 26px. */
@@ -41,28 +47,36 @@ export function dueNameSize(name: string): number {
 }
 
 function useDueActions(props: DueCardProps) {
-  const { repo, state, onSay, onDone } = props;
+  const { repo, state, onSay, onLeave } = props;
   const { t, locale } = useT();
   const { timeZone } = useFollowUpServices();
   const actions = useFollowUpActions();
+  const name = repo.fullName;
+  const settle = (failed: boolean, text: string): void => {
+    if (failed) {
+      onLeave(null);
+    }
+    onSay(text, failed);
+  };
   const done = (): void => {
+    onLeave(repo.id);
     void actions.complete(repo.id).then((result) => {
       if (result.success) {
-        onDone(repo.id);
+        settle(false, t('due.announce.done', { name }));
+      } else {
+        settle(true, t(result.error.messageKey));
       }
-      onSay(
-        t(result.success ? 'followUps.announce.done' : result.error.messageKey),
-        !result.success,
-      );
     });
   };
   const snooze = (until: number): void => {
+    onLeave(repo.id);
     void actions.snooze(repo.id, until).then((result) => {
       const when = describeDue(until, { now: state.now, timeZone, t, locale }).text;
-      const text = result.success
-        ? t('followUps.announce.snoozed', { when })
-        : t(result.error.messageKey);
-      onSay(text, !result.success);
+      if (result.success) {
+        settle(false, t('due.announce.snoozed', { name, when }));
+      } else {
+        settle(true, t(result.error.messageKey));
+      }
     });
   };
   return { done, snooze };
@@ -93,6 +107,7 @@ function PickItems(props: {
 /** The trigger of the menu: a calendar, its word and a chevron (round 21). */
 function SnoozeTrigger(props: {
   readonly ref: Ref<HTMLButtonElement>;
+  readonly tabIndex: number;
   readonly open: boolean;
   readonly menuId: string;
   readonly describedBy: string;
@@ -104,6 +119,7 @@ function SnoozeTrigger(props: {
     <button
       ref={ref}
       type="button"
+      tabIndex={props.tabIndex}
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? menuId : undefined}
@@ -122,6 +138,7 @@ function SnoozeTrigger(props: {
 function DueSnooze(props: {
   readonly now: number;
   readonly fireAt: number;
+  readonly tabIndex: number;
   readonly describedBy: string;
   readonly onSnooze: (until: number) => void;
 }): ReactElement | null {
@@ -138,7 +155,7 @@ function DueSnooze(props: {
     <div className="rn-due-snooze">
       <SnoozeTrigger
         ref={button}
-        {...{ open, menuId, describedBy: props.describedBy }}
+        {...{ open, menuId, describedBy: props.describedBy, tabIndex: props.tabIndex }}
         label={t(due ? 'followUps.snooze' : 'followUps.change')}
         onToggle={() => {
           setOpen((was) => !was);
@@ -226,12 +243,15 @@ function DueActs(props: DueCardProps & { readonly nameId: string }): ReactElemen
   const { repo, state, nameId } = props;
   const { t } = useT();
   const { done, snooze } = useDueActions(props);
+  // The quick actions' rule: in the tab order only with the card's button, which they put there.
+  const tabIndex = state.tabbable ? 0 : -1;
   return (
-    <div className="rn-due-acts">
+    <div className="rn-due-acts" onFocus={state.focusItem}>
       <a
         href={repo.htmlUrl}
         target="_blank"
         rel="noopener noreferrer"
+        tabIndex={tabIndex}
         aria-describedby={nameId}
         className="rn-button rn-due-open"
       >
@@ -242,11 +262,13 @@ function DueActs(props: DueCardProps & { readonly nameId: string }): ReactElemen
       <DueSnooze
         now={state.now}
         fireAt={repo.followUpAt ?? state.now}
+        tabIndex={tabIndex}
         describedBy={nameId}
         onSnooze={snooze}
       />
       <button
         type="button"
+        tabIndex={tabIndex}
         aria-describedby={nameId}
         onClick={done}
         className="rn-button rn-due-glass"

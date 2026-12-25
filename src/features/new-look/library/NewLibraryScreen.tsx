@@ -4,7 +4,8 @@
 // compact list, the bulk bar, the banners, the empty states and the heads of a folder, an owner, a
 // tag and the unsorted view are today's parts in the bridge (.rn-bridge), which gives them the new
 // look's colours. The cover gradients are drawn once for the page (CoverDefs). S5: a card's quick
-// action may open the details on their tag field.
+// action may open the details on their tag field. Under 1100px the details are a modal (review
+// G): the sidebar and the panel are inert under a backdrop, which closes them on a press.
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { BulkArea } from '@/features/bulk/BulkArea';
 import { useBulkSelection, type BulkSelection } from '@/features/bulk/use-bulk-selection';
@@ -28,6 +29,7 @@ import { NewLibraryHead } from './NewLibraryHead';
 import { NewRepoSheet } from './NewRepoSheet';
 import { Results } from './NewResults';
 import { NewSidebar } from './NewSidebar';
+import { useSheetModal } from './use-narrow-window';
 import { useSearchShortcut } from './use-search-shortcut';
 
 export interface NewLibraryScreenProps extends DashboardScreenProps {
@@ -122,12 +124,14 @@ function Sheet({
   screen,
   props,
   tagsKey,
+  close,
 }: {
   readonly screen: LibraryScreen;
   readonly props: NewLibraryScreenProps;
   readonly tagsKey: number | null;
+  readonly close: () => void;
 }) {
-  const { open, notice, focus, close } = screen.opening;
+  const { open, notice, focus } = screen.opening;
   if (open === null) {
     return screen.missing === null ? null : (
       <div className="rn-sheet rn-sheet-plain rn-bridge">
@@ -192,20 +196,22 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
     pane.setQuery(DEFAULT_QUERY);
   };
   const sheet = open !== null || screen.missing !== null;
+  const { modal, app, close } = useSheetModal(sheet, screen.opening.close);
   const column = {
     ...{ screen, banner: <Banners {...props} />, onClear: clear, compact: sheet, onOpenCard },
   };
   return (
     <FolderInfoProvider value={screen.folderInfo}>
       <CoverDefs />
-      <div className={sheet ? 'rn-app rn-app-sheet' : 'rn-app'}>
+      <div ref={app} className={sheet ? 'rn-app rn-app-sheet' : 'rn-app'}>
         <NewSidebar
           {...{ route, views: screen.views, now: props.now, sync: props.sync, menu: props.menu }}
           searchRef={searchRef}
           searchKey={searchKey}
           onNavigate={props.onNavigate}
+          inert={modal}
         />
-        <main ref={listArea} className="rn-main">
+        <main ref={listArea} className="rn-main" inert={modal}>
           {route.page.kind === 'folder' ? (
             <FolderView
               {...pane}
@@ -220,7 +226,8 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
             <LibraryColumn {...column} />
           )}
         </main>
-        <Sheet screen={screen} props={props} tagsKey={tagsKey} />
+        {modal ? <div className="rn-sheet-backdrop" aria-hidden="true" onClick={close} /> : null}
+        <Sheet screen={screen} props={props} tagsKey={tagsKey} close={close} />
       </div>
     </FolderInfoProvider>
   );

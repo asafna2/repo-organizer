@@ -4,6 +4,7 @@ import { storedRepo } from '../../../tests/fixtures/corpus';
 import { renderIn, scrollWindowTo, stubElementWidth } from '../../../tests/support/ui';
 import { buildRepoViews, type RepoView } from '@/features/search/repo-view';
 import { en } from '@/shared/i18n/en';
+import { INDEX_CARD_LAYOUT, type CardLayout } from './grid-layout';
 import type { CardState } from './grid-props';
 import { RepoGrid } from './RepoGrid';
 
@@ -103,6 +104,68 @@ describe('RepoGrid with a wide first card (D64)', () => {
     fireEvent.click(act);
     expect(navButton(2)?.tabIndex).toBe(0);
     expect(navButton(0)?.tabIndex).toBe(-1);
+  });
+
+  it('keeps a row the arrows reach above the room kept at the window foot (review F)', () => {
+    /** Where the window scrolls to as ArrowDown reaches the third row, with `layout`. */
+    const scrolledTo = (layout: CardLayout): number => {
+      const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
+      vi.stubGlobal('scrollTo', scrollTo);
+      const view = renderIn(
+        'en',
+        <RepoGrid
+          {...{ repos: views(30), currentId: null, onOpen: vi.fn(), now: NOW, layout }}
+          mode="cards"
+        />,
+      );
+      navButton(0)?.focus();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
+      const top = scrollTo.mock.calls.at(-1)?.[0].top;
+      view.unmount();
+      return top ?? Number.NaN;
+    };
+
+    // jsdom lays nothing out: a page tall enough for the window to scroll.
+    // eslint-disable-next-line functional/immutable-data -- jsdom has no layout, so no real height.
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      value: 20_000,
+      configurable: true,
+    });
+    try {
+      const plain = scrolledTo(INDEX_CARD_LAYOUT);
+      const kept = scrolledTo({ ...INDEX_CARD_LAYOUT, scrollEnd: 74 });
+      expect(plain).toBeGreaterThan(0);
+      expect(kept - plain).toBe(74);
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+    }
+  });
+
+  it('puts the wide card after its button, so Tab reaches the card before what it draws', () => {
+    renderIn(
+      'en',
+      <RepoGrid
+        repos={views(4)}
+        mode="cards"
+        currentId={null}
+        onOpen={vi.fn()}
+        now={NOW}
+        wideFirst
+        renderCard={(repo) => (
+          <article>
+            <button type="button">{`Inside ${repo.name}`}</button>
+          </article>
+        )}
+      />,
+    );
+
+    // The wide card's own controls follow its button (review N); the others keep theirs after.
+    const [first, second] = items();
+    expect(first?.firstElementChild).toBe(navButton(0));
+    expect(navButton(0)?.nextElementSibling?.tagName).toBe('ARTICLE');
+    expect(second?.firstElementChild?.tagName).toBe('ARTICLE');
+    expect(second?.lastElementChild).toBe(navButton(1));
   });
 
   it('tells a card the pointer is over it, and no card once the pointer leaves the list (N6)', () => {

@@ -4,8 +4,8 @@
 // (card.css), and follow the card's button in the tab order (RepoGrid's renderActions): only the
 // card in the grid's tab order takes them in it, so Tab never walks every card. Hidden, they take
 // no press and no focus. Nothing here is reachable only by hover: the card's button opens the
-// details, where every action is. An action puts its card in the tab order first, so closing the
-// details brings the focus back to it.
+// details, where every action is. The focus on any action, or a press, puts its card in the tab
+// order first, so closing the details brings the focus back to it.
 import { useId, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -119,6 +119,7 @@ export function CardActions(props: CardActionsProps): ReactElement {
       role="group"
       aria-label={t('look.card.actions', { name: repo.fullName })}
       className="rn-qa"
+      onFocus={focusItem}
     >
       <a href={repo.htmlUrl} target="_blank" rel="noopener noreferrer" tabIndex={tabIndex}>
         <Icon name="external" />

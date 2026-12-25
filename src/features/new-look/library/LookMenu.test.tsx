@@ -77,6 +77,38 @@ describe('LookMenu', () => {
     expect(document.activeElement).toBe(items[0]);
   });
 
+  it('moves along a row of choices with Left and Right, as it reads (review S)', () => {
+    renderIn('he', <LookMenu {...props()} />);
+    openMenu();
+    const themes = Array.from(
+      screen
+        .getByRole('group', { name: he['theme.legend'] })
+        .querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+    );
+    expect(document.activeElement).toBe(themes[1]);
+
+    // Right to left: the next choice is on the left; the row wraps at its ends.
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(themes[2]);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(themes[0]);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(themes[2]);
+  });
+
+  it('moves along a row with Right to the next choice in English', () => {
+    renderIn('en', <LookMenu {...props({ locale: 'en' })} />);
+    fireEvent.click(screen.getByRole('button', { name: en['look.menu.label'] }));
+    const themes = Array.from(
+      screen
+        .getByRole('group', { name: en['theme.legend'] })
+        .querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+    );
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(themes[2]);
+  });
+
   it('closes on Escape and gives the focus back to its button', () => {
     renderIn('he', <LookMenu {...props()} />);
     const menu = openMenu();

@@ -4,7 +4,10 @@
 // pixels (a control drawn smaller takes the rest around it), and the keyboard across the cards
 // into the details sheet and back. S5: a late follow-up's repository first, across two columns,
 // with its own actions, and the quick actions of the other cards on the pointer and on the focus;
-// beside the details the filter bar keeps one line at 1440 pixels in both languages.
+// beside the details the filter bar keeps one line at 1440 pixels in both languages. The fix
+// round: the head's numbers stay whole on a narrower window (review D), a row the arrows reach
+// stays above the fade at the window's foot (F), and under 1100 pixels the details are a modal
+// that keeps the keyboard off the cards under them (G).
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
@@ -126,6 +129,28 @@ function barLines(page: Page): Promise<number> {
   });
 }
 
+/** The head's numbers cut at the panel's sides, or wider than their tile (review D). */
+function cutNumbers(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main.rn-main')?.getBoundingClientRect();
+    if (main === undefined) {
+      return ['no panel'];
+    }
+    const parts = Array.from(document.querySelectorAll<HTMLElement>('.rn-kpi, .rn-kpi-go'));
+    return parts.flatMap((part) => {
+      const box = part.getBoundingClientRect();
+      const out = box.left < main.left || box.right > main.right;
+      const over = part.scrollWidth > part.clientWidth + 1;
+      return out || over ? [`${part.className}: ${part.textContent.trim().slice(0, 30)}`] : [];
+    });
+  });
+}
+
+/** Whether the focus is in the sidebar or the panel, under the details when they are a modal. */
+function focusBehind(page: Page): Promise<boolean> {
+  return page.evaluate(() => (document.activeElement?.closest('main, .rn-side') ?? null) !== null);
+}
+
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
   if (box === null) {
@@ -241,4 +266,55 @@ test('puts a late follow-up first across two columns, the quick actions on the f
   await due.getByRole('button', { name: en['followUps.done'] }).click();
   await expect(page.locator('.rn-due')).toHaveCount(0);
   await expect(page.locator('[data-nav-index="0"]')).toBeFocused();
+});
+
+test('keeps the head numbers whole on a narrower window (review D)', async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await connectMockToken(page, extensionId, 'he');
+  await expect(page.locator('.rn-card')).toHaveCount(COUNT, { timeout: 60_000 });
+  await expect(page.locator('.rn-kpi')).toHaveCount(3);
+  expect(await cutNumbers(page)).toEqual([]);
+
+  await page.setViewportSize({ width: 960, height: 800 });
+  expect(await cutNumbers(page)).toEqual([]);
+  const triage = page.getByRole('button', { name: he['triage.start'] });
+  await expect(triage).toBeInViewport({ ratio: 1 });
+});
+
+test('keeps the row the arrows reach above the fade, and the details a modal under 1100px', async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  await page.locator('[data-nav-index="0"]').focus();
+
+  // Two columns: three rows down is the last card, which ends above the fade of 64 pixels.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  const last = page.locator('[data-nav-index="6"]');
+  await expect(last).toBeFocused();
+  await expect
+    .poll(async () => (await boxOf(last)).y + (await boxOf(last)).height)
+    .toBeLessThan(800 - 64);
+
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('complementary', { name: en['details.label'] });
+  const heading = sheet.getByRole('heading', { level: 2 });
+  await expect(heading).toBeFocused();
+  await expect(page.locator('main.rn-main')).toHaveAttribute('inert', '');
+  for (const step of [1, 2, 3]) {
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusBehind(page), `Shift+Tab ${String(step)}`).toBe(false);
+  }
+  await heading.focus();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(last).toBeFocused();
+  await expect(page.locator('main.rn-main')).not.toHaveAttribute('inert');
 });

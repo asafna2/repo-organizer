@@ -59,6 +59,22 @@
   gap: 12px;
 }
 
+/* Review D (WCAG 1.4.10): under 1100px the design's 716px would be cut at the panel's end, so
+   the numbers take the line under the title and share it, each as wide as it needs at least
+   (its button too); one that no longer fits goes to the next line. */
+@media (max-width: 1099.98px) {
+  .rn-kpis {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .rn-kpis > .rn-kpi {
+    flex: 1 0 auto;
+    min-inline-size: 180px;
+  }
+}
+
 .rn-kpi {
   display: grid;
   grid-template-columns: auto auto;

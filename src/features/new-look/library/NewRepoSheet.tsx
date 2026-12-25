@@ -149,40 +149,56 @@ function Facts({ repo, now }: { readonly repo: RepoView; readonly now: number })
   );
 }
 
-/** Copies the repository's address; the button says so for a moment. */
+type CopyState = 'idle' | 'copied' | 'failed';
+
+/**
+ * Copies the repository's address; the button says so for a moment. When the browser refuses, the
+ * status shows and says so until the next press, as the card's menu does (review P).
+ */
 function CopyLink({ href }: { readonly href: string }): ReactElement {
   const { t } = useT();
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<CopyState>('idle');
   useEffect(() => {
-    if (!copied) {
+    if (state !== 'copied') {
       return undefined;
     }
     const timer = setTimeout(() => {
-      setCopied(false);
+      setState('idle');
     }, 2000);
     return () => {
       clearTimeout(timer);
     };
-  }, [copied]);
+  }, [state]);
+  const words: Readonly<Record<CopyState, string>> = {
+    idle: '',
+    copied: t('look.sheet.copied'),
+    failed: t('look.card.copyFailed'),
+  };
   return (
     <>
       <button
         type="button"
         className="rn-ib"
         onClick={() => {
-          void navigator.clipboard.writeText(href).then(
-            () => {
-              setCopied(true);
-            },
-            () => undefined,
-          );
+          setState('idle');
+          // A page with no clipboard throws at once: the same refusal.
+          void Promise.resolve()
+            .then(() => navigator.clipboard.writeText(href))
+            .then(
+              () => {
+                setState('copied');
+              },
+              () => {
+                setState('failed');
+              },
+            );
         }}
       >
-        <Icon name={copied ? 'check' : 'link'} />
+        <Icon name={state === 'copied' ? 'check' : 'link'} />
         <span className="sr-only">{t('look.sheet.copy')}</span>
       </button>
-      <span role="status" className="sr-only">
-        {copied ? t('look.sheet.copied') : ''}
+      <span role="status" className={state === 'failed' ? 'rn-said rn-sheet-said' : 'sr-only'}>
+        {words[state]}
       </span>
     </>
   );

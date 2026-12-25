@@ -29,6 +29,8 @@ export interface NewSidebarProps {
   /** A new key drops a search report still pending (clearing the filters). */
   readonly searchKey: number;
   readonly onNavigate: (route: string) => void;
+  /** Out of reach behind the details, when they are a modal (review G). */
+  readonly inert?: boolean;
 }
 
 /** An owner's mark in the sidebar: the first letter of the login on a round disc, as on the cards. */
@@ -73,7 +75,7 @@ export function NewSidebar(props: NewSidebarProps): ReactElement {
   const { t } = useT();
   const { query, setQuery } = route;
   return (
-    <aside aria-label={t('sidebar.label')} className="rn-side">
+    <aside aria-label={t('sidebar.label')} className="rn-side" inert={props.inert}>
       <div className="rn-brand">
         <span className="rn-mark">
           <BrandArt />

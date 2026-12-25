@@ -42,6 +42,16 @@ html[dir='ltr'] .rn-due-cover::after {
     );
 }
 
+/* The card's button comes before it, under it (RepoGrid.tsx, review N): a press anywhere but on
+   the panel goes through to the button, which opens the details. */
+.rn-grid li > .rn-due {
+  pointer-events: none;
+}
+
+.rn-grid li > .rn-due .rn-due-panel {
+  pointer-events: auto;
+}
+
 /* N8: a band of the wash under the owner and the name, faded in over the 36px above them and out
    into the panel's gap, keeps them AA over the lightest colours of the due cover
    (due-contrast.test.ts). The design's wash alone measured 4.2:1 under the owner beside the
