@@ -1,5 +1,6 @@
 // D64 (S01, S03): the library in the new look. The screen's state is today's (use-library-screen.ts),
-// so every view, filter, opening and route works as it does today; only the drawing is new: the
+// kept by LookScreen.tsx across the looks (review B), so every view, filter, opening and route
+// works as it does today; only the drawing is new: the
 // sidebar, the head, the filter bar, the poster grid (NewResults.tsx) and the details sheet. The
 // compact list, the bulk bar, the banners, the empty states and the heads of a folder, an owner, a
 // tag and the unsorted view are today's parts in the bridge (.rn-bridge), which gives them the new
@@ -17,10 +18,9 @@ import { Banners, headOf } from '@/features/dashboard-ui/DashboardScreen';
 import { scopeOf } from '@/features/dashboard-ui/library-scopes';
 import { useResultAnnouncement, viewKeyOf } from '@/features/dashboard-ui/LibraryPane';
 import { SidePane } from '@/features/dashboard-ui/SidePane';
-import {
-  useLibraryScreen,
-  type DashboardScreenProps,
-  type LibraryScreen,
+import type {
+  DashboardScreenProps,
+  LibraryScreen,
 } from '@/features/dashboard-ui/use-library-screen';
 import { CoverDefs } from '../covers/CoverDefs';
 import type { LookMenuProps } from './LookMenu';
@@ -34,6 +34,8 @@ import { useSearchShortcut } from './use-search-shortcut';
 
 export interface NewLibraryScreenProps extends DashboardScreenProps {
   readonly menu: LookMenuProps;
+  /** The library's state, which outlives a change of look (LookScreen.tsx). */
+  readonly screen: LibraryScreen;
 }
 
 interface ColumnProps {
@@ -183,7 +185,7 @@ function useCardOpening(screen: LibraryScreen) {
 }
 
 export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
-  const screen = useLibraryScreen(props);
+  const { screen } = props;
   const { route, pane } = screen;
   const { onOpenCard, tagsKey } = useCardOpening(screen);
   const { open, listArea } = screen.opening;

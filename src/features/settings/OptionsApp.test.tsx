@@ -60,6 +60,24 @@ describe('OptionsApp (T2.19)', () => {
     });
   });
 
+  // Review L: a switch on the options page is said, and the focus follows it, as on the dashboard.
+  it('says which look is on after a switch on the options page, the focus on the switch', async () => {
+    playBackground(defaultAnswers());
+    render(<OptionsApp />);
+    await screen.findByRole('heading', { level: 1, name: he['settings.title'] });
+
+    fireEvent.click(screen.getByRole('button', { name: he['look.switch.toOriginal'] }));
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-look')).toBe('original');
+    });
+    const said = screen.getAllByRole('status').map((region) => region.textContent);
+    expect(said).toContain(he['look.switched.original']);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: he['look.switch.toNew'] }),
+    );
+  });
+
   // Review M7: a save that fails is said, not silently undone.
   it('says so when a setting could not be saved', async () => {
     playBackground(defaultAnswers());

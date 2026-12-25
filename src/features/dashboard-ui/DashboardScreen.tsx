@@ -5,7 +5,8 @@
 // with the page's folder tree in one context (folders/folder-context.tsx). Phase 5 adds the
 // follow-up view at `#/due`, its sidebar entry and the follow-up filter's "now" (T5.07). D63: the
 // views follow the fork tags setting, so an open library changes at once when it is switched.
-// D64: the screen's state lives in use-library-screen.ts, which the new look shares.
+// D64: the screen's state lives in use-library-screen.ts, which the new look shares; review B:
+// the new look draws today's screen from the same state (LookScreen.tsx).
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { ExportReminder } from '@/features/export-import/ExportReminder';
 import { FolderInfoProvider, type FolderInfo } from '@/features/folders/folder-context';
@@ -31,7 +32,11 @@ import { LibraryPane, type LibraryPaneProps } from './LibraryPane';
 import { scopeCounts } from './library-scopes';
 import { SidePane } from './SidePane';
 import type { LibraryRouteState } from './use-library-route';
-import { useLibraryScreen, type DashboardScreenProps } from './use-library-screen';
+import {
+  useLibraryScreen,
+  type DashboardScreenProps,
+  type LibraryScreen,
+} from './use-library-screen';
 
 /** The banners above the library: a refused token and a backup at risk (D62, renewing the token
  * or turning the backup on), the export reminder (T3.13, quiet while the Gist sync keeps the data,
@@ -172,9 +177,19 @@ function TriageRoute(props: {
 }
 
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
+  return <DashboardScreenBody props={props} screen={useLibraryScreen(props)} />;
+}
+
+/** Today's screen drawn from the library's state, which the new look keeps across the looks. */
+export function DashboardScreenBody({
+  props,
+  screen: state,
+}: {
+  readonly props: DashboardScreenProps;
+  readonly screen: LibraryScreen;
+}): ReactElement {
   const { now } = props;
-  const { userData, views, route, opening, folderInfo, missing, waitKey, saves, ...screen } =
-    useLibraryScreen(props);
+  const { userData, views, route, opening, folderInfo, missing, waitKey, saves, ...screen } = state;
   const { open, notice, focus, close, listArea } = opening;
 
   if (route.page.kind === 'triage') {

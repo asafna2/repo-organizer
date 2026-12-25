@@ -95,6 +95,32 @@ describe('createSettingsStore', () => {
     });
   });
 
+  it('keeps the stored look and the other fields when a read fails during a change (review K)', async () => {
+    const stored = {
+      theme: 'dark',
+      locale: 'en',
+      listMode: 'compact',
+      look: 'original',
+      forkTags: false,
+    };
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: stored });
+    const local = fakeBrowser.storage.local;
+    const get = vi.fn((keys: string) => local.get(keys)).mockRejectedValueOnce(new Error('busy'));
+    const set = vi.fn((items: Record<string, unknown>) => local.set(items));
+    const store = createSettingsStore({ storage: { get, set }, logger: testLogger() });
+
+    expect(await store.save({ look: 'new' })).toEqual({
+      success: false,
+      error: 'errors.settings.storage',
+    });
+    expect(set).not.toHaveBeenCalled();
+    expect((await local.get(SETTINGS_KEY))[SETTINGS_KEY]).toEqual(stored);
+    expect(await store.save({ look: 'new' })).toEqual({
+      success: true,
+      data: { ...stored, look: 'new' },
+    });
+  });
+
   it('loads the defaults when storage cannot be read', async () => {
     const storage = {
       get: () => Promise.reject(new Error('gone')),

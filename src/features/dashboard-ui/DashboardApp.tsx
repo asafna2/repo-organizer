@@ -15,7 +15,8 @@ import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { CaptureRoute } from '@/features/links/CapturePage';
 import { libraryPageOf } from '@/features/folders/folder-routes';
-import { NewLibraryPage } from '@/features/new-look/library/NewLibraryPage';
+import { lookMenuOf } from '@/features/new-look/library/look-menu-props';
+import { LookScreen } from '@/features/new-look/library/LookScreen';
 import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
@@ -218,6 +219,14 @@ function drawsNewLook(settings: Settings, page: Page, route: string): boolean {
 
 const SHELL = 'flex min-h-screen flex-col bg-bg text-ink';
 
+/** The page's frame: the new look's page, today's page in the new look, or today's page. */
+function frameClass(look: Settings['look'], drawsNew: boolean): string {
+  if (drawsNew) {
+    return 'rn-page';
+  }
+  return look === 'new' ? `rn-legacy ${SHELL}` : SHELL;
+}
+
 /** Today's header, with the switch between the looks (D64). */
 function ShellHeader(props: ShellPageProps): ReactElement {
   const { settings, update, route, page, sync, now } = props;
@@ -240,26 +249,37 @@ function ShellHeader(props: ShellPageProps): ReactElement {
   );
 }
 
+/**
+ * The library in either look (LookScreen.tsx). Review B: it keeps its place in the tree for every
+ * library route and both looks, so a trip to the triage queue or the follow-up list, or a switch
+ * of the look, keeps the user data, the repositories and the screen's state, and starts no sync.
+ */
+function LibraryPage(props: ShellPageProps & { readonly drawsNew: boolean }): ReactElement {
+  const { settings, update, navigate, canWrite, sync, now } = props;
+  const menu = props.drawsNew ? lookMenuOf(settings, update, navigate) : null;
+  return (
+    <LibraryRoute
+      listMode={settings.listMode}
+      forkTags={settings.forkTags}
+      onListModeChange={(listMode) => {
+        update({ listMode });
+      }}
+      canWriteStars={canWrite}
+      {...{ sync, now, onNavigate: navigate }}
+      renderScreen={(screen) => <LookScreen {...screen} menu={menu} />}
+    />
+  );
+}
+
+/** Every page in one frame; the new look's library draws its own head and foot. */
 function ShellPage(props: ShellPageProps): ReactElement {
   const { settings, update, error, route, navigate, page, canWrite, sync, now, authStatus } = props;
-  if (drawsNewLook(settings, page, route)) {
-    return <NewLibraryPage {...{ settings, update, error, navigate, canWrite, sync, now }} />;
-  }
+  const drawsNew = drawsNewLook(settings, page, route);
   return (
-    <div className={settings.look === 'new' ? `rn-legacy ${SHELL}` : SHELL}>
-      <ShellHeader {...props} />
+    <div className={frameClass(settings.look, drawsNew)}>
+      {drawsNew ? null : <ShellHeader {...props} />}
       <SettingsSaveError error={error} />
-      {page === 'library' ? (
-        <LibraryRoute
-          listMode={settings.listMode}
-          forkTags={settings.forkTags}
-          onListModeChange={(listMode) => {
-            update({ listMode });
-          }}
-          canWriteStars={canWrite}
-          {...{ sync, now, onNavigate: navigate }}
-        />
-      ) : null}
+      {page === 'library' ? <LibraryPage {...props} drawsNew={drawsNew} /> : null}
       {page === 'onboarding' ? (
         <OnboardingPage {...{ route, navigate, sync }} auth={authStatus} lost={props.lost} />
       ) : null}
@@ -276,7 +296,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
       {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
       {page === 'conflicts' ? <NoteConflictsPage onNavigate={navigate} /> : null}
       <PhaseSevenPages page={page} route={route} navigate={navigate} forkTags={settings.forkTags} />
-      <DashboardFooter />
+      {drawsNew ? null : <DashboardFooter />}
     </div>
   );
 }

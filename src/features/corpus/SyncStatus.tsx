@@ -9,7 +9,7 @@ import { freePercent } from '@/features/github-api/rate-budget';
 import { useT } from '@/shared/i18n/use-t';
 import { CheckIcon, StopIcon, SyncIcon } from '@/shared/ui/icons';
 import { useSyncAnnouncement } from './sync-announcement';
-import { syncStatusText } from './sync-status-text';
+import { syncFailed, syncStatusText } from './sync-status-text';
 import { useRateBudget } from './use-rate-budget';
 import { useSyncStatus, type SyncStatusState } from './use-sync-status';
 
@@ -41,11 +41,11 @@ const CLASSES = {
 } as const;
 
 /** D64: the new look's dot: green when synced, grey while a sync runs, vermilion after a failure. */
-function dotClass(running: boolean, error: unknown): string {
+function dotClass(running: boolean, failed: boolean): string {
   if (running) {
     return 'rn-dot rn-dot-busy';
   }
-  return error === null || error === undefined ? 'rn-dot' : 'rn-dot rn-dot-failed';
+  return failed ? 'rn-dot rn-dot-failed' : 'rn-dot';
 }
 
 export function SyncStatus({
@@ -68,7 +68,9 @@ export function SyncStatus({
 
   return (
     <div role="group" aria-label={t('sync.label')} className={classes.group}>
-      {variant === 'new' ? <span className={dotClass(running, error)} aria-hidden="true" /> : null}
+      {variant === 'new' ? (
+        <span className={dotClass(running, syncFailed(input))} aria-hidden="true" />
+      ) : null}
       {running || variant === 'new' ? null : <CheckIcon />}
       <p className={classes.text}>{syncStatusText(input)}</p>
       <p role="status" className="sr-only">

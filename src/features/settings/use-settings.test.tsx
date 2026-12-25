@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
+import { createLogger } from '@/shared/logger';
 import { LOOK_MIRROR_KEY } from '@/shared/ui/look/look-mirror';
 import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
@@ -187,6 +188,52 @@ describe('useSettings', () => {
     });
     expect(result.current.settings.look).toBe('new');
     expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('new');
+  });
+
+  it('keeps the mirrored look and theme when the stored settings cannot be read (review K)', async () => {
+    localStorage.setItem(LOOK_MIRROR_KEY, 'original');
+    localStorage.setItem(THEME_MIRROR_KEY, 'dark');
+    const store = createSettingsStore({
+      storage: { get: () => Promise.reject(new Error('busy')), set: () => Promise.resolve() },
+      logger: createLogger({ dev: false }),
+    });
+
+    const { result } = renderHook(() => useSettings(store));
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+
+    expect(result.current.settings).toMatchObject({ look: 'original', theme: 'dark' });
+  });
+
+  it('goes back to the settings it read when a change fails and so does the next read', async () => {
+    const stored = { theme: 'dark', listMode: 'compact', look: 'original' };
+    const get = vi
+      .fn<(keys: string) => Promise<Record<string, unknown>>>(() =>
+        Promise.reject(new Error('busy')),
+      )
+      .mockResolvedValueOnce({ [SETTINGS_KEY]: stored });
+    const set = vi.fn(() => Promise.resolve());
+    const store = createSettingsStore({
+      storage: { get, set },
+      logger: createLogger({ dev: false }),
+    });
+    const { result } = renderHook(() => useSettings(store));
+    await waitFor(() => {
+      expect(result.current.settings.look).toBe('original');
+    });
+
+    act(() => {
+      result.current.update({ look: 'new' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.error).toBe('errors.settings.storage');
+    });
+    await waitFor(() => {
+      expect(result.current.settings).toMatchObject(stored);
+    });
+    expect(set).not.toHaveBeenCalled();
   });
 
   it('starts from the new look when no look is mirrored, or a bad one', () => {

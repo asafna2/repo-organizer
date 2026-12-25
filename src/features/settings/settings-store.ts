@@ -58,7 +58,7 @@ function read(raw: unknown, log: Logger): Settings {
   return settings;
 }
 
-async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
+async function tryLoad(storage: SettingsStorage, log: Logger): Promise<Settings | null> {
   try {
     const settings = read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
     // Perf (2026-11-12): the next page start knows the language before it reads the settings.
@@ -66,18 +66,18 @@ async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
     writeLookMirror(settings.look);
     return settings;
   } catch {
-    log.warn('The settings could not be read; the defaults apply.', { key: SETTINGS_KEY });
-    return DEFAULT_SETTINGS;
-  }
-}
-
-async function tryLoad(storage: SettingsStorage, log: Logger): Promise<Settings | null> {
-  try {
-    return read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
-  } catch {
     log.warn('The settings could not be read.', { key: SETTINGS_KEY });
     return null;
   }
+}
+
+async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
+  const settings = await tryLoad(storage, log);
+  if (settings === null) {
+    log.warn('The defaults apply.', { key: SETTINGS_KEY });
+    return DEFAULT_SETTINGS;
+  }
+  return settings;
 }
 
 async function save(
@@ -89,7 +89,13 @@ async function save(
   if (!change.success) {
     return change;
   }
-  const next: Settings = { ...(await load(storage, log)), ...change.data };
+  // Review K: a change merges into what is stored; when that cannot be read, nothing is written,
+  // so the defaults never replace the stored theme, language, list mode, look or fork tags.
+  const stored = await tryLoad(storage, log);
+  if (stored === null) {
+    return err('errors.settings.storage');
+  }
+  const next: Settings = { ...stored, ...change.data };
   try {
     await storage.set({ [SETTINGS_KEY]: next });
     // Only a saved theme is mirrored: a mirror of an unsaved one would paint the wrong theme at

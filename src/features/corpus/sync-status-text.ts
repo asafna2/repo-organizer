@@ -46,6 +46,21 @@ function runningText(progress: SyncProgress, t: Translate): string {
   return t(key, { count: progress.items });
 }
 
+/**
+ * Review C: whether the sync's last word is a failure, from the inputs of the line: a refused
+ * start or stop, a run that failed (its progress), or a source whose last run failed (its stored
+ * state keeps the error until the next run starts). The new look's dot turns vermilion on it.
+ */
+export function syncFailed(input: Pick<StatusTextInput, 'progress' | 'status' | 'error'>): boolean {
+  const { progress, status, error } = input;
+  const stored = [status?.starred.lastError, status?.owned.lastError];
+  return (
+    error !== null ||
+    progress?.phase === 'error' ||
+    stored.some((failure) => failure !== null && failure !== undefined)
+  );
+}
+
 export function syncStatusText(input: StatusTextInput): string {
   const { progress, status, error, now, t, locale } = input;
   if (error !== null) {
