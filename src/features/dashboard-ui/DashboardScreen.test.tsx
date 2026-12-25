@@ -117,6 +117,45 @@ describe('DashboardScreen and the Phase 3 user data', () => {
     },
   );
 
+  // Code review LOW-8 (D63): the setting changes a library that is already open, both ways.
+  it('follows the fork tags setting in a mounted library, off and on again', async () => {
+    window.history.replaceState(null, '', '#/?q=drawing');
+    await createRepoStore(getDb()).putMany([
+      storedRepo(3, {
+        fullName: 'example-user/catalog',
+        isFork: true,
+        sources: { starred: false, owned: true },
+      }),
+    ]);
+    const userData = indexUserData({
+      tags: [tag('tag-drawing', 'Drawing')],
+      repoTags: [tagging(1, 'tag-drawing')],
+      forkStatus: [
+        statusOf(3, {
+          fullName: 'example-user/catalog',
+          parentFullName: 'example-org/catalog',
+          parentKey: 'example-org/catalog',
+        }),
+      ],
+    });
+    const props = { ...screenProps(), userData };
+    const both = ['example-org/catalog', 'example-user/catalog'];
+    const { rerender } = renderIn('en', <DashboardScreen {...props} forkTags />);
+    await waitFor(() => {
+      expect(cardNames().toSorted()).toEqual(both);
+    });
+
+    rerender(<DashboardScreen {...props} forkTags={false} />);
+    await waitFor(() => {
+      expect(cardNames()).toEqual(['example-org/catalog']);
+    });
+
+    rerender(<DashboardScreen {...props} forkTags />);
+    await waitFor(() => {
+      expect(cardNames().toSorted()).toEqual(both);
+    });
+  });
+
   // D63: the details of an own fork open its original's, and the original's open the fork's.
   it('opens the original from the details of its fork, and the fork from the original', async () => {
     window.history.replaceState(null, '', '#/');
