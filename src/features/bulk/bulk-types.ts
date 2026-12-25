@@ -37,7 +37,7 @@ export type PlanTarget = Pick<
   RepoView,
   'id' | 'fullName' | 'nodeId' | 'status' | 'sources' | 'tagIds' | 'folderIds' | 'followUp'
 > &
-  Partial<Pick<RepoView, 'listIds' | 'shownTagIds'>>;
+  Partial<Pick<RepoView, 'listIds' | 'shownTagIds' | 'originalId'>>;
 
 export interface PlanContext {
   /** The tags (tombstones are ignored). */

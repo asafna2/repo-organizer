@@ -219,7 +219,8 @@ function UserDataSections({ repo, onOpenRepo, forkTags = false }: SectionProps):
           originalTagsShown={showsOriginalTags(repo)}
         />
         <OriginalTags repo={repo} {...(onOpenRepo === undefined ? {} : { onOpenRepo })} />
-        {forkTags && repo.ownForks.length > 0 ? (
+        {/* Final code audit LOW-1: only an original that has tags gives them to its fork. */}
+        {forkTags && repo.ownForks.length > 0 && repo.tags.length > 0 ? (
           <p className="text-sm text-ink2">{t('tags.onForks')}</p>
         ) : null}
       </section>

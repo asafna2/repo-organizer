@@ -82,7 +82,7 @@ describe('the remove part of the bulk tag dialog (D63)', () => {
       'The selected repositories have no tags of their own. The tags on them come from their original.',
     );
     expect(he['bulk.tag.noneOwn']).toBe(
-      'לריפוזיטוריז שבחרתם אין תגים משלהם. התגים שמופיעים עליהם מגיעים מהמקור.',
+      'לריפוזיטוריז שנבחרו אין תגים משלהם. התגים שמופיעים עליהם מגיעים מהמקור.',
     );
   });
 });

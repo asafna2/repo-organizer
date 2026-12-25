@@ -26,7 +26,12 @@ const TRIALS = tag('tag-trials', 'Trials');
 const DRAWING = tag('tag-drawing', 'Drawing');
 const REACT = tag('tag-react', 'React');
 
-function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}, forkOwnTags = true) {
+function views(
+  forkTags: boolean,
+  upstreamFields: Partial<Repo> = {},
+  forkOwnTags = true,
+  upstreamOwnTags = true,
+) {
   const upstream = sampleRepo({ id: 9, nodeId: 'R_9', fullName: PARENT, ...upstreamFields });
   const fork = sampleRepo({
     id: 10,
@@ -41,8 +46,7 @@ function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}, forkOwnTag
     tags: [TRIALS, DRAWING, REACT],
     repoTags: [
       ...(forkOwnTags ? [tagging(10, TRIALS.id)] : []),
-      tagging(9, DRAWING.id),
-      tagging(9, REACT.id),
+      ...(upstreamOwnTags ? [tagging(9, DRAWING.id), tagging(9, REACT.id)] : []),
     ],
     forkStatus: [
       statusOf(10, {
@@ -74,9 +78,10 @@ function details(
   forkTags = true,
   upstreamFields: Partial<Repo> = {},
   forkOwnTags = true,
+  upstreamOwnTags = true,
 ) {
   const onOpenRepo = vi.fn();
-  const repo = views(forkTags, upstreamFields, forkOwnTags)[which];
+  const repo = views(forkTags, upstreamFields, forkOwnTags, upstreamOwnTags)[which];
   renderIn(
     locale,
     <RepoDetails
@@ -210,6 +215,17 @@ describe('the own forks in the details of an original (D63)', () => {
     details('he', 'original');
     const tags = screen.getByRole('region', { name: he['details.tags'] });
     expect(within(tags).getByText(he['tags.onForks'])).toBeDefined();
+  });
+
+  // Final code audit LOW-1: an untagged original said "No tags yet" and then that its tags show on
+  // the fork.
+  it('says nothing of the fork under "No tags yet" on an original with no tags', () => {
+    details('en', 'original', true, {}, true, false);
+
+    const tags = screen.getByRole('region', { name: en['details.tags'] });
+    expect(within(tags).getByText(en['tags.none'])).toBeDefined();
+    expect(screen.queryByText(en['tags.onForks'])).toBeNull();
+    expect(screen.getByRole('region', { name: en['fork.yourFork'] })).toBeDefined();
   });
 
   it('says nothing of the fork in the tags section with the setting off', () => {

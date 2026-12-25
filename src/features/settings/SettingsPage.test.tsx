@@ -119,7 +119,7 @@ describe('SettingsPage', () => {
 
   it('words the forks section as the design canvas does (D63)', () => {
     expect(he['settings.forks.title']).toBe('Forks');
-    expect(he['settings.forks.intro']).toBe('ה-forks שיצרתם מריפוזיטוריז של אחרים.');
+    expect(he['settings.forks.intro']).toBe('ה-forks שנוצרו מריפוזיטוריז של אחרים.');
     expect(he['settings.forks.tags']).toBe('התגים של המקור מופיעים גם על ה-forks שלי');
     expect(he['settings.forks.tagsHint']).toBe(
       'תג שמוסיפים למקור מופיע גם על ה-fork, במסגרת מקווקווה, וה-fork נמצא בחיפוש ובסינון לפי ' +
