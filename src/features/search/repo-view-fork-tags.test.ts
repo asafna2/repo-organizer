@@ -7,7 +7,9 @@ import { ownFork, statusOf } from '../../../tests/support/forks';
 import { meta, saved, tag, tagging } from '../../../tests/support/sync-data';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { planBulk } from '@/features/bulk/bulk-plan';
+import { NO_OP_KEYS } from '@/features/bulk/plan-text';
 import { isUnsorted } from '@/features/folders/unsorted';
+import { createTranslator } from '@/shared/i18n/translate';
 import { DEFAULT_FILTERS, applyFilters, tagFacets } from './filters';
 import { buildRepoViews, indexUserData, toRepoView, type RepoView } from './repo-view';
 import { matchesText, tokenize } from './search';
@@ -192,10 +194,32 @@ describe('the original tags of an own fork (D63)', () => {
     const removed = planBulk({ kind: 'removeTag', tagId: DRAWING.id }, [fork], context);
 
     expect(added.success && added.data.changeCount).toBe(1);
+    // Code review LOW-5: a fork that only shows the tag from its original says so apart.
     expect(removed.success && removed.data.steps[0]?.noOps).toEqual([
+      { repoId: 1, reason: 'inherited-tag' },
+    ]);
+    const other = planBulk(
+      { kind: 'removeTag', tagId: DRAWING.id },
+      [viewOf(viewsWith(), 1)],
+      context,
+    );
+    expect(other.success && other.data.steps[0]?.noOps).toEqual([
       { repoId: 1, reason: 'lacks-tag' },
     ]);
   });
+
+  it.each([
+    ['en', 1, '1 gets the tag from its original'],
+    ['en', 3, '3 get the tag from their original'],
+    ['he', 1, 'ריפו אחד מקבל את התג מהמקור שלו'],
+    ['he', 2, 'שני ריפוזיטוריז מקבלים את התג מהמקור שלהם'],
+    ['he', 5, '5 ריפוזיטוריז מקבלים את התג מהמקור שלהם'],
+  ] as const)(
+    'words the forks that get a removed tag from their original (%s, %d)',
+    (locale, count, text) => {
+      expect(createTranslator(locale)(NO_OP_KEYS['inherited-tag'], { count })).toBe(text);
+    },
+  );
 
   it('keeps toRepoView for one repository, with no original', () => {
     const view = toRepoView(ownFork(1), DATA);

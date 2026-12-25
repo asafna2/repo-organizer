@@ -83,6 +83,11 @@ export const bulkUiEn = {
   'bulk.step.unstar': 'Unstar on GitHub',
   'bulk.noOp.hasTag': { one: '1 already has the tag', other: '{count} already have the tag' },
   'bulk.noOp.lacksTag': { one: '1 does not have the tag', other: '{count} do not have the tag' },
+  // D63: a fork that only shows the tag from its original keeps it after a removal.
+  'bulk.noOp.inheritedTag': {
+    one: '1 gets the tag from its original',
+    other: '{count} get the tag from their original',
+  },
   'bulk.noOp.inFolder': {
     one: '1 is already in the folder',
     other: '{count} are already in the folder',

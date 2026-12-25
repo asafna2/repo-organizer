@@ -93,6 +93,11 @@ export const bulkUiHe: CatalogShape<typeof bulkUiEn> = {
     two: 'לשני ריפוזיטוריז אין את התג',
     other: 'ל-{count} ריפוזיטוריז אין את התג',
   },
+  'bulk.noOp.inheritedTag': {
+    one: 'ריפו אחד מקבל את התג מהמקור שלו',
+    two: 'שני ריפוזיטוריז מקבלים את התג מהמקור שלהם',
+    other: '{count} ריפוזיטוריז מקבלים את התג מהמקור שלהם',
+  },
   'bulk.noOp.inFolder': {
     one: 'ריפו אחד כבר בתיקייה',
     two: 'שני ריפוזיטוריז כבר בתיקייה',

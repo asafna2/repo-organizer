@@ -10,6 +10,7 @@ import type { NoOpReason, PlanStep, StepAction } from './bulk-types';
 export const NO_OP_KEYS: Readonly<Record<NoOpReason, MessageKey>> = {
   'has-tag': 'bulk.noOp.hasTag',
   'lacks-tag': 'bulk.noOp.lacksTag',
+  'inherited-tag': 'bulk.noOp.inheritedTag',
   'in-folder': 'bulk.noOp.inFolder',
   'not-in-folder': 'bulk.noOp.notInFolder',
   'same-follow-up': 'bulk.noOp.sameFollowUp',

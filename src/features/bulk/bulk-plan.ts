@@ -128,9 +128,13 @@ function planRemoveTag(
   if (tag === undefined) {
     return err(TAG_NOT_FOUND);
   }
-  const step = stepOf({ kind: 'removeTag', tagId, name: tag.name }, targets, (target) =>
-    target.tagIds.includes(tagId) ? null : 'lacks-tag',
-  );
+  // D63, code review LOW-5: a fork that only shows the tag from its original says so apart.
+  const step = stepOf({ kind: 'removeTag', tagId, name: tag.name }, targets, (target) => {
+    if (target.tagIds.includes(tagId)) {
+      return null;
+    }
+    return target.shownTagIds?.includes(tagId) === true ? 'inherited-tag' : 'lacks-tag';
+  });
   return ok({ steps: [step], name: tag.name });
 }
 

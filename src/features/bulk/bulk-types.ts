@@ -37,7 +37,7 @@ export type PlanTarget = Pick<
   RepoView,
   'id' | 'fullName' | 'nodeId' | 'status' | 'sources' | 'tagIds' | 'folderIds' | 'followUp'
 > &
-  Partial<Pick<RepoView, 'listIds'>>;
+  Partial<Pick<RepoView, 'listIds' | 'shownTagIds'>>;
 
 export interface PlanContext {
   /** The tags (tombstones are ignored). */
@@ -73,6 +73,8 @@ export interface PlanChange {
 export type NoOpReason =
   | 'has-tag'
   | 'lacks-tag'
+  /** D63: the fork only shows the tag from its original, which a removal here cannot take. */
+  | 'inherited-tag'
   | 'in-folder'
   | 'not-in-folder'
   | 'same-follow-up'
