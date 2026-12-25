@@ -40,6 +40,28 @@ describe('Cover', () => {
     expect(strokes.every((path) => path.getAttribute('stroke') === '#02040a')).toBe(true);
   });
 
+  it('draws a crisp, dark shade: narrower strokes darker, dark at the edge (round 22)', () => {
+    const spec = coverSpec('ollama/ollama', 'card');
+    const { container } = render(<Cover fullName="ollama/ollama" variant="card" />);
+    const shade = Array.from(container.querySelectorAll('path[fill="none"]'))
+      .slice(0, 3)
+      .map((path) => ({
+        width: Number(path.getAttribute('stroke-width')) / spec.height,
+        opacity: Number(path.getAttribute('stroke-opacity')),
+      }));
+    const atEdge = 1 - shade.reduce((clear, stroke) => clear * (1 - stroke.opacity), 1);
+
+    expect(shade.map((stroke) => stroke.width)).toEqual(
+      [...shade.map((stroke) => stroke.width)].sort((a, b) => b - a),
+    );
+    expect(shade.map((stroke) => stroke.opacity)).toEqual(
+      [...shade.map((stroke) => stroke.opacity)].sort((a, b) => a - b),
+    );
+    // Half the widest stroke shows above the edge: at most 4% of the cover's height.
+    expect(shade[0]?.width).toBeLessThanOrEqual(0.08);
+    expect(atEdge).toBeGreaterThanOrEqual(0.45);
+  });
+
   it('has no id and no filter of its own, and no text', () => {
     const { container } = render(<Cover fullName="vercel/next.js" variant="due" />);
 

@@ -2,7 +2,9 @@
 // English: the document's language and direction with no sideways scroll, the sidebar at the
 // start of the line, every control of the new look's own parts a target of at least 44 by 44
 // pixels (a control drawn smaller takes the rest around it), and the keyboard across the cards
-// into the details sheet and back.
+// into the details sheet and back. S5: a late follow-up's repository first, across two columns,
+// with its own actions, and the quick actions of the other cards on the pointer and on the focus;
+// beside the details the filter bar keeps one line at 1440 pixels in both languages.
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
@@ -13,6 +15,7 @@ import { connectMockToken, waitForRepos } from './onboarding';
 
 const DATASET = { starred: 7, owned: 1 };
 const COUNT = DATASET.starred + DATASET.owned;
+const DAY = 24 * 60 * 60_000;
 
 let github: MockGitHub | null = null;
 
@@ -93,6 +96,36 @@ function smallTargets(page: Page, scope = '.rn-page'): Promise<readonly Miss[]> 
   }, scope);
 }
 
+/** `YYYY-MM-DD` of a local day: the browser reads the date field in the same zone. */
+function localDate(epochMs: number): string {
+  const date = new Date(epochMs);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Opens the card at `index` and gives it a follow-up at noon three days ago: late at once. */
+async function setLateFollowUp(page: Page, index: number): Promise<Locator> {
+  await page.locator(`[data-nav-index="${String(index)}"]`).click();
+  const sheet = page.getByRole('complementary', { name: en['details.label'] });
+  const section = sheet.getByRole('region', { name: en['followUps.section.title'] });
+  await section.getByLabel(en['followUps.picker.reason']).fill('Check the release notes');
+  await section.getByLabel(en['followUps.picker.date']).fill(localDate(Date.now() - 3 * DAY));
+  await section.getByLabel(en['followUps.picker.time']).fill('12:00');
+  await section.getByRole('button', { name: en['followUps.picker.set'] }).click();
+  return sheet;
+}
+
+/** The lines the filter bar takes; beside the details it keeps one at 1440 pixels (round 25). */
+function barLines(page: Page): Promise<number> {
+  return page.locator('.rn-bar').evaluate((bar) => {
+    const tops = Array.from(bar.children)
+      .map((child) => child.getBoundingClientRect())
+      .filter((box) => box.height > 0)
+      .map((box) => Math.round(box.top));
+    return new Set(tops).size;
+  });
+}
+
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
   if (box === null) {
@@ -119,6 +152,11 @@ test('draws the library right to left in Hebrew, every control a full target', a
   await page.getByRole('button', { name: he['look.menu.label'] }).click();
   await expect(page.getByRole('menu', { name: he['look.menu.label'] })).toBeVisible();
   expect(await smallTargets(page, '.rn-menu')).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await page.locator('[data-nav-index="0"]').click();
+  await expect(page.getByRole('complementary', { name: he['details.label'] })).toBeVisible();
+  expect(await barLines(page)).toBe(1);
 });
 
 test('moves across the cards with the keyboard into the details and back', async ({
@@ -159,4 +197,48 @@ test('draws the library left to right in English', async ({ page, extensionId })
   const main = await boxOf(page.locator('main.rn-main'));
   expect(sidebar.x).toBeLessThan(main.x);
   expect(await smallTargets(page)).toEqual([]);
+});
+
+test('puts a late follow-up first across two columns, the quick actions on the focus', async ({
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  const sheet = await setLateFollowUp(page, 3);
+
+  const due = page.locator('li[aria-posinset="1"] .rn-due');
+  await expect(due).toBeVisible();
+  await expect(due.getByText('Check the release notes')).toBeVisible();
+  expect(await barLines(page)).toBe(1);
+  // One white button on a screen: with the details open, theirs; the reminder's turns to glass.
+  const open = due.getByRole('link', { name: new RegExp(en['details.openGitHub'], 'u') });
+  await expect(open).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)');
+  await sheet.getByRole('button', { name: en['details.close'] }).click();
+  await expect(sheet).toBeHidden();
+  await expect(open).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  const first = await boxOf(page.locator('li[aria-posinset="1"]'));
+  const second = await boxOf(page.locator('li[aria-posinset="2"]'));
+  expect(first.width).toBeGreaterThan(1.9 * second.width);
+  expect(await smallTargets(page)).toEqual([]);
+
+  // The quick actions show on the pointer and on the focus, and the keyboard reaches them.
+  const actions = (position: number) =>
+    page.locator(`li[aria-posinset="${String(position)}"]`).getByRole('group');
+  await expect(actions(3)).toBeHidden();
+  await page.locator('li[aria-posinset="3"]').hover();
+  await expect(actions(3)).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.locator('[data-nav-index="1"]').focus();
+  await expect(actions(2)).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(actions(2).getByRole('link')).toBeFocused();
+  expect(await smallTargets(page, 'li[aria-posinset="2"] .rn-qa')).toEqual([]);
+
+  // "Done" takes the reminder away; the focus goes to the card in its place.
+  await due.getByRole('button', { name: en['followUps.done'] }).click();
+  await expect(page.locator('.rn-due')).toHaveCount(0);
+  await expect(page.locator('[data-nav-index="0"]')).toBeFocused();
 });

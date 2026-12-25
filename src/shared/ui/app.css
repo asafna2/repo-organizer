@@ -16,4 +16,5 @@
 @import '../../features/new-look/styles/covers.css' layer(components);
 @import '../../features/new-look/styles/shell.css' layer(components);
 @import '../../features/new-look/styles/card.css' layer(components);
+@import '../../features/new-look/styles/due.css' layer(components);
 @import '../../features/new-look/styles/sheet.css' layer(components);

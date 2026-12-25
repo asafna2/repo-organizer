@@ -1,9 +1,10 @@
 // D64 (S01, S03): the library in the new look. The screen's state is today's (use-library-screen.ts),
 // so every view, filter, opening and route works as it does today; only the drawing is new: the
-// sidebar, the head, the filter bar, the poster grid and the details sheet. The compact list, the
-// bulk bar, the banners, the empty states and the heads of a folder, an owner, a tag and the
-// unsorted view are today's parts in the bridge (.rn-bridge), which gives them the new look's
-// colours. The cover gradients are drawn once for the page (CoverDefs).
+// sidebar, the head, the filter bar, the poster grid (NewResults.tsx) and the details sheet. The
+// compact list, the bulk bar, the banners, the empty states and the heads of a folder, an owner, a
+// tag and the unsorted view are today's parts in the bridge (.rn-bridge), which gives them the new
+// look's colours. The cover gradients are drawn once for the page (CoverDefs). S5: a card's quick
+// action may open the details on their tag field.
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { BulkArea } from '@/features/bulk/BulkArea';
 import { useBulkSelection, type BulkSelection } from '@/features/bulk/use-bulk-selection';
@@ -12,11 +13,8 @@ import { UNSORTED_ROUTE } from '@/features/folders/folder-routes';
 import { FolderView } from '@/features/folders/FolderView';
 import { DEFAULT_QUERY, isDefaultQuery } from '@/features/search/query-state';
 import { Banners, headOf } from '@/features/dashboard-ui/DashboardScreen';
-import { EmptyState } from '@/features/dashboard-ui/EmptyState';
-import { INDEX_CARD_LAYOUT, type CardLayout } from '@/features/dashboard-ui/grid-layout';
 import { scopeOf } from '@/features/dashboard-ui/library-scopes';
 import { useResultAnnouncement, viewKeyOf } from '@/features/dashboard-ui/LibraryPane';
-import { RepoGrid } from '@/features/dashboard-ui/RepoGrid';
 import { SidePane } from '@/features/dashboard-ui/SidePane';
 import {
   useLibraryScreen,
@@ -28,20 +26,9 @@ import type { LookMenuProps } from './LookMenu';
 import { NewFilterBar } from './NewFilterBar';
 import { NewLibraryHead } from './NewLibraryHead';
 import { NewRepoSheet } from './NewRepoSheet';
+import { Results } from './NewResults';
 import { NewSidebar } from './NewSidebar';
-import { renderPosterCard } from './PosterCard';
 import { useSearchShortcut } from './use-search-shortcut';
-
-/**
- * The poster cards: a fixed height for the virtual rows (NFR-04), the design's 348px (card.css),
- * three across at 1280px and two beside the open details.
- */
-export const POSTER_LAYOUT: CardLayout = {
-  ...INDEX_CARD_LAYOUT,
-  height: 348,
-  gap: 20,
-  minWidth: 280,
-};
 
 export interface NewLibraryScreenProps extends DashboardScreenProps {
   readonly menu: LookMenuProps;
@@ -56,56 +43,8 @@ interface ColumnProps {
   /** A folder's head (today's, in the bridge), and the folder the view adds to the query. */
   readonly head?: ReactNode;
   readonly viewKey?: string;
-}
-
-type EmptyKind = 'error' | 'loading' | 'none' | 'no-results';
-
-function emptyKindOf(pane: LibraryScreen['pane']): EmptyKind | null {
-  if (pane.readFailed) {
-    return 'error';
-  }
-  if (pane.views === null) {
-    return 'loading';
-  }
-  if (pane.views.length === 0) {
-    return 'none';
-  }
-  return pane.shown.length === 0 ? 'no-results' : null;
-}
-
-function Results(props: {
-  readonly pane: LibraryScreen['pane'];
-  readonly resetKey: string;
-  readonly onClear: () => void;
-  readonly bulk: BulkSelection;
-}): ReactElement {
-  const { pane } = props;
-  const kind = emptyKindOf(pane);
-  if (kind !== null) {
-    return (
-      <div className="rn-bridge rn-main-bridge">
-        <EmptyState kind={kind} onClear={props.onClear} />
-      </div>
-    );
-  }
-  const grid = {
-    repos: pane.shown,
-    currentId: pane.openId,
-    revealKey: pane.revealKey,
-    onOpen: pane.onOpen,
-    now: pane.now,
-    resetKey: props.resetKey,
-    selection: props.bulk.grid,
-  };
-  return pane.listMode === 'cards' ? (
-    <div className="rn-grid">
-      <RepoGrid {...grid} mode="cards" layout={POSTER_LAYOUT} renderCard={renderPosterCard} />
-    </div>
-  ) : (
-    <div className="rn-bridge rn-main-bridge">
-      <RepoGrid {...grid} mode="compact" />
-    </div>
-  );
+  /** Opens a repository's details from a card; `tags` puts the focus on their tag field. */
+  readonly onOpenCard: (id: number, tags: boolean) => void;
 }
 
 /** The filter bar over the results, wired to the screen's query and its "Save a repo" opening. */
@@ -173,7 +112,7 @@ function LibraryColumn(props: ColumnProps): ReactElement {
       <div className="rn-bridge rn-main-bridge rn-bulk">
         <BulkArea bulk={bulk} shown={pane.shown} now={pane.now} variant="new" />
       </div>
-      <Results pane={pane} resetKey={viewKey} onClear={onClear} bulk={bulk} />
+      <Results {...{ pane, onClear, bulk, onOpenCard: props.onOpenCard }} resetKey={viewKey} />
     </>
   );
 }
@@ -182,9 +121,11 @@ function LibraryColumn(props: ColumnProps): ReactElement {
 function Sheet({
   screen,
   props,
+  tagsKey,
 }: {
   readonly screen: LibraryScreen;
   readonly props: NewLibraryScreenProps;
+  readonly tagsKey: number | null;
 }) {
   const { open, notice, focus, close } = screen.opening;
   if (open === null) {
@@ -207,13 +148,40 @@ function Sheet({
       onClose={close}
       onOpenRepo={screen.saves.fromDetails}
       forkTags={props.forkTags ?? false}
+      tagsKey={tagsKey}
     />
   );
+}
+
+interface TagsRequest {
+  readonly id: number;
+  readonly key: number;
+}
+
+/**
+ * S5: a card's openings: "Edit the tags" opens the details without the focus on their name and
+ * asks the sheet for its tag field, once; any other opening, or closing, forgets the request.
+ */
+function useCardOpening(screen: LibraryScreen) {
+  const { openRepo, open } = screen.opening;
+  const [tags, setTags] = useState<TagsRequest | null>(null);
+  const openId = open?.id ?? null;
+  if (tags !== null && tags.id !== openId) {
+    setTags(null);
+  }
+  const onOpenCard = (id: number, wantsTags: boolean): void => {
+    if (wantsTags) {
+      setTags((last) => ({ id, key: (last?.key ?? 0) + 1 }));
+    }
+    openRepo(id, { focus: !wantsTags });
+  };
+  return { onOpenCard, tagsKey: tags !== null && tags.id === openId ? tags.key : null };
 }
 
 export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
   const screen = useLibraryScreen(props);
   const { route, pane } = screen;
+  const { onOpenCard, tagsKey } = useCardOpening(screen);
   const { open, listArea } = screen.opening;
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchRef);
@@ -224,7 +192,9 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
     pane.setQuery(DEFAULT_QUERY);
   };
   const sheet = open !== null || screen.missing !== null;
-  const column = { screen, banner: <Banners {...props} />, onClear: clear, compact: sheet };
+  const column = {
+    ...{ screen, banner: <Banners {...props} />, onClear: clear, compact: sheet, onOpenCard },
+  };
   return (
     <FolderInfoProvider value={screen.folderInfo}>
       <CoverDefs />
@@ -250,7 +220,7 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
             <LibraryColumn {...column} />
           )}
         </main>
-        <Sheet screen={screen} props={props} />
+        <Sheet screen={screen} props={props} tagsKey={tagsKey} />
       </div>
     </FolderInfoProvider>
   );

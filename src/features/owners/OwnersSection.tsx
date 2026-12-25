@@ -5,7 +5,8 @@
 // hand. Choosing an owner filters the library (the hash's `owner`); the current one is inverted
 // and its count takes the highlight as the active state (D50). An owner chosen from 'more' keeps
 // the list open until the user asks for fewer (Phase 4 review L4: 'Show fewer' always works).
-import { useId, useMemo, useState, type ReactElement } from 'react';
+// D64: the new look draws each owner's row with the owner's letter on a disc (`renderMark`).
+import { useId, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { SIDEBAR_BUTTON, SIDEBAR_HEADING } from '@/features/folders/folder-ui';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
@@ -17,14 +18,17 @@ export interface OwnersSectionProps {
   /** The owner the library is filtered by, or null. */
   readonly current: string | null;
   readonly onSelect: (login: string) => void;
+  /** The mark at the start of an owner's row; the building icon when not given. */
+  readonly renderMark?: (login: string) => ReactNode;
 }
 
 function OwnerButton(props: {
   readonly group: OwnerGroup;
   readonly pressed: boolean;
   readonly onSelect: (login: string) => void;
+  readonly renderMark: ((login: string) => ReactNode) | undefined;
 }): ReactElement {
-  const { group, pressed } = props;
+  const { group, pressed, renderMark } = props;
   return (
     <button
       type="button"
@@ -35,7 +39,7 @@ function OwnerButton(props: {
       }}
       className={SIDEBAR_BUTTON}
     >
-      <OwnerIcon className="size-4" />
+      {renderMark === undefined ? <OwnerIcon className="size-4" /> : renderMark(group.login)}
       <bdi
         dir="ltr"
         className="min-w-0 flex-auto truncate text-start font-mono text-[13.5px] rtl:text-end"
@@ -53,6 +57,7 @@ export function OwnersSection({
   views,
   current,
   onSelect,
+  renderMark,
 }: OwnersSectionProps): ReactElement | null {
   const { t } = useT();
   const headingId = useId();
@@ -75,7 +80,7 @@ export function OwnersSection({
       {rows.map((group) => (
         <OwnerButton
           key={group.login}
-          {...{ group, onSelect }}
+          {...{ group, onSelect, renderMark }}
           pressed={group.login.toLowerCase() === currentKey}
         />
       ))}

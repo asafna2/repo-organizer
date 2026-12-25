@@ -39,7 +39,7 @@ describe('LookMenu', () => {
     expect(button.getAttribute('aria-controls')).toBe(menu.id);
   });
 
-  it('offers the theme in the design order and the language, the current ones checked', () => {
+  it('offers the theme in the settings order and the language, the current ones checked', () => {
     renderIn('he', <LookMenu {...props()} />);
     openMenu();
 
@@ -47,7 +47,8 @@ describe('LookMenu', () => {
     const names = Array.from(themes.querySelectorAll('[role="menuitemradio"]')).map(
       (item) => item.textContent,
     );
-    expect(names).toEqual([he['theme.system'], he['theme.dark'], he['theme.light']]);
+    // Round 21: light, dark, system, as Settings lists them (THEME_SETTINGS).
+    expect(names).toEqual([he['theme.light'], he['theme.dark'], he['theme.system']]);
     expect(
       screen.getByRole('menuitemradio', { name: he['theme.dark'] }).getAttribute('aria-checked'),
     ).toBe('true');

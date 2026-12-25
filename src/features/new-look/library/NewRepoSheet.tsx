@@ -5,8 +5,17 @@
 // the tags (an own fork's original's ones dashed, "Edit in the original"), the note, the links,
 // the folders, the follow-up and the star. Like today's details it takes the focus on its name
 // when a repository opens (unless the opening asks not to), says first when it was just saved,
-// and Escape closes it; closing gives the focus back to the grid (use-open-repo.ts).
-import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+// and Escape closes it; closing gives the focus back to the grid (use-open-repo.ts). S5: a card's
+// "Edit the tags" opens it on the tag field (`tagsKey`), or on its name when there is none.
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
 import { RepoFollowUpSection } from '@/features/follow-ups/RepoFollowUpSection';
 import { ForkSection } from '@/features/forks/ForkSection';
@@ -30,6 +39,21 @@ export interface NewRepoSheetProps {
   readonly focus?: boolean;
   readonly onOpenRepo?: (id: number) => void;
   readonly forkTags?: boolean;
+  /** S5: a new number for each opening on the tag field, else null. */
+  readonly tagsKey?: number | null;
+}
+
+/** Puts the focus on the tag field for each new `tagsKey`, else on the sheet's name. */
+function useTagsFocus(sheet: RefObject<HTMLElement | null>, tagsKey: number | null): void {
+  useEffect(() => {
+    if (tagsKey === null) {
+      return;
+    }
+    const field = sheet.current?.querySelector<HTMLElement>(
+      '.rn-sheet-body input[role="combobox"]',
+    );
+    (field ?? sheet.current?.querySelector<HTMLElement>('.rn-sheet-title'))?.focus();
+  }, [sheet, tagsKey]);
 }
 
 function Chip({ icon, children }: { readonly icon: IconName; readonly children: ReactNode }) {
@@ -223,8 +247,11 @@ export function NewRepoSheet(props: NewRepoSheetProps): ReactElement {
   const { t } = useT();
   const noticeId = useId();
   const own = isOwnFork(repo);
+  const sheet = useRef<HTMLElement>(null);
+  useTagsFocus(sheet, props.tagsKey ?? null);
   return (
     <aside
+      ref={sheet}
       aria-label={t('details.label')}
       className="rn-sheet"
       onKeyDown={(event) => {

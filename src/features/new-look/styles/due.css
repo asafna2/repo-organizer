@@ -1,0 +1,269 @@
+/*
+ * D64 (S01, S5): the reminder of today, the grid's first card at double width (DueCard.tsx): the
+ * due cover under a wash darker at the start side and toward the foot (round 21), the owner and
+ * the name over it, and a panel of smoked glass at the foot (round 24) with the follow-up, its
+ * reason, the facts and three actions. It is the page's one blurred surface: one card, never the
+ * whole grid (N6). The panel is a little firmer than the design's 0.52, so its quietest line keeps
+ * 4.5:1 over the lightest colour of the due cover with no help from the blur (due-contrast.test.ts).
+ * The card is white on its cover in both themes. Narrower than 680px, the actions go under the
+ * facts.
+ */
+.rn-due {
+  justify-content: flex-end;
+  color: #ffffff;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.07),
+    0 46px 84px -36px rgba(36, 6, 0, 0.98),
+    0 12px 26px -16px rgba(0, 0, 0, 0.8);
+  container: rn-due / inline-size;
+}
+
+html[dir='rtl'] .rn-due-cover::after {
+  background:
+    linear-gradient(270deg, rgba(4, 6, 10, 0.3), rgba(4, 6, 10, 0) 55%),
+    linear-gradient(
+      to bottom,
+      rgba(4, 6, 10, 0.12),
+      rgba(4, 6, 10, 0) 30%,
+      rgba(4, 6, 10, 0.12) 52%,
+      rgba(4, 6, 10, 0.5)
+    );
+}
+
+html[dir='ltr'] .rn-due-cover::after {
+  background:
+    linear-gradient(90deg, rgba(4, 6, 10, 0.3), rgba(4, 6, 10, 0) 55%),
+    linear-gradient(
+      to bottom,
+      rgba(4, 6, 10, 0.12),
+      rgba(4, 6, 10, 0) 30%,
+      rgba(4, 6, 10, 0.12) 52%,
+      rgba(4, 6, 10, 0.5)
+    );
+}
+
+/* N8: a band of the wash under the owner and the name, faded in over the 36px above them and out
+   into the panel's gap, keeps them AA over the lightest colours of the due cover
+   (due-contrast.test.ts). The design's wash alone measured 4.2:1 under the owner beside the
+   details, and a long name over the middle of the cover would fall under 3:1. */
+.rn-due-title {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+  padding: 36px 28px 14px;
+  background: linear-gradient(
+    to bottom,
+    rgba(4, 6, 10, 0),
+    rgba(4, 6, 10, 0.24) 36px,
+    rgba(4, 6, 10, 0.24) calc(100% - 14px),
+    rgba(4, 6, 10, 0)
+  );
+}
+
+.rn-due-owner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-inline-size: 0;
+  font: 500 17px/24px var(--rn-latin);
+  color: #ffffff;
+}
+
+.rn-due-avatar {
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font: 600 12px/1 var(--rn-font);
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.rn-due-name {
+  display: block;
+  padding-block-end: 4px;
+  font: 700 44px/0.98 var(--rn-latin);
+  letter-spacing: -0.038em;
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rn-due-panel {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  margin-inline: 14px;
+  margin-block-end: 14px;
+  padding: 18px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'due acts' 'why acts' 'meta acts';
+  gap: 10px 28px;
+  border-radius: 18px;
+  background: rgba(10, 13, 20, 0.64);
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 20px 40px -24px rgba(0, 0, 0, 0.75);
+}
+
+.rn-due-row {
+  grid-area: due;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rn-due-pill {
+  block-size: 30px;
+  padding-inline: 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/*
+ * Only a late follow-up takes the vermilion, as a ring and its icon; its words say it too. On the
+ * due cover the accent itself would not stand out, so they take its light tint, 3:1 or more.
+ */
+.rn-due-late {
+  box-shadow: inset 0 0 0 1.5px #ffc0ac;
+}
+
+.rn-due-late .rn-ic {
+  color: #ffc0ac;
+}
+
+.rn-due-why {
+  grid-area: why;
+  max-inline-size: 46ch;
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.9);
+  overflow-wrap: anywhere;
+}
+
+.rn-due-meta {
+  grid-area: meta;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-inline-size: 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.66);
+  white-space: nowrap;
+}
+
+.rn-due-meta .rn-lang {
+  flex: 0 100 auto;
+  min-inline-size: 11px;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.rn-due-meta .rn-lang > bdi {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rn-due-acts {
+  grid-area: acts;
+  align-self: end;
+  display: flex;
+  gap: 8px;
+}
+
+.rn-due .rn-due-open {
+  background: #ffffff;
+  color: #0b0e14;
+  box-shadow:
+    inset 0 -1px 0 rgba(0, 0, 0, 0.12),
+    0 10px 22px -18px rgba(255, 255, 255, 0.4);
+}
+
+.rn-due .rn-due-open .rn-ic {
+  color: #0b0e14;
+}
+
+.rn-due .rn-due-glass {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.rn-due .rn-due-glass .rn-ic {
+  color: #ffffff;
+}
+
+.rn-due .rn-due-glass:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/*
+ * Round 25: one white button on a screen. With the details open, theirs is the white one and the
+ * reminder's turns to glass. The design's 10px blur is left out: the panel under it already blurs,
+ * and a blur inside a blurred panel only sees the panel.
+ */
+.rn-app-sheet .rn-due .rn-due-open {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.rn-app-sheet .rn-due .rn-due-open .rn-ic {
+  color: #ffffff;
+}
+
+/* The page's focus ring is tuned for its panels; on the reminder's glass it is white. */
+.rn-page .rn-due :focus-visible {
+  outline-color: #ffffff;
+}
+
+.rn-due-snooze {
+  position: relative;
+}
+
+/* The later quick picks open over the trigger, inside the card. */
+.rn-due-menu {
+  inset-block: auto calc(100% + 8px);
+  inset-inline: auto 0;
+  min-inline-size: 220px;
+  color: var(--rn-ink);
+}
+
+@container rn-due (max-inline-size: 680px) {
+  .rn-due-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'due' 'why' 'meta' 'acts';
+  }
+
+  .rn-due-acts {
+    align-self: start;
+    flex-wrap: wrap;
+  }
+
+  .rn-due-menu {
+    inset-inline: 0 auto;
+  }
+}

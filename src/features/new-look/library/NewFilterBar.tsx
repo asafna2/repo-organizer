@@ -1,8 +1,8 @@
 // D64 (S01): the new look's filter bar: the language as a chip, "Filters" opening today's filters
 // in a panel (the bridge), the sort, cards or list, and "Save a repo", which opens today's form in
 // a dialog. While the details are open the bar is compact, on one line as the design draws it:
-// the language and "Save a repo" keep only their icons, the sort only its order, and "Select"
-// shows only while it is on; their names stay for assistive tech. The form stays mounted while the
+// the language, "Select" (round 25) and "Save a repo" keep only their icons, and the sort only
+// its order; their names stay for assistive tech. The form stays mounted while the
 // dialog is closed, so a name typed is kept and the dialog opens on its field. A save opens the
 // repository's details behind the dialog without the focus (D58, code review M2: the next name
 // may be on its way); "Show it" closes the dialog and gives them the focus.
@@ -34,10 +34,11 @@ export interface NewFilterBarProps extends FilterBarProps {
  * Selection mode, pressed while it is on (today's "Select", BulkArea.tsx). Beside the details it
  * is offered only while it is on, so the mode can always be left; then it keeps only its icon.
  */
+/** "Select"; beside the details only its check icon on a filled disc, named and titled (round 25). */
 function SelectChip(props: { readonly bulk: BulkSelection | null; readonly compact: boolean }) {
   const { bulk, compact } = props;
   const { t } = useT();
-  if (bulk === null || (compact && !bulk.selecting)) {
+  if (bulk === null) {
     return null;
   }
   return (
@@ -45,8 +46,9 @@ function SelectChip(props: { readonly bulk: BulkSelection | null; readonly compa
       type="button"
       data-bulk-mode=""
       aria-pressed={bulk.selecting}
+      title={compact ? t('bulk.mode') : undefined}
       onClick={bulk.toggleSelecting}
-      className={compact ? 'rn-chip rn-chip-ghost rn-chip-icon' : 'rn-chip rn-chip-ghost'}
+      className={compact ? 'rn-chip rn-chip-icon' : 'rn-chip rn-chip-ghost'}
     >
       <Icon name="check" size={16} />
       <span className={compact ? 'sr-only' : undefined}>{t('bulk.mode')}</span>

@@ -1,7 +1,8 @@
 // D64 (N6): the cover of a repository in the new look, a TypeScript port of the design's cover
 // script (cook round 14, covers.mjs): cut paper in one of five cuts, layers lighter at the back,
 // each casting a soft shade on the layer behind (round 19: no light rim line along the edges),
-// under one light from the top of the start side and a soft vignette.
+// under one light from the top of the start side and a soft vignette. Round 22: a lighter first
+// layer and a steeper fall to deep, and the sky band of a card or the sheet comes from the name.
 // coverSpec is pure: the same full name always gives the same frozen spec. What the design drew
 // per cover (its gradients and a blur filter on every layer) is shared here: every gradient a
 // cover paints is drawn once per page by CoverDefs, and no cover carries an id or a filter.
@@ -20,21 +21,35 @@ import { COVER_CUTS, CUT_AMPLITUDE, CUT_LAYERS, edgeOf, type CoverCut } from './
 interface VariantShape {
   readonly width: number;
   readonly height: number;
-  /** Where the layers start and end, as shares of the height. */
-  readonly band: readonly [number, number];
+  /** Where the layers start and end, as shares of the height; from the name when left out. */
+  readonly band?: readonly [number, number];
   readonly cut?: CoverCut;
   /** The reminder of today wears the warm palette. */
   readonly due: boolean;
 }
 
 export const COVER_VARIANTS = {
-  card: { width: 320, height: 160, band: [0.05, 0.62], due: false },
-  sheet: { width: 520, height: 220, band: [0.05, 0.62], due: false },
+  card: { width: 320, height: 160, due: false },
+  sheet: { width: 520, height: 220, due: false },
   due: { width: 640, height: 300, band: [0.4, 1.02], cut: 'dunes', due: true },
   banner: { width: 1100, height: 170, band: [0.08, 0.98], cut: 'dunes', due: false },
 } as const satisfies Readonly<Record<string, VariantShape>>;
 
 export type CoverVariant = keyof typeof COVER_VARIANTS;
+
+/** Round 22: the sky bands a cover without its own takes, one per name. */
+export const SKY_BANDS: readonly (readonly [number, number])[] = [
+  [0.05, 0.66],
+  [0.14, 0.66],
+  [0.23, 0.66],
+];
+
+/** Where the layers of `fullName`'s cover start and end: the variant's own band, or the name's. */
+export function coverBand(fullName: string, variant: CoverVariant): readonly [number, number] {
+  const shape: VariantShape = COVER_VARIANTS[variant];
+  const named = SKY_BANDS[hashName(`${fullName}#sky`) % SKY_BANDS.length] ?? [0.05, 0.66];
+  return shape.band ?? named;
+}
 
 export function isCoverVariant(value: string): value is CoverVariant {
   return Object.hasOwn(COVER_VARIANTS, value);
@@ -78,9 +93,9 @@ function layerColors(
 ): readonly [string, string] {
   const t = index / (count - 1);
   const face = mixColor(
-    mixColor(palette.spark, palette.light, 0.35),
+    mixColor(palette.spark, palette.light, 0.2),
     palette.deep,
-    Math.min(1, t * 0.95),
+    Math.min(1, t ** 0.85),
   );
   return [face, mixColor(face, palette.deep, 0.55)];
 }
@@ -122,13 +137,14 @@ function layerTones(key: CoverPaletteKey, count: number): readonly LayerTone[] {
 interface PaperInput {
   readonly random: () => number;
   readonly shape: VariantShape;
+  readonly band: readonly [number, number];
   readonly cut: CoverCut;
   readonly key: CoverPaletteKey;
 }
 
 /** The layers of the cover. Draws from `random` in the order the design does. */
-function paperLayers({ random, shape, cut, key }: PaperInput): readonly CoverLayer[] {
-  const { width, height, band } = shape;
+function paperLayers({ random, shape, band, cut, key }: PaperInput): readonly CoverLayer[] {
+  const { width, height } = shape;
   const count = CUT_LAYERS[cut];
   const top = height * (band[0] + random() * 0.05);
   const step = (height * band[1] - top) / count;
@@ -165,7 +181,8 @@ function buildSpec(fullName: string, variant: CoverVariant): CoverSpec {
   const seed = hashName(fullName);
   const key = shape.due ? 'due' : libraryPaletteOf(seed);
   const cut = shape.cut ?? COVER_CUTS[hashName(`${fullName}#shape`) % COVER_CUTS.length] ?? 'dunes';
-  const layers = paperLayers({ random: seededRandom(seed), shape, cut, key });
+  const band = coverBand(fullName, variant);
+  const layers = paperLayers({ random: seededRandom(seed), shape, band, cut, key });
   return Object.freeze({
     width: shape.width,
     height: shape.height,

@@ -32,5 +32,11 @@ export const lookEn = {
   'look.sheet.copied': 'The address was copied',
   'look.card.stars': 'Stars on GitHub: {count}',
   'look.card.note': 'Has a note',
+  'look.card.followUp': 'Follow-up:',
+  'look.card.actions': 'Actions for {name}',
+  'look.card.tags': 'Edit the tags',
+  'look.card.more': 'More actions',
+  'look.card.details': 'Open the details',
+  'look.card.copyFailed': 'The address could not be copied',
   'look.dialog.close': 'Close',
 } as const satisfies MessageCatalog;

@@ -22,7 +22,7 @@ export interface SnoozeMenuProps {
 }
 
 /** The quick picks later than `fireAt`, in their usual order, and the instant of a pick. */
-function useLaterPicks(now: number, fireAt: number) {
+export function useLaterPicks(now: number, fireAt: number) {
   const { timeZone } = useFollowUpServices();
   const at = (pick: QuickPick) => quickPickAt(pick, now, timeZone);
   const picks: readonly QuickPick[] = QUICK_PICKS.filter((pick) => at(pick) > fireAt);

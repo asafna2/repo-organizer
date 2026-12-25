@@ -19,6 +19,45 @@ export interface NavContext {
   readonly rtl: boolean;
   /** How many rows PageUp and PageDown move. */
   readonly pageRows: number;
+  /** D64 (S5): the first item takes two cells (with two columns or more). */
+  readonly wide?: boolean;
+}
+
+/**
+ * D64 (S5): the cells of a card grid, `columns` to a row. With `wide` the first item fills cells
+ * 0 and 1 (the reminder of today at double width) and item i >= 1 sits in cell i + 1; else item i
+ * sits in cell i.
+ */
+export interface GridCells {
+  readonly columns: number;
+  readonly wide: boolean;
+}
+
+export function gridCells(columns: number, wideFirst: boolean): GridCells {
+  return { columns, wide: wideFirst && columns >= 2 };
+}
+
+export function cellOf(index: number, cells: GridCells): number {
+  return cells.wide && index > 0 ? index + 1 : index;
+}
+
+/** The item in a cell: the wide first item covers cells 0 and 1. */
+export function itemAt(cell: number, cells: GridCells): number {
+  return cells.wide ? Math.max(0, cell - 1) : cell;
+}
+
+export function rowOf(index: number, cells: GridCells): number {
+  return Math.floor(cellOf(index, cells) / cells.columns);
+}
+
+export function rowCount(count: number, cells: GridCells): number {
+  return count === 0 ? 0 : rowOf(count - 1, cells) + 1;
+}
+
+/** The items of a row, from the first to just past the last. */
+export function rowItems(row: number, count: number, cells: GridCells): readonly [number, number] {
+  const first = row === 0 ? 0 : itemAt(row * cells.columns, cells);
+  return [first, Math.min(count, itemAt((row + 1) * cells.columns, cells))];
 }
 
 /** D64: the size of a card of the grid and the gap between cards; the index cards by default. */
@@ -79,5 +118,11 @@ export function nextFocusIndex(key: string, index: number, context: NavContext):
     return key === 'Home' ? 0 : last;
   }
   const delta = step(key, context);
-  return delta === null ? null : Math.min(last, Math.max(0, index + delta));
+  if (delta === null) {
+    return null;
+  }
+  const cells = gridCells(context.columns, context.wide === true);
+  // A step forward from the wide first item starts from its second cell.
+  const from = cells.wide && index === 0 && delta === 1 ? 1 : cellOf(index, cells);
+  return itemAt(Math.min(cellOf(last, cells), Math.max(0, from + delta)), cells);
 }

@@ -111,6 +111,22 @@ describe('OwnersSection', () => {
       'M3.5 5.5h6l2 2h9v12h-17z',
     );
   });
+
+  it('draws the mark it is given for each owner, in place of the building (D64)', () => {
+    renderIn(
+      'en',
+      <OwnersSection
+        views={buildRepoViews(reposOf())}
+        current={null}
+        onSelect={vi.fn()}
+        renderMark={(login) => <b data-mark={login} />}
+      />,
+    );
+    const row = screen.getByRole('button', { name: /^alpha/u });
+
+    expect(row.querySelector('b')?.getAttribute('data-mark')).toBe('alpha');
+    expect(row.querySelector('svg')).toBeNull();
+  });
 });
 
 describe('choosing an owner in the library', () => {

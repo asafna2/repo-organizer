@@ -2,17 +2,18 @@
 // head, filter bar, poster grid and details sheet, the top menu's way back to the original look
 // in one press, and the way here again from the original look's header. The data never changes.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../../tests/fixtures/corpus';
-import { TEST_API } from '../../../../tests/msw/handlers/github-rest';
-import { server } from '../../../../tests/msw/server';
 import { defaultAnswers, playBackground } from '../../../../tests/support/background';
-import { TEST_TOKEN } from '../../../../tests/support/github-client';
-import { plain, stubElementWidth } from '../../../../tests/support/ui';
-import { parseToken } from '@/features/auth/token-schema';
-import { createTokenStore } from '@/features/auth/token-store';
+import {
+  cardButton,
+  cleanLibraryPage,
+  connectAccount as connect,
+  openNewLibrary,
+  prepareLibraryPage,
+} from '../../../../tests/support/new-look-library';
+import { plain } from '../../../../tests/support/ui';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { DashboardApp } from '@/features/dashboard-ui/DashboardApp';
 import { SETTINGS_KEY } from '@/features/settings/settings-schema';
@@ -20,14 +21,6 @@ import { createSettingsStore } from '@/features/settings/settings-store';
 import { getDb } from '@/shared/db/db';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
-
-async function connect(): Promise<void> {
-  const token = parseToken(TEST_TOKEN);
-  if (!token.success) {
-    throw new Error('The test token does not parse.');
-  }
-  await createTokenStore().saveToken(token.data);
-}
 
 async function seedRepos(): Promise<void> {
   await createRepoStore(getDb()).putMany([
@@ -55,46 +48,12 @@ async function storedNames(): Promise<readonly string[]> {
 async function openLibrary(): Promise<void> {
   await connect();
   await seedRepos();
-  playBackground(defaultAnswers());
-  render(<DashboardApp />);
-  await screen.findByRole('heading', { level: 1, name: he['head.all.title'] });
-  await waitFor(() => {
-    expect(document.querySelectorAll('.rn-card')).toHaveLength(3);
-  });
+  await openNewLibrary(3);
 }
 
-function cardButton(fullName: string): HTMLElement {
-  return screen.getByRole('button', {
-    name: (name) => plain(name) === plain(he['card.open'].replace('{name}', fullName)),
-  });
-}
+beforeEach(prepareLibraryPage);
 
-beforeEach(async () => {
-  stubElementWidth(1000);
-  vi.stubGlobal('scrollTo', vi.fn());
-  vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);
-  server.use(
-    http.get(`${TEST_API}/rate_limit`, () =>
-      HttpResponse.json({ resources: { core: { limit: 5000, remaining: 5000, reset: 1 } } }),
-    ),
-  );
-  window.history.replaceState(null, '', '#');
-  localStorage.clear();
-  await getDb().repos.clear();
-  vi.spyOn(fakeBrowser.runtime, 'getManifest').mockReturnValue({
-    manifest_version: 3,
-    name: 'Repo Organizer for GitHub',
-    version: '0.1.0',
-  });
-});
-
-afterEach(() => {
-  // The modal opening one test gives jsdom (it has none).
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  document.documentElement.removeAttribute('data-theme');
-  document.documentElement.removeAttribute('data-look');
-  vi.unstubAllEnvs();
-});
+afterEach(cleanLibraryPage);
 
 describe('the library in the new look', () => {
   it('opens a fresh profile in the new look, right to left, with every part of the library', async () => {
@@ -108,6 +67,10 @@ describe('the library in the new look', () => {
     ).toBe('true');
     expect(within(sidebar).getByRole('searchbox', { name: he['search.label'] })).toBeTruthy();
     expect(within(sidebar).getByRole('group', { name: he['sync.label'] })).toBeTruthy();
+    // Round 25: an owner's row starts with its letter on a round disc, as on the cards.
+    const owner = within(sidebar).getByRole('button', { name: /^example-user/u });
+    expect(owner.querySelector('.rn-side-avatar')?.textContent).toBe('E');
+    expect(owner.querySelector('svg')).toBeNull();
     expect(screen.getByRole('group', { name: he['filters.label'] })).toBeTruthy();
     expect(screen.getByRole('list', { name: he['grid.label'] })).toBeTruthy();
     expect(screen.getByRole('button', { name: he['triage.start'] })).toBeTruthy();
@@ -280,8 +243,15 @@ describe('the library in the new look', () => {
     expect(within(bar).getByRole('combobox', { name: he['filters.language'] })).toBeTruthy();
     expect(within(bar).getByRole('combobox', { name: he['sort.label'] })).toBeTruthy();
     expect(within(bar).getByRole('button', { name: he['look.bar.add'] })).toBeTruthy();
-    // "Select" waits for the details to close, unless the mode is on.
-    expect(within(bar).queryByRole('button', { name: he['bulk.mode'] })).toBeNull();
+    // Round 25: "Select" stays, as its check icon only on a filled disc like the globe, named and
+    // titled, before the add button.
+    const select = within(bar).getByRole('button', { name: he['bulk.mode'] });
+    expect(select.getAttribute('title')).toBe(he['bulk.mode']);
+    expect(select.className).toBe('rn-chip rn-chip-icon');
+    expect(select.getAttribute('aria-pressed')).toBe('false');
+    expect(
+      select.compareDocumentPosition(within(bar).getByRole('button', { name: he['look.bar.add'] })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('puts the focus on the search with Ctrl K', async () => {

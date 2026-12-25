@@ -2,7 +2,9 @@
 // come from the design (round 14, base.css), with the changes its checks asked for in the light
 // theme: a darker accent-2, focus ring, ink-3, good green and mint, so each meets AA (or 3:1 for a
 // mark) where it sits, and a firmer card glass, which keeps the vermilion follow-up text AA over
-// the darkest cover now that the grid draws no backdrop blur (N6). styles/tokens.css repeats them
+// the darkest cover now that the grid draws no backdrop blur (N6). Rounds 20 and 21 (base.css) set
+// a lighter card glass and its hover; the follow-up text on it is a shade deeper in light and
+// lighter in dark than the design's, so it stays AA there too. styles/tokens.css repeats them
 // as --rn-* variables (tokens-css.test.ts keeps both in step), and tokens.test.ts checks each text
 // and background pair in both themes, the text on a card's glass over the lightest and the darkest
 // colour a cover paints included. A translucent token is written as rgba(); a check lays it over
@@ -45,8 +47,9 @@ export interface NewLookTokens {
   readonly line2: string;
   readonly track: string;
   readonly trackHi: string;
-  /** The current row of the sidebar. */
+  /** The current row of the sidebar, and its text and count (round 21: darker in light). */
   readonly current: string;
+  readonly currentInk: string;
   /** The pressed button of a segmented toggle. */
   readonly pressed: string;
   /** The number tiles of the library head. */
@@ -54,6 +57,9 @@ export interface NewLookTokens {
   /** The glass of a poster card's body, at its top and at its foot, and the text on it. */
   readonly glassTop: string;
   readonly glassBottom: string;
+  /** Round 20: the glass while the pointer is over the card. */
+  readonly glassTopHover: string;
+  readonly glassBottomHover: string;
   readonly onGlass: string;
   readonly onGlass2: string;
   readonly onGlass3: string;
@@ -95,14 +101,17 @@ export const NEW_LOOK_TOKENS: Readonly<Record<ResolvedTheme, NewLookTokens>> = {
     track: 'rgba(10, 14, 22, 0.1)',
     trackHi: 'rgba(10, 14, 22, 0.2)',
     current: 'rgba(255, 255, 255, 0.1)',
+    currentInk: '#A3270A',
     pressed: 'rgba(255, 255, 255, 0.16)',
     tile: '#FFFFFF',
-    glassTop: 'rgba(255, 255, 255, 0.86)',
+    glassTop: 'rgba(255, 255, 255, 0.8)',
     glassBottom: 'rgba(255, 255, 255, 0.94)',
+    glassTopHover: 'rgba(255, 255, 255, 0.86)',
+    glassBottomHover: 'rgba(255, 255, 255, 0.97)',
     onGlass: '#0B0E14',
     onGlass2: '#4A5263',
     onGlass3: '#4A5263',
-    onGlassDue: '#B52C0C',
+    onGlassDue: '#A3270A',
     glassFill: 'rgba(10, 14, 22, 0.045)',
     chip: 'rgba(6, 8, 14, 0.58)',
     onChip: '#FFFFFF',
@@ -135,14 +144,17 @@ export const NEW_LOOK_TOKENS: Readonly<Record<ResolvedTheme, NewLookTokens>> = {
     track: 'rgba(255, 255, 255, 0.14)',
     trackHi: 'rgba(255, 255, 255, 0.24)',
     current: 'rgba(255, 255, 255, 0.1)',
+    currentInk: '#FF9478',
     pressed: 'rgba(255, 255, 255, 0.16)',
     tile: 'rgba(255, 255, 255, 0.075)',
-    glassTop: 'rgba(30, 39, 57, 0.74)',
-    glassBottom: 'rgba(22, 30, 44, 0.95)',
+    glassTop: 'rgba(41, 52, 73, 0.78)',
+    glassBottom: 'rgba(32, 41, 59, 0.965)',
+    glassTopHover: 'rgba(46, 58, 81, 0.8)',
+    glassBottomHover: 'rgba(36, 46, 65, 0.965)',
     onGlass: '#FFFFFF',
     onGlass2: 'rgba(255, 255, 255, 0.88)',
     onGlass3: 'rgba(255, 255, 255, 0.7)',
-    onGlassDue: '#FFB29C',
+    onGlassDue: '#FFC0AC',
     glassFill: 'rgba(255, 255, 255, 0.11)',
     chip: 'rgba(6, 8, 14, 0.58)',
     onChip: '#FFFFFF',

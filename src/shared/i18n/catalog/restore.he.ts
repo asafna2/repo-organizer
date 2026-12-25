@@ -31,7 +31,7 @@ export const restoreHe: CatalogShape<typeof restoreEn> = {
   'restore.backup.title': 'מצאנו את הגיבוי שלכם',
   'restore.backup.intro': 'זה מה שיש בו. כל זה חוזר לספרייה בלחיצה אחת.',
   'restore.backup.label': 'מה יש בגיבוי',
-  'restore.backup.secret': 'GIST סודי',
+  'restore.backup.secret': 'Gist סודי',
   'restore.backup.savedAt': 'נשמר לאחרונה: {date}',
   'restore.backup.versions': {
     one: 'GitHub שומר גם גרסה קודמת אחת של הגיבוי.',

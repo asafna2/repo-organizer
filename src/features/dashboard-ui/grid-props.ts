@@ -11,6 +11,14 @@ export interface CardState {
   /** The select box of the bulk selection, in selection mode. */
   readonly lead: ReactNode;
   readonly now: number;
+  /** S5: the card takes two cells (the first card, with `wideFirst`). */
+  readonly wide: boolean;
+  /** S5: the card's button is the one of the grid in the tab order. */
+  readonly tabbable: boolean;
+  /** S5: puts the card's button in the tab order, so closing the details returns there. */
+  readonly focusItem: () => void;
+  /** S5: the pointer is over the card (told only to a grid that draws actions). */
+  readonly hovered: boolean;
 }
 
 /** What the card grid and the compact list both take (RepoGrid picks one by `mode`). */
@@ -31,6 +39,10 @@ export interface RepoGridProps {
   /** D64: the size of the cards (the index cards by default) and how a card is drawn. */
   readonly layout?: CardLayout;
   readonly renderCard?: (repo: RepoView, state: CardState) => ReactNode;
+  /** S5: the first card takes two cells of the first row, with two columns or more. */
+  readonly wideFirst?: boolean;
+  /** S5: what a card shows over itself after its button, in the tab order (quick actions). */
+  readonly renderActions?: (repo: RepoView, state: CardState) => ReactNode;
 }
 
 /** What a card or a row takes of the bulk selection (Phase 6): its state, box and description. */

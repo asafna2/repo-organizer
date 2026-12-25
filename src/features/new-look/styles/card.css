@@ -174,6 +174,7 @@
   line-height: 1.45;
   color: var(--rn-on-glass-2);
   overflow-wrap: anywhere;
+  text-wrap: balance;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -253,11 +254,49 @@
   min-inline-size: 0;
 }
 
+/*
+ * Round 25: no length leaves the card. The language gives way first, down to its ring; then the
+ * status ends in an ellipsis. Beside the details the line is a little smaller and tighter.
+ */
+.rn-card-meta .rn-lang {
+  flex: 0 100 auto;
+  min-inline-size: 11px;
+  overflow: hidden;
+}
+
+.rn-card-meta .rn-lang > bdi {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .rn-meta-end {
+  display: flex;
   min-inline-size: 0;
   margin-inline-start: auto;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.rn-meta-end > .rn-meta-item {
+  min-inline-size: 0;
+}
+
+.rn-app-sheet .rn-card-meta {
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+/* There the clock alone says it is the follow-up; its word stays for assistive tech. */
+.rn-app-sheet .rn-card-meta .rn-meta-word {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .rn-meta-due {
@@ -278,7 +317,171 @@
 }
 
 .rn-grid li:hover .rn-card::after {
-  box-shadow:
-    var(--rn-card-rim),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  box-shadow: var(--rn-card-rim-hover);
+}
+
+/* Round 20: the glass firms up a little under the pointer. */
+.rn-grid li:hover .rn-card-body {
+  background: linear-gradient(180deg, var(--rn-glass-top-hover), var(--rn-glass-bottom-hover));
+}
+
+/*
+ * S5: the quick actions, a pill at the top start corner of a poster card over its chips. They show
+ * while the pointer is over the card or the focus is in it (CardActions.tsx); hidden, they take
+ * no press and no focus. No blur behind them (N6): their pill is a little firmer than the design's.
+ */
+.rn-qa {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 10px;
+  inset-inline-start: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.9);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.22s,
+    transform 0.22s,
+    visibility 0s linear 0.22s;
+}
+
+.rn-grid li:hover .rn-qa,
+.rn-grid li:focus-within .rn-qa {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.22s,
+    transform 0.22s,
+    visibility 0s;
+}
+
+/* The chips at the start corner step aside for them; they stay in the page for assistive tech. */
+.rn-grid .rn-card-chips > * {
+  transition: opacity 0.22s;
+}
+
+.rn-grid li:has(> .rn-qa):hover .rn-card-chips > :not(.rn-chip-end),
+.rn-grid li:has(> .rn-qa):focus-within .rn-card-chips > :not(.rn-chip-end) {
+  opacity: 0;
+}
+
+/* They are drawn as the pointer arrives (N6, RepoGrid's hover), and still fade in. */
+@starting-style {
+  .rn-grid li:hover .rn-qa,
+  .rn-grid li:focus-within .rn-qa {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.rn-qa > a,
+.rn-qa > button,
+.rn-qa-more > button {
+  inline-size: 44px;
+  block-size: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.rn-qa > a {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.rn-qa > a:hover,
+.rn-qa > button:hover,
+.rn-qa-more > button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.rn-page .rn-qa > a:focus-visible,
+.rn-page .rn-qa > button:focus-visible,
+.rn-page .rn-qa-more > button:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -3px;
+}
+
+.rn-qa-more {
+  position: relative;
+}
+
+.rn-qa-menu {
+  inset-inline: 0 auto;
+  min-inline-size: 220px;
+}
+
+/* A card under the pointer rises a little and its cover comes closer; its open menu stays on top. */
+.rn-grid li {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.rn-grid li:hover {
+  transform: translateY(-4px);
+}
+
+/* The band the card left stays its own, so the pointer at its foot does not drop the hover. */
+.rn-grid li:hover::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  block-size: 4px;
+}
+
+.rn-grid li:hover,
+.rn-grid li:focus-within {
+  z-index: 5;
+}
+
+.rn-card .rn-cover {
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.rn-grid li:hover .rn-card .rn-cover {
+  transform: scale(1.05);
+}
+
+.rn-grid li:hover .rn-card .rn-cover-mirror {
+  transform: scaleX(-1) scale(1.63);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rn-grid li,
+  .rn-card .rn-cover,
+  .rn-qa,
+  .rn-grid .rn-card-chips > * {
+    transition: none;
+  }
+
+  .rn-grid li:hover,
+  .rn-grid li:hover .rn-card .rn-cover {
+    transform: none;
+  }
+
+  .rn-grid li:hover .rn-card .rn-cover-mirror {
+    transform: scaleX(-1) scale(1.55);
+  }
+}
+
+/* What an action could not do, over the grid. */
+.rn-said {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--rn-ink);
+  background: var(--rn-raised);
+  box-shadow: inset 0 0 0 1px var(--rn-late-ring);
 }

@@ -79,6 +79,8 @@ describe('PosterCard', () => {
     const today = document.querySelector('.rn-card-meta .rn-meta-end > span');
     expect(plain(today?.textContent)).toMatch(/^מעקב: היום, /);
     expect(today?.className).toBe('rn-meta-item');
+    // Round 25: the word is its own part, which a narrow card keeps only for assistive tech.
+    expect(today?.querySelector('.rn-meta-word')?.textContent).toBe(he['look.card.followUp']);
     unmount();
 
     renderIn(

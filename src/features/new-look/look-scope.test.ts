@@ -2,7 +2,8 @@
 // stylesheets is scoped to it (a selector with an .rn- class or [data-look='new']), :root rules
 // set only --rn-* variables, nothing loads from a data: URL (the CSP forbids it), the highlight of
 // today's look (D50) and its state attributes never reach a new part, the poster cards draw no
-// backdrop blur, and the fonts of the new look are named only by its own stylesheets.
+// backdrop blur (only the one reminder of today's panel does, round 24), and the fonts of the new
+// look are named only by its own stylesheets.
 import { readdirSync, readFileSync } from 'node:fs';
 import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -149,13 +150,12 @@ describe('the scope of the new look', () => {
     expect(found).toEqual([]);
   });
 
-  // N6: the grid scrolls 10,000 cards; a blur behind each card costs too much paint.
-  it('draws no backdrop blur on the poster cards', () => {
-    const blurred = RULES.filter(
-      (rule) =>
-        rule.selectors.some((selector) => selector.includes('.rn-card')) &&
-        /backdrop-filter\s*:/.test(rule.body),
-    ).map((rule) => `${rule.file}: ${rule.selectors.join(', ')}`);
+  // N6: the grid scrolls 10,000 cards; a blur behind each card costs too much paint. Round 24: the
+  // panel of the reminder of today, one per page, is smoked glass with a blur.
+  it('draws a backdrop blur only on the panel of the reminder of today', () => {
+    const blurred = RULES.filter((rule) => /backdrop-filter\s*:/.test(rule.body))
+      .filter((rule) => !rule.selectors.every((selector) => selector.includes('.rn-due-panel')))
+      .map((rule) => `${rule.file}: ${rule.selectors.join(', ')}`);
     expect(blurred).toEqual([]);
   });
 });

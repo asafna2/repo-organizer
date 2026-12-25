@@ -100,9 +100,9 @@ describe('the cover palettes', () => {
         Array.from({ length: count }, (_, index) => {
           const t = index / (count - 1);
           const face = mixColor(
-            mixColor(palette.spark, palette.light, 0.35),
+            mixColor(palette.spark, palette.light, 0.2),
             palette.deep,
-            t * 0.95,
+            Math.min(1, t ** 0.85),
           );
           return [face, mixColor(face, palette.deep, 0.55)];
         }).flat(),

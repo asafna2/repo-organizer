@@ -31,5 +31,11 @@ export const lookHe: CatalogShape<typeof lookEn> = {
   'look.sheet.copied': 'הכתובת הועתקה',
   'look.card.stars': 'כוכבים ב-GitHub: {count}',
   'look.card.note': 'יש הערה',
+  'look.card.followUp': 'מעקב:',
+  'look.card.actions': 'פעולות על {name}',
+  'look.card.tags': 'עריכת התגים',
+  'look.card.more': 'עוד פעולות',
+  'look.card.details': 'פתיחת הפרטים',
+  'look.card.copyFailed': 'לא הצלחנו להעתיק את הכתובת',
   'look.dialog.close': 'סגירה',
 };

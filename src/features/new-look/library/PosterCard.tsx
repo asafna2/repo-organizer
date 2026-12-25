@@ -120,11 +120,14 @@ function Status({ repo, now }: { readonly repo: RepoView; readonly now: number }
   const { timeZone } = useFollowUpServices();
   if (repo.followUpAt !== null) {
     // Round 19: today's chip words, "Follow-up: today, 14:00"; only a late one takes the vermilion.
+    // Round 25: the word is its own part; beside the details only the clock shows it (card.css).
     const { state, text } = describeDue(repo.followUpAt, { now, timeZone, t, locale });
     return (
       <span className={state === 'overdue' ? 'rn-meta-item rn-meta-due' : 'rn-meta-item'}>
         <Icon name="clock" size={15} />
-        {t('followUps.chip', { when: text })}
+        <span className="rn-truncate">
+          <span className="rn-meta-word">{t('look.card.followUp')}</span> {text}
+        </span>
       </span>
     );
   }
@@ -134,7 +137,7 @@ function Status({ repo, now }: { readonly repo: RepoView; readonly now: number }
     return (
       <span className="rn-meta-item rn-meta-due">
         <Icon name="fork" size={15} />
-        {forkStatusText(t, { state, aheadBy, behindBy })}
+        <span className="rn-truncate">{forkStatusText(t, { state, aheadBy, behindBy })}</span>
       </span>
     );
   }
@@ -142,11 +145,15 @@ function Status({ repo, now }: { readonly repo: RepoView; readonly now: number }
     return (
       <span className="rn-meta-item">
         <Icon name="fork" size={15} />
-        {t('card.hasFork')}
+        <span className="rn-truncate">{t('card.hasFork')}</span>
       </span>
     );
   }
-  return <span className="rn-meta-item">{dateLine(repo, now, t, locale)}</span>;
+  return (
+    <span className="rn-meta-item">
+      <span className="rn-truncate">{dateLine(repo, now, t, locale)}</span>
+    </span>
+  );
 }
 
 export interface PosterCardProps {
@@ -158,14 +165,22 @@ export interface PosterCardProps {
   readonly lead?: ReactNode;
 }
 
-/** The chips over the cover: the select box, where it comes from, its folder and its stars. */
-function CardChips({ repo, lead }: { readonly repo: RepoView; readonly lead: ReactNode }) {
+/**
+ * The chips over the cover: the select box, where it comes from, its folder (not on the reminder
+ * of today, S01) and its stars.
+ */
+export function CardChips(props: {
+  readonly repo: RepoView;
+  readonly lead: ReactNode;
+  readonly folder?: boolean;
+}): ReactElement {
+  const { repo, lead, folder = true } = props;
   const { t } = useT();
   return (
     <div className="rn-card-chips">
       {lead}
       <SourceChip repo={repo} />
-      <FolderChip repo={repo} />
+      {folder ? <FolderChip repo={repo} /> : null}
       <span className="rn-glass rn-chip-end">
         <Icon name="star" size={14} />
         <span className="rn-latin" aria-hidden="true">

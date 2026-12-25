@@ -1,7 +1,8 @@
 // D64 (S01): the new look's sidebar: the brand row with its menu (LookMenu.tsx), the search with
-// its Ctrl K hint, the library's views, the unsorted queue and the follow-ups, the tags, the
-// folders and the owners (today's section, in the bridge), and at its foot the sync line with
-// "Sync now" and the Gist backup line. It sticks beside the page and scrolls on its own.
+// its Ctrl K hint, the library's views, the unsorted queue and the follow-ups, the folders, the
+// owners (today's section, in the bridge, each with its letter on a disc, round 25) and the tags,
+// in today's order (round 21), and at its foot the sync line with "Sync now" and the Gist backup
+// line. It sticks beside the page and scrolls on its own.
 import type { ReactElement, Ref } from 'react';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
@@ -28,6 +29,15 @@ export interface NewSidebarProps {
   /** A new key drops a search report still pending (clearing the filters). */
   readonly searchKey: number;
   readonly onNavigate: (route: string) => void;
+}
+
+/** An owner's mark in the sidebar: the first letter of the login on a round disc, as on the cards. */
+function ownerMark(login: string): ReactElement {
+  return (
+    <span className="rn-side-avatar" aria-hidden="true">
+      {login.slice(0, 1).toUpperCase()}
+    </span>
+  );
 }
 
 /** The Gist backup's line: when it last saved, off, never or failing. */
@@ -83,6 +93,15 @@ export function NewSidebar(props: NewSidebarProps): ReactElement {
       <div className="rn-side-scroll">
         <ScopeGroup route={route} views={views} />
         <ViewsGroup route={route} views={views} now={now} />
+        <FoldersGroup route={route} views={views} />
+        <div className="rn-bridge rn-side-bridge">
+          <OwnersSection
+            views={views}
+            current={route.page.kind === 'folder' ? null : query.filters.owner}
+            onSelect={route.selectOwner}
+            renderMark={ownerMark}
+          />
+        </div>
         <TagsGroup
           route={route}
           views={views}
@@ -90,14 +109,6 @@ export function NewSidebar(props: NewSidebarProps): ReactElement {
             props.onNavigate('/settings');
           }}
         />
-        <FoldersGroup route={route} views={views} />
-        <div className="rn-bridge rn-side-bridge">
-          <OwnersSection
-            views={views}
-            current={route.page.kind === 'folder' ? null : query.filters.owner}
-            onSelect={route.selectOwner}
-          />
-        </div>
       </div>
       <div className="rn-side-foot">
         <SyncStatus now={now} sync={props.sync} variant="new" />

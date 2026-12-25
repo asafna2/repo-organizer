@@ -9,9 +9,11 @@ import {
   COVER_CACHE_LIMIT,
   COVER_GRADIENTS,
   COVER_VARIANTS,
+  coverBand,
   coverCacheSize,
   coverSpec,
   isCoverVariant,
+  SKY_BANDS,
   type CoverVariant,
 } from './cover-art';
 import { COVER_PALETTES } from './cover-color';
@@ -73,6 +75,18 @@ describe('coverSpec', () => {
       ]);
       expect(spec.palette === 'due').toBe(variant === 'due');
     });
+  });
+
+  it('takes the sky of a card or the sheet from the name, one of three (round 22)', () => {
+    const names = REFERENCE_COVERS.map((cover) => cover.name);
+    const bands = names.map((name) => coverBand(name, 'card'));
+
+    expect(bands.every((band) => SKY_BANDS.includes(band))).toBe(true);
+    expect(new Set(bands).size).toBe(SKY_BANDS.length);
+    expect(names.map((name) => coverBand(name, 'sheet'))).toEqual(bands);
+    // The reminder of today and the banner keep their own bands.
+    expect(names.every((name) => coverBand(name, 'due') === COVER_VARIANTS.due.band)).toBe(true);
+    expect(coverBand('ollama/ollama', 'banner')).toBe(COVER_VARIANTS.banner.band);
   });
 
   it.each(['', ' ', 'a'.repeat(500), 'owner/name with spaces', 'שם/ריפו', 'x/\u{1D538}'])(

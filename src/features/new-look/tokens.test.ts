@@ -119,6 +119,13 @@ describe.each(['light', 'dark'] as const)('the %s theme of the new look', (theme
     expect(ratioOf(tokens.accentInk, tokens.accent)).toBeGreaterThanOrEqual(NON_TEXT);
   });
 
+  // Round 21: the current row's text and count are a deeper vermilion in light.
+  it('keeps the text and count of the current row at 4.5:1 or more', () => {
+    expect(
+      ratioOf(tokens.currentInk, painted(tokens, ['current', 'ground'])),
+    ).toBeGreaterThanOrEqual(AA);
+  });
+
   // Round 18: the late count of the follow-up row is a tint on the sidebar's ground or row.
   it.each(named([['ground'], ['current', 'ground']]))(
     'keeps the late count on its tint over %s at 4.5:1 or more',
@@ -139,7 +146,10 @@ describe.each(['light', 'dark'] as const)('the %s theme of the new look', (theme
 
   // N8: the glass of a card carries text over any part of any cover.
   describe.each(Object.entries(COVER_EXTREMES))('over the %s cover colour', (_name, cover) => {
-    const glass = [composite(tokens.glassTop, cover), composite(tokens.glassBottom, cover)];
+    // Round 20: the glass of a card under the pointer too.
+    const glass = (['glassTop', 'glassBottom', 'glassTopHover', 'glassBottomHover'] as const).map(
+      (layer) => composite(tokens[layer], cover),
+    );
 
     it.each(['onGlass', 'onGlass2', 'onGlass3', 'onGlassDue'] as const)(
       'keeps %s on the glass at 4.5:1 or more',
