@@ -22,6 +22,7 @@ export const forksEn = {
     other: '{count} forks could not be checked; the next check tries them again.',
   },
   'fork.checkStopped': 'The check stopped early; the next check goes on from there.',
-  'fork.title': 'Upstream',
+  // D63: the section of an own fork names its original.
+  'fork.title': 'Original',
   'filters.forkBehind': 'Forks behind their upstream',
 } as const satisfies MessageCatalog;

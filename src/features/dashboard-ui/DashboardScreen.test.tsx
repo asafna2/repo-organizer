@@ -117,6 +117,46 @@ describe('DashboardScreen and the Phase 3 user data', () => {
     },
   );
 
+  // D63: the details of an own fork open its original's, and the original's open the fork's.
+  it('opens the original from the details of its fork, and the fork from the original', async () => {
+    window.history.replaceState(null, '', '#/');
+    await createRepoStore(getDb()).putMany([
+      storedRepo(3, {
+        fullName: 'example-user/catalog',
+        isFork: true,
+        sources: { starred: false, owned: true },
+      }),
+    ]);
+    const userData = indexUserData({
+      forkStatus: [
+        statusOf(3, {
+          fullName: 'example-user/catalog',
+          parentFullName: 'example-org/catalog',
+          parentKey: 'example-org/catalog',
+        }),
+      ],
+    });
+    renderIn('en', <DashboardScreen {...screenProps()} userData={userData} forkTags />);
+    const openName = async () =>
+      plain(
+        within(await screen.findByRole('complementary', { name: en['details.label'] })).getByRole(
+          'heading',
+          { level: 2 },
+        ).textContent,
+      );
+
+    fireEvent.click(await screen.findByRole('button', { name: /example-user\/catalog/ }));
+    expect(await openName()).toBe('example-user/catalog');
+    fireEvent.click(screen.getByRole('button', { name: en['fork.openOriginal'] }));
+    await waitFor(async () => {
+      expect(await openName()).toBe('example-org/catalog');
+    });
+    fireEvent.click(screen.getByRole('button', { name: en['fork.openFork'] }));
+    await waitFor(async () => {
+      expect(await openName()).toBe('example-user/catalog');
+    });
+  });
+
   // Review M4: a failed read of the user data is said, not shown as a library without any.
   it('says so when the user data could not be read', async () => {
     renderIn('en', <DashboardScreen {...screenProps()} userDataFailed />);

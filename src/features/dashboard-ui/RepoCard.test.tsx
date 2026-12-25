@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
 import { followUpFixture } from '../../../tests/fixtures/follow-ups';
 import { sampleRepo } from '../../../tests/fixtures/repos';
+import { statusOf } from '../../../tests/support/forks';
+import { tagging } from '../../../tests/support/sync-data';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { FolderInfoProvider, folderInfoOf } from '@/features/folders/folder-context';
-import { indexUserData, toRepoView } from '@/features/search/repo-view';
+import { buildRepoViews, indexUserData, toRepoView } from '@/features/search/repo-view';
+import { createTranslator } from '@/shared/i18n/translate';
 import type { Tag } from '@/shared/db/types';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
@@ -55,6 +58,44 @@ const owned = toRepoView(
     sources: { starred: false, owned: true },
   }),
 );
+
+/**
+ * D63: example-org/tool (id 9) with the tags alpha, beta, gamma and delta, and the user's own
+ * fork of it, example-user/tool (id 10), with alpha.
+ */
+function forkAndOriginal(forkTags = true) {
+  const upstream = sampleRepo({ id: 9, nodeId: 'R_9', fullName: 'example-org/tool' });
+  const fork = sampleRepo({
+    id: 10,
+    nodeId: 'R_10',
+    fullName: 'example-user/tool',
+    ownerLogin: 'example-user',
+    isFork: true,
+    starredAt: null,
+    sources: { starred: false, owned: true },
+  });
+  const data = indexUserData({
+    tags: SEVEN_TAGS.slice(0, 4),
+    repoTags: [
+      tagging(10, 'tag-0'),
+      ...['tag-0', 'tag-1', 'tag-2', 'tag-3'].map((id) => tagging(9, id)),
+    ],
+    forkStatus: [
+      statusOf(10, {
+        fullName: 'example-user/tool',
+        parentFullName: 'example-org/tool',
+        parentKey: 'example-org/tool',
+        state: 'behind',
+        behindBy: 2,
+      }),
+    ],
+  });
+  const [original, own] = buildRepoViews([upstream, fork], data, { forkTags });
+  if (original === undefined || own === undefined) {
+    throw new Error('No views.');
+  }
+  return { original, own };
+}
 
 describe('RepoCard', () => {
   it('shows the name left to right in a bdi, and the description in its own direction', () => {
@@ -112,6 +153,59 @@ describe('RepoCard', () => {
     expect(screen.getByText('4 more tags')).toBeDefined();
     expect(screen.getByText('Check it')).toBeDefined();
   });
+
+  // D63: an own fork's card shows its own tags first, then its original's with a dashed border
+  // and where they come from; three in all, and the number of the others counts both kinds.
+  it('shows the own tags, then the original ones dashed, three in all (D63)', () => {
+    renderIn('en', <RepoCard repo={forkAndOriginal().own} now={NOW} />);
+
+    const list = screen.getByRole('list', { name: en['details.tags'] });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => plain(item.textContent))).toEqual([
+      'alpha',
+      `${en['tags.fromOriginal.prefix']} beta`,
+      `${en['tags.fromOriginal.prefix']} delta`,
+      '+11 more tag',
+    ]);
+    const stickers = items.slice(0, 3).map((item) => item.querySelector('[data-tone]'));
+    expect(stickers.map((sticker) => sticker?.className.includes('border-dashed'))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(plain(stickers[1]?.getAttribute('title'))).toBe('From the original: example-org/tool');
+    expect(screen.getByText(createTranslator('en')('card.moreTags', { count: 1 }))).toBeDefined();
+  });
+
+  it('shows a fork its own tags only when the setting is off (D63)', () => {
+    renderIn('en', <RepoCard repo={forkAndOriginal(false).own} now={NOW} />);
+
+    const list = screen.getByRole('list', { name: en['details.tags'] });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => plain(item.textContent)),
+    ).toEqual(['alpha']);
+  });
+
+  // D63: the flags tell the user's own fork from any fork, and mark a repository they forked.
+  it.each([
+    ['en', en],
+    ['he', he],
+  ] as const)(
+    'marks the own fork and the repository it was forked from (%s)',
+    (locale, catalog) => {
+      const { original, own } = forkAndOriginal();
+      const { unmount } = renderIn(locale, <RepoCard repo={own} now={NOW} />);
+      expect(screen.getByText(catalog['card.ownFork'])).toBeDefined();
+      expect(screen.queryByText(catalog['card.fork'])).toBeNull();
+      unmount();
+
+      renderIn(locale, <RepoCard repo={original} now={NOW} />);
+      expect(screen.getByText(catalog['card.hasFork'])).toBeDefined();
+      expect(screen.queryByText(catalog['card.ownFork'])).toBeNull();
+    },
+  );
 
   // Try-out round 2 (#14): the note preview takes the direction of its text, not of its first
   // letter, so a Hebrew note that starts with a Latin name reads right to left.
@@ -189,6 +283,13 @@ describe('RepoRow', () => {
     expect(name.closest('bdi')?.getAttribute('dir')).toBe('ltr');
     expect(screen.getByText('כלי קטלוג for stars').getAttribute('dir')).toBe('auto');
     expect(screen.getByText(he['card.fork'])).toBeDefined();
+  });
+
+  it('marks the own fork in its row too (D63)', () => {
+    renderIn('he', <RepoRow repo={forkAndOriginal().own} now={NOW} />);
+
+    expect(screen.getByText(he['card.ownFork'])).toBeDefined();
+    expect(screen.queryByText(he['card.fork'])).toBeNull();
   });
 
   it('shows the language, the stars and the date columns in English', () => {

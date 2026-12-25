@@ -294,7 +294,8 @@ function useRouteOpen(
 
 /**
  * The openings of a saved repository from the sidebar (code review M2: on its own after the save,
- * without the focus) and from the route's "Save in extension", each with its notice.
+ * without the focus) and from the route's "Save in extension", each with its notice. D63: and the
+ * opening of an own fork's original, or of an original's fork, from the details.
  */
 function useSavedOpenings(openRepo: ReturnType<typeof useOpenRepo>['openRepo']) {
   const fromSidebar = useCallback(
@@ -309,7 +310,13 @@ function useSavedOpenings(openRepo: ReturnType<typeof useOpenRepo>['openRepo']) 
     },
     [openRepo],
   );
-  return { fromSidebar, fromPane };
+  const fromDetails = useCallback(
+    (id: number) => {
+      openRepo(id, { reveal: true });
+    },
+    [openRepo],
+  );
+  return { fromSidebar, fromPane, fromDetails };
 }
 
 export function DashboardScreen(props: DashboardScreenProps): ReactElement {
@@ -353,6 +360,8 @@ export function DashboardScreen(props: DashboardScreenProps): ReactElement {
           <SidePane
             {...{ open, notice, focus, missing, waitKey, now, onClose: close }}
             onOpen={saves.fromPane}
+            onOpenRepo={saves.fromDetails}
+            forkTags={props.forkTags ?? false}
           />
         </main>
       </div>

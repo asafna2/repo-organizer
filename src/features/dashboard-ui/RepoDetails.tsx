@@ -5,11 +5,16 @@
 // follow-up after them (T5.07). The link URL passed the record schema (http or https only).
 // Review H1: the page scrolls the window, so in a wide window the pane is a column whose content
 // sticks to the top of the viewport, and in a narrower one it is a drawer over the list instead of
-// wrapping below it. Review M3: it takes the focus when a repo opens, and Escape closes it.
+// wrapping below it. Review M3: it takes the focus when a repo opens, and Escape closes it. D63:
+// an own fork's details show its original's tags under its own and open the original; an
+// original's list the user's own forks of it, open them, and with the setting on say that its
+// tags show on the fork too.
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { RepoFoldersSection } from '@/features/folders/RepoFoldersSection';
 import { RepoFollowUpSection } from '@/features/follow-ups/RepoFollowUpSection';
 import { ForkSection } from '@/features/forks/ForkSection';
+import { OriginalTags } from '@/features/forks/OriginalTags';
+import { OwnForksSection } from '@/features/forks/OwnForksSection';
 import { LinksSection } from '@/features/links/LinksSection';
 import { NoteEditor } from '@/features/notes/NoteEditor';
 import { NoteRestore } from '@/features/notes/NoteRestore';
@@ -37,7 +42,14 @@ export interface RepoDetailsProps {
    * not when the details open on their own beside a user typing in the sidebar.
    */
   readonly focus?: boolean;
+  /** D63: opens another repository's details (an own fork's original, an original's fork). */
+  readonly onOpenRepo?: (id: number) => void;
+  /** D63: own forks show their original's tags (settings.v1 `forkTags`); off when left out. */
+  readonly forkTags?: boolean;
 }
+
+/** What the sections of the details need besides the repository (D63). */
+type SectionProps = Pick<RepoDetailsProps, 'repo' | 'onOpenRepo' | 'forkTags'>;
 
 // A drawer at the inline end below 1150px (the sidebar, 520px of list and 360px of pane), and a
 // column beside the list from there on. Try-out 2026-11-12: a surface of its own (soft, with a
@@ -185,7 +197,7 @@ function GitHubLink({ href }: { readonly href: string }): ReactElement {
 const SECTION = 'flex flex-col gap-1.5 border-t border-line pt-5';
 
 /** The tags, the note and the links of the repository (Phase 3). */
-function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
+function UserDataSections({ repo, onOpenRepo, forkTags = false }: SectionProps): ReactElement {
   const { t } = useT();
   const tagsHeading = useId();
   const { stores, vocabulary } = useLibraryServices();
@@ -203,6 +215,10 @@ function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
           tagStore={stores.tags}
           repoTagStore={stores.repoTags}
         />
+        <OriginalTags repo={repo} {...(onOpenRepo === undefined ? {} : { onOpenRepo })} />
+        {forkTags && repo.ownForks.length > 0 ? (
+          <p className="text-sm text-ink2">{t('tags.onForks')}</p>
+        ) : null}
       </section>
       <div className={SECTION}>
         <NoteEditor key={repo.id} repoId={repo.id} store={stores.notes} />
@@ -217,15 +233,21 @@ function UserDataSections({ repo }: { readonly repo: RepoView }): ReactElement {
 }
 
 /** The repository itself: the name, the description, the facts, the topics and its actions. */
-function Summary({ repo, now }: Pick<RepoDetailsProps, 'repo' | 'now'>): ReactElement {
+function Summary({
+  repo,
+  now,
+  onOpenRepo,
+}: Pick<RepoDetailsProps, 'repo' | 'now' | 'onOpenRepo'>): ReactElement {
   const { t } = useT();
+  const open = onOpenRepo === undefined ? {} : { onOpenRepo };
   return (
     <>
       <p dir="auto" className="leading-[1.5] text-ink2">
         {repo.description ?? t('card.noDescription')}
       </p>
       <Facts repo={repo} now={now} />
-      <ForkSection key={repo.id} repo={repo} now={now} />
+      <ForkSection key={repo.id} repo={repo} now={now} {...open} />
+      <OwnForksSection repo={repo} {...open} />
       {repo.topics.length === 0 ? null : (
         <p className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[12.5px] text-ink2">
           <span className="sr-only">{t('details.topics')}</span>
@@ -241,7 +263,12 @@ function Summary({ repo, now }: Pick<RepoDetailsProps, 'repo' | 'now'>): ReactEl
 }
 
 export function RepoDetails(props: RepoDetailsProps): ReactElement {
-  const { repo, now, onClose, notice = null, focus = true } = props;
+  const { repo, now, onClose, notice = null, focus = true, onOpenRepo, forkTags } = props;
+  const sections = {
+    repo,
+    ...(onOpenRepo === undefined ? {} : { onOpenRepo }),
+    ...(forkTags === undefined ? {} : { forkTags }),
+  };
   const { t } = useT();
   const noticeId = useId();
   return (
@@ -264,8 +291,8 @@ export function RepoDetails(props: RepoDetailsProps): ReactElement {
             <RepoFlags repo={repo} />
           </div>
           <Title {...{ repo, focus }} describedBy={noticeId} />
-          <Summary repo={repo} now={now} />
-          <UserDataSections repo={repo} />
+          <Summary {...sections} now={now} />
+          <UserDataSections {...sections} />
           <div className={SECTION}>
             <RepoFoldersSection key={repo.id} repo={repo} />
           </div>
