@@ -2,11 +2,13 @@
 // "Original" section would be: "Your fork", with each fork's name in mono bold, how it stands
 // against this repository, and "Open the fork", which opens its details. A link only exists from
 // a fork's status row (fork-links.ts), so every fork listed has been checked; a check GitHub could
-// not compare says so, as the fork's own section does. Several forks are listed one by one.
+// not compare says so, as the fork's own section does. Several forks are listed one by one. A
+// fork's name is one box that never splits (WholeName.tsx).
 import { useId, type ReactElement } from 'react';
 import type { OwnForkRef } from '@/features/search/fork-links';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
+import { WholeName } from '@/shared/ui/WholeName';
 import { FORK_BUTTON, FORK_BUTTONS, FORK_SECTION } from './fork-classes';
 import { forkStatusText } from './fork-text';
 
@@ -22,9 +24,7 @@ function OwnFork({ fork, onOpenRepo }: OwnForkProps): ReactElement {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-sm">
-        <bdi id={nameId} className="font-mono font-bold">
-          {fork.fullName}
-        </bdi>
+        <WholeName id={nameId} name={fork.fullName} className="font-mono font-bold" />
       </p>
       <p className="font-bold">
         {state === null ? t('fork.uncompared') : forkStatusText(t, { state, aheadBy, behindBy })}

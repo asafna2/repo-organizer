@@ -17,6 +17,7 @@ import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import type { Locale } from '@/shared/i18n/locale';
 import type { Repo } from '@/shared/db/types';
+import { WHOLE_NAME } from '@/shared/ui/WholeName';
 
 const NOW = Date.parse('2026-11-08T12:00:00.000Z');
 const PARENT = 'example-org/tool';
@@ -58,6 +59,13 @@ function views(forkTags: boolean, upstreamFields: Partial<Repo> = {}, forkOwnTag
     throw new Error('No views.');
   }
   return { original, own };
+}
+
+/** Whether `element` is the box that keeps a repository name whole inside a sentence. */
+function isWholeName(element: HTMLElement): boolean {
+  return (
+    element.dir === 'ltr' && WHOLE_NAME.split(' ').every((name) => element.classList.contains(name))
+  );
 }
 
 function details(
@@ -209,6 +217,27 @@ describe('the own forks in the details of an original (D63)', () => {
 
     expect(screen.getByRole('region', { name: en['fork.yourFork'] })).toBeDefined();
     expect(screen.queryByText(en['tags.onForks'])).toBeNull();
+  });
+
+  // The coordinator's look at the Hebrew shot (2026-12-25): the box read "מ-example-" on one line
+  // and "org/tool" on the next. A name inside a sentence is one box that never splits.
+  it.each(['en', 'he'] as const)(
+    'keeps the original name whole in its sentences (%s)',
+    (locale) => {
+      details(locale, 'own');
+
+      const names = screen.getAllByText(PARENT, { selector: 'bdi' });
+      expect(names).toHaveLength(2);
+      expect(names.every(isWholeName)).toBe(true);
+    },
+  );
+
+  it('keeps the fork name whole in "Your fork"', () => {
+    details('he', 'original');
+
+    const names = screen.getAllByText('example-user/tool', { selector: 'bdi' });
+    expect(names).toHaveLength(1);
+    expect(names.every(isWholeName)).toBe(true);
   });
 
   it('words the details as the design canvas does', () => {

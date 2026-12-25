@@ -160,6 +160,10 @@ const PIECES = `
 }
 .ro-tag[data-origin='original'] { border-style: dashed; }
 .ro-from-original { margin: 0; }
+.ro-name {
+  display: inline-block; direction: ltr; max-width: 100%; overflow-wrap: anywhere;
+  vertical-align: baseline;
+}
 .ro-due {
   display: inline-flex; align-items: center; gap: 4px; block-size: 18px; padding-inline: 6px;
   border: 1px solid var(--ro-line); border-radius: 2px; font-size: 11.5px; font-weight: 700;

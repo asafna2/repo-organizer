@@ -168,6 +168,20 @@ describe('the original tags of an own fork on github.com (D63)', () => {
     },
   );
 
+  // The coordinator's look at the Hebrew shot (2026-12-25): a name inside a sentence is one box
+  // that never splits across the sentence's lines (.ro-name, inject-styles.ts).
+  it('keeps the original name whole in the sentence of the panel', () => {
+    renderInFrame(
+      <RepoPageTags fullName={FORK} tags={[]} inherited={INHERITED} onDetail={vi.fn()} />,
+      { locale: 'he' },
+    );
+
+    const name = screen.getByText(ORIGINAL, { selector: 'bdi' });
+    expect(name.dir).toBe('ltr');
+    expect(name.className).toBe('ro-name');
+    expect(name.closest('.ro-from-original')).not.toBeNull();
+  });
+
   it('dashes the original tags and draws the fork link in the stylesheet', () => {
     expect(INJECT_CSS).toContain(".ro-tag[data-origin='original'] { border-style: dashed; }");
     expect(INJECT_CSS).toMatch(/\.ro-state-link \{[^}]*text-decoration: underline/u);

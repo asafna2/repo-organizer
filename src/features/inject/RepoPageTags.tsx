@@ -11,6 +11,7 @@ import { useEffect, useState, type ReactElement, type SyntheticEvent } from 'rea
 import { normalizeTagName } from '@/features/tags/tag-normalize';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
+import { RichMessage } from '@/shared/i18n/RichMessage';
 import { useT } from '@/shared/i18n/use-t';
 import type { AnnotationDetail, InheritedTags, TagChip } from '@/shared/messaging/protocol-inject';
 import { err, ok, type Result } from '@/shared/result';
@@ -194,7 +195,17 @@ export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
       </div>
       {props.inherited === undefined ? null : (
         <p className="ro-muted ro-from-original">
-          {t('tags.fromOriginal.body', { parent: props.inherited.from })}
+          {/* The name stays one box that never splits across the sentence's lines (.ro-name). */}
+          <RichMessage
+            text={t('tags.fromOriginal.body')}
+            slots={{
+              parent: (
+                <bdi dir="ltr" className="ro-name">
+                  {props.inherited.from}
+                </bdi>
+              ),
+            }}
+          />
         </p>
       )}
       {adding ? <TagAdder {...props} onDone={close} /> : null}

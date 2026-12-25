@@ -2,12 +2,14 @@
 // picker, the tags it shows from its original, in a dashed box: dashed stickers with no way to
 // remove them here, where they come from, and "Edit in the original", which opens the original's
 // details (its tags change there, and with them the fork's). Nothing shows without such tags.
+// The original's name stays whole in its sentence (WholeName.tsx).
 import type { ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { tagTone } from '@/features/tags/TagBadge';
 import { RichMessage } from '@/shared/i18n/RichMessage';
 import { useT } from '@/shared/i18n/use-t';
 import { TagSticker } from '@/shared/ui/TagSticker';
+import { WholeName } from '@/shared/ui/WholeName';
 
 export interface OriginalTagsProps {
   readonly repo: RepoView;
@@ -43,7 +45,7 @@ export function OriginalTags({ repo, onOpenRepo }: OriginalTagsProps): ReactElem
       <p className="text-sm text-ink2">
         <RichMessage
           text={t('tags.fromOriginal.body')}
-          slots={{ parent: <bdi className="font-mono">{parent}</bdi> }}
+          slots={{ parent: <WholeName name={parent} className="font-mono" /> }}
         />
         {onOpenRepo === undefined ? null : (
           <>

@@ -4,12 +4,14 @@
 // first check it says so; a check GitHub could not compare (no parent, a missing branch, no
 // common history) says that. A repository that is not an own fork shows nothing. D63
 // (Details.dc.html): the section is "Original", the name is in mono bold, and when the original
-// is among the views, "Open the original" after "Check now" opens its details.
+// is among the views, "Open the original" after "Check now" opens its details. The name stays
+// whole in its sentence (WholeName.tsx).
 import { useId, type ReactElement } from 'react';
 import type { RepoView } from '@/features/search/repo-view';
 import { RichMessage } from '@/shared/i18n/RichMessage';
 import { useT } from '@/shared/i18n/use-t';
 import { formatRelativeTime } from '@/shared/time/relative-time';
+import { WholeName } from '@/shared/ui/WholeName';
 import { CheckForksButton } from './CheckForksButton';
 import { FORK_BUTTON, FORK_BUTTONS, FORK_SECTION } from './fork-classes';
 import { forkStatusText } from './fork-text';
@@ -28,7 +30,9 @@ function StatusLines({ repo, now }: { readonly repo: RepoView; readonly now: num
         <p className="text-sm">
           <RichMessage
             text={t('fork.of')}
-            slots={{ parent: <bdi className="font-mono font-bold">{status.parentFullName}</bdi> }}
+            slots={{
+              parent: <WholeName name={status.parentFullName} className="font-mono font-bold" />,
+            }}
           />
         </p>
       )}
