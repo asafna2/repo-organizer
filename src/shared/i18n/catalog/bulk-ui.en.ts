@@ -40,6 +40,9 @@ export const bulkUiEn = {
   'bulk.tag.pick': 'Tag to remove',
   'bulk.tag.removePreview': 'Preview removing',
   'bulk.tag.none': 'The selected repositories have no tags.',
+  // D63: none of the selection has a tag of its own, but a fork in it shows its original's tags.
+  'bulk.tag.noneOwn':
+    'The selected repositories have no tags of their own. The tags on them come from their original.',
   'bulk.folder.title': {
     one: 'Folder of 1 repository',
     other: 'Folder of {count} repositories',
