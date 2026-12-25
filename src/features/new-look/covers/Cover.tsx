@@ -2,7 +2,8 @@
 // and no text, and it is hidden from assistive technology: the card names the repository. The
 // design's soft shadow on the layer behind each edge (a blur filter per layer) is drawn as three
 // strokes along the edge under the layer, wide and faint to narrow and darker: the layer covers
-// their lower halves, so the shade falls only on the layer behind it, darkest at the edge.
+// their lower halves, so the shade falls only on the layer behind it, darkest at the edge. Round
+// 19: the edges have no light rim line any more.
 import { memo } from 'react';
 import {
   COVER_GLOSS_ID,
@@ -54,13 +55,6 @@ function Layer({ layer, shaded, height }: LayerProps) {
           ))
         : null}
       <path d={layer.area} fill={`url(#${layer.gradient})`} />
-      <path
-        d={layer.edge}
-        fill="none"
-        stroke={layer.rim}
-        strokeOpacity={layer.rimOpacity}
-        strokeWidth="1"
-      />
     </>
   );
 }

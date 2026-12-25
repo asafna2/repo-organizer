@@ -9,6 +9,7 @@ import { ExportImportPanel } from '@/features/export-import/ExportImportPanel';
 import { TagManager } from '@/features/tags/TagManager';
 import { LOCALES, type Locale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
+import { LookSwitch } from '@/shared/ui/look/LookSwitch';
 import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
 import { GistSyncSection } from '@/features/gist-ui/GistSyncSection';
 import { AccountSection } from './AccountSection';
@@ -69,7 +70,30 @@ function LanguageSwitch({
   );
 }
 
-/** The theme, the dashboard view and the language. */
+/** D64: the switch between the looks; it changes how the pages look, never the data. */
+function LookRow({
+  settings,
+  onChange,
+}: Pick<SettingsPageProps, 'settings' | 'onChange'>): ReactElement {
+  const { t } = useT();
+  return (
+    <Row label={t('look.settings.label')}>
+      <div className="flex min-w-0 flex-[1_1_320px] flex-col items-start gap-2">
+        <p className="max-w-[60ch] text-sm text-ink2">{t('look.settings.body')}</p>
+        <LookSwitch
+          look={settings.look}
+          onChange={(look) => {
+            onChange({ look });
+          }}
+          place="settings"
+          className="inline-flex min-h-11 cursor-pointer items-center border-2 border-frame bg-bg px-3 text-sm font-bold text-ink"
+        />
+      </div>
+    </Row>
+  );
+}
+
+/** The theme, the look, the dashboard view and the language. */
 function AppearanceSection({
   settings,
   onChange,
@@ -89,6 +113,7 @@ function AppearanceSection({
           }}
         />
       </Row>
+      <LookRow settings={settings} onChange={onChange} />
       <Row label={t('settings.listMode')}>
         <ViewModeToggle
           mode={settings.listMode}

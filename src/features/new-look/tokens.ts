@@ -30,9 +30,12 @@ export interface NewLookTokens {
   readonly accent: string;
   /** The vermilion as text. */
   readonly accent2: string;
-  /** The vermilion fill that carries text (the late count), and the text on any vermilion fill. */
-  readonly accentFill: string;
+  /** The icons on the vermilion (the brand mark). */
   readonly accentInk: string;
+  /** Round 18: the late count is a vermilion tint: its text, its fill and its ring. */
+  readonly lateText: string;
+  readonly lateFill: string;
+  readonly lateRing: string;
   readonly good: string;
   readonly focus: string;
   readonly fill: string;
@@ -78,8 +81,10 @@ export const NEW_LOOK_TOKENS: Readonly<Record<ResolvedTheme, NewLookTokens>> = {
     onInk: '#FFFFFF',
     accent: '#F0441F',
     accent2: '#B52C0C',
-    accentFill: '#C9320F',
     accentInk: '#FFFFFF',
+    lateText: '#A3270A',
+    lateFill: 'rgba(240, 68, 31, 0.12)',
+    lateRing: 'rgba(240, 68, 31, 0.34)',
     good: '#11905D',
     focus: '#D93A18',
     fill: 'rgba(10, 14, 22, 0.05)',
@@ -116,8 +121,10 @@ export const NEW_LOOK_TOKENS: Readonly<Record<ResolvedTheme, NewLookTokens>> = {
     onInk: '#0B0E14',
     accent: '#FF5B38',
     accent2: '#FF9478',
-    accentFill: '#FF5B38',
     accentInk: '#1A0602',
+    lateText: '#FF9478',
+    lateFill: 'rgba(255, 91, 56, 0.16)',
+    lateRing: 'rgba(255, 91, 56, 0.34)',
     good: '#3AD69C',
     focus: '#FFB7A3',
     fill: 'rgba(255, 255, 255, 0.055)',

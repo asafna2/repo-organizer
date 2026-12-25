@@ -1,0 +1,127 @@
+// D64 (S4, N2): the way between the looks. A fresh profile opens in the new look; the library's
+// top menu goes back to the original look in one press, the original look's header and the
+// settings come back, every later visit and the options page keep the look from their first
+// paint, and nothing but the look in settings.v1 changes: the repositories and the rest of the
+// stored data stay as they were.
+import type { BrowserContext, Page, Worker } from '@playwright/test';
+import { en } from '../../src/shared/i18n/en';
+import { expect, extensionPage, test } from './fixtures';
+import { startMockGitHub, type MockGitHub } from './mock-github-server';
+import { connectMockToken, waitForRepos } from './onboarding';
+
+const DATASET = { starred: 4, owned: 1 };
+const COUNT = DATASET.starred + DATASET.owned;
+
+let github: MockGitHub | null = null;
+
+test.beforeAll(async () => {
+  github = await startMockGitHub(DATASET);
+});
+
+test.afterAll(async () => {
+  await github?.close();
+});
+
+async function workerOf(context: BrowserContext): Promise<Worker> {
+  return context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+}
+
+interface StoredData {
+  readonly repos: readonly string[];
+  readonly storage: Readonly<Record<string, unknown>>;
+}
+
+/** The repositories in IndexedDB and chrome.storage.local, without the settings. */
+function storedData(worker: Worker): Promise<StoredData> {
+  return worker.evaluate(async () => {
+    const scope = globalThis as unknown as {
+      readonly chrome: {
+        readonly storage: {
+          readonly local: { readonly get: (keys: null) => Promise<Record<string, unknown>> };
+        };
+      };
+    };
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('repo-organizer');
+      request.addEventListener('success', () => {
+        resolve(request.result);
+      });
+      request.addEventListener('error', () => {
+        reject(new Error('IndexedDB did not open.'));
+      });
+    });
+    const rows = await new Promise<readonly { readonly fullName: string }[]>((resolve) => {
+      const request = db.transaction(['repos'], 'readonly').objectStore('repos').getAll();
+      request.addEventListener('success', () => {
+        resolve(request.result as readonly { readonly fullName: string }[]);
+      });
+    });
+    db.close();
+    const all = await scope.chrome.storage.local.get(null);
+    const storage = Object.fromEntries(
+      Object.entries(all).filter(([key]) => key !== 'settings.v1' && !key.startsWith('sync')),
+    );
+    return { repos: rows.map((row) => row.fullName).sort(), storage };
+  });
+}
+
+async function lookOf(page: Page): Promise<string | null> {
+  return page.locator('html').getAttribute('data-look');
+}
+
+test('goes back to the original look in one press and here again, keeping the data', async ({
+  page,
+  context,
+  extensionId,
+}) => {
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  await expect(page.locator('.rn-app')).toBeVisible();
+  const before = await storedData(await workerOf(context));
+  expect(before.repos).toHaveLength(COUNT);
+
+  await page.getByRole('button', { name: en['look.menu.label'] }).click();
+  await page.getByRole('menuitem', { name: /Back to the original look/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'original');
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('button', { name: en['look.switch.toNew'] })).toBeFocused();
+
+  await page.reload();
+  await expect(page.getByRole('banner')).toBeVisible();
+  expect(await lookOf(page)).toBe('original');
+  const options = await context.newPage();
+  await options.goto(extensionPage(extensionId, '/options.html'));
+  await expect(options.locator('html')).toHaveAttribute('data-look', 'original');
+  await options.close();
+
+  await page.getByRole('button', { name: en['look.switch.toNew'] }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'new');
+  await expect(page.locator('.rn-app')).toBeVisible();
+  await expect(page.getByRole('button', { name: en['look.menu.label'] })).toBeFocused();
+  await page.reload();
+  await expect(page.locator('.rn-app')).toBeVisible();
+
+  expect(await storedData(await workerOf(context))).toEqual(before);
+});
+
+test('switches the look from the settings, which stay in their place', async ({
+  page,
+  extensionId,
+}) => {
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  await page.getByRole('button', { name: en['look.menu.label'] }).click();
+  await page.getByRole('menuitem', { name: en['header.settings'] }).click();
+  await expect(page.getByRole('heading', { level: 1, name: en['settings.title'] })).toBeVisible();
+  // The settings' own switch, after the one in the header of today's page.
+  const back = page.getByRole('button', { name: en['look.switch.toOriginal'], exact: true }).last();
+
+  await back.click();
+
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'original');
+  const again = page.getByRole('button', { name: en['look.switch.toNew'], exact: true }).last();
+  await expect(again).toBeFocused();
+  await again.click();
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'new');
+  await expect(page.getByRole('heading', { level: 1, name: en['settings.title'] })).toBeVisible();
+});

@@ -14,6 +14,8 @@ import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { CaptureRoute } from '@/features/links/CapturePage';
+import { libraryPageOf } from '@/features/folders/folder-routes';
+import { NewLibraryPage } from '@/features/new-look/library/NewLibraryPage';
 import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
@@ -25,6 +27,7 @@ import { nextLocale } from '@/shared/i18n/locale';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider } from '@/shared/i18n/use-t';
 import { useNow } from '@/shared/time/use-now';
+import { LookAnnouncer } from '@/shared/ui/look/LookAnnouncer';
 import { useLook } from '@/shared/ui/look/use-look';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { DashboardFooter, DashboardHeader } from './DashboardHeader';
@@ -204,21 +207,47 @@ function OnboardingPage(props: {
   );
 }
 
+/**
+ * D64: the routes the new look draws: the library and its views, folders and repositories. The
+ * triage queue and the follow-up list, like every other page, stay today's (inside .rn-legacy).
+ */
+function drawsNewLook(settings: Settings, page: Page, route: string): boolean {
+  const kind = libraryPageOf(route).kind;
+  return settings.look === 'new' && page === 'library' && kind !== 'triage' && kind !== 'due';
+}
+
+const SHELL = 'flex min-h-screen flex-col bg-bg text-ink';
+
+/** Today's header, with the switch between the looks (D64). */
+function ShellHeader(props: ShellPageProps): ReactElement {
+  const { settings, update, route, page, sync, now } = props;
+  return (
+    <DashboardHeader
+      route={route}
+      theme={settings.theme}
+      look={settings.look}
+      onLookChange={(look) => {
+        update({ look });
+      }}
+      onThemeChange={(theme) => {
+        update({ theme });
+      }}
+      onToggleLocale={() => {
+        update({ locale: nextLocale(settings.locale) });
+      }}
+      status={page === 'library' ? <SyncStatus now={now} sync={sync} /> : null}
+    />
+  );
+}
+
 function ShellPage(props: ShellPageProps): ReactElement {
   const { settings, update, error, route, navigate, page, canWrite, sync, now, authStatus } = props;
+  if (drawsNewLook(settings, page, route)) {
+    return <NewLibraryPage {...{ settings, update, error, navigate, canWrite, sync, now }} />;
+  }
   return (
-    <div className="flex min-h-screen flex-col bg-bg text-ink">
-      <DashboardHeader
-        route={route}
-        theme={settings.theme}
-        onThemeChange={(theme) => {
-          update({ theme });
-        }}
-        onToggleLocale={() => {
-          update({ locale: nextLocale(settings.locale) });
-        }}
-        status={page === 'library' ? <SyncStatus now={now} sync={sync} /> : null}
-      />
+    <div className={settings.look === 'new' ? `rn-legacy ${SHELL}` : SHELL}>
+      <ShellHeader {...props} />
       <SettingsSaveError error={error} />
       {page === 'library' ? (
         <LibraryRoute
@@ -263,6 +292,7 @@ export function DashboardApp(): ReactElement | null {
   return (
     <I18nProvider locale={settings.locale}>
       <Shell settings={settings} update={update} error={error} />
+      <LookAnnouncer look={settings.look} />
     </I18nProvider>
   );
 }

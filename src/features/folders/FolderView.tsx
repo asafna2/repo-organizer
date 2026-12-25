@@ -26,6 +26,12 @@ export interface FolderViewProps extends Omit<LibraryPaneProps, 'head'> {
   readonly folderId: string;
   /** Goes to another route of the dashboard. */
   readonly onNavigate: (route: string) => void;
+  /** D64: draws the folder's column (the new look's); today's LibraryPane when left out. */
+  readonly renderPane?: (pane: LibraryPaneProps) => ReactElement;
+}
+
+function libraryPaneOf(pane: LibraryPaneProps): ReactElement {
+  return <LibraryPane {...pane} />;
 }
 
 const COLUMN =
@@ -200,7 +206,12 @@ function absenceOf(
   return info.ready && live === false ? 'missing' : 'loading';
 }
 
-export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): ReactElement {
+export function FolderView({
+  folderId,
+  onNavigate,
+  renderPane = libraryPaneOf,
+  ...pane
+}: FolderViewProps): ReactElement {
   const info = useFolderInfo();
   const { tree } = info;
   const node = tree.byId.get(folderId);
@@ -226,5 +237,5 @@ export function FolderView({ folderId, onNavigate, ...pane }: FolderViewProps): 
       arrived={arrived}
     />
   );
-  return <LibraryPane {...pane} head={head} viewKey={folderId} />;
+  return renderPane({ ...pane, head, viewKey: folderId });
 }

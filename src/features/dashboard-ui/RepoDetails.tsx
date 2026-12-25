@@ -129,7 +129,13 @@ function ActiveStrip({ repo, onClose }: Pick<RepoDetailsProps, 'repo' | 'onClose
  * review L7: the live region is there with the details, empty and hidden without a notice, so a
  * notice that comes to details already open is announced (only its text changes).
  */
-function SavedNotice({ id, notice }: { readonly id: string; readonly notice: SavedMark | null }) {
+export function SavedNotice({
+  id,
+  notice,
+}: {
+  readonly id: string;
+  readonly notice: SavedMark | null;
+}) {
   const { t } = useT();
   return (
     <p
@@ -198,7 +204,11 @@ function GitHubLink({ href }: { readonly href: string }): ReactElement {
 const SECTION = 'flex flex-col gap-1.5 border-t border-line pt-5';
 
 /** The tags, the note and the links of the repository (Phase 3). */
-function UserDataSections({ repo, onOpenRepo, forkTags = false }: SectionProps): ReactElement {
+export function UserDataSections({
+  repo,
+  onOpenRepo,
+  forkTags = false,
+}: SectionProps): ReactElement {
   const { t } = useT();
   const tagsHeading = useId();
   const { stores, vocabulary } = useLibraryServices();

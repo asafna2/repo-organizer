@@ -118,7 +118,10 @@ test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and 
   await page.setViewportSize({ width: 1280, height: 800 });
   await connectMockToken(page, extensionId);
   await waitForRepos(page, COUNT, 240_000);
-  await expect(page.locator('header').getByText(/^Synced /)).toBeVisible({ timeout: 60_000 });
+  // The sync status, in the header of the original look and the sidebar's foot of the new one.
+  await expect(
+    page.getByRole('group', { name: en['sync.label'] }).getByText(/^Synced /),
+  ).toBeVisible({ timeout: 60_000 });
   // The library reads the table once more when the sync stops; let that settle first.
   await waitForQuiet(page);
   const starredPages = github?.requests().filter((line) => line === 'GET /user/starred');

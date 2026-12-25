@@ -7,8 +7,8 @@ import { SelectBox } from '@/features/bulk/SelectBox';
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { CompactList } from './CompactList';
-import { CARD_GAP, CARD_HEIGHT, cardWidth, columnsFor } from './grid-layout';
-import { itemSelection, type RepoGridProps } from './grid-props';
+import { INDEX_CARD_LAYOUT, cardWidth, columnsFor, type CardLayout } from './grid-layout';
+import { itemSelection, type CardState, type RepoGridProps } from './grid-props';
 import { RepoCard } from './RepoCard';
 import { useGridNavigation, type GridNavigation } from './use-grid-navigation';
 import { useListGeometry } from './use-list-geometry';
@@ -17,7 +17,6 @@ import { useVirtualRows } from './use-virtual-rows';
 
 export type { RepoGridProps } from './grid-props';
 
-const ROW_SIZE = CARD_HEIGHT + CARD_GAP;
 const CARD_OVERSCAN_ROWS = 2;
 
 interface CardItemProps {
@@ -38,6 +37,20 @@ interface CardItemProps {
   readonly onSelect: ((id: number, range: boolean) => void) | undefined;
   /** The hidden "Selected" text a selected card's button points to (review M4). */
   readonly describedBy: string | undefined;
+  /** D64: draws the card; today's index card when left out. */
+  readonly renderCard: RepoGridProps['renderCard'];
+}
+
+function IndexCard(repo: RepoView, state: CardState): ReactElement {
+  return (
+    <RepoCard
+      repo={repo}
+      now={state.now}
+      selected={state.selected}
+      lead={state.lead}
+      active={state.current}
+    />
+  );
 }
 
 const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
@@ -60,13 +73,12 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       className="absolute"
       style={{ insetBlockStart: top, insetInlineStart: start, inlineSize: width }}
     >
-      <RepoCard
-        repo={repo}
-        now={props.now}
-        selected={props.selected}
-        lead={lead}
-        active={props.current}
-      />
+      {(props.renderCard ?? IndexCard)(repo, {
+        current: props.current,
+        selected: props.selected,
+        lead,
+        now: props.now,
+      })}
       {/* The open card is current on the button, which takes the focus (review M3). A click
           also puts it in the tab order, so closing the details returns there. */}
       <button
@@ -106,18 +118,24 @@ function listKeyHandler(
   };
 }
 
+/** The grid's columns, card width and row pitch for the list's width (D64: for its layout). */
+function gridShape(width: number, layout: CardLayout) {
+  const columns = columnsFor(width, layout);
+  const itemWidth = cardWidth(width, columns, layout.gap);
+  return { columns, itemWidth, rowSize: layout.height + layout.gap };
+}
+
 function CardGrid(props: RepoGridProps): ReactElement {
   const { repos, currentId, onOpen, now, resetKey = '', selection, revealKey = null } = props;
+  const layout = props.layout ?? INDEX_CARD_LAYOUT;
   const { t } = useT();
   const listRef = useRef<HTMLUListElement>(null);
   const { width, offset } = useListGeometry(listRef);
-  const columns = columnsFor(width);
-  const itemWidth = cardWidth(width, columns);
-  const nav = useGridNavigation({ items: repos, columns, rowSize: ROW_SIZE, listRef, resetKey });
-  const keepRow = Math.floor(nav.focusIndex / columns);
+  const { columns, itemWidth, rowSize } = gridShape(width, layout);
+  const nav = useGridNavigation({ items: repos, columns, rowSize, listRef, resetKey });
   const virtualizer = useVirtualRows({
-    ...{ count: Math.ceil(repos.length / columns), rowSize: ROW_SIZE },
-    ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow },
+    ...{ count: Math.ceil(repos.length / columns), rowSize },
+    ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow: Math.floor(nav.focusIndex / columns) },
   });
   const onKeyDown = listKeyHandler(props, nav, (next) => {
     virtualizer.scrollToIndex(Math.floor(next / columns));
@@ -129,7 +147,7 @@ function CardGrid(props: RepoGridProps): ReactElement {
       ref={listRef}
       aria-label={t('grid.label')}
       className="relative"
-      style={{ blockSize: Math.max(0, virtualizer.getTotalSize() - CARD_GAP) }}
+      style={{ blockSize: Math.max(0, virtualizer.getTotalSize() - layout.gap) }}
       onKeyDown={onKeyDown}
     >
       {virtualizer
@@ -144,13 +162,14 @@ function CardGrid(props: RepoGridProps): ReactElement {
                 index={row.index * columns + column}
                 total={repos.length}
                 top={row.start - offset}
-                start={column * (itemWidth + CARD_GAP)}
+                start={column * (itemWidth + layout.gap)}
                 width={itemWidth}
                 current={repo.id === currentId}
                 tabbable={row.index * columns + column === nav.focusIndex}
                 label={t('card.open', { name: repo.fullName })}
                 onFocusItem={nav.focusItem}
                 {...itemSelection(selection, repo.id)}
+                renderCard={props.renderCard}
               />
             )),
         )}

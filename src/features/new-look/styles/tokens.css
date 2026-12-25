@@ -19,8 +19,10 @@
   --rn-on-ink: #ffffff;
   --rn-accent: #f0441f;
   --rn-accent-2: #b52c0c;
-  --rn-accent-fill: #c9320f;
   --rn-accent-ink: #ffffff;
+  --rn-late-text: #a3270a;
+  --rn-late-fill: rgba(240, 68, 31, 0.12);
+  --rn-late-ring: rgba(240, 68, 31, 0.34);
   --rn-good: #11905d;
   --rn-focus: #d93a18;
   --rn-fill: rgba(10, 14, 22, 0.05);
@@ -68,8 +70,10 @@
   --rn-on-ink: #0b0e14;
   --rn-accent: #ff5b38;
   --rn-accent-2: #ff9478;
-  --rn-accent-fill: #ff5b38;
   --rn-accent-ink: #1a0602;
+  --rn-late-text: #ff9478;
+  --rn-late-fill: rgba(255, 91, 56, 0.16);
+  --rn-late-ring: rgba(255, 91, 56, 0.34);
   --rn-good: #3ad69c;
   --rn-focus: #ffb7a3;
   --rn-fill: rgba(255, 255, 255, 0.055);
@@ -116,8 +120,10 @@
     --rn-on-ink: #0b0e14;
     --rn-accent: #ff5b38;
     --rn-accent-2: #ff9478;
-    --rn-accent-fill: #ff5b38;
     --rn-accent-ink: #1a0602;
+    --rn-late-text: #ff9478;
+    --rn-late-fill: rgba(255, 91, 56, 0.16);
+    --rn-late-ring: rgba(255, 91, 56, 0.34);
     --rn-good: #3ad69c;
     --rn-focus: #ffb7a3;
     --rn-fill: rgba(255, 255, 255, 0.055);

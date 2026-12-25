@@ -1,6 +1,7 @@
 // D64 (N6): the cover of a repository in the new look, a TypeScript port of the design's cover
 // script (cook round 14, covers.mjs): cut paper in one of five cuts, layers lighter at the back,
-// each with a lit rim, under one light from the top of the start side and a soft vignette.
+// each casting a soft shade on the layer behind (round 19: no light rim line along the edges),
+// under one light from the top of the start side and a soft vignette.
 // coverSpec is pure: the same full name always gives the same frozen spec. What the design drew
 // per cover (its gradients and a blur filter on every layer) is shared here: every gradient a
 // cover paints is drawn once per page by CoverDefs, and no cover carries an id or a filter.
@@ -14,7 +15,7 @@ import {
   type CoverPalette,
   type CoverPaletteKey,
 } from './cover-color';
-import { COVER_CUTS, CUT_AMPLITUDE, CUT_LAYERS, edgeOf, fixed, type CoverCut } from './cover-edges';
+import { COVER_CUTS, CUT_AMPLITUDE, CUT_LAYERS, edgeOf, type CoverCut } from './cover-edges';
 
 interface VariantShape {
   readonly width: number;
@@ -40,14 +41,12 @@ export function isCoverVariant(value: string): value is CoverVariant {
 }
 
 export interface CoverLayer {
-  /** The lit top edge, an open SVG path. */
+  /** The top edge, an open SVG path. */
   readonly edge: string;
   /** The edge closed down past the foot of the cover, the paper of the layer. */
   readonly area: string;
   readonly face: string;
   readonly foot: string;
-  readonly rim: string;
-  readonly rimOpacity: string;
   /** The shared gradient from face to foot. */
   readonly gradient: string;
 }
@@ -90,8 +89,6 @@ function layerColors(
 interface LayerTone {
   readonly face: string;
   readonly foot: string;
-  readonly rim: string;
-  readonly rimOpacity: string;
   readonly gradient: string;
 }
 
@@ -106,8 +103,6 @@ function tonesFor(key: CoverPaletteKey, count: number): readonly LayerTone[] {
       return Object.freeze({
         face,
         foot,
-        rim: mixColor(face, '#ffffff', 0.3),
-        rimOpacity: fixed(0.55 - (index / (count - 1)) * 0.25),
         gradient: layerId(key, count, index),
       });
     }),

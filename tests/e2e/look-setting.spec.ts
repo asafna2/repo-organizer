@@ -1,7 +1,7 @@
 // D64 (the new look, first slice): the look is a setting of this device, `look` in settings.v1.
 // Each extension page carries it as data-look on <html>: theme-boot.js writes it from the
 // localStorage mirror before the page's own script runs, so a later visit is in its look from the
-// first paint, and a fresh profile is in the new look. No style reads data-look in this slice yet.
+// first paint, and a fresh profile is in the new look. The new look's styles read it (S4 on).
 import type { Page } from '@playwright/test';
 import { expect, extensionPage, test } from './fixtures';
 

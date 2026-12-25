@@ -36,15 +36,9 @@ describe('coverSpec', () => {
       expect(spec.cut).toBe(reference.cut);
       expect([spec.width, spec.height]).toEqual(reference.size);
       expect([palette.skyTop, palette.skyBottom]).toEqual(reference.sky);
-      expect(
-        spec.layers.map((layer) => [
-          layer.face,
-          layer.foot,
-          layer.rim,
-          Number(layer.rimOpacity),
-          digest(layer.edge),
-        ]),
-      ).toEqual(reference.layers);
+      expect(spec.layers.map((layer) => [layer.face, layer.foot, digest(layer.edge)])).toEqual(
+        reference.layers,
+      );
     },
   );
 

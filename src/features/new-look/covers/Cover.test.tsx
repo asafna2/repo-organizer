@@ -27,15 +27,17 @@ describe('Cover', () => {
     expect(svg?.classList.contains('rn-cover')).toBe(true);
   });
 
-  it('draws each layer of the spec with its lit rim', () => {
+  it('draws each layer of the spec, with no rim line along its edge (round 19)', () => {
     const spec = coverSpec('ollama/ollama', 'sheet');
     const { container } = render(<Cover fullName="ollama/ollama" variant="sheet" />);
-    const rims = Array.from(container.querySelectorAll('path')).filter(
-      (path) => path.getAttribute('stroke-width') === '1',
-    );
+    const paths = Array.from(container.querySelectorAll('path'));
+    const papers = paths.filter((path) => path.getAttribute('fill') !== 'none');
+    const strokes = paths.filter((path) => path.getAttribute('fill') === 'none');
 
-    expect(rims.map((rim) => rim.getAttribute('d'))).toEqual(spec.layers.map((l) => l.edge));
-    expect(rims.map((rim) => rim.getAttribute('stroke'))).toEqual(spec.layers.map((l) => l.rim));
+    expect(papers.map((path) => path.getAttribute('d'))).toEqual(spec.layers.map((l) => l.area));
+    // Only the shade on the layer behind each edge is stroked: three strokes per layer but the first.
+    expect(strokes).toHaveLength((spec.layers.length - 1) * 3);
+    expect(strokes.every((path) => path.getAttribute('stroke') === '#02040a')).toBe(true);
   });
 
   it('has no id and no filter of its own, and no text', () => {

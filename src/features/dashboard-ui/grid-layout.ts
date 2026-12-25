@@ -21,12 +21,25 @@ export interface NavContext {
   readonly pageRows: number;
 }
 
-export function columnsFor(width: number): number {
-  return Math.max(1, Math.floor((width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)));
+/** D64: the size of a card of the grid and the gap between cards; the index cards by default. */
+export interface CardLayout {
+  readonly height: number;
+  readonly gap: number;
+  readonly minWidth: number;
 }
 
-export function cardWidth(width: number, columns: number): number {
-  return Math.max(0, (width - CARD_GAP * (columns - 1)) / columns);
+export const INDEX_CARD_LAYOUT: CardLayout = {
+  height: CARD_HEIGHT,
+  gap: CARD_GAP,
+  minWidth: CARD_MIN_WIDTH,
+};
+
+export function columnsFor(width: number, layout: CardLayout = INDEX_CARD_LAYOUT): number {
+  return Math.max(1, Math.floor((width + layout.gap) / (layout.minWidth + layout.gap)));
+}
+
+export function cardWidth(width: number, columns: number, gap = CARD_GAP): number {
+  return Math.max(0, (width - gap * (columns - 1)) / columns);
 }
 
 function step(key: string, context: NavContext): number | null {

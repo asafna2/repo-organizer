@@ -1,0 +1,1377 @@
+/*
+ * D64 (S01, S16): the shell of the new look's library, ported from the design's base styles:
+ * the page on its ground, the sidebar with the brand row and its menu, the search, the groups,
+ * the tags and the foot with the sync and the Gist lines, the content panel with its head of
+ * three numbers and the filter bar, the dialog to save a repository, and the bridge that gives
+ * today's parts the new look's colours. Every target is at least 44px; the design's smaller ones
+ * keep their drawing and take a 44px box. Only logical properties: the page reads both ways.
+ */
+
+/* The theme's shadows and the few surfaces the tokens do not name; light first, like tokens.css. */
+.rn-page {
+  --rn-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --rn-main-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(10, 14, 22, 0.06),
+    0 40px 90px -40px rgba(20, 30, 50, 0.35);
+  --rn-kpi-bg: #ffffff;
+  --rn-kpi-shadow: inset 0 0 0 1px rgba(10, 14, 20, 0.08), 0 18px 34px -26px rgba(10, 14, 20, 0.35);
+  --rn-menu-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 30px 60px -24px rgba(20, 30, 50, 0.4),
+    0 0 0 1px rgba(10, 14, 22, 0.06);
+  --rn-menu-seg: rgba(10, 14, 22, 0.06);
+  --rn-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 14px -8px rgba(20, 30, 50, 0.4);
+  --rn-ink-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 10px 22px -18px rgba(10, 14, 22, 0.5);
+  --rn-sheet: #ffffff;
+  --rn-sheet-border: rgba(10, 14, 22, 0.1);
+  --rn-sheet-shadow: 0 44px 90px -30px rgba(20, 30, 50, 0.45), 0 0 0 1px rgba(10, 14, 22, 0.06);
+  --rn-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.9), 0 26px 44px -30px rgba(20, 30, 50, 0.45);
+  --rn-card-rim: inset 0 0 0 1px rgba(10, 14, 22, 0.08);
+  --rn-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --rn-glass-line: rgba(10, 14, 22, 0.08);
+  --rn-glass-edge: rgba(10, 14, 22, 0.15);
+  --rn-glass-lang: var(--rn-on-glass);
+  --rn-avatar-ink: var(--rn-ink);
+  --rn-avatar-fill: rgba(10, 14, 20, 0.07);
+  --rn-avatar-ring: rgba(10, 14, 20, 0.16);
+  --rn-backdrop: rgba(10, 14, 22, 0.42);
+}
+
+:root[data-theme='dark'] .rn-page {
+  --rn-rim: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --rn-main-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 40px 90px -40px #000000;
+  --rn-kpi-bg: rgba(255, 255, 255, 0.075);
+  --rn-kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 34px -22px rgba(0, 0, 0, 0.95);
+  --rn-menu-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 60px -24px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
+  --rn-menu-seg: rgba(0, 0, 0, 0.28);
+  --rn-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+  --rn-ink-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 10px 22px -18px rgba(255, 255, 255, 0.4);
+  --rn-sheet: #111725;
+  --rn-sheet-border: rgba(255, 255, 255, 0.1);
+  --rn-sheet-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 44px 90px -30px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(0, 0, 0, 0.45);
+  --rn-card-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05), 0 34px 60px -30px #000000,
+    0 10px 22px -14px rgba(0, 0, 0, 0.75);
+  --rn-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --rn-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --rn-glass-line: rgba(255, 255, 255, 0.1);
+  --rn-glass-edge: rgba(255, 255, 255, 0.36);
+  --rn-glass-lang: var(--rn-on-glass-2);
+  --rn-avatar-ink: #ffffff;
+  --rn-avatar-fill: rgba(255, 255, 255, 0.16);
+  --rn-avatar-ring: rgba(255, 255, 255, 0.24);
+  --rn-backdrop: rgba(2, 4, 8, 0.66);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .rn-page {
+    --rn-rim: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --rn-main-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 0 0 1px rgba(255, 255, 255, 0.05),
+      0 40px 90px -40px #000000;
+    --rn-kpi-bg: rgba(255, 255, 255, 0.075);
+    --rn-kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 34px -22px rgba(0, 0, 0, 0.95);
+    --rn-menu-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 60px -24px rgba(0, 0, 0, 0.95),
+      0 0 0 1px rgba(0, 0, 0, 0.35);
+    --rn-menu-seg: rgba(0, 0, 0, 0.28);
+    --rn-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+    --rn-ink-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 10px 22px -18px rgba(255, 255, 255, 0.4);
+    --rn-sheet: #111725;
+    --rn-sheet-border: rgba(255, 255, 255, 0.1);
+    --rn-sheet-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 44px 90px -30px rgba(0, 0, 0, 0.95),
+      0 0 0 1px rgba(0, 0, 0, 0.45);
+    --rn-card-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.05), 0 34px 60px -30px #000000,
+      0 10px 22px -14px rgba(0, 0, 0, 0.75);
+    --rn-card-rim:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --rn-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    --rn-glass-line: rgba(255, 255, 255, 0.1);
+    --rn-glass-edge: rgba(255, 255, 255, 0.36);
+    --rn-glass-lang: var(--rn-on-glass-2);
+    --rn-avatar-ink: #ffffff;
+    --rn-avatar-fill: rgba(255, 255, 255, 0.16);
+    --rn-avatar-ring: rgba(255, 255, 255, 0.24);
+    --rn-backdrop: rgba(2, 4, 8, 0.66);
+  }
+}
+
+/* The page: its ground (from the first paint, before the library draws), its type, its focus ring.
+   Today's pages in the new look paint their own ground over it (.rn-legacy). */
+html[data-look='new'],
+html[data-look='new'] body {
+  background-color: var(--rn-ground);
+}
+
+.rn-page {
+  min-block-size: 100vh;
+  background: var(--rn-ground);
+  color: var(--rn-ink);
+  font: 15px/1.5 var(--rn-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.rn-page :focus-visible {
+  outline: 2px solid var(--rn-focus);
+  outline-offset: 2px;
+}
+
+.rn-latin {
+  font-family: var(--rn-latin);
+  font-variant-numeric: tabular-nums;
+}
+
+.rn-truncate {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rn-ic {
+  flex: none;
+}
+
+/*
+ * English text in a Hebrew page, and Hebrew in an English one, still lines up with the page's start,
+ * as in the design: a name, a description, a nav row's label. Chrome computes match-parent as the
+ * element's own start, and the build rewrites :dir() into :lang(), so the elements carry their
+ * direction (poster-text.ts) and the rule turns them to their end, which is the page's start.
+ */
+html[dir='rtl']
+  :is(
+    .rn-card-name,
+    .rn-card-desc,
+    .rn-sheet-name,
+    .rn-sheet-owner,
+    .rn-sheet-desc,
+    .rn-nav-label
+  )[dir='ltr'],
+html[dir='ltr']
+  :is(
+    .rn-card-name,
+    .rn-card-desc,
+    .rn-sheet-name,
+    .rn-sheet-owner,
+    .rn-sheet-desc,
+    .rn-nav-label
+  )[dir='rtl'] {
+  text-align: end;
+}
+
+/* Undo points to the start of the line, the arrow to its end (round 19). */
+html[dir='rtl'] .rn-ic-undo,
+html[dir='ltr'] .rn-ic-arrow {
+  transform: scaleX(-1);
+}
+
+.rn-app {
+  position: relative;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  min-block-size: 100vh;
+  isolation: isolate;
+}
+
+/* The foot of the panel fades into the page, so the last row reads as the start of a scroll. */
+.rn-app::after {
+  content: '';
+  position: fixed;
+  z-index: 6;
+  inset-block-end: 10px;
+  inset-inline: 272px 10px;
+  block-size: 96px;
+  border-end-start-radius: 26px;
+  border-end-end-radius: 26px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--rn-panel) 96%, transparent) 8%,
+    color-mix(in srgb, var(--rn-panel) 55%, transparent) 55%,
+    transparent
+  );
+}
+
+/* Common controls. */
+.rn-ib {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--rn-fill);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink-2);
+  cursor: pointer;
+}
+
+.rn-ib-ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The design's smaller round button (the sync in the sidebar's foot), in a 44px target. */
+.rn-ib-small {
+  position: relative;
+  inline-size: 36px;
+  block-size: 36px;
+}
+
+.rn-ib-small::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.rn-ib-small svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.rn-ib:hover,
+.rn-ib[aria-expanded='true'] {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-ib[aria-pressed='true'] {
+  background: var(--rn-pressed);
+  color: var(--rn-ink);
+  box-shadow: var(--rn-seg-shadow);
+}
+
+.rn-chip {
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--rn-ink-2);
+  background: var(--rn-fill);
+  box-shadow: var(--rn-rim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rn-chip .rn-ic {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--rn-ink-3);
+}
+
+.rn-chip:hover,
+.rn-chip[aria-expanded='true'] {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-chip-ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+.rn-chip[aria-pressed='true'] {
+  background: var(--rn-ink);
+  color: var(--rn-on-ink);
+}
+
+.rn-chip[aria-pressed='true'] .rn-ic {
+  color: var(--rn-on-ink);
+}
+
+/* Beside the open details a chip keeps only its icon; its name stays for assistive tech. */
+.rn-chip-icon {
+  inline-size: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* A chip holding a native select: the select keeps its own focus and its list. */
+.rn-chip-field {
+  padding-inline-end: 12px;
+  cursor: default;
+}
+
+/* Beside the details the language keeps only its globe, with the select over it unseen. */
+.rn-chip-field.rn-chip-icon {
+  position: relative;
+  padding: 0;
+}
+
+.rn-chip-field.rn-chip-icon .rn-select {
+  position: absolute;
+  inset: 0;
+  max-inline-size: none;
+  padding: 0;
+  opacity: 0;
+}
+
+.rn-chip-icon:has(.rn-select:focus-visible) {
+  outline: 2px solid var(--rn-focus);
+  outline-offset: 2px;
+}
+
+/* A language chosen while the chip shows only its globe. */
+.rn-chip-on {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-chip-on .rn-ic {
+  color: var(--rn-accent);
+}
+
+.rn-select {
+  appearance: none;
+  align-self: stretch;
+  min-inline-size: 0;
+  max-inline-size: 15em;
+  padding-inline: 2px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink);
+  font: inherit;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.rn-select option {
+  color: initial;
+  background: initial;
+}
+
+.rn-select-chev {
+  flex: none;
+  inline-size: 15px;
+  block-size: 15px;
+  margin-inline-start: -22px;
+  color: var(--rn-ink-3);
+  pointer-events: none;
+}
+
+.rn-seg {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--rn-fill);
+}
+
+.rn-seg-button {
+  position: relative;
+  block-size: 38px;
+  inline-size: 44px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  background: transparent;
+  color: var(--rn-ink-3);
+  cursor: pointer;
+}
+
+.rn-seg-button svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+/* Drawn at 38px inside the 44px toggle; the target is the toggle's full height. */
+.rn-seg-button::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+.rn-seg-button[aria-pressed='true'] {
+  background: var(--rn-pressed);
+  color: var(--rn-ink);
+  box-shadow: var(--rn-seg-shadow);
+}
+
+.rn-button {
+  min-block-size: 44px;
+  padding-inline: 18px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 600 15px var(--rn-font);
+  white-space: nowrap;
+  background: var(--rn-fill-hi);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rn-button .rn-ic {
+  color: var(--rn-ink-2);
+}
+
+.rn-button-add .rn-ic {
+  color: var(--rn-accent-2);
+}
+
+.rn-button-icon {
+  inline-size: 44px;
+  padding: 0;
+}
+
+.rn-button-ink {
+  background: var(--rn-ink);
+  color: var(--rn-on-ink);
+  box-shadow: var(--rn-ink-shadow);
+}
+
+.rn-button-ink .rn-ic {
+  color: var(--rn-on-ink);
+}
+
+/* The sidebar: on the ground, sticky beside the page; its middle scrolls and fades at its foot. */
+.rn-side {
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100vh;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 14px 14px;
+}
+
+.rn-brand {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 6px;
+}
+
+.rn-mark {
+  inline-size: 38px;
+  block-size: 38px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--rn-line-2),
+    0 8px 18px -10px rgba(0, 0, 0, 0.8);
+}
+
+.rn-mark-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.rn-brand-name {
+  font: 700 16px/1.1 var(--rn-latin);
+  letter-spacing: -0.01em;
+}
+
+.rn-menu-anchor {
+  margin-inline-start: auto;
+}
+
+.rn-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  background: var(--rn-fill-hi);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink-2);
+  font-size: 15px;
+}
+
+.rn-search:focus-within {
+  outline: 2px solid var(--rn-focus);
+  outline-offset: 2px;
+}
+
+.rn-search-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--rn-ink);
+}
+
+.rn-search-input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rn-ink);
+  font: inherit;
+}
+
+.rn-search-input::placeholder {
+  color: var(--rn-ink-2);
+  opacity: 1;
+}
+
+.rn-page .rn-search-input:focus-visible {
+  outline: none;
+}
+
+.rn-kbd {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink-2);
+  font: 500 12.5px/1.5 var(--rn-font);
+  direction: ltr;
+  white-space: nowrap;
+}
+
+.rn-side-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-inline: -6px;
+  padding-inline: 6px;
+  padding-block: 2px 44px;
+  -webkit-mask-image: linear-gradient(to bottom, #000000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to bottom, #000000 calc(100% - 44px), transparent);
+}
+
+.rn-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rn-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 30px;
+  margin-block-end: 2px;
+  padding-inline: 11px 4px;
+}
+
+.rn-group-head h2 {
+  margin: 0;
+  font: 600 14px var(--rn-font);
+  color: var(--rn-ink-2);
+}
+
+/* A group's button (manage the tags, a new folder): drawn at 30px, a 44px target. */
+.rn-head-button {
+  position: relative;
+  inline-size: 30px;
+  block-size: 30px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--rn-ink-3);
+  cursor: pointer;
+}
+
+.rn-head-button::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+.rn-head-button:hover,
+.rn-head-button[aria-expanded='true'] {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-side-note {
+  margin: 0;
+  padding: 4px 11px;
+  font-size: 14px;
+  color: var(--rn-ink-3);
+}
+
+.rn-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 11px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rn-ink-2);
+  font: inherit;
+  font-size: 15.5px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rn-nav .rn-ic {
+  color: var(--rn-ink-3);
+}
+
+.rn-nav:hover {
+  background: var(--rn-fill);
+}
+
+.rn-nav[aria-pressed='true'] {
+  background: var(--rn-current);
+  color: var(--rn-accent-2);
+  font-weight: 500;
+  box-shadow: var(--rn-rim);
+}
+
+.rn-nav[aria-pressed='true'] .rn-ic {
+  color: var(--rn-accent);
+}
+
+.rn-nav-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rn-nav-count {
+  flex: none;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--rn-ink-2);
+}
+
+.rn-nav[aria-pressed='true'] .rn-nav-count {
+  color: var(--rn-accent-2);
+}
+
+.rn-nav-sub {
+  font-size: 14.5px;
+}
+
+.rn-depth-2 {
+  padding-inline-start: 41px;
+}
+
+.rn-depth-3 {
+  padding-inline-start: 57px;
+}
+
+.rn-depth-4 {
+  padding-inline-start: 73px;
+}
+
+/* Round 18: the late count is a vermilion tint with a ring, not a fill. */
+.rn-late {
+  flex: none;
+  block-size: 24px;
+  padding-inline: 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rn-late-text);
+  background: var(--rn-late-fill);
+  box-shadow: inset 0 0 0 1px var(--rn-late-ring);
+  white-space: nowrap;
+}
+
+/* The tags: pills with a dot of their tone; in the sidebar each sits in a 44px target. */
+.rn-tag {
+  --rn-t: var(--rn-tone-sky);
+  block-size: 30px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--rn-ink);
+  background: var(--rn-field);
+  border: 1px solid var(--rn-line-2);
+}
+
+.rn-tag::before {
+  content: '';
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--rn-t);
+}
+
+.rn-tag-more,
+.rn-tag-none {
+  gap: 6px;
+  color: var(--rn-ink-2);
+}
+
+.rn-tag-more::before,
+.rn-tag-none::before {
+  display: none;
+}
+
+.rn-tag-inherited {
+  background: transparent;
+  border-style: dashed;
+}
+
+.rn-tag-count {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--rn-ink-3);
+}
+
+.rn-tone-rose {
+  --rn-t: var(--rn-tone-rose);
+}
+
+.rn-tone-lilac {
+  --rn-t: var(--rn-tone-lilac);
+}
+
+.rn-tone-mint {
+  --rn-t: var(--rn-tone-mint);
+}
+
+.rn-tone-butter {
+  --rn-t: var(--rn-tone-butter);
+}
+
+.rn-tone-orchid {
+  --rn-t: var(--rn-tone-orchid);
+}
+
+.rn-tone-peach {
+  --rn-t: var(--rn-tone-peach);
+}
+
+.rn-tone-leaf {
+  --rn-t: var(--rn-tone-leaf);
+}
+
+.rn-tone-sky {
+  --rn-t: var(--rn-tone-sky);
+}
+
+.rn-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  padding-inline: 8px;
+}
+
+.rn-tag-button {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rn-tag-button:hover .rn-tag {
+  background: var(--rn-fill-hi);
+}
+
+.rn-tag-button[aria-pressed='true'] .rn-tag {
+  color: var(--rn-on-ink);
+  background: var(--rn-ink);
+  border-color: transparent;
+}
+
+.rn-tag-button[aria-pressed='true'] .rn-tag-count {
+  color: color-mix(in srgb, var(--rn-on-ink) 72%, transparent);
+}
+
+/* The foot: the sync line with "Sync now", and the Gist line. */
+.rn-side-foot {
+  flex: none;
+  margin-block-start: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 6px;
+  padding-inline: 8px 12px;
+  border-radius: 18px;
+  background: var(--rn-fill);
+  box-shadow: var(--rn-rim);
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--rn-ink-2);
+}
+
+.rn-sync {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-block-size: 44px;
+}
+
+.rn-sync-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rn-sync-budget {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--rn-ink-3);
+}
+
+.rn-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--rn-good);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rn-good) 18%, transparent);
+}
+
+.rn-dot-busy {
+  background: var(--rn-ink-3);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rn-ink-3) 18%, transparent);
+}
+
+.rn-dot-failed {
+  background: var(--rn-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rn-accent) 18%, transparent);
+}
+
+.rn-gist {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 36px;
+  margin: 0;
+  padding-inline-start: 2px;
+}
+
+/* The brand row's menu (S16): two rows of choices, the settings and the way back. */
+.rn-menu {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(100% + 10px);
+  inset-inline: 0;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--rn-overlay);
+  border: 1px solid var(--rn-line-2);
+  box-shadow: var(--rn-menu-shadow);
+}
+
+.rn-menu-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  font-size: 13.5px;
+  color: var(--rn-ink-3);
+}
+
+.rn-menu-row > span:first-child {
+  padding-inline: 4px;
+}
+
+.rn-menu-seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--rn-menu-seg);
+  box-shadow: inset 0 0 0 1px var(--rn-line);
+}
+
+.rn-menu-seg button {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 38px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink-2);
+  font: 500 14px var(--rn-font);
+  cursor: pointer;
+}
+
+/* The 38px choices take a 44px target. */
+.rn-menu-seg button::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+.rn-menu-seg button[aria-checked='true'] {
+  color: var(--rn-ink);
+  font-weight: 600;
+  background: var(--rn-raised-hi);
+  box-shadow: var(--rn-seg-shadow);
+}
+
+.rn-menu-seg button[lang='en'] {
+  font-family: var(--rn-latin);
+}
+
+.rn-menu-sep {
+  block-size: 1px;
+  margin: 6px 10px;
+  background: var(--rn-line-2);
+}
+
+.rn-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rn-ink);
+  font: 600 15px var(--rn-font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rn-menu-item .rn-ic {
+  color: var(--rn-ink-2);
+}
+
+.rn-menu-item:hover {
+  background: var(--rn-fill-hi);
+}
+
+.rn-menu-item small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--rn-ink-3);
+}
+
+.rn-menu-back {
+  min-block-size: 60px;
+  background: var(--rn-fill);
+}
+
+.rn-menu-back .rn-ic {
+  color: var(--rn-accent-2);
+}
+
+.rn-page .rn-menu-item:focus-visible,
+.rn-page .rn-menu-seg button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The content panel: level 2, inset from the window, the sheet's room kept when it is open. */
+.rn-main {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: calc(100vh - 20px);
+  display: flex;
+  flex-direction: column;
+  margin: 10px;
+  margin-inline-start: 0;
+  border-radius: 26px;
+  overflow: clip;
+  background: linear-gradient(180deg, var(--rn-panel-top), var(--rn-panel) 380px);
+  box-shadow: var(--rn-main-shadow);
+}
+
+@media (min-width: 1100px) {
+  .rn-app-sheet .rn-main {
+    padding-inline-end: 484px;
+  }
+}
+
+/* The head: the title, which wraps before the numbers squeeze (round 19), and three numbers. */
+.rn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 28px;
+  padding: 36px 32px 0;
+}
+
+.rn-head h1 {
+  flex: 1 1 0;
+  margin: 0 0 6px;
+  font: 700 56px/1 var(--rn-font);
+  letter-spacing: -0.042em;
+}
+
+.rn-head-compact {
+  padding-block-end: 18px;
+}
+
+.rn-head-compact h1 {
+  font-size: 46px;
+}
+
+.rn-kpis {
+  flex: none;
+  display: grid;
+  grid-template-columns: 224px 200px 268px;
+  gap: 12px;
+}
+
+.rn-kpi {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas: 'n v' 'l l';
+  justify-content: space-between;
+  align-items: end;
+  gap: 8px 18px;
+  min-inline-size: 0;
+  padding: 16px 18px 14px;
+  border-radius: 20px;
+  background: var(--rn-kpi-bg);
+  box-shadow: var(--rn-kpi-shadow);
+}
+
+.rn-kpi > b {
+  grid-area: n;
+  font: 500 36px/1 var(--rn-latin);
+  letter-spacing: -0.025em;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+.rn-kpi-viz {
+  grid-area: v;
+  block-size: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.rn-kpi-label {
+  grid-area: l;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  color: var(--rn-ink-2);
+  white-space: nowrap;
+}
+
+.rn-kpi-week {
+  block-size: 24px;
+  padding-inline: 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-style: normal;
+  font-size: 13.5px;
+  color: var(--rn-ink);
+  background: var(--rn-fill-hi);
+}
+
+/* Drawn at 40px, in a 44px target. */
+.rn-kpi-go {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 40px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--rn-fill-hi);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink);
+  font: 500 14px var(--rn-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rn-kpi-go::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.rn-spark {
+  display: block;
+  inline-size: 72px;
+  block-size: 36px;
+}
+
+html[dir='rtl'] .rn-spark {
+  transform: scaleX(-1);
+}
+
+.rn-spark rect {
+  fill: color-mix(in srgb, var(--rn-ink-3) 62%, transparent);
+}
+
+.rn-spark .rn-spark-on {
+  fill: var(--rn-accent);
+}
+
+.rn-ring {
+  display: block;
+  inline-size: 52px;
+  block-size: 52px;
+}
+
+.rn-ring circle {
+  fill: none;
+  stroke-width: 4.5;
+}
+
+.rn-ring .rn-ring-track {
+  stroke: var(--rn-track);
+}
+
+.rn-ring .rn-ring-on {
+  stroke: var(--rn-accent);
+  stroke-linecap: round;
+}
+
+.rn-ring text {
+  font: 600 11.5px var(--rn-latin);
+  letter-spacing: -0.02em;
+  fill: var(--rn-ink);
+}
+
+/* The filter bar, its panel of today's filters, and the dialog to save a repository. */
+.rn-bar-area {
+  padding: 30px 32px 26px;
+}
+
+.rn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.rn-bar-gap {
+  flex: 1;
+}
+
+.rn-sort {
+  padding-inline-end: 0;
+  cursor: default;
+}
+
+/* Beside the details the sort keeps its order's name; its own name stays for assistive tech. */
+.rn-bar-compact .rn-sort-text {
+  display: none;
+}
+
+.rn-sort-label {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.rn-sort-reverse {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink-3);
+  cursor: pointer;
+}
+
+.rn-sort-reverse svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.rn-sort-reverse[aria-pressed='true'] {
+  color: var(--rn-ink);
+  background: var(--rn-pressed);
+}
+
+.rn-filters-panel {
+  --rn-bridge-bg: var(--rn-raised);
+  margin-block-start: 14px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: var(--rn-raised);
+  box-shadow:
+    var(--rn-rim),
+    0 0 0 1px var(--rn-line);
+}
+
+.rn-filters-panel[hidden] {
+  display: none;
+}
+
+.rn-dialog {
+  --rn-bridge-bg: var(--rn-overlay);
+  inline-size: min(520px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--rn-line-2);
+  border-radius: 24px;
+  background: var(--rn-overlay);
+  color: var(--rn-ink);
+  box-shadow: var(--rn-menu-shadow);
+}
+
+.rn-dialog::backdrop {
+  background: var(--rn-backdrop);
+}
+
+.rn-dialog-body {
+  padding-block: 22px 20px;
+}
+
+.rn-dialog-close {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+}
+
+/* The bridge: today's parts inside the new look, on its colours and type, never the highlight. */
+.rn-bridge {
+  --ro-bg: var(--rn-bridge-bg, var(--rn-panel));
+  --ro-card: var(--rn-raised);
+  --ro-ink: var(--rn-ink);
+  --ro-ink2: var(--rn-ink-2);
+  --ro-ink3: var(--rn-ink-3);
+  --ro-frame: var(--rn-ink-3);
+  --ro-line: var(--rn-line-2);
+  --ro-soft: var(--rn-raised-hi);
+  --ro-card-border: var(--rn-line-2);
+  --ro-inv-bg: var(--rn-ink);
+  --ro-inv-ink: var(--rn-on-ink);
+  --font-display: var(--rn-font);
+  --font-sans: var(--rn-font);
+  --font-mono: var(--rn-latin);
+  color: var(--rn-ink);
+}
+
+.rn-side-bridge {
+  --rn-bridge-bg: var(--rn-ground);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rn-main-bridge {
+  padding-inline: 32px;
+}
+
+.rn-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block-start: 24px;
+}
+
+.rn-banners:empty {
+  display: none;
+}
+
+.rn-special-head {
+  padding-block-start: 36px;
+}
+
+/* Today's bulk parts: only while they show something (selecting, a bar, an outcome). */
+.rn-bulk {
+  display: flex;
+  flex-direction: column;
+}
+
+.rn-bulk:has(label, button, a) {
+  padding-block-end: 18px;
+}
+
+.rn-main > section:not([class*='rn-']) {
+  --rn-bridge-bg: var(--rn-panel);
+  --ro-bg: var(--rn-panel);
+  --ro-ink: var(--rn-ink);
+  --ro-ink2: var(--rn-ink-2);
+  --ro-ink3: var(--rn-ink-3);
+  --ro-frame: var(--rn-ink-3);
+  --ro-line: var(--rn-line-2);
+  --font-display: var(--rn-font);
+  --font-sans: var(--rn-font);
+  color: var(--rn-ink);
+  padding-inline: 32px;
+}
+
+/* A narrow window: the sidebar goes above the panel and scrolls with the page. */
+@media (max-width: 860px) {
+  .rn-app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rn-app::after {
+    inset-inline-start: 10px;
+  }
+
+  .rn-side {
+    position: static;
+    block-size: auto;
+  }
+
+  .rn-side-scroll {
+    overflow: visible;
+    padding-block-end: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .rn-main {
+    margin-inline-start: 10px;
+  }
+}

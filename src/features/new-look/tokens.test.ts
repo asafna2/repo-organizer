@@ -113,12 +113,20 @@ describe.each(['light', 'dark'] as const)('the %s theme of the new look', (theme
     },
   );
 
-  it('keeps the text of the ink button and of the vermilion fills readable', () => {
+  it('keeps the text of the ink button readable', () => {
     expect(ratioOf(tokens.onInk, tokens.ink)).toBeGreaterThanOrEqual(AA);
-    expect(ratioOf(tokens.accentInk, tokens.accentFill)).toBeGreaterThanOrEqual(AA);
     // The vermilion itself carries icons only, like the brand mark (3:1).
     expect(ratioOf(tokens.accentInk, tokens.accent)).toBeGreaterThanOrEqual(NON_TEXT);
   });
+
+  // Round 18: the late count of the follow-up row is a tint on the sidebar's ground or row.
+  it.each(named([['ground'], ['current', 'ground']]))(
+    'keeps the late count on its tint over %s at 4.5:1 or more',
+    (_name, layers) => {
+      const tint = composite(tokens.lateFill, painted(tokens, layers));
+      expect(ratioOf(tokens.lateText, tint)).toBeGreaterThanOrEqual(AA);
+    },
+  );
 
   it.each(STICKER_TONES)('shows the %s tag dot at 3:1 or more where tags sit', (tone) => {
     TAG_FIELDS.forEach((layers) => {
