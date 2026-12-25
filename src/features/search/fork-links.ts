@@ -43,8 +43,11 @@ function preferred(kept: Repo, other: Repo): Repo {
   return other.id < kept.id ? other : kept;
 }
 
-/** The repository of each wanted name in lower case, by that name. */
-function reposByName(
+/**
+ * The repository of each wanted name in lower case, by that name; the background's own lookup of
+ * an original on github.com shares it (inject/original-tags.ts).
+ */
+export function reposByName(
   repos: readonly Repo[],
   wanted: ReadonlySet<string>,
 ): ReadonlyMap<string, Repo> {

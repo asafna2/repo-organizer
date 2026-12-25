@@ -55,7 +55,12 @@ function PanelBody({ fullName, detail, panel, onChanged }: BodyProps): ReactElem
   };
   return (
     <>
-      <RepoPageTags fullName={fullName} tags={detail.tags} onDetail={changed} />
+      <RepoPageTags
+        fullName={fullName}
+        tags={detail.tags}
+        inherited={detail.inherited}
+        onDetail={changed}
+      />
       <RepoPageNote fullName={fullName} note={detail.note} onDetail={changed} />
       {panel.state.phase === 'open' ? (
         <RepoPageLinks

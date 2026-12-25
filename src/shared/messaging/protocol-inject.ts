@@ -5,7 +5,8 @@
 // answers carry only what the injected UI shows: link counts but never link URLs or titles on
 // list pages (T7.15), a note preview there, the full note only for the repository of the page.
 // D60: the library state of that repository carries the start of its note and the host and
-// title of its first three links, never a link's URL.
+// title of its first three links, never a link's URL. D63: an own fork's answers carry its
+// original's tags with the original's name, and the original's page the name of the fork.
 import { z } from 'zod';
 import {
   USER_DATA_LIMITS,
@@ -70,6 +71,19 @@ export const tagChipSchema = z.strictObject({
 });
 export type TagChip = z.output<typeof tagChipSchema>;
 
+/**
+ * D63: the tags an own fork shows from its original, after its own, and the original's
+ * `owner/name` that their title names; never empty, and absent with the setting `forkTags` off.
+ */
+function inheritedTagsOf(max: number) {
+  return z.strictObject({
+    from: fullNameSchema,
+    tags: z.array(tagChipSchema).min(1).max(max).readonly(),
+  });
+}
+export const inheritedTagsSchema = inheritedTagsOf(TAGS_PER_REPO_MAX);
+export type InheritedTags = z.output<typeof inheritedTagsSchema>;
+
 const sourcesSchema = z.strictObject({
   starred: z.boolean(),
   owned: z.boolean(),
@@ -89,6 +103,8 @@ export const annotationSummarySchema = z.strictObject({
   dueAt: isoDateTimeSchema.nullable(),
   /** T7.15: how many links, never which. */
   linkCount: z.number().int().min(0).max(USER_DATA_LIMITS.linksPerOwner),
+  /** D63: an own fork's tags from its original. */
+  inherited: inheritedTagsSchema.optional(),
 });
 export type AnnotationSummary = z.output<typeof annotationSummarySchema>;
 
@@ -105,6 +121,13 @@ export const forkViewSchema = z.strictObject({
   behindBy: z.number().int().min(0).max(FORK_COUNT_MAX),
 });
 export type ForkView = z.output<typeof forkViewSchema>;
+
+/**
+ * The viewer's fork of the page's repository; D63: with its `owner/name`, for the link to it, only
+ * within the tab's budget of names (R5-M1).
+ */
+export const upstreamForkSchema = forkViewSchema.extend({ fullName: fullNameSchema.optional() });
+export type UpstreamFork = z.output<typeof upstreamForkSchema>;
 
 /**
  * D59, security review R5-M1: the closed head draws at most this many folders and tags, and the
@@ -158,18 +181,25 @@ export type SummaryLink = z.output<typeof summaryLinkSchema>;
  * card draw: the start of the note, whether it goes on, the first links (never a URL) and how many
  * links there are; never the rest of the note or the other links.
  */
-export const librarySummarySchema = z.strictObject({
-  items: z.array(summaryItemSchema).max(SUMMARY_ITEMS_MAX).readonly(),
-  moreCount: z.number().int().min(0).max(SUMMARY_MORE_MAX),
-  /** The first characters of the live note, without the white space around it; null without. */
-  noteStart: z.string().min(1).max(SUMMARY_NOTE_MAX).nullable(),
-  /** The note goes on past `noteStart`. */
-  noteCut: z.boolean(),
-  /** The first live links, in the order of `links/listByOwner`. */
-  links: z.array(summaryLinkSchema).max(SUMMARY_LINKS_MAX).readonly(),
-  /** How many live links the repository has. */
-  linkCount: z.number().int().min(0).max(USER_DATA_LIMITS.linksPerOwner),
-});
+export const librarySummarySchema = z
+  .strictObject({
+    items: z.array(summaryItemSchema).max(SUMMARY_ITEMS_MAX).readonly(),
+    moreCount: z.number().int().min(0).max(SUMMARY_MORE_MAX),
+    /** The first characters of the live note, without the white space around it; null without. */
+    noteStart: z.string().min(1).max(SUMMARY_NOTE_MAX).nullable(),
+    /** The note goes on past `noteStart`. */
+    noteCut: z.boolean(),
+    /** The first live links, in the order of `links/listByOwner`. */
+    links: z.array(summaryLinkSchema).max(SUMMARY_LINKS_MAX).readonly(),
+    /** How many live links the repository has. */
+    linkCount: z.number().int().min(0).max(USER_DATA_LIMITS.linksPerOwner),
+    /** D63: an own fork's tags from its original that the head draws after its own items. */
+    inherited: inheritedTagsOf(SUMMARY_ITEMS_MAX).optional(),
+  })
+  // D63, R5-M1: the original's tags take only the places the fork's own items leave.
+  .refine(
+    (summary) => summary.items.length + (summary.inherited?.tags.length ?? 0) <= SUMMARY_ITEMS_MAX,
+  );
 export type LibrarySummary = z.output<typeof librarySummarySchema>;
 
 /**
@@ -183,8 +213,8 @@ export const libraryStateSchema = z.strictObject({
   inLibrary: z.boolean(),
   /** The repository is the viewer's own fork: how it stands. */
   fork: forkViewSchema.nullable(),
-  /** The viewer has a fork of this repository: how that fork stands. */
-  upstreamFork: forkViewSchema.nullable(),
+  /** The viewer has a fork of this repository: how that fork stands (D63: and its name). */
+  upstreamFork: upstreamForkSchema.nullable(),
   summary: librarySummarySchema.nullable(),
 });
 export type LibraryState = z.output<typeof libraryStateSchema>;

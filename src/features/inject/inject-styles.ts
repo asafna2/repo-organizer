@@ -13,6 +13,8 @@
 // today, and (D59) the active chip of a repository in the library; highlight-scope.test.ts holds
 // this file to them. The panel and the Show button of a repository page sit in `ro-page`, the
 // width of GitHub's content (1280px at most, 16px at the sides, 32px from a width of 1012px).
+// D63 (GitHub.dc.html): an own fork's tags from its original are dashed, and the link to the
+// viewer's fork on its original's page is ink, bold and underlined, never the highlight.
 import { HIGHLIGHT, STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
 
 /** The attribute on a piece's frame that picks the palette. */
@@ -156,6 +158,8 @@ const PIECES = `
   border: 1px solid rgba(14, 14, 14, 0.45); border-radius: 2px; color: ${STICKER_INK};
   font-size: 11.5px; font-weight: 500; white-space: nowrap;
 }
+.ro-tag[data-origin='original'] { border-style: dashed; }
+.ro-from-original { margin: 0; }
 .ro-due {
   display: inline-flex; align-items: center; gap: 4px; block-size: 18px; padding-inline: 6px;
   border: 1px solid var(--ro-line); border-radius: 2px; font-size: 11.5px; font-weight: 700;
@@ -170,6 +174,10 @@ const PIECES = `
   border: 1px solid var(--ro-hl-ink); border-radius: 2px; background: var(--ro-hl);
   color: var(--ro-hl-ink); font-weight: 700; vertical-align: middle;
 }
+.ro-state-link {
+  color: var(--ro-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px;
+}
+.ro-state-link:focus-visible { outline: 2px solid var(--ro-focus); outline-offset: -2px; }
 .ro-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--ro-muted); white-space: nowrap; }
 `;
 

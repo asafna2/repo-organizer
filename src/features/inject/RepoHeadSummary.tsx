@@ -5,12 +5,14 @@
 // head keeps its fixed height). Security review R5-M1: the answer carries only what is drawn, at
 // most SUMMARY_ITEMS_MAX folders and tags, folders first, and "+N" counts the rest without naming
 // them. D60 (2026-11-13): the head no longer says "Has a note"; the note has its own row under the
-// head (RepoNoteRow.tsx).
+// head (RepoNoteRow.tsx). D63: an own fork's tags from its original come after its own items,
+// dashed, in the places those leave (library-state.ts), and "+N" counts the rest too.
 import type { ReactElement } from 'react';
 import { tagTone } from '@/features/tags/TagBadge';
 import { useT } from '@/shared/i18n/use-t';
 import type { LibrarySummary, SummaryItem } from '@/shared/messaging/protocol-inject';
 import { FolderIcon } from '@/shared/ui/icons';
+import { OriginalTagChips } from './OriginalTagChips';
 import { MoreCount } from './SummaryParts';
 
 /**
@@ -47,6 +49,9 @@ export function RepoHeadSummary({ summary }: { readonly summary: LibrarySummary 
         {summary.items.map((item) => (
           <ItemView key={`${item.kind}:${item.id}`} item={item} />
         ))}
+        {summary.inherited === undefined ? null : (
+          <OriginalTagChips inherited={summary.inherited} />
+        )}
       </span>
       {summary.moreCount === 0 ? null : (
         <MoreCount count={summary.moreCount} labelKey="inject.summary.moreLabel" />

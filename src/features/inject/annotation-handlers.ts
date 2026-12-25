@@ -5,9 +5,11 @@
 // like every other write; the content script never touches IndexedDB itself (PRD 3.1). Security
 // review M1: badge summaries serve the viewer's own stars and repositories tabs only (LOW-3);
 // M3: a github.com page cannot clear a note (the panel opens the dashboard for that); L4: a
-// github.com page opens only the dashboard routes of content-routes.ts.
+// github.com page opens only the dashboard routes of content-routes.ts. D63: the setting
+// `forkTags` is read per request, so a change in the settings reaches the next answer.
 import { storedProfileLogin } from '@/features/corpus/sync-account';
 import { createNoteVersionStore } from '@/features/notes/note-versions';
+import { createSettingsStore } from '@/features/settings/settings-store';
 import { createRepoTagStore } from '@/features/tags/repo-tag-store';
 import { createTagStore, type TagStore } from '@/features/tags/tag-store';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
@@ -42,12 +44,18 @@ export interface AnnotationHandlerDeps {
   readonly viewerLogin?: () => Promise<string | null>;
   /** R5-M1: the bucket of the library states that carry names; a fresh one by default. */
   readonly names?: ContentBudget;
+  /** D63: whether own forks show their original's tags; the stored setting by default. */
+  readonly forkTags?: () => Promise<boolean>;
 }
 
 type Defs = MessageDefinitions;
 type Answer<T extends keyof Defs> = Promise<Result<HandlerDataOf<Defs, T>, MessageKey>>;
 
 const DEFAULT_TAG_RESULTS = 10;
+
+async function storedForkTags(): Promise<boolean> {
+  return (await createSettingsStore().load()).forkTags;
+}
 
 function chip(tag: Tag) {
   return { id: tag.id, name: tag.name, color: tag.color };
@@ -85,9 +93,14 @@ function mayName(names: ContentBudget, { sender }: HandlerContext, fullName: str
   );
 }
 
+interface UpdateDeps {
+  readonly db: RepoOrganizerDb;
+  readonly storeDeps: UserStoreDeps;
+  readonly forkTags: () => Promise<boolean>;
+}
+
 async function updateAnnotation(
-  db: RepoOrganizerDb,
-  storeDeps: UserStoreDeps,
+  { db, storeDeps, forkTags }: UpdateDeps,
   change: PayloadOf<Defs, 'annotations/update'>,
   context: HandlerContext,
 ): Answer<'annotations/update'> {
@@ -116,7 +129,7 @@ async function updateAnnotation(
       return err(saved.error.messageKey);
     }
   }
-  const annotation = await loadDetail(db, change.fullName);
+  const annotation = await loadDetail(db, change.fullName, { forkTags: await forkTags() });
   return annotation === null ? err('errors.inject.notInLibrary') : ok({ annotation });
 }
 
@@ -147,21 +160,28 @@ export function createAnnotationHandlers(
   const open = deps.openDashboard ?? openDashboard;
   const viewerLogin = deps.viewerLogin ?? storedProfileLogin;
   const names = deps.names ?? createContentBudget();
+  const forkTags = deps.forkTags ?? storedForkTags;
   return {
     'annotations/byFullNames': async ({ fullNames }, { sender }) =>
       mayReadSummaries(sender, await viewerLogin())
-        ? ok({ items: await loadSummaries(db, fullNames) })
+        ? ok({ items: await loadSummaries(db, fullNames, { forkTags: await forkTags() }) })
         : err('errors.inject.otherPage'),
     'annotations/get': async ({ fullName }, context) =>
       isSenderRepoPage(context.sender, fullName)
-        ? ok({ annotation: await loadDetail(db, fullName) })
+        ? ok({ annotation: await loadDetail(db, fullName, { forkTags: await forkTags() }) })
         : err('errors.inject.otherPage'),
     // Round 3, D56: membership and fork status for the closed panel, for the page's own repo.
     'annotations/state': async ({ fullName }, context) =>
       isSenderRepoPage(context.sender, fullName)
-        ? ok(await loadLibraryState(db, fullName, () => mayName(names, context, fullName)))
+        ? ok(
+            await loadLibraryState(db, fullName, {
+              mayName: () => mayName(names, context, fullName),
+              forkTags: await forkTags(),
+            }),
+          )
         : err('errors.inject.otherPage'),
-    'annotations/update': (change, context) => updateAnnotation(db, storeDeps, change, context),
+    'annotations/update': (change, context) =>
+      updateAnnotation({ db, storeDeps, forkTags }, change, context),
     'tags/search': async ({ query, limit }) => {
       const tags = createTagStore(db, storeDeps);
       const found = await searchTags(tags, query, limit ?? DEFAULT_TAG_RESULTS);

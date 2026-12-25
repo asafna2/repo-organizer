@@ -12,11 +12,16 @@
 // it goes on, the first three live links in the order of links/listByOwner by id, host and title
 // (security review M1: never the URL, its path or query), and how many live links there are. The
 // whole note and every link still wait for "Show details" (annotations/get, links/listByOwner).
+// D63 (the user's request of 2026-12-25): with the setting `forkTags` on, an own fork's summary
+// also carries its original's tags (original-tags.ts) in the places its own folders and tags
+// leave, "+N" counting the rest. The original's page names the viewer's fork, for the link to
+// it, in the same budget: `mayName` is asked once per state, for a repository in the library or
+// with a fork of the viewer, and its answer serves the summary and the fork's name alike.
 import { linkHost, sentLinkTitle } from '@/features/links/link-schema';
 import { listByOwner } from '@/features/links/link-store';
 import type { RepoOrganizerDb } from '@/shared/db/db';
 import type { Folder, ForkStatus, Link, Note, Repo } from '@/shared/db/types';
-import { USER_DATA_LIMITS } from '@/shared/db/user-schema';
+import { USER_DATA_LIMITS, fullNameSchema } from '@/shared/db/user-schema';
 import {
   SUMMARY_ITEMS_MAX,
   SUMMARY_LINKS_MAX,
@@ -28,10 +33,14 @@ import {
   type LibrarySummary,
   type SummaryItem,
   type SummaryLink,
+  type TagChip,
+  type UpstreamFork,
 } from '@/shared/messaging/protocol-inject';
 import { isLive } from '@/shared/sync-meta/sync-meta';
 import { textStart } from '@/shared/text/text-start';
-import { findLibraryEntries, tagsByRepo } from './annotations';
+import { findLibraryEntries, type LibraryEntry } from './annotations';
+import { inheritedTagsOf } from './original-tags';
+import { tagsByRepo } from './tag-chips';
 
 function isOwnFork(row: Repo | null | undefined): row is Repo {
   return (
@@ -45,12 +54,32 @@ function viewOf(status: ForkStatus | undefined): ForkView | null {
     : { state: status.state, aheadBy: status.aheadBy, behindBy: status.behindBy };
 }
 
-/** The viewer's own fork of `fullName` with a compared status, if any. */
-async function upstreamForkOf(db: RepoOrganizerDb, fullName: string): Promise<ForkView | null> {
+interface UpstreamOf {
+  readonly view: ForkView;
+  /** The fork's `owner/name`, or null when the answer could not carry it. */
+  readonly fullName: string | null;
+}
+
+/** The viewer's own fork of `fullName` with a compared status, if any, and its name. */
+async function upstreamForkOf(db: RepoOrganizerDb, fullName: string): Promise<UpstreamOf | null> {
   const statuses = await db.forkStatus.where('parentKey').equals(fullName.toLowerCase()).toArray();
   const rows = await db.repos.bulkGet(statuses.map((status) => status.repoId));
-  const own = statuses.find((status, index) => isOwnFork(rows[index]) && status.state !== null);
-  return viewOf(own);
+  const index = statuses.findIndex((status, at) => isOwnFork(rows[at]) && status.state !== null);
+  const view = viewOf(statuses[index]);
+  const name = rows[index]?.fullName ?? '';
+  return view === null
+    ? null
+    : { view, fullName: fullNameSchema.safeParse(name).success ? name : null };
+}
+
+/** D63: the fork's name joins how it stands only when the state may name repositories. */
+function upstreamForkView(upstream: UpstreamOf | null, named: boolean): UpstreamFork | null {
+  if (upstream === null) {
+    return null;
+  }
+  return named && upstream.fullName !== null
+    ? { ...upstream.view, fullName: upstream.fullName }
+    : upstream.view;
 }
 
 /** The live folders that hold repository `repoId` through a live membership, by name. */
@@ -93,8 +122,26 @@ async function linksOf(db: RepoOrganizerDb, repoId: number): Promise<LinkParts> 
   };
 }
 
-/** D59, D60, R5-M1: what the head and the note row of repository `repoId` draw, nothing more. */
-async function summaryOf(db: RepoOrganizerDb, repoId: number): Promise<LibrarySummary> {
+/** D63: an own fork's tags from its original, with the setting on; none otherwise. */
+async function originalTagsOf(
+  db: RepoOrganizerDb,
+  entry: LibraryEntry,
+  own: ReadonlyMap<number, readonly TagChip[]>,
+  forkTags: boolean,
+) {
+  return forkTags ? (await inheritedTagsOf(db, [entry], own)).get(entry.repoId) : undefined;
+}
+
+/**
+ * D59, D60, R5-M1: what the head and the note row of the repository of `entry` draw, nothing
+ * more; D63: the original's tags in the places the own folders and tags leave.
+ */
+async function summaryOf(
+  db: RepoOrganizerDb,
+  entry: LibraryEntry,
+  forkTags: boolean,
+): Promise<LibrarySummary> {
+  const { repoId } = entry;
   const [folders, tags, note, links] = await Promise.all([
     foldersOf(db, repoId),
     tagsByRepo(db, [repoId]),
@@ -102,12 +149,18 @@ async function summaryOf(db: RepoOrganizerDb, repoId: number): Promise<LibrarySu
     linksOf(db, repoId),
   ]);
   const tagItems = (tags.get(repoId) ?? []).map((tag): SummaryItem => ({ kind: 'tag', ...tag }));
-  const items = [...folders, ...tagItems];
+  const items = [...folders, ...tagItems].slice(0, SUMMARY_ITEMS_MAX);
+  const inherited = await originalTagsOf(db, entry, tags, forkTags);
+  const drawn = inherited?.tags.slice(0, SUMMARY_ITEMS_MAX - items.length) ?? [];
+  const total = folders.length + tagItems.length + (inherited?.tags.length ?? 0);
   return {
-    items: items.slice(0, SUMMARY_ITEMS_MAX),
-    moreCount: Math.min(Math.max(items.length - SUMMARY_ITEMS_MAX, 0), SUMMARY_MORE_MAX),
+    items,
+    moreCount: Math.min(total - items.length - drawn.length, SUMMARY_MORE_MAX),
     ...noteOf(note),
     ...links,
+    ...(inherited === undefined || drawn.length === 0
+      ? {}
+      : { inherited: { from: inherited.from, tags: drawn } }),
   };
 }
 
@@ -126,23 +179,33 @@ function stateTables(db: RepoOrganizerDb) {
   ];
 }
 
+export interface LibraryStateOptions {
+  /** R5-M1: whether the tab may learn names now; it spends the tab's budget. */
+  readonly mayName?: () => boolean;
+  /** D63: own forks show their original's tags (settings.v1 `forkTags`); off when left out. */
+  readonly forkTags?: boolean;
+}
+
 /**
  * The library state of the repository `fullName` (see the file comment). `mayName` is asked only
- * for a repository in the library, so a tab spends its budget of names on those alone.
+ * for a repository in the library or with a fork of the viewer (D63), so a tab spends its budget
+ * of names on those alone.
  */
 export function loadLibraryState(
   db: RepoOrganizerDb,
   fullName: string,
-  mayName: () => boolean = () => true,
+  { mayName = () => true, forkTags = false }: LibraryStateOptions = {},
 ): Promise<LibraryState> {
   return db.transaction('r', stateTables(db), async () => {
     const [entry] = await findLibraryEntries(db, [fullName]);
     const ownFork = entry !== undefined && isOwnFork(entry.row);
+    const upstream = await upstreamForkOf(db, fullName);
+    const named = (entry !== undefined || upstream !== null) && mayName();
     return {
       inLibrary: entry !== undefined,
       fork: ownFork ? viewOf(await db.forkStatus.get(entry.repoId)) : null,
-      upstreamFork: await upstreamForkOf(db, fullName),
-      summary: entry !== undefined && mayName() ? await summaryOf(db, entry.repoId) : null,
+      upstreamFork: upstreamForkView(upstream, named),
+      summary: entry !== undefined && named ? await summaryOf(db, entry, forkTags) : null,
     };
   });
 }

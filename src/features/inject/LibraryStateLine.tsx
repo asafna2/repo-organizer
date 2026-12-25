@@ -5,7 +5,10 @@
 // in its place while it is empty, so the box of the piece is the same whatever it says (the head
 // and the bars have a fixed height, inject-styles.ts). A dot between the parts is drawn by CSS.
 // D59 (try-out 2026-11-12): "In your library" is a chip of the active state, ink on the highlight
-// with a check mark, so the panel says at a glance that the repository is already there.
+// with a check mark, so the panel says at a glance that the repository is already there. D63
+// (GitHub.dc.html): "You have a fork: ..." links to the fork, in the same tab, once the answer
+// names it (within the tab's budget of names); the address is built from that validated
+// `owner/name` alone, each part encoded.
 import type { ReactElement } from 'react';
 import { forkStatusText } from '@/features/forks/fork-text';
 import type { Translate } from '@/shared/i18n/translate';
@@ -18,6 +21,14 @@ interface Part {
   readonly text: string;
   /** D59: the chip of a repository in the library. */
   readonly active?: boolean;
+  /** D63: the address the part links to. */
+  readonly href?: string;
+}
+
+/** D63: the github.com address of a repository, from its validated `owner/name`. */
+function repoAddress(fullName: string): string {
+  const [owner = '', name = ''] = fullName.split('/');
+  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
 }
 
 function partsOf(t: Translate, state: LibraryState): readonly Part[] {
@@ -25,10 +36,16 @@ function partsOf(t: Translate, state: LibraryState): readonly Part[] {
     ? { text: t('inject.state.inLibrary'), active: true }
     : { text: t('inject.state.notInLibrary') };
   const fork = state.fork === null ? [] : [{ text: forkStatusText(t, state.fork) }];
+  const mine = state.upstreamFork;
   const upstream =
-    state.upstreamFork === null
+    mine === null
       ? []
-      : [{ text: t('inject.state.yourFork', { status: forkStatusText(t, state.upstreamFork) }) }];
+      : [
+          {
+            text: t('inject.state.yourFork', { status: forkStatusText(t, mine) }),
+            ...(mine.fullName === undefined ? {} : { href: repoAddress(mine.fullName) }),
+          },
+        ];
   return [membership, ...fork, ...upstream];
 }
 
@@ -42,7 +59,13 @@ function StateParts({ parts }: { readonly parts: readonly Part[] }): ReactElemen
           data-state={part.active === true ? 'active' : undefined}
         >
           {part.active === true ? <CheckIcon className="ro-icon" /> : null}
-          {part.text}
+          {part.href === undefined ? (
+            part.text
+          ) : (
+            <a className="ro-state-link" href={part.href}>
+              {part.text}
+            </a>
+          )}
         </span>
       ))}
     </span>

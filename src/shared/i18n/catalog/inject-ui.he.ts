@@ -19,7 +19,7 @@ export const injectUiHe: CatalogShape<typeof injectUiEn> = {
   'inject.owner.countOnly': 'בספרייה: {count}',
   'inject.state.inLibrary': 'שמור אצלך',
   'inject.state.notInLibrary': 'לא שמור אצלך',
-  'inject.state.yourFork': 'יש לכם fork: {status}',
+  'inject.state.yourFork': 'יש לך fork: {status}',
   'inject.badge.label': 'Repo Organizer: {name}',
   'inject.badge.untagged': 'עדיין בלי תגים',
   'inject.badge.note': 'הערה:',

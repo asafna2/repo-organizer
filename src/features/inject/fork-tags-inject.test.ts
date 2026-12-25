@@ -1,0 +1,233 @@
+// D63 (the user's request of 2026-12-25): on github.com an own fork shows its original's tags
+// after its own, as in the dashboard (fork-links.ts): the badges of the viewer's tabs and the
+// panel's details carry them with the original's name, the tags the fork has itself left out.
+// The closed head gets only those it draws, in the places its own folders and tags leave, and
+// "+N" counts the rest. One level only. The original's page names the viewer's fork, for its
+// link, within the tab's budget of names (security review R5-M1). With the setting `forkTags`
+// off, which the background reads per request, no answer carries the original's tags; the
+// fork's name stays.
+import { describe, expect, it } from 'vitest';
+import { createSettingsStore } from '@/features/settings/settings-store';
+import { createRepoTagStore } from '@/features/tags/repo-tag-store';
+import { createTagStore } from '@/features/tags/tag-store';
+import type { RepoOrganizerDb } from '@/shared/db/db';
+import type { ForkStatus } from '@/shared/db/types';
+import type { AnnotationDetail, AnnotationSummary } from '@/shared/messaging/protocol-inject';
+import { storedRepo } from '../../../tests/fixtures/corpus';
+import { folderFixture, folderItemFixture } from '../../../tests/fixtures/folders';
+import { setupTestDb } from '../../../tests/support/corpus-sync';
+import { ask, githubSender } from '../../../tests/support/inject';
+import { NOTHING_DRAWN, askState, stateRouter } from '../../../tests/support/library-state';
+import { testStoreDeps } from '../../../tests/support/user-data';
+
+const getDb = setupTestDb();
+
+const ORIGINAL = 'example-org/tool';
+const FORK = 'example-user/tool';
+const BEHIND = { state: 'behind', aheadBy: 0, behindBy: 12 } as const;
+const REPOS_TAB = '/example-user?tab=repositories';
+
+function statusOf(repoId: number, fullName: string, parent: string): ForkStatus {
+  return {
+    repoId,
+    fullName,
+    parentFullName: parent,
+    parentKey: parent.toLowerCase(),
+    ...BEHIND,
+    checkedAt: '2026-12-25T09:00:00.000Z',
+  };
+}
+
+/** Tags `names` on repository `repoId`, through the stores. */
+async function tag(db: RepoOrganizerDb, repoId: number, names: readonly string[]): Promise<void> {
+  const deps = testStoreDeps(db, `t${String(repoId)}`);
+  const tags = createTagStore(db, deps);
+  const repoTags = createRepoTagStore(db, deps);
+  await names.reduce(async (before, name) => {
+    await before;
+    const made = await tags.ensure(name);
+    await repoTags.add(repoId, made.success ? made.data.id : '');
+  }, Promise.resolve());
+}
+
+/**
+ * The original (30, starred) with drawing, react, ui and zeta, and the viewer's fork of it (31)
+ * with react and trials, behind by 12. GitHub spells the parent in another case.
+ */
+async function seedFork(db: RepoOrganizerDb): Promise<void> {
+  await db.repos.bulkPut([
+    storedRepo(30, { fullName: ORIGINAL, ownerLogin: 'example-org' }),
+    storedRepo(31, {
+      fullName: FORK,
+      isFork: true,
+      sources: { starred: false, owned: true },
+      starredAt: null,
+    }),
+  ]);
+  await db.forkStatus.put(statusOf(31, FORK, 'Example-Org/Tool'));
+  await tag(db, 30, ['drawing', 'react', 'ui', 'zeta']);
+  await tag(db, 31, ['react', 'trials']);
+}
+
+function chip(name: string) {
+  return { id: expect.any(String) as unknown, name, color: null };
+}
+
+const INHERITED = { from: ORIGINAL, tags: [chip('drawing'), chip('ui'), chip('zeta')] };
+
+async function badges(db: RepoOrganizerDb): Promise<readonly AnnotationSummary[]> {
+  const answer = await ask(stateRouter(db), githubSender(REPOS_TAB, 1), 'annotations/byFullNames', {
+    fullNames: [FORK, ORIGINAL],
+  });
+  return (answer as { data: { items: readonly AnnotationSummary[] } }).data.items;
+}
+
+/** The panel's details of `payload.fullName`, asked from its own page. */
+async function detailOf(
+  db: RepoOrganizerDb,
+  type: 'annotations/get' | 'annotations/update',
+  payload: { readonly fullName: string; readonly addTagId?: string | undefined },
+) {
+  const page = githubSender(`/${payload.fullName}`, 1);
+  const answer = await ask(stateRouter(db), page, type, payload);
+  return (answer as { data: { annotation: AnnotationDetail } }).data.annotation;
+}
+
+describe('the original tags of an own fork on github.com (D63)', () => {
+  it('gives the badges of the repositories tab the original tags after the fork own', async () => {
+    const db = getDb();
+    await seedFork(db);
+
+    const [fork, original] = await badges(db);
+
+    expect(fork?.tags).toEqual([chip('react'), chip('trials')]);
+    expect(fork?.inherited).toEqual(INHERITED);
+    expect(original?.fullName).toBe(ORIGINAL);
+    expect(original !== undefined && 'inherited' in original).toBe(false);
+  });
+
+  it('gives the panel details of the fork the original tags, and a tag added there is its own', async () => {
+    const db = getDb();
+    await seedFork(db);
+
+    const detail = await detailOf(db, 'annotations/get', { fullName: FORK });
+    expect(detail.inherited).toEqual(INHERITED);
+
+    const ui = detail.inherited?.tags.find((found) => found.name === 'ui');
+    const updated = await detailOf(db, 'annotations/update', { fullName: FORK, addTagId: ui?.id });
+    expect(updated.tags).toEqual([chip('react'), chip('trials'), chip('ui')]);
+    expect(updated.inherited).toEqual({ from: ORIGINAL, tags: [chip('drawing'), chip('zeta')] });
+  });
+
+  it('gives the head of the fork the original tags in the places its own items leave', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.folders.put(folderFixture('folder-m', { name: 'Mine' }));
+    await db.folderItems.put(folderItemFixture('folder-m', 31));
+
+    const answer = await askState(db, FORK);
+
+    expect(answer).toEqual({
+      success: true,
+      data: {
+        inLibrary: true,
+        fork: BEHIND,
+        upstreamFork: null,
+        summary: {
+          items: [
+            { kind: 'folder', id: 'folder-m', name: 'Mine' },
+            { kind: 'tag', ...chip('react') },
+            { kind: 'tag', ...chip('trials') },
+          ],
+          moreCount: 2,
+          ...NOTHING_DRAWN,
+          inherited: { from: ORIGINAL, tags: [chip('drawing')] },
+        },
+      },
+    });
+  });
+
+  it('names the fork on the original page, within the budget of names', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.repos.bulkPut(
+      Array.from({ length: 5 }, (_, index) =>
+        storedRepo(20 + index, { fullName: `example-org/repo-${String(index)}` }),
+      ),
+    );
+    const on = stateRouter(db);
+
+    const named = (await askState(db, ORIGINAL, { on })) as { data: Record<string, unknown> };
+    expect(named.data['upstreamFork']).toEqual({ ...BEHIND, fullName: FORK });
+    expect(named.data['summary']).toEqual(
+      expect.not.objectContaining({ inherited: expect.anything() as unknown }),
+    );
+
+    await Promise.all(
+      [0, 1, 2, 3, 4].map((index) =>
+        askState(db, `example-org/repo-${String(index)}`, { tabId: 2, on }),
+      ),
+    );
+    const late = (await askState(db, ORIGINAL, { tabId: 2, on })) as {
+      data: Record<string, unknown>;
+    };
+    expect(late.data['upstreamFork']).toEqual(BEHIND);
+    expect(late.data['summary']).toBeNull();
+  });
+
+  it('names the fork on the page of an original outside the library too', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.repos.put(
+      storedRepo(30, { fullName: ORIGINAL, status: 'gone', goneAt: '2026-12-01T00:00:00Z' }),
+    );
+
+    expect(await askState(db, ORIGINAL)).toEqual({
+      success: true,
+      data: {
+        inLibrary: false,
+        fork: null,
+        upstreamFork: { ...BEHIND, fullName: FORK },
+        summary: null,
+      },
+    });
+  });
+
+  it('carries no original tags with the setting off, read per request, and keeps the fork name', async () => {
+    const db = getDb();
+    await seedFork(db);
+    const settings = createSettingsStore();
+    await settings.save({ forkTags: false });
+
+    const [fork] = await badges(db);
+    expect(fork !== undefined && 'inherited' in fork).toBe(false);
+    expect('inherited' in (await detailOf(db, 'annotations/get', { fullName: FORK }))).toBe(false);
+    const state = (await askState(db, FORK)) as { data: { summary: object } };
+    expect('inherited' in state.data.summary).toBe(false);
+    const upstream = (await askState(db, ORIGINAL)) as { data: { upstreamFork: unknown } };
+    expect(upstream.data.upstreamFork).toEqual({ ...BEHIND, fullName: FORK });
+
+    await settings.save({ forkTags: true });
+    const [again] = await badges(db);
+    expect(again?.inherited).toEqual(INHERITED);
+  });
+
+  it('passes on the original own tags only, one level', async () => {
+    const db = getDb();
+    await seedFork(db);
+    await db.repos.put(
+      storedRepo(32, {
+        fullName: 'example-user/tool-2',
+        isFork: true,
+        sources: { starred: false, owned: true },
+        starredAt: null,
+      }),
+    );
+    await db.forkStatus.put(statusOf(32, 'example-user/tool-2', FORK));
+
+    const detail = await detailOf(db, 'annotations/get', { fullName: 'example-user/tool-2' });
+
+    expect(detail.tags).toEqual([]);
+    expect(detail.inherited).toEqual({ from: FORK, tags: [chip('react'), chip('trials')] });
+  });
+});
