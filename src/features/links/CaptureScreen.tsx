@@ -48,6 +48,8 @@ export interface CaptureScreenProps {
   /** The tab's answer when it came before the capture drew (the popup's early ask). */
   readonly peekTab?: PeekCapturedTab;
   readonly db?: RepoOrganizerDb;
+  /** D63: the fork tags setting, for the views of the library; off when left out. */
+  readonly forkTags?: boolean;
 }
 
 function stayOpen(): void {
@@ -141,7 +143,10 @@ export function CaptureScreen(props: CaptureScreenProps): ReactElement {
   const late = useLate(tab.kind === 'loading', LATE_TAB_MS);
   const needed =
     props.mode === 'page' || (tab.kind === 'ready' && (pageRepo === null || linkFormOpen));
-  const full = useCaptureLibrary(db, late || needed);
+  const full = useCaptureLibrary(db, {
+    enabled: late || needed,
+    forkTags: props.forkTags ?? false,
+  });
   // Perf (2026-11-12): the one store a capture writes, without loading every other one.
   const links = useMemo(() => createLinkStore(db, { meta: uiSyncMeta(db) }), [db]);
   if (tab.kind !== 'ready') {

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { sampleRepo } from '../../../tests/fixtures/repos';
+import { ownFork, statusOf } from '../../../tests/support/forks';
+import { tagging } from '../../../tests/support/sync-data';
+import { buildRepoViews, indexUserData } from '@/features/search/repo-view';
 import type { Tag } from '@/shared/db/types';
 import { AUTO_TAG_LIMITS, suggestTags, type SuggestSource } from './suggest-tags';
 
@@ -17,9 +21,9 @@ function source(
   id: number,
   topics: readonly string[],
   language: string | null = null,
-  tagIds: readonly string[] = [],
+  shownTagIds: readonly string[] = [],
 ): SuggestSource {
-  return { id, topics, language, tagIds };
+  return { id, topics, language, shownTagIds };
 }
 
 /** `count` repositories with ids from `firstId` that all carry `topic`. */
@@ -176,6 +180,34 @@ describe('suggestTags', () => {
       ['עברית', null],
       ['קוד פתוח', 'tag-he'],
     ]);
+  });
+
+  // D63: an own fork shows its original's tags; a tag it shows is never offered to it.
+  it('never offers a fork the tag it shows from its original (D63)', () => {
+    const cli = tag('tag-cli', 'CLI');
+    const plain = { topics: ['cli'], language: null };
+    const repos = [
+      sampleRepo({ id: 10, nodeId: 'R_10', fullName: 'example-org/fork-1', ...plain }),
+      ownFork(1, plain),
+      ...[2, 3, 4, 5, 6].map((id) =>
+        sampleRepo({
+          id,
+          nodeId: `R_${String(id)}`,
+          fullName: `example-org/r-${String(id)}`,
+          ...plain,
+        }),
+      ),
+    ];
+    const data = indexUserData({
+      tags: [cli],
+      repoTags: [tagging(10, cli.id)],
+      forkStatus: [statusOf(1)],
+    });
+    const offered = (forkTags: boolean) =>
+      suggestTags(buildRepoViews(repos, data, { forkTags }), [cli]).map((item) => item.repoIds);
+
+    expect(offered(true)).toEqual([[2, 3, 4, 5, 6]]);
+    expect(offered(false)).toEqual([[1, 2, 3, 4, 5, 6]]);
   });
 
   it('drops a term whose every repository already has the tag', () => {

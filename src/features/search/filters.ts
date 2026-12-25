@@ -2,7 +2,9 @@
 // Phase 3, saved in the extension), tags (any or all of the chosen tags, or untagged) and, from
 // Phase 4, a folder with its subfolders (D43), the unsorted queue (FR-07) and an owner (FR-20);
 // from Phase 5, the follow-up dates, overdue among them (due-filter.ts). Booleans are not indexed (A29), so every filter runs in
-// memory on RepoView, as one predicate compiled per query.
+// memory on RepoView, as one predicate compiled per query. D63: the tag filters and the tag
+// facets see the tags a repository shows, an own fork's original tags with its own
+// (`shownTagIds`), so the count of a tag in the sidebar is what choosing it finds.
 import { isUnsorted } from '@/features/folders/unsorted';
 import type { Tag } from '@/shared/db/types';
 import { duePredicate, type DueFilter, type FilterContext } from './due-filter';
@@ -97,9 +99,9 @@ function tagPredicate(filters: RepoFilters): RepoPredicate {
     tags.length === 0
       ? () => true
       : tagMode === 'all'
-        ? (view) => tags.every((id) => view.tagIds.includes(id))
-        : (view) => tags.some((id) => view.tagIds.includes(id));
-  return untagged ? (view) => view.tagIds.length === 0 && tagsMatch(view) : tagsMatch;
+        ? (view) => tags.every((id) => view.shownTagIds.includes(id))
+        : (view) => tags.some((id) => view.shownTagIds.includes(id));
+  return untagged ? (view) => view.shownTagIds.length === 0 && tagsMatch(view) : tagsMatch;
 }
 
 /** Phase 4: the folder (with its subfolders), the unsorted queue and the owner. */
@@ -187,12 +189,13 @@ export function folderCounts(views: readonly RepoView[]): ReadonlyMap<string, nu
 }
 
 /**
- * How many of the views have each tag, most used first and then by normalized name (then id),
- * for the tag filter. Tags on none of the views are left out.
+ * How many of the views show each tag (D63: an own fork's original tags count with its own; a
+ * view never holds one tag twice), most used first and then by normalized name (then id), for
+ * the tag filter. Tags on none of the views are left out.
  */
 export function tagFacets(views: readonly RepoView[]): readonly TagFacet[] {
   const groups = Map.groupBy(
-    views.flatMap((view) => view.tags),
+    views.flatMap((view) => [...view.tags, ...view.inheritedTags]),
     (tag) => tag.id,
   );
   return [...groups.values()]

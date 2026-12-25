@@ -5,7 +5,9 @@
 // Native`), maps to that tag, so accepting it never makes a second spelling, and is offered only
 // for the repositories that lack it; a term every repository already has is dropped. A term that is not a valid tag name (topics may have 50 characters, tags 40) is
 // skipped. Nothing is applied here: the review (T6.10) sends what the user accepts through the
-// bulk plan, its preview and the undo log.
+// bulk plan, its preview and the undo log. D63: a repository is offered no tag it shows already,
+// an own fork's original tags included (`shownTagIds`); the terms come from topics and languages
+// only, never from tags.
 import { parseTagName } from '@/features/tags/tag-normalize';
 import type { Tag } from '@/shared/db/types';
 import { isLive } from '@/shared/sync-meta/sync-meta';
@@ -18,8 +20,8 @@ import {
 } from './topic-frequency';
 
 export interface SuggestSource extends TermSource {
-  /** The repository's live tags. */
-  readonly tagIds: readonly string[];
+  /** The live tags the repository shows: its own, and on an own fork its original's (D63). */
+  readonly shownTagIds: readonly string[];
 }
 
 export interface TagSuggestion {
@@ -87,7 +89,7 @@ export function suggestTags(
 ): readonly TagSuggestion[] {
   const { min, max } = limitsOf(options);
   const liveTags = new Map(tags.filter(isLive).map((tag) => [foldKey(tag.normalized), tag]));
-  const tagsByRepo = new Map(repos.map((repo) => [repo.id, new Set(repo.tagIds)]));
+  const tagsByRepo = new Map(repos.map((repo) => [repo.id, new Set(repo.shownTagIds)]));
   return countTerms(repos)
     .filter((count) => count.repoIds.length >= min)
     .flatMap((count) => {

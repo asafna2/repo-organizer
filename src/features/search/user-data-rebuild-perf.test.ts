@@ -7,17 +7,21 @@
 // the library reads the user data at most once per USER_DATA_READ_INTERVAL_MS outside a sync too
 // (LibraryRoute), while the open note reads its own record live (use-note-draft.ts). The test
 // keeps one rebuild well inside that interval, so at most a small share of the main thread goes to
-// rebuilding while the user types.
+// rebuilding while the user types. D63: 100 of the repositories (the most a fork check takes, D57)
+// are own forks of others in the library, and the views give them their original's tags.
 import { describe, expect, it } from 'vitest';
 import { sampleRepo } from '../../../tests/fixtures/repos';
 import { USER_DATA_READ_INTERVAL_MS } from '@/features/dashboard-ui/read-rhythm';
-import type { Link, Note, Repo, RepoTag, Tag } from '@/shared/db/types';
+import type { ForkStatus, Link, Note, Repo, RepoTag, Tag } from '@/shared/db/types';
 import { buildRepoViews, indexUserData } from './repo-view';
 
 const COUNT = 10_000;
 const TAG_COUNT = 120;
 const ROUNDS = 5;
 const NOTE_MAX = 20_000;
+/** D63: the first FORK_COUNT repositories are own forks of the ones FORK_SHIFT later. */
+const FORK_COUNT = 100;
+const FORK_SHIFT = 5_000;
 // A shared runner (CI) is about three times slower.
 const SLOWDOWN = process.env.CI === undefined ? 1 : 3;
 
@@ -28,14 +32,36 @@ function word(index: number): string {
   return WORDS[index % WORDS.length] ?? 'misc';
 }
 
+function nameOf(index: number): string {
+  const owner = index < FORK_COUNT ? 'example-user' : 'example-org';
+  return `${owner}/${word(index * 3)}-repo-${String(index)}`;
+}
+
 function repoOf(index: number): Repo {
+  const fork = index < FORK_COUNT;
   return sampleRepo({
     id: index + 1,
     nodeId: `R_example_${String(index + 1)}`,
-    fullName: `example-org/${word(index * 3)}-repo-${String(index)}`,
+    fullName: nameOf(index),
     description: `${word(index)} and ${word(Math.floor(index / 8))}, project ${String(index)}`,
     topics: [word(index * 7), `topic-${String(index % 50)}`, `area-${String(index % 30)}`],
+    ...(fork ? { isFork: true, starredAt: null, sources: { starred: false, owned: true } } : {}),
   });
+}
+
+/** D63: the status row of own fork `index`, naming its original. */
+function forkStatusOf(index: number): ForkStatus {
+  const parent = nameOf(index + FORK_SHIFT);
+  return {
+    repoId: index + 1,
+    fullName: nameOf(index),
+    parentFullName: parent,
+    parentKey: parent.toLowerCase(),
+    state: 'behind',
+    aheadBy: 0,
+    behindBy: 1,
+    checkedAt: META.updatedAt,
+  };
 }
 
 const tags: readonly Tag[] = Array.from({ length: TAG_COUNT }, (_, index) => ({
@@ -89,6 +115,7 @@ const records = {
   notes: indexes.flatMap(noteOf),
   links: indexes.flatMap(linksOf),
   savedRepos: [],
+  forkStatus: indexes.slice(0, FORK_COUNT).map(forkStatusOf),
 };
 
 function medianMs(run: () => unknown): number {
@@ -105,7 +132,7 @@ describe(`a user data rebuild over ${String(COUNT)} repositories`, () => {
   it('stays well inside the interval the library reads the user data at', async ({ annotate }) => {
     const data = indexUserData(records);
     const index = medianMs(() => indexUserData(records));
-    const views = medianMs(() => buildRepoViews(repos, data));
+    const views = medianMs(() => buildRepoViews(repos, data, { forkTags: true }));
     const noteChars = records.notes.reduce((sum, note) => sum + note.body.length, 0);
     await annotate(
       `indexUserData ${index.toFixed(1)} ms, buildRepoViews ${views.toFixed(1)} ms ` +
@@ -113,7 +140,10 @@ describe(`a user data rebuild over ${String(COUNT)} repositories`, () => {
         `${String(records.repoTags.length)} taggings, ${String(records.links.length)} links)`,
     );
 
-    expect(buildRepoViews(repos, data)).toHaveLength(COUNT);
+    const built = buildRepoViews(repos, data, { forkTags: true });
+    expect(built).toHaveLength(COUNT);
+    expect(built.filter((view) => view.originalId !== null)).toHaveLength(FORK_COUNT);
+    expect(built.some((view) => view.inheritedTags.length > 0)).toBe(true);
     expect((index + views) / SLOWDOWN).toBeLessThan(USER_DATA_READ_INTERVAL_MS / 2);
   });
 });

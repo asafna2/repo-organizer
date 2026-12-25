@@ -16,13 +16,19 @@ export interface CapturePageProps {
   readonly onNavigate: (route: string) => void;
   /** How the page finishes after a save; closing the tab or going back by default. */
   readonly onDone?: () => void;
+  /** D63: the fork tags setting, for the views of the library; off when left out. */
+  readonly forkTags?: boolean;
 }
 
 function finish(): void {
   void finishCapturePage();
 }
 
-export function CapturePage({ onNavigate, onDone = finish }: CapturePageProps): ReactElement {
+export function CapturePage({
+  onNavigate,
+  onDone = finish,
+  forkTags = false,
+}: CapturePageProps): ReactElement {
   const { t } = useT();
   const open = (route?: DashboardRoute): void => {
     onNavigate(route === undefined ? '/' : route.slice(1));
@@ -30,7 +36,7 @@ export function CapturePage({ onNavigate, onDone = finish }: CapturePageProps): 
   return (
     <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-4 py-8">
       <h1 className="font-display text-[34px] leading-tight font-normal">{t('capture.dialog')}</h1>
-      <CaptureScreen mode="page" onOpenDashboard={open} onDone={onDone} />
+      <CaptureScreen mode="page" onOpenDashboard={open} onDone={onDone} forkTags={forkTags} />
     </main>
   );
 }
@@ -39,13 +45,19 @@ export interface CaptureRouteProps {
   /** The visit mark of the route (code review M5), or null. */
   readonly visit: string | null;
   readonly navigate: (route: string, options?: { readonly replace?: boolean }) => void;
+  /** D63: the fork tags setting, for the views of the library. */
+  readonly forkTags?: boolean;
 }
 
 /**
  * `#/capture` for one visit mark: the dashboard keys it on the mark, so this decides once, before
  * the capture page could read anything, whether the tab read that mark already (M-B).
  */
-export function CaptureRoute({ visit, navigate }: CaptureRouteProps): ReactElement | null {
+export function CaptureRoute({
+  visit,
+  navigate,
+  forkTags = false,
+}: CaptureRouteProps): ReactElement | null {
   const [read] = useState(() => wasCaptureRead(visit));
   useEffect(() => {
     if (read) {
@@ -54,5 +66,5 @@ export function CaptureRoute({ visit, navigate }: CaptureRouteProps): ReactEleme
       rememberCaptureRead(visit);
     }
   }, [read, visit, navigate]);
-  return read ? null : <CapturePage onNavigate={navigate} />;
+  return read ? null : <CapturePage onNavigate={navigate} forkTags={forkTags} />;
 }

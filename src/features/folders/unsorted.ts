@@ -2,7 +2,8 @@
 // (starred, owned or saved in the extension, FR-19), that has no tag and is in no folder at any
 // level. A gone repository is not in it, and neither is an active row that no source holds any
 // more (for example one unsaved before a sync caught up): the queue is what the user still has
-// to sort. Pure functions over RepoView, for the triage queue (T4.08) and its counter.
+// to sort. Pure functions over RepoView, for the triage queue (T4.08) and its counter. D63: an own
+// fork that shows its original's tags is sorted by them (`shownTagIds`).
 import type { RepoView } from '@/features/search/repo-view';
 
 /** Whether the repository waits in the unsorted queue. */
@@ -11,7 +12,7 @@ export function isUnsorted(view: RepoView): boolean {
   return (
     view.status === 'active' &&
     (starred || owned || saved) &&
-    view.tagIds.length === 0 &&
+    view.shownTagIds.length === 0 &&
     view.folderIds.length === 0
   );
 }

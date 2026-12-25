@@ -89,6 +89,7 @@ export function PopupApp(props: PopupAppProps): ReactElement {
       >
         <CaptureScreen
           mode="popup"
+          forkTags={settings.forkTags}
           onOpenDashboard={openThenClose}
           onClose={close}
           {...(props.readTab === undefined ? {} : { readTab: props.readTab })}

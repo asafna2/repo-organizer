@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storedRepo } from '../../../tests/fixtures/corpus';
+import { statusOf } from '../../../tests/support/forks';
+import { tag, tagging } from '../../../tests/support/sync-data';
 import { USER_NOW_ISO, TEST_DEVICE } from '../../../tests/support/user-data';
 import { plain, renderIn, stubElementWidth } from '../../../tests/support/ui';
 import { createRepoStore } from '@/features/corpus/repo-store';
@@ -78,6 +80,42 @@ describe('DashboardScreen and the Phase 3 user data', () => {
     expect(await screen.findByText(en['empty.title'])).toBeDefined();
     expect(screen.queryByRole('list', { name: en['grid.label'] })).toBeNull();
   });
+
+  // D63: the library builds its views with the fork tags setting, so a search for a tag of the
+  // original finds the user's own fork only while the setting is on.
+  it.each([
+    [true, ['example-org/catalog', 'example-user/catalog']],
+    [false, ['example-org/catalog']],
+  ] as const)(
+    'finds an own fork by a tag of its original when the setting is %s',
+    async (on, names) => {
+      window.history.replaceState(null, '', '#/?q=drawing');
+      await createRepoStore(getDb()).putMany([
+        storedRepo(3, {
+          fullName: 'example-user/catalog',
+          isFork: true,
+          sources: { starred: false, owned: true },
+        }),
+      ]);
+      const userData = indexUserData({
+        tags: [tag('tag-drawing', 'Drawing')],
+        repoTags: [tagging(1, 'tag-drawing')],
+        forkStatus: [
+          statusOf(3, {
+            fullName: 'example-user/catalog',
+            parentFullName: 'example-org/catalog',
+            parentKey: 'example-org/catalog',
+          }),
+        ],
+      });
+
+      renderIn('en', <DashboardScreen {...screenProps()} userData={userData} forkTags={on} />);
+
+      await waitFor(() => {
+        expect(cardNames().toSorted()).toEqual(names);
+      });
+    },
+  );
 
   // Review M4: a failed read of the user data is said, not shown as a library without any.
   it('says so when the user data could not be read', async () => {

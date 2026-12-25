@@ -5,7 +5,11 @@
 // `searchText` holds the full name, description, topics, note, tag names, link titles and link
 // hostnames, never a link's path or query (T3.20). The user data argument is optional, so Phase
 // 2 callers that pass repositories only keep working. Build the views again when data changes:
-// indexing 10,000 repositories is a one-off cost outside the 50 ms query budget (NFR-04).
+// indexing 10,000 repositories is a one-off cost outside the 50 ms query budget (NFR-04). D63: with
+// the `forkTags` option, an own fork also shows its original's own live tags that it lacks
+// (fork-links.ts), computed here and never stored: `tags` and `tagIds` stay its own (the picker,
+// the bulk actions and the stores use them), `shownTagIds` holds both for the tag filter, the
+// untagged filter, the unsorted queue and the tag suggestions, and `searchText` both names.
 import type {
   Folder,
   FolderItem,
@@ -25,6 +29,7 @@ import { isLive } from '@/shared/sync-meta/sync-meta';
 import { buildFolderTree, type FolderTree } from '@/features/folders/folder-tree';
 import { buildMembershipIndex, listIdsOf } from '@/features/github-lists/membership-index';
 import { linkHost } from '@/features/links/link-schema';
+import { isOwnFork, linkForks, NO_FORK_LINKS, type ForkLinks, type OwnForkRef } from './fork-links';
 import { normalizeSearchText } from './search';
 
 export interface RepoViewSources extends RepoSources {
@@ -62,6 +67,23 @@ export interface RepoView extends Repo {
   readonly followUpAt: number | null;
   /** Round 3 (the user's item 17): how an own fork stands, with the time of the check, or null. */
   readonly forkStatus: ForkStatus | null;
+  /**
+   * D63: on an own fork, the original's own live tags it lacks, sorted like `tags`; empty with
+   * the setting off, on any other repository, and without an original.
+   */
+  readonly inheritedTags: readonly Tag[];
+  /** D63: `tagIds`, then the ids of `inheritedTags`: what the tag filters and the queue see. */
+  readonly shownTagIds: readonly string[];
+  /** D63: the id of an own fork's original among the views, whatever the setting, or null. */
+  readonly originalId: number | null;
+  /** D63: on an original, the user's active own forks of it, by full name, whatever the setting. */
+  readonly ownForks: readonly OwnForkRef[];
+}
+
+/** D63: how the views are built. */
+export interface RepoViewOptions {
+  /** Own forks show their original's tags (settings.v1 `forkTags`); off when left out. */
+  readonly forkTags?: boolean;
 }
 
 /** What search keeps of a link: its title and its hostname. */
@@ -277,9 +299,39 @@ function searchFields(
   ];
 }
 
+/** D63: what the views of one build share: the fork links and the setting. */
+interface ViewContext {
+  readonly forks: ForkLinks;
+  readonly forkTags: boolean;
+}
+
+const SINGLE_VIEW: ViewContext = { forks: NO_FORK_LINKS, forkTags: false };
+
+/** D63: the original's own tags the fork lacks, in the original's order. */
+function inheritedTagsOf(
+  repo: Repo,
+  tags: readonly Tag[],
+  data: RepoUserData,
+  context: ViewContext,
+): readonly Tag[] {
+  const original = context.forks.originalOf.get(repo.id);
+  if (!context.forkTags || original === undefined) {
+    return [];
+  }
+  const own: ReadonlySet<string> = new Set(tags.map((tag) => tag.id));
+  return (data.tagsByRepo.get(original.id) ?? []).filter((tag) => !own.has(tag.id));
+}
+
+/** One repository's view; without the fork links of a build, it has no original or forks. */
 export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): RepoView {
+  return viewOf(repo, data, SINGLE_VIEW);
+}
+
+function viewOf(repo: Repo, data: RepoUserData, context: ViewContext): RepoView {
   const name = repoName(repo.fullName);
   const tags = data.tagsByRepo.get(repo.id) ?? [];
+  const inheritedTags = inheritedTagsOf(repo, tags, data, context);
+  const tagIds = tags.map((tag) => tag.id);
   const note = data.noteByRepo.get(repo.id) ?? null;
   const links = data.linksByRepo.get(repo.id) ?? [];
   const savedAt = data.savedAtByRepo.get(repo.id) ?? null;
@@ -291,10 +343,17 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
     sources: { ...repo.sources, saved: savedAt !== null },
     name,
     nameKey: name.toLowerCase(),
-    searchText: normalizeSearchText(searchFields(repo, note, tags, links).join(FIELD_SEPARATOR)),
+    searchText: normalizeSearchText(
+      searchFields(repo, note, [...tags, ...inheritedTags], links).join(FIELD_SEPARATOR),
+    ),
     savedAt,
     tags,
-    tagIds: tags.map((tag) => tag.id),
+    tagIds,
+    inheritedTags,
+    shownTagIds:
+      inheritedTags.length === 0 ? tagIds : [...tagIds, ...inheritedTags.map((t) => t.id)],
+    originalId: context.forks.originalOf.get(repo.id)?.id ?? null,
+    ownForks: context.forks.forksOf.get(repo.id) ?? [],
     note,
     linkCount: links.length,
     folderIds: folders?.direct ?? [],
@@ -307,18 +366,17 @@ export function toRepoView(repo: Repo, data: RepoUserData = EMPTY_USER_DATA): Re
 }
 
 /**
+ * One view per repository, in the same order. Build them again when the repositories change.
  * Code review L6 (round 3): a status row may outlive the fork until the next check prunes it (a
  * repository the viewer no longer owns, one that went, or one only starred), so the chip, the
- * filter and the details show only an active own fork's.
+ * filter and the details show only an active own fork's (isOwnFork). D63: the forks are linked
+ * to their originals once per build.
  */
-function isOwnFork(repo: Repo): boolean {
-  return repo.status === 'active' && repo.isFork && repo.sources.owned;
-}
-
-/** One view per repository, in the same order. Build them again when the repositories change. */
 export function buildRepoViews(
   repos: readonly Repo[],
   data: RepoUserData = EMPTY_USER_DATA,
+  options: RepoViewOptions = {},
 ): readonly RepoView[] {
-  return repos.map((repo) => toRepoView(repo, data));
+  const context = { forks: linkForks(repos, data.forkByRepo), forkTags: options.forkTags ?? false };
+  return repos.map((repo) => viewOf(repo, data, context));
 }
