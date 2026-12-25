@@ -8,7 +8,10 @@
 // Code review L5 (round 3): the fork statuses (GitHub-derived) have a live query of their own,
 // delivered at most once a second, so the writes of "Check now" (about one a second, outside a
 // sync) read no other table and index no user data again. Perf (2026-11-12): `enabled` false reads
-// nothing (the popup on a repository page reads every user table only on demand).
+// nothing (the popup on a repository page reads every user table only on demand). Code review
+// LOW-3 (D63): the statuses can come after the user data, so the data counts as read only once both
+// are in (a fork that shows only its original's tags is never unsorted for one render, which the
+// triage queue would record); a failed read of the statuses gives none instead of holding it back.
 import { liveQuery } from 'dexie';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -119,13 +122,13 @@ function readForkStatus(db: RepoOrganizerDb): Promise<readonly ForkStatus[]> {
   }
 }
 
-/** L5: the fork statuses, live and throttled, apart from the user data. */
+/** L5: the fork statuses, live and throttled, apart from the user data; null until first read. */
 function useLiveForkStatus(
   db: RepoOrganizerDb,
   refreshKey: string,
   enabled: boolean,
-): readonly ForkStatus[] {
-  const [forks, setForks] = useState<readonly ForkStatus[]>([]);
+): readonly ForkStatus[] | null {
+  const [forks, setForks] = useState<readonly ForkStatus[] | null>(null);
   useEffect(() => {
     if (!enabled) {
       return undefined;
@@ -137,6 +140,7 @@ function useLiveForkStatus(
       },
       error: () => {
         logger.warn('The fork statuses could not be read.');
+        setForks((current) => current ?? []);
       },
     });
     return () => {
@@ -179,9 +183,12 @@ export function useLiveUserData(options: LiveUserDataOptions = {}): LiveUserData
     };
   }, [db, refreshKey, throttleMs, enabled]);
 
-  // Before the first read nothing is shown, whatever the fork statuses say.
+  // Before the first read of both nothing is shown (LOW-3); a failed read of the user data shows.
   return useMemo(
-    () => (state === EMPTY ? EMPTY : { ...state, data: { ...state.data, ...indexForks(forks) } }),
+    () =>
+      state === EMPTY || (forks === null && !state.failed)
+        ? EMPTY
+        : { ...state, data: { ...state.data, ...indexForks(forks ?? []) } },
     [state, forks],
   );
 }

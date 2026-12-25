@@ -4,6 +4,7 @@ import { seedUserData } from '../../../tests/support/user-data';
 import { createFollowUpStore } from '@/features/follow-ups/follow-up-store';
 import { EMPTY_USER_DATA } from '@/features/search/repo-view';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
+import type { ForkStatus } from '@/shared/db/types';
 import { useLiveUserData, type LiveUserData } from './use-live-user-data';
 import { createUserStores, uiSyncMeta } from './user-stores';
 
@@ -198,5 +199,64 @@ describe('useLiveUserData', () => {
     expect(tagReads).not.toHaveBeenCalled();
     expect(result.current.data.tagsByRepo).toBe(tagsBefore);
     expect(result.current.data.forksKnown).toBe(true);
+  });
+
+  // Code review LOW-3 (D63): the fork statuses can come after the user data. Until both are in,
+  // the data does not count as read, or for one render a fork that shows only its original's tags
+  // would count as unsorted, and the triage queue would record it.
+  it('counts the data as read only once the fork statuses are in too', async () => {
+    const db = getDb();
+    await db.forkStatus.put({
+      repoId: 7,
+      fullName: 'example-user/tool',
+      parentFullName: 'example-org/tool',
+      parentKey: 'example-org/tool',
+      state: 'behind',
+      aheadBy: 0,
+      behindBy: 2,
+      checkedAt: '2026-11-08T09:00:00.000Z',
+    });
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The plain form of toArray, which the hook uses.
+    const table = db.forkStatus as unknown as { toArray: () => Promise<readonly ForkStatus[]> };
+    const read = table.toArray.bind(table);
+    vi.spyOn(table, 'toArray').mockImplementationOnce(async () => {
+      await held;
+      return read();
+    });
+    let seen: readonly LiveUserData[] = [];
+    const { result } = renderHook(() => {
+      const live = useLiveUserData({ db });
+      seen = [...seen, live];
+      return live;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(result.current.data).toBe(EMPTY_USER_DATA);
+    act(() => {
+      release();
+    });
+
+    await waitFor(() => {
+      expect(result.current.data.forkByRepo.get(7)?.behindBy).toBe(2);
+    });
+    const early = seen.filter(
+      (live) => live.data !== EMPTY_USER_DATA && live.data.forkByRepo.size === 0,
+    );
+    expect(early).toEqual([]);
+  });
+
+  it('counts the data as read when the fork statuses cannot be read, with none', async () => {
+    const db = getDb();
+    vi.spyOn(db.forkStatus, 'toArray').mockRejectedValue(new Error('broken'));
+
+    const { result } = renderHook(() => useLiveUserData({ db }));
+
+    await firstRead(result);
+    expect(result.current.data.forkByRepo.size).toBe(0);
+    expect(result.current.failed).toBe(false);
   });
 });
