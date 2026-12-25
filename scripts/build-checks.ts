@@ -1,10 +1,10 @@
 // T1.18, D54: checks on the built extensions in .output/<target>, run by `pnpm check:build` at the
-// end of `pnpm build:all`. The bundled woff2 faces and their OFL licenses are present, no other
-// font format ships, the manifest has exactly the CSP, permissions, hosts, page resources and
+// end of `pnpm build:all`. The bundled woff2 faces and their OFL licenses are present (the faces of
+// the new look within their size budget, D64), no other font format ships, the manifest has exactly the CSP, permissions, hosts, page resources and
 // content scripts of scripts/manifest-expectations.ts, no file mentions a Google font host, the
 // production bundles never call console.log (ER-4, D35), and the content script bundles carry
 // no auth code (PRD 3.10, Phase 7).
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join, relative, sep } from 'node:path';
 import { AUTH_SECRET_KEYS } from '../src/features/auth/auth-keys.ts';
 import {
@@ -19,7 +19,17 @@ export { BUILD_TARGETS, EXTENSION_PAGES_CSP } from './manifest-expectations.ts';
 /** The expected manifest of each target; tests pass their own. */
 export type ManifestExpectations = Readonly<Partial<Record<string, ManifestExpectation>>>;
 
-/** The faces declared in src/assets/fonts/fonts.css. */
+/** D64 (N5): the faces of the new look, declared in src/assets/fonts/new-look-fonts.css. */
+export const NEW_LOOK_FONT_FACES = [
+  'rubik-hebrew-wght-normal',
+  'rubik-latin-wght-normal',
+  'space-grotesk-latin-wght-normal',
+] as const;
+
+/** The three variable faces of the new look stay small: about 66 KB today. */
+export const NEW_LOOK_FONT_BUDGET = 80_000;
+
+/** The faces declared in src/assets/fonts/fonts.css and new-look-fonts.css. */
 export const FONT_FACES = [
   'heebo-hebrew-400-normal',
   'heebo-latin-400-normal',
@@ -33,6 +43,7 @@ export const FONT_FACES = [
   'secular-one-latin-400-normal',
   'space-mono-latin-400-normal',
   'space-mono-latin-700-normal',
+  ...NEW_LOOK_FONT_FACES,
 ] as const;
 
 /** Copied from public/licenses into the root of every build. */
@@ -40,6 +51,8 @@ export const FONT_LICENSES = [
   'licenses/Heebo-OFL.txt',
   'licenses/SecularOne-OFL.txt',
   'licenses/SpaceMono-OFL.txt',
+  'licenses/Rubik-OFL.txt',
+  'licenses/SpaceGrotesk-OFL.txt',
 ] as const;
 
 const FONT_FILE = /\.(?:woff2?|ttf|otf|eot)$/i;
@@ -118,9 +131,23 @@ function fontProblems(files: readonly string[]): readonly string[] {
   return [
     ...missing.map((face) => `no woff2 file for ${face}`),
     ...unexpected.map(
-      (file) => `unexpected font file ${file}: only the woff2 faces of fonts.css ship`,
+      (file) =>
+        `unexpected font file ${file}: only the woff2 faces of fonts.css and new-look-fonts.css ship`,
     ),
   ];
+}
+
+function newLookFontProblems(root: string, files: readonly string[]): readonly string[] {
+  const faces: readonly string[] = NEW_LOOK_FONT_FACES;
+  const bytes = files
+    .filter((file) => file.endsWith('.woff2') && faces.includes(faceOf(file) ?? ''))
+    .reduce((total, file) => total + statSync(join(root, file)).size, 0);
+  return bytes > NEW_LOOK_FONT_BUDGET
+    ? [
+        `the new look fonts take ${String(bytes)} bytes, ` +
+          `over their budget of ${String(NEW_LOOK_FONT_BUDGET)}`,
+      ]
+    : [];
 }
 
 function licenseProblems(root: string, files: readonly string[]): readonly string[] {
@@ -281,6 +308,7 @@ export function checkTarget(
   const expectation = Object.hasOwn(expectations, target) ? expectations[target] : undefined;
   return [
     ...fontProblems(files),
+    ...newLookFontProblems(root, files),
     ...licenseProblems(root, files),
     ...manifestProblems(root, files, expectation),
     ...contentProblems(root, files),

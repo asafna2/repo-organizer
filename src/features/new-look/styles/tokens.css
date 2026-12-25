@@ -1,0 +1,151 @@
+/*
+ * D64: the design tokens of the new look as --rn-* variables, set only where it is on
+ * (data-look="new" on <html>, written by theme-boot before the first paint). The values come
+ * from tokens.ts, the source of truth; tokens-css.test.ts keeps both in step. The light theme
+ * is the default, the dark one follows data-theme="dark" and, before data-theme is set, a dark
+ * system, like theme.css does for today's look.
+ */
+:root[data-look='new'] {
+  --rn-ground: #e9ecf1;
+  --rn-panel: #f7f8fa;
+  --rn-panel-top: #ffffff;
+  --rn-raised: #ffffff;
+  --rn-raised-hi: #eef1f6;
+  --rn-overlay: #ffffff;
+  --rn-card: #ffffff;
+  --rn-ink: #0b0e14;
+  --rn-ink-2: #4a5263;
+  --rn-ink-3: #5b6375;
+  --rn-on-ink: #ffffff;
+  --rn-accent: #f0441f;
+  --rn-accent-2: #b52c0c;
+  --rn-accent-fill: #c9320f;
+  --rn-accent-ink: #ffffff;
+  --rn-good: #11905d;
+  --rn-focus: #d93a18;
+  --rn-fill: rgba(10, 14, 22, 0.05);
+  --rn-fill-hi: rgba(10, 14, 22, 0.08);
+  --rn-field: rgba(10, 14, 22, 0.045);
+  --rn-line: rgba(10, 14, 22, 0.08);
+  --rn-line-2: rgba(10, 14, 22, 0.15);
+  --rn-track: rgba(10, 14, 22, 0.1);
+  --rn-track-hi: rgba(10, 14, 22, 0.2);
+  --rn-current: rgba(255, 255, 255, 0.1);
+  --rn-pressed: rgba(255, 255, 255, 0.16);
+  --rn-tile: #ffffff;
+  --rn-glass-top: rgba(255, 255, 255, 0.86);
+  --rn-glass-bottom: rgba(255, 255, 255, 0.94);
+  --rn-on-glass: #0b0e14;
+  --rn-on-glass-2: #4a5263;
+  --rn-on-glass-3: #4a5263;
+  --rn-on-glass-due: #b52c0c;
+  --rn-glass-fill: rgba(10, 14, 22, 0.045);
+  --rn-chip: rgba(6, 8, 14, 0.58);
+  --rn-on-chip: #ffffff;
+  --rn-tone-rose: #d63d68;
+  --rn-tone-lilac: #4c6b8f;
+  --rn-tone-mint: #0b8574;
+  --rn-tone-butter: #a87800;
+  --rn-tone-orchid: #c93f7c;
+  --rn-tone-peach: #cc5a1c;
+  --rn-tone-leaf: #3f8f2a;
+  --rn-tone-sky: #2f6bdc;
+  --rn-font: 'Rubik', 'Segoe UI', system-ui, sans-serif;
+  --rn-latin: 'Space Grotesk', 'Rubik', system-ui, sans-serif;
+}
+
+:root[data-look='new'][data-theme='dark'] {
+  --rn-ground: #05070c;
+  --rn-panel: #0f141e;
+  --rn-panel-top: #161d2b;
+  --rn-raised: #131925;
+  --rn-raised-hi: #1a2131;
+  --rn-overlay: #1d2535;
+  --rn-card: #121723;
+  --rn-ink: #f4f6fa;
+  --rn-ink-2: #ced4de;
+  --rn-ink-3: #aeb7c6;
+  --rn-on-ink: #0b0e14;
+  --rn-accent: #ff5b38;
+  --rn-accent-2: #ff9478;
+  --rn-accent-fill: #ff5b38;
+  --rn-accent-ink: #1a0602;
+  --rn-good: #3ad69c;
+  --rn-focus: #ffb7a3;
+  --rn-fill: rgba(255, 255, 255, 0.055);
+  --rn-fill-hi: rgba(255, 255, 255, 0.085);
+  --rn-field: rgba(255, 255, 255, 0.05);
+  --rn-line: rgba(255, 255, 255, 0.07);
+  --rn-line-2: rgba(255, 255, 255, 0.13);
+  --rn-track: rgba(255, 255, 255, 0.14);
+  --rn-track-hi: rgba(255, 255, 255, 0.24);
+  --rn-current: rgba(255, 255, 255, 0.1);
+  --rn-pressed: rgba(255, 255, 255, 0.16);
+  --rn-tile: rgba(255, 255, 255, 0.075);
+  --rn-glass-top: rgba(30, 39, 57, 0.74);
+  --rn-glass-bottom: rgba(22, 30, 44, 0.95);
+  --rn-on-glass: #ffffff;
+  --rn-on-glass-2: rgba(255, 255, 255, 0.88);
+  --rn-on-glass-3: rgba(255, 255, 255, 0.7);
+  --rn-on-glass-due: #ffb29c;
+  --rn-glass-fill: rgba(255, 255, 255, 0.11);
+  --rn-chip: rgba(6, 8, 14, 0.58);
+  --rn-on-chip: #ffffff;
+  --rn-tone-rose: #ff8fab;
+  --rn-tone-lilac: #b3c6dc;
+  --rn-tone-mint: #5fe0cc;
+  --rn-tone-butter: #ffd56a;
+  --rn-tone-orchid: #ff9fcf;
+  --rn-tone-peach: #ffad7b;
+  --rn-tone-leaf: #a3e58e;
+  --rn-tone-sky: #8fbaff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-look='new']:not([data-theme]) {
+    --rn-ground: #05070c;
+    --rn-panel: #0f141e;
+    --rn-panel-top: #161d2b;
+    --rn-raised: #131925;
+    --rn-raised-hi: #1a2131;
+    --rn-overlay: #1d2535;
+    --rn-card: #121723;
+    --rn-ink: #f4f6fa;
+    --rn-ink-2: #ced4de;
+    --rn-ink-3: #aeb7c6;
+    --rn-on-ink: #0b0e14;
+    --rn-accent: #ff5b38;
+    --rn-accent-2: #ff9478;
+    --rn-accent-fill: #ff5b38;
+    --rn-accent-ink: #1a0602;
+    --rn-good: #3ad69c;
+    --rn-focus: #ffb7a3;
+    --rn-fill: rgba(255, 255, 255, 0.055);
+    --rn-fill-hi: rgba(255, 255, 255, 0.085);
+    --rn-field: rgba(255, 255, 255, 0.05);
+    --rn-line: rgba(255, 255, 255, 0.07);
+    --rn-line-2: rgba(255, 255, 255, 0.13);
+    --rn-track: rgba(255, 255, 255, 0.14);
+    --rn-track-hi: rgba(255, 255, 255, 0.24);
+    --rn-current: rgba(255, 255, 255, 0.1);
+    --rn-pressed: rgba(255, 255, 255, 0.16);
+    --rn-tile: rgba(255, 255, 255, 0.075);
+    --rn-glass-top: rgba(30, 39, 57, 0.74);
+    --rn-glass-bottom: rgba(22, 30, 44, 0.95);
+    --rn-on-glass: #ffffff;
+    --rn-on-glass-2: rgba(255, 255, 255, 0.88);
+    --rn-on-glass-3: rgba(255, 255, 255, 0.7);
+    --rn-on-glass-due: #ffb29c;
+    --rn-glass-fill: rgba(255, 255, 255, 0.11);
+    --rn-chip: rgba(6, 8, 14, 0.58);
+    --rn-on-chip: #ffffff;
+    --rn-tone-rose: #ff8fab;
+    --rn-tone-lilac: #b3c6dc;
+    --rn-tone-mint: #5fe0cc;
+    --rn-tone-butter: #ffd56a;
+    --rn-tone-orchid: #ff9fcf;
+    --rn-tone-peach: #ffad7b;
+    --rn-tone-leaf: #a3e58e;
+    --rn-tone-sky: #8fbaff;
+  }
+}

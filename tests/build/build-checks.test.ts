@@ -11,6 +11,8 @@ import {
   EXTENSION_PAGES_CSP,
   FONT_FACES,
   FONT_LICENSES,
+  NEW_LOOK_FONT_BUDGET,
+  NEW_LOOK_FONT_FACES,
 } from '../../scripts/build-checks.ts';
 import {
   MANIFEST_EXPECTATIONS,
@@ -98,7 +100,7 @@ describe('build checks', () => {
     expect(check()).toEqual([
       'edge-mv3: no woff2 file for heebo-latin-700-normal',
       'edge-mv3: unexpected font file assets/heebo-latin-400-normal-AbC123.woff: ' +
-        'only the woff2 faces of fonts.css ship',
+        'only the woff2 faces of fonts.css and new-look-fonts.css ship',
     ]);
   });
 
@@ -109,6 +111,26 @@ describe('build checks', () => {
     expect(check()).toEqual([
       'chrome-mv3: missing or wrong OFL license licenses/SpaceMono-OFL.txt',
       'firefox-mv3: missing or wrong OFL license licenses/Heebo-OFL.txt',
+    ]);
+  });
+
+  // D64 (N5): the fonts of the new look stay small: three variable faces within one budget.
+  it('report the fonts of the new look over their size budget', () => {
+    expect(NEW_LOOK_FONT_FACES).toEqual([
+      'rubik-hebrew-wght-normal',
+      'rubik-latin-wght-normal',
+      'space-grotesk-latin-wght-normal',
+    ]);
+    expect(NEW_LOOK_FONT_FACES.every((face) => FONT_FACES.includes(face))).toBe(true);
+    write(
+      'chrome-mv3',
+      'assets/rubik-latin-wght-normal-AbC123.woff2',
+      'x'.repeat(NEW_LOOK_FONT_BUDGET),
+    );
+
+    expect(check()).toEqual([
+      `chrome-mv3: the new look fonts take ${String(NEW_LOOK_FONT_BUDGET + 8)} bytes, ` +
+        `over their budget of ${String(NEW_LOOK_FONT_BUDGET)}`,
     ]);
   });
 
