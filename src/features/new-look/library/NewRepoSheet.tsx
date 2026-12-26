@@ -236,7 +236,8 @@ function Head({ repo, now }: { readonly repo: RepoView; readonly now: number }):
           <span>{t('details.openGitHub')}</span>
           <span className="sr-only">{t('common.newTab')}</span>
         </a>
-        <CopyLink href={repo.htmlUrl} />
+        {/* Review AC: each repository starts with no copy said (the original, a fork). */}
+        <CopyLink key={repo.id} href={repo.htmlUrl} />
       </div>
     </>
   );

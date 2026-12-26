@@ -34,6 +34,8 @@ export interface LibraryRouteState extends Pick<
   readonly selectTag: (id: string) => void;
   /** Ends the tag filter, keeping the place and the rest of the query. */
   readonly clearTags: () => void;
+  /** Review W: leaves a repository's route for the library under it, the query kept. */
+  readonly leaveRepo: () => void;
 }
 
 /** The tag part of the filters, off (try-out 2026-11-08: a tag is a view of its own). */
@@ -93,6 +95,9 @@ export function useLibraryRoute(): LibraryRouteState {
     },
     clearTags: () => {
       setQuery({ ...query, filters: withoutTags(query.filters) });
+    },
+    leaveRepo: () => {
+      go(DEFAULT_ROUTE, query);
     },
   };
 }

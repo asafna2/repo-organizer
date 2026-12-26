@@ -23,7 +23,7 @@
 }
 
 /* Under 1100px the sheet is a modal (review G): the library behind is inert under this backdrop,
-   and a press on it closes the details (NewLibraryScreen.tsx). */
+   and a press on it closes the details, or the route's notice (review W, LibrarySheet.tsx). */
 .rn-sheet-backdrop {
   position: fixed;
   z-index: 19;
@@ -235,4 +235,11 @@
 .rn-sheet-plain {
   --rn-bridge-bg: var(--rn-sheet);
   overflow-y: auto;
+}
+
+/* Review W: the route's notice closes as the details do, with a button at its top end. */
+.rn-sheet-plain-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 14px 0;
 }

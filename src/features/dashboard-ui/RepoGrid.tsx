@@ -60,7 +60,7 @@ interface CardItemProps {
   readonly describedBy: string | undefined;
   /** D64: draws the card; today's index card when left out. */
   readonly renderCard: RepoGridProps['renderCard'];
-  /** S5: the card takes two cells and draws its own actions; its button comes first. */
+  /** S5: the card takes two cells and draws its own actions. */
   readonly wide: boolean;
   readonly hovered: boolean;
   readonly renderActions: RepoGridProps['renderActions'];
@@ -126,6 +126,12 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       onFocusItem(repo.id);
     },
   };
+  // A grid that draws its own cards (the new look) lays each card's button first, under the card:
+  // its slot never changes with the card's width, so a card turning wide keeps the focus (review
+  // X), and Tab goes to the card, then to what the card draws (review N). Today's cards keep
+  // main's order, the button over the card.
+  const under = props.renderCard !== undefined;
+  const button = <CardButton {...props} onActivate={state.focusItem} />;
   return (
     <li
       aria-setsize={props.total}
@@ -133,11 +139,9 @@ const CardItem = memo(function CardItem(props: CardItemProps): ReactElement {
       className="absolute"
       style={{ insetBlockStart: top, insetInlineStart: start, inlineSize: width }}
     >
-      {/* A wide card (D64's reminder) draws its actions inside it, so its button comes first:
-          Tab goes to the card, then to its actions, as on the other cards (review N). */}
-      {props.wide ? <CardButton {...props} onActivate={state.focusItem} /> : null}
+      {under ? button : null}
       {(props.renderCard ?? IndexCard)(repo, state)}
-      {props.wide ? null : <CardButton {...props} onActivate={state.focusItem} />}
+      {under ? null : button}
       {props.renderActions?.(repo, state)}
     </li>
   );
@@ -187,7 +191,7 @@ function useCardGrid(props: RepoGridProps, listRef: RefObject<HTMLUListElement |
   const virtualizer = useVirtualRows({
     ...{ count: rowCount(repos.length, cells), rowSize },
     ...{ overscan: CARD_OVERSCAN_ROWS, offset, keepRow: rowOf(nav.focusIndex, cells) },
-    scrollPaddingEnd: layout.scrollEnd ?? 0,
+    scrollPaddingEnd: props.scrollEnd ?? 0,
   });
   const onKeyDown = listKeyHandler(props, nav, (next) => {
     virtualizer.scrollToIndex(rowOf(next, cells));

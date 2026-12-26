@@ -43,6 +43,11 @@ export interface RepoGridProps {
   readonly wideFirst?: boolean;
   /** S5: what a card shows over itself after its button, in the tab order (quick actions). */
   readonly renderActions?: (repo: RepoView, state: CardState) => ReactNode;
+  /**
+   * The room kept at the window's foot, under the page's fade (the new look's): a row the keys
+   * reach stays above it, a card's (review F) and the compact list's (review Z). None by default.
+   */
+  readonly scrollEnd?: number;
 }
 
 /** What a card or a row takes of the bulk selection (Phase 6): its state, box and description. */

@@ -4,7 +4,6 @@ import { storedRepo } from '../../../tests/fixtures/corpus';
 import { renderIn, scrollWindowTo, stubElementWidth } from '../../../tests/support/ui';
 import { buildRepoViews, type RepoView } from '@/features/search/repo-view';
 import { en } from '@/shared/i18n/en';
-import { INDEX_CARD_LAYOUT, type CardLayout } from './grid-layout';
 import type { CardState } from './grid-props';
 import { RepoGrid } from './RepoGrid';
 
@@ -96,7 +95,8 @@ describe('RepoGrid with a wide first card (D64)', () => {
     const wide = new Map(renderCard.mock.calls.map(([repo, state]) => [repo.id, state.wide]));
     expect([...wide.entries()].filter(([, isWide]) => isWide).map(([id]) => id)).toEqual([1]);
     const act = screen.getByRole('button', { name: 'Act on repo-3' });
-    expect(act.previousElementSibling).toBe(navButton(2));
+    expect(act.closest('li')?.firstElementChild).toBe(navButton(2));
+    expect(act.closest('li')?.lastElementChild).toBe(act);
     expect(act.tabIndex).toBe(-1);
     expect(screen.getByRole('button', { name: 'Act on repo-1' }).tabIndex).toBe(0);
 
@@ -106,43 +106,50 @@ describe('RepoGrid with a wide first card (D64)', () => {
     expect(navButton(0)?.tabIndex).toBe(-1);
   });
 
-  it('keeps a row the arrows reach above the room kept at the window foot (review F)', () => {
-    /** Where the window scrolls to as ArrowDown reaches the third row, with `layout`. */
-    const scrolledTo = (layout: CardLayout): number => {
-      const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
-      vi.stubGlobal('scrollTo', scrollTo);
-      const view = renderIn(
-        'en',
-        <RepoGrid
-          {...{ repos: views(30), currentId: null, onOpen: vi.fn(), now: NOW, layout }}
-          mode="cards"
-        />,
-      );
-      navButton(0)?.focus();
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
-      const top = scrollTo.mock.calls.at(-1)?.[0].top;
-      view.unmount();
-      return top ?? Number.NaN;
-    };
+  it.each([
+    ['cards', 2],
+    ['compact', 16],
+  ] as const)(
+    'keeps a row the arrows reach above the room kept at the window foot, in %s (reviews F, Z)',
+    (mode, presses) => {
+      /** Where the window scrolls to as ArrowDown reaches a row out of view, with `scrollEnd`. */
+      const scrolledTo = (scrollEnd?: number): number => {
+        const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
+        vi.stubGlobal('scrollTo', scrollTo);
+        const view = renderIn(
+          'en',
+          <RepoGrid
+            {...{ repos: views(30), currentId: null, onOpen: vi.fn(), now: NOW, mode }}
+            {...(scrollEnd === undefined ? {} : { scrollEnd })}
+          />,
+        );
+        navButton(0)?.focus();
+        for (let press = 0; press < presses; press += 1) {
+          fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' });
+        }
+        const top = scrollTo.mock.calls.at(-1)?.[0].top;
+        view.unmount();
+        return top ?? Number.NaN;
+      };
 
-    // jsdom lays nothing out: a page tall enough for the window to scroll.
-    // eslint-disable-next-line functional/immutable-data -- jsdom has no layout, so no real height.
-    Object.defineProperty(document.documentElement, 'scrollHeight', {
-      value: 20_000,
-      configurable: true,
-    });
-    try {
-      const plain = scrolledTo(INDEX_CARD_LAYOUT);
-      const kept = scrolledTo({ ...INDEX_CARD_LAYOUT, scrollEnd: 74 });
-      expect(plain).toBeGreaterThan(0);
-      expect(kept - plain).toBe(74);
-    } finally {
-      Reflect.deleteProperty(document.documentElement, 'scrollHeight');
-    }
-  });
+      // jsdom lays nothing out: a page tall enough for the window to scroll.
+      // eslint-disable-next-line functional/immutable-data -- jsdom has no layout, so no real height.
+      Object.defineProperty(document.documentElement, 'scrollHeight', {
+        value: 20_000,
+        configurable: true,
+      });
+      try {
+        const plain = scrolledTo();
+        const kept = scrolledTo(74);
+        expect(plain).toBeGreaterThan(0);
+        expect(kept - plain).toBe(74);
+      } finally {
+        Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+      }
+    },
+  );
 
-  it('puts the wide card after its button, so Tab reaches the card before what it draws', () => {
+  it('puts each card it draws after its button, so Tab reaches the card before what it draws', () => {
     renderIn(
       'en',
       <RepoGrid
@@ -160,12 +167,78 @@ describe('RepoGrid with a wide first card (D64)', () => {
       />,
     );
 
-    // The wide card's own controls follow its button (review N); the others keep theirs after.
+    // The wide card's own controls follow its button (review N), and so do a normal card's: the
+    // button keeps one place whatever the card's width (review X).
     const [first, second] = items();
     expect(first?.firstElementChild).toBe(navButton(0));
     expect(navButton(0)?.nextElementSibling?.tagName).toBe('ARTICLE');
-    expect(second?.firstElementChild?.tagName).toBe('ARTICLE');
-    expect(second?.lastElementChild).toBe(navButton(1));
+    expect(second?.firstElementChild).toBe(navButton(1));
+    expect(navButton(1)?.nextElementSibling?.tagName).toBe('ARTICLE');
+  });
+
+  it('keeps the select box after the button in selection mode, a press or Space on the card (X)', () => {
+    const onSelect = vi.fn();
+    const onKey = vi.fn((event: { readonly key: string }) => event.key === ' ');
+    renderIn(
+      'en',
+      <RepoGrid
+        {...{ repos: views(4), currentId: null, onOpen: vi.fn(), now: NOW }}
+        mode="cards"
+        wideFirst
+        selection={{ ids: new Set<number>(), active: true, onSelect, onKey }}
+        renderCard={(repo, state) => <article>{state.lead}</article>}
+      />,
+    );
+
+    // Tab stops on the card's button only; its select box follows it, out of the tab order.
+    const [first] = items();
+    const parts = Array.from(first?.querySelectorAll('button, [role="checkbox"]') ?? []);
+    expect(parts.map((part) => part.getAttribute('role') ?? part.tagName)).toEqual([
+      'BUTTON',
+      'checkbox',
+    ]);
+    expect(parts[0]).toBe(navButton(0));
+    expect((parts[1] as HTMLElement | undefined)?.tabIndex).toBe(-1);
+    fireEvent.click(parts[1] ?? document.body);
+    expect(onSelect).toHaveBeenCalledWith(1, false);
+    fireEvent.keyDown(navButton(0) ?? document.body, { key: ' ' });
+    expect(onKey).toHaveBeenCalled();
+  });
+
+  it("keeps main's order for today's cards: the card, then its button over it", () => {
+    renderIn(
+      'en',
+      <RepoGrid repos={views(4)} mode="cards" currentId={null} onOpen={vi.fn()} now={NOW} />,
+    );
+
+    const [first] = items();
+    expect(first?.firstElementChild?.tagName).toBe('ARTICLE');
+    expect(first?.lastElementChild).toBe(navButton(0));
+  });
+
+  it('keeps the focus on a card that turns wide or back as the columns change (review X)', () => {
+    const grid = (wideFirst: boolean) => (
+      <RepoGrid
+        {...{ repos: views(6), currentId: null, onOpen: vi.fn(), now: NOW, wideFirst }}
+        mode="cards"
+        renderCard={(repo, state) => (
+          <article className={state.wide ? 'wide' : 'normal'}>{repo.name}</article>
+        )}
+      />
+    );
+    const view = renderIn('en', grid(true));
+    const button = navButton(0);
+    button?.focus();
+    expect(button?.nextElementSibling?.className).toBe('wide');
+
+    // Beside the details the grid has one column less: the card is a normal one, then wide again.
+    view.rerender(grid(false));
+    expect(navButton(0)).toBe(button);
+    expect(button?.nextElementSibling?.className).toBe('normal');
+    view.rerender(grid(true));
+    expect(navButton(0)).toBe(button);
+    expect(button?.nextElementSibling?.className).toBe('wide');
+    expect(document.activeElement).toBe(button);
   });
 
   it('tells a card the pointer is over it, and no card once the pointer leaves the list (N6)', () => {

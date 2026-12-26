@@ -26,15 +26,20 @@ const DAY = 86_400_000;
 /** Lets a held refresh of the reminders go, so the next test's writes are not queued behind it. */
 let release: (() => void) | null = null;
 
-/** Holds the refresh of the reminders after a write: the data reload lands before its answer. */
-function holdTheWritesAnswer(): void {
+/**
+ * Holds the refresh of the reminders after a write: the data reload lands before its answer. The
+ * spy tells when the write has reached the held refresh.
+ */
+function holdTheWritesAnswer() {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
   // The fake's type says void; the scheduler awaits the answer.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the answer must be held.
-  vi.spyOn(fakeBrowser.action, 'setBadgeText').mockImplementation(() => held);
+  return vi.spyOn(fakeBrowser.action, 'setBadgeText').mockImplementation(() => held);
 }
+
+const DONE_SAID = plain(he['due.announce.done'].replace('{name}', 'example-org/atlas'));
 
 function said(): readonly string[] {
   return screen.getAllByRole('status').map((region) => plain(region.textContent));
@@ -144,9 +149,7 @@ describe('the results in the new look', () => {
       expect(document.querySelector('.rn-due')).toBeNull();
     });
     await waitFor(() => {
-      expect(said()).toContain(
-        plain(he['due.announce.done'].replace('{name}', 'example-org/atlas')),
-      );
+      expect(said()).toContain(DONE_SAID);
     });
     await waitFor(() => {
       expect(focusedIndex()).toBe('0');
@@ -176,22 +179,26 @@ describe('the results in the new look', () => {
 
   it('focuses the card in its place when the data lands before the answer, and never later', async () => {
     await openResults();
-    holdTheWritesAnswer();
+    const answer = holdTheWritesAnswer();
 
     fireEvent.click(screen.getByRole('button', { name: he['followUps.done'] }));
 
-    // The data has reloaded while the write's answer is still held.
+    // The data has reloaded and the focus moved while the write's answer is still held: the write
+    // waits on the held refresh, and nothing is said yet (review AE).
     await waitFor(() => {
       expect(document.querySelector('.rn-due')).toBeNull();
     });
     await waitFor(() => {
       expect(focusedIndex()).toBe('0');
     });
+    await waitFor(() => {
+      expect(answer).toHaveBeenCalled();
+    });
+    expect(said()).not.toContain(DONE_SAID);
+    expect(focusedIndex()).toBe('0');
     release?.();
     await waitFor(() => {
-      expect(said()).toContain(
-        plain(he['due.announce.done'].replace('{name}', 'example-org/atlas')),
-      );
+      expect(said()).toContain(DONE_SAID);
     });
 
     // A later change of the first place leaves the focus where the user put it.
@@ -201,6 +208,22 @@ describe('the results in the new look', () => {
       expect(document.querySelector('.rn-due')).not.toBeNull();
     });
     expect(document.activeElement).toBe(cardButton('example-org/catalog'));
+  });
+
+  it('leaves the focus where the user took it while the reminder was leaving (review AA)', async () => {
+    await openResults();
+
+    fireEvent.click(screen.getByRole('button', { name: he['followUps.done'] }));
+    const search = screen.getByRole('searchbox', { name: he['search.label'] });
+    search.focus();
+
+    await waitFor(() => {
+      expect(document.querySelector('.rn-due')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(said()).toContain(DONE_SAID);
+    });
+    expect(document.activeElement).toBe(search);
   });
 
   it("opens the details on their tag field from a card's tags action", async () => {

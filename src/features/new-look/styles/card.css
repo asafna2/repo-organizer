@@ -3,8 +3,8 @@
  * and the stars sit on glass chips over it, and the facts on glass at its foot, clipped to the
  * card's corners. The glass is a gradient, never a backdrop blur (N6: the grid scrolls 10,000
  * cards). The card is 348px tall, POSTER_LAYOUT's height, for the virtual rows. The grid lays a
- * button over each card (RepoGrid.tsx), which takes the clicks and the focus ring; the select box
- * of the bulk selection sits above it.
+ * button under each card (RepoGrid.tsx, review X), which takes the presses through the card and
+ * the focus; the select box of the bulk selection takes its own presses.
  */
 .rn-grid {
   padding-inline: 32px;
@@ -310,10 +310,36 @@
   outline-offset: 3px;
 }
 
+/* Review X: the card's button lies under the card (RepoGrid.tsx), so a press anywhere on the card
+   goes through to it, but on the select box (review Y) and the reminder's panel (due.css). */
+.rn-grid li > .rn-card {
+  pointer-events: none;
+}
+
+.rn-grid li > .rn-card [role='checkbox'] {
+  pointer-events: auto;
+}
+
+/* The focus ring is the item's, drawn over the card, where the card's shadow and ink ring never
+   cover it; beside the ink ring of an open or selected card it moves out, so both show (review Y). */
 .rn-grid li > button:focus-visible {
-  outline: 2px solid var(--rn-focus);
-  outline-offset: 3px;
-  border-radius: 20px;
+  outline: none;
+}
+
+.rn-grid li:has(> button:focus-visible)::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: -5px;
+  border: 2px solid var(--rn-focus);
+  border-radius: 25px;
+  pointer-events: none;
+}
+
+.rn-grid li:has(> button:focus-visible):has(> .rn-card-current)::before,
+.rn-grid li:has(> button:focus-visible):has(> .rn-card-selected)::before {
+  inset: -9px;
+  border-radius: 29px;
 }
 
 .rn-grid li:hover .rn-card::after {

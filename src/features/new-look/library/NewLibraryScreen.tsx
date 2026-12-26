@@ -6,8 +6,9 @@
 // tag and the unsorted view are today's parts in the bridge (.rn-bridge), which gives them the new
 // look's colours. The cover gradients are drawn once for the page (CoverDefs). S5: a card's quick
 // action may open the details on their tag field. Under 1100px the details are a modal (review
-// G): the sidebar and the panel are inert under a backdrop, which closes them on a press.
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+// G): the sidebar and the panel are inert under a backdrop, which closes them on a press; so is
+// the route's notice, which closes by leaving the route (review W, LibrarySheet.tsx).
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { BulkArea } from '@/features/bulk/BulkArea';
 import { useBulkSelection, type BulkSelection } from '@/features/bulk/use-bulk-selection';
 import { FolderInfoProvider } from '@/features/folders/folder-context';
@@ -17,20 +18,17 @@ import { DEFAULT_QUERY, isDefaultQuery } from '@/features/search/query-state';
 import { Banners, headOf } from '@/features/dashboard-ui/DashboardScreen';
 import { scopeOf } from '@/features/dashboard-ui/library-scopes';
 import { useResultAnnouncement, viewKeyOf } from '@/features/dashboard-ui/LibraryPane';
-import { SidePane } from '@/features/dashboard-ui/SidePane';
 import type {
   DashboardScreenProps,
   LibraryScreen,
 } from '@/features/dashboard-ui/use-library-screen';
 import { CoverDefs } from '../covers/CoverDefs';
+import { LibrarySheet, useLibrarySheet } from './LibrarySheet';
 import type { LookMenuProps } from './LookMenu';
 import { NewFilterBar } from './NewFilterBar';
 import { NewLibraryHead } from './NewLibraryHead';
-import { NewRepoSheet } from './NewRepoSheet';
 import { Results } from './NewResults';
 import { NewSidebar } from './NewSidebar';
-import { useSheetModal } from './use-narrow-window';
-import { useSearchShortcut } from './use-search-shortcut';
 
 export interface NewLibraryScreenProps extends DashboardScreenProps {
   readonly menu: LookMenuProps;
@@ -121,44 +119,6 @@ function LibraryColumn(props: ColumnProps): ReactElement {
   );
 }
 
-/** The details of the open repository, or today's notice for one the route asks for. */
-function Sheet({
-  screen,
-  props,
-  tagsKey,
-  close,
-}: {
-  readonly screen: LibraryScreen;
-  readonly props: NewLibraryScreenProps;
-  readonly tagsKey: number | null;
-  readonly close: () => void;
-}) {
-  const { open, notice, focus } = screen.opening;
-  if (open === null) {
-    return screen.missing === null ? null : (
-      <div className="rn-sheet rn-sheet-plain rn-bridge">
-        <SidePane
-          {...{ open: null, notice: null, focus, missing: screen.missing }}
-          {...{ waitKey: screen.waitKey, now: props.now, onClose: close }}
-          onOpen={screen.saves.fromPane}
-        />
-      </div>
-    );
-  }
-  return (
-    <NewRepoSheet
-      repo={open}
-      now={props.now}
-      notice={notice}
-      focus={focus}
-      onClose={close}
-      onOpenRepo={screen.saves.fromDetails}
-      forkTags={props.forkTags ?? false}
-      tagsKey={tagsKey}
-    />
-  );
-}
-
 interface TagsRequest {
   readonly id: number;
   readonly key: number;
@@ -188,17 +148,14 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
   const { screen } = props;
   const { route, pane } = screen;
   const { onOpenCard, tagsKey } = useCardOpening(screen);
-  const { open, listArea } = screen.opening;
-  const searchRef = useRef<HTMLInputElement>(null);
-  useSearchShortcut(searchRef);
+  const { listArea } = screen.opening;
+  const { searchRef, sheet, modal, close } = useLibrarySheet(screen);
   // Clearing remounts the search field, which drops text typed but not yet reported (review M1).
   const [searchKey, setSearchKey] = useState(0);
   const clear = (): void => {
     setSearchKey((key) => key + 1);
     pane.setQuery(DEFAULT_QUERY);
   };
-  const sheet = open !== null || screen.missing !== null;
-  const { modal, app, close } = useSheetModal(sheet, screen.opening.close);
   const column = {
     ...{ screen, banner: <Banners {...props} variant="new" />, onClear: clear, compact: sheet },
     onOpenCard,
@@ -206,7 +163,7 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
   return (
     <FolderInfoProvider value={screen.folderInfo}>
       <CoverDefs />
-      <div ref={app} className={sheet ? 'rn-app rn-app-sheet' : 'rn-app'}>
+      <div className={sheet ? 'rn-app rn-app-sheet' : 'rn-app'}>
         <NewSidebar
           {...{ route, views: screen.views, now: props.now, sync: props.sync, menu: props.menu }}
           searchRef={searchRef}
@@ -230,7 +187,10 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
           )}
         </main>
         {modal ? <div className="rn-sheet-backdrop" aria-hidden="true" onClick={close} /> : null}
-        <Sheet screen={screen} props={props} tagsKey={tagsKey} close={close} />
+        <LibrarySheet
+          {...{ screen, now: props.now, forkTags: props.forkTags ?? false, tagsKey }}
+          {...{ modal, close }}
+        />
       </div>
     </FolderInfoProvider>
   );

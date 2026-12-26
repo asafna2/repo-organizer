@@ -65,8 +65,6 @@ export interface CardLayout {
   readonly height: number;
   readonly gap: number;
   readonly minWidth: number;
-  /** The room kept at the window's foot, under the page's fade: a row the keys reach stays above it. */
-  readonly scrollEnd?: number;
 }
 
 export const INDEX_CARD_LAYOUT: CardLayout = {

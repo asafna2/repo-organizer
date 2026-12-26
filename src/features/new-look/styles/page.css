@@ -61,7 +61,8 @@
 
 /* Review D (WCAG 1.4.10): under 1100px the design's 716px would be cut at the panel's end, so
    the numbers take the line under the title and share it, each as wide as it needs at least
-   (its button too); one that no longer fits goes to the next line. */
+   (its button too); one that no longer fits goes to the next line. Review AD: one wider than
+   the line itself (a narrow window) shrinks to it, its parts wrapping inside. */
 @media (max-width: 1099.98px) {
   .rn-kpis {
     flex: 1 1 100%;
@@ -70,17 +71,19 @@
   }
 
   .rn-kpis > .rn-kpi {
-    flex: 1 0 auto;
-    min-inline-size: 180px;
+    flex: 1 1 auto;
+    min-inline-size: min(180px, 100%);
   }
 }
 
+/* The number and its drawing or button share a line, and the label takes the next. Review AD: a
+   number too wide for both (a count of five digits beside the triage button) puts the drawing or
+   the button on a line of its own, at the end, so nothing overflows the tile. */
 .rn-kpi {
-  display: grid;
-  grid-template-columns: auto auto;
-  grid-template-areas: 'n v' 'l l';
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: end;
+  align-items: flex-end;
   gap: 8px 18px;
   min-inline-size: 0;
   padding: 16px 18px 14px;
@@ -90,7 +93,6 @@
 }
 
 .rn-kpi > b {
-  grid-area: n;
   font: 500 36px/1 var(--rn-latin);
   letter-spacing: -0.025em;
   direction: ltr;
@@ -98,18 +100,21 @@
 }
 
 .rn-kpi-viz {
-  grid-area: v;
+  margin-inline-start: auto;
   block-size: 48px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
 }
 
+/* The label takes the tile's width and wraps in it: it never widens the tile (review AD). */
 .rn-kpi-label {
-  grid-area: l;
+  flex: 1 1 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
+  contain: inline-size;
   font-size: 14.5px;
   color: var(--rn-ink-2);
   white-space: nowrap;
@@ -366,6 +371,12 @@ html[dir='rtl'] .rn-spark {
 
 .rn-main-bridge {
   padding-inline: 32px;
+}
+
+/* Review Z: the compact list keeps the grid's room at its foot, so its last rows can rise above
+   the panel's fade (shell.css). */
+.rn-list {
+  padding-block-end: 96px;
 }
 
 .rn-banners {

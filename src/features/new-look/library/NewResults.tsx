@@ -19,7 +19,7 @@ import { CardActions } from './CardActions';
 import { DueCard } from './DueCard';
 import { dueLead, leadFirst } from './due-lead';
 import { renderPosterCard } from './PosterCard';
-import { POSTER_LAYOUT } from './poster-layout';
+import { FADE_ROOM, POSTER_LAYOUT } from './poster-layout';
 
 type EmptyKind = 'error' | 'loading' | 'none' | 'no-results';
 
@@ -64,6 +64,15 @@ function SaidLine({ said }: { readonly said: Said | null }): ReactElement {
   );
 }
 
+/**
+ * Review AA: whether the focus may move to the card in the reminder's place: it is on the body
+ * (the reminder took it away) or still in the grid, not where the user took it meanwhile (Ctrl K).
+ */
+function focusFree(grid: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  return active === null || active === document.body || grid?.contains(active) === true;
+}
+
 /** The grid's order with the reminder of today first, and the focus once it leaves that place. */
 function useLead(pane: LibraryScreen['pane']) {
   const { timeZone } = useFollowUpServices();
@@ -78,7 +87,9 @@ function useLead(pane: LibraryScreen['pane']) {
   useEffect(() => {
     if (leaving.current !== null && leaving.current !== leadId) {
       leaving.current = null;
-      grid.current?.querySelector<HTMLElement>('[data-nav-index="0"]')?.focus();
+      if (focusFree(grid.current)) {
+        grid.current?.querySelector<HTMLElement>('[data-nav-index="0"]')?.focus();
+      }
     }
   }, [leadId]);
   const onLeave = (id: number | null): void => {
@@ -118,6 +129,7 @@ function PosterResults(props: ResultsProps): ReactElement {
         onOpen={pane.onOpen}
         mode="cards"
         layout={POSTER_LAYOUT}
+        scrollEnd={FADE_ROOM}
         wideFirst={lead !== null}
       />
     </div>
@@ -137,12 +149,13 @@ export function Results(props: ResultsProps): ReactElement {
   return pane.listMode === 'cards' ? (
     <PosterResults {...props} />
   ) : (
-    <div className="rn-bridge rn-main-bridge">
+    <div className="rn-bridge rn-main-bridge rn-list">
       <RepoGrid
         {...{ repos: pane.shown, currentId: pane.openId, revealKey: pane.revealKey }}
         {...{ onOpen: pane.onOpen, now: pane.now, resetKey: props.resetKey }}
         selection={props.bulk.grid}
         mode="compact"
+        scrollEnd={FADE_ROOM}
       />
     </div>
   );

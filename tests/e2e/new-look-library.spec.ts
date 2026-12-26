@@ -6,17 +6,18 @@
 // with its own actions, and the quick actions of the other cards on the pointer and on the focus;
 // beside the details the filter bar keeps one line at 1440 pixels in both languages. The fix
 // round: the head's numbers stay whole on a narrower window (review D), a row the arrows reach
-// stays above the fade at the window's foot (F), and under 1100 pixels the details are a modal
-// that keeps the keyboard off the cards under them (G). With user data the reminder to export is
-// the new look's card with a secondary button (H), today's filled buttons in the details are
-// quiet fills (U), and under forced colours the controls keep an edge and the current row the
-// system's highlight (T).
+// stays above the fade at the window's foot (F), in the list mode too (Z), and under 1100 pixels
+// the details are a modal that keeps the keyboard off the cards under them (G). With user data
+// the reminder to export is the new look's card with a secondary button (H), today's filled
+// buttons in the details are quiet fills (U), and under forced colours the controls keep an edge
+// and the current row the system's highlight (T).
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
 import { expectDocument } from './direction-checks';
 import { expect, test } from './fixtures';
 import { setLateFollowUp } from './follow-up-steps';
+import { cutNumbers } from './head-checks';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
 
@@ -110,23 +111,6 @@ function barLines(page: Page): Promise<number> {
       .filter((box) => box.height > 0)
       .map((box) => Math.round(box.top));
     return new Set(tops).size;
-  });
-}
-
-/** The head's numbers cut at the panel's sides, or wider than their tile (review D). */
-function cutNumbers(page: Page): Promise<readonly string[]> {
-  return page.evaluate(() => {
-    const main = document.querySelector('main.rn-main')?.getBoundingClientRect();
-    if (main === undefined) {
-      return ['no panel'];
-    }
-    const parts = Array.from(document.querySelectorAll<HTMLElement>('.rn-kpi, .rn-kpi-go'));
-    return parts.flatMap((part) => {
-      const box = part.getBoundingClientRect();
-      const out = box.left < main.left || box.right > main.right;
-      const over = part.scrollWidth > part.clientWidth + 1;
-      return out || over ? [`${part.className}: ${part.textContent.trim().slice(0, 30)}`] : [];
-    });
   });
 }
 
@@ -330,4 +314,24 @@ test('keeps the row the arrows reach above the fade, and the details a modal und
   await expect(sheet).toBeHidden();
   await expect(last).toBeFocused();
   await expect(page.locator('main.rn-main')).not.toHaveAttribute('inert');
+});
+
+test('keeps the row the arrows reach above the fade in the list mode too (review Z)', async ({
+  page,
+  extensionId,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  await page.getByRole('button', { name: en['view.compact'], exact: true }).click();
+  await page.locator('[data-nav-index="0"]').focus();
+
+  for (let press = 1; press < COUNT; press += 1) {
+    await page.keyboard.press('ArrowDown');
+  }
+  const last = page.locator(`[data-nav-index="${String(COUNT - 1)}"]`);
+  await expect(last).toBeFocused();
+  await expect
+    .poll(async () => (await boxOf(last)).y + (await boxOf(last)).height)
+    .toBeLessThan(600 - 64);
 });

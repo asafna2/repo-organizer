@@ -42,12 +42,8 @@ html[dir='ltr'] .rn-due-cover::after {
     );
 }
 
-/* The card's button comes before it, under it (RepoGrid.tsx, review N): a press anywhere but on
-   the panel goes through to the button, which opens the details. */
-.rn-grid li > .rn-due {
-  pointer-events: none;
-}
-
+/* The card's button lies under it (card.css, reviews N and X): a press anywhere but on the panel
+   and the select box goes through to the button, which opens the details. */
 .rn-grid li > .rn-due .rn-due-panel {
   pointer-events: auto;
 }
