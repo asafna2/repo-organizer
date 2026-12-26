@@ -7,8 +7,9 @@
 // look's colours. The cover gradients are drawn once for the page (CoverDefs). S5: a card's quick
 // action may open the details on their tag field. Under 1100px the details are a modal (review
 // G): the sidebar and the panel are inert under a backdrop, which closes them on a press; so is
-// the route's notice, which closes by leaving the route (review W, LibrarySheet.tsx).
-import { useState, type ReactElement, type ReactNode } from 'react';
+// the route's notice, which closes by leaving the route (review W, LibrarySheet.tsx). Round 26:
+// under the head, over the filter bar, the shelf holds every tag (TagShelf.tsx).
+import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { BulkArea } from '@/features/bulk/BulkArea';
 import { useBulkSelection, type BulkSelection } from '@/features/bulk/use-bulk-selection';
 import { FolderInfoProvider } from '@/features/folders/folder-context';
@@ -29,6 +30,7 @@ import { NewFilterBar } from './NewFilterBar';
 import { NewLibraryHead } from './NewLibraryHead';
 import { Results } from './NewResults';
 import { NewSidebar } from './NewSidebar';
+import { TagShelf, type ShelfFocus } from './TagShelf';
 
 export interface NewLibraryScreenProps extends DashboardScreenProps {
   readonly menu: LookMenuProps;
@@ -47,6 +49,10 @@ interface ColumnProps {
   readonly viewKey?: string;
   /** Opens a repository's details from a card; `tags` puts the focus on their tag field. */
   readonly onOpenCard: (id: number, tags: boolean) => void;
+  /** The shelf's "Manage the tags" opens the settings by it. */
+  readonly onNavigate: (route: string) => void;
+  /** The shelf's focus after a press, kept while a folder's column gives way to the library's. */
+  readonly shelfFocusRef: RefObject<ShelfFocus | null>;
 }
 
 /** The filter bar over the results, wired to the screen's query and its "Save a repo" opening. */
@@ -110,6 +116,12 @@ function LibraryColumn(props: ColumnProps): ReactElement {
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      <TagShelf
+        {...{ route, views: screen.views, compact, focusRef: props.shelfFocusRef }}
+        onManage={() => {
+          props.onNavigate('/settings');
+        }}
+      />
       <ColumnBar screen={screen} onClear={onClear} compact={compact} bulk={bulk} />
       <div className="rn-bridge rn-main-bridge rn-bulk">
         <BulkArea bulk={bulk} shown={pane.shown} now={pane.now} variant="new" />
@@ -150,6 +162,7 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
   const { onOpenCard, tagsKey } = useCardOpening(screen);
   const { listArea } = screen.opening;
   const { searchRef, sheet, modal, close } = useLibrarySheet(screen);
+  const shelfFocusRef = useRef<ShelfFocus | null>(null);
   // Clearing remounts the search field, which drops text typed but not yet reported (review M1).
   const [searchKey, setSearchKey] = useState(0);
   const clear = (): void => {
@@ -158,7 +171,7 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
   };
   const column = {
     ...{ screen, banner: <Banners {...props} variant="new" />, onClear: clear, compact: sheet },
-    onOpenCard,
+    ...{ onOpenCard, onNavigate: props.onNavigate, shelfFocusRef },
   };
   return (
     <FolderInfoProvider value={screen.folderInfo}>
@@ -168,7 +181,6 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
           {...{ route, views: screen.views, now: props.now, sync: props.sync, menu: props.menu }}
           searchRef={searchRef}
           searchKey={searchKey}
-          onNavigate={props.onNavigate}
           inert={modal}
         />
         <main ref={listArea} className="rn-main" inert={modal}>

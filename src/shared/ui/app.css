@@ -20,4 +20,5 @@
 @import '../../features/new-look/styles/card.css' layer(components);
 @import '../../features/new-look/styles/due.css' layer(components);
 @import '../../features/new-look/styles/sheet.css' layer(components);
+@import '../../features/new-look/styles/shelf.css' layer(components);
 @import '../../features/new-look/styles/forced-colors.css' layer(components);

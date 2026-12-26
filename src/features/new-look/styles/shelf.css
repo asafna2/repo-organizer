@@ -1,0 +1,138 @@
+/* Round 26 (S17): the tags' shelf at the top of the library (TagShelf.tsx), on the panel's own
+   glass like the number tiles. Its tags are larger pills than the cards' (38px, a target of 48px
+   by a pseudo-element, the rows 10px apart), in rows that wrap; the chosen one is inverted, as
+   the sidebar marked it. Round 27: the field of a long shelf, today's search pill in the head. */
+.rn-shelf {
+  margin-block-start: 24px;
+  margin-inline: 32px;
+  padding: 12px 18px 18px;
+  border-radius: 22px;
+  background: var(--rn-kpi-bg);
+  box-shadow: var(--rn-kpi-shadow);
+}
+
+.rn-shelf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 4px;
+  min-block-size: 44px;
+  margin-block-end: 10px;
+}
+
+.rn-shelf-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-end: auto;
+}
+
+.rn-shelf-title h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--rn-ink);
+}
+
+.rn-shelf-total {
+  min-block-size: 26px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--rn-ink-2);
+  background: var(--rn-fill-hi);
+}
+
+.rn-shelf-find {
+  flex: 1 1 220px;
+  max-inline-size: 288px;
+  margin-inline-end: 8px;
+  padding-inline: 14px 7px;
+}
+
+.rn-shelf-find .rn-ic {
+  flex: none;
+  color: var(--rn-ink);
+}
+
+.rn-shelf-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 8px;
+}
+
+.rn-shelf-tag {
+  position: relative;
+  max-inline-size: 100%;
+  block-size: 38px;
+  padding-inline: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--rn-line-2);
+  border-radius: 999px;
+  background: var(--rn-fill);
+  color: var(--rn-ink);
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rn-shelf-tag::before {
+  content: '';
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--rn-t);
+}
+
+/* The rest of the target: 48px high, 4px past each side; the rows' gap holds it. */
+.rn-shelf-tag::after {
+  content: '';
+  position: absolute;
+  inset: -5px -4px;
+}
+
+.rn-shelf-tag:hover {
+  background: var(--rn-fill-hi);
+}
+
+.rn-shelf-count {
+  flex: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--rn-ink-2);
+}
+
+.rn-shelf-tag[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--rn-ink);
+  color: var(--rn-on-ink);
+}
+
+.rn-shelf-tag[aria-pressed='true'] .rn-shelf-count {
+  color: color-mix(in srgb, var(--rn-on-ink) 72%, transparent);
+}
+
+.rn-shelf-note {
+  margin: 0;
+  font-size: 15px;
+  color: var(--rn-ink-2);
+}
+
+/* Beside the details a long shelf (the field's 25 tags and more) keeps four rows and a half and
+   scrolls, so the bar and the cards stay in sight; the half row says there is more. The padding
+   holds the tags' targets and focus rings inside the box. */
+.rn-shelf-capped .rn-shelf-list {
+  max-block-size: 220px;
+  overflow-y: auto;
+  padding: 5px 4px;
+}

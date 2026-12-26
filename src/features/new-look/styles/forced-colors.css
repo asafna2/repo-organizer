@@ -10,7 +10,8 @@
   .rn-nav,
   .rn-head-button,
   .rn-menu-seg button,
-  .rn-kpi-go {
+  .rn-kpi-go,
+  .rn-shelf-tag {
     border: 1px solid ButtonText;
   }
 
@@ -23,10 +24,14 @@
   .rn-seg-button[aria-pressed='true'],
   .rn-sort-reverse[aria-pressed='true'],
   .rn-nav[aria-pressed='true'],
-  .rn-tag-button[aria-pressed='true'] .rn-tag,
+  .rn-shelf-tag[aria-pressed='true'],
   .rn-menu-seg button[aria-checked='true'] {
     border-color: Highlight;
     background: Highlight;
+    color: HighlightText;
+  }
+
+  .rn-shelf-tag[aria-pressed='true'] .rn-shelf-count {
     color: HighlightText;
   }
 

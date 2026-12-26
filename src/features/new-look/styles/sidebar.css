@@ -1,8 +1,9 @@
 /*
  * D64 (S01, S16): the new look's sidebar, after shell.css: the brand row and its menu, the search,
- * the groups (the library, the views, the folders, the owners and the tags) and the foot with the
- * sync and the Gist lines. The owners' discs sit with the bridge in page.css, as today's owners
- * section draws inside it. Every target is at least 44px. Only logical properties.
+ * the groups (the library, the views, the folders and the owners) and the foot with the sync and
+ * the Gist lines. The owners' discs sit with the bridge in page.css, as today's owners section
+ * draws inside it. Every target is at least 44px. Only logical properties. Round 26: the tags
+ * moved to the shelf at the top of the library (shelf.css).
  */
 
 /* The sidebar: on the ground, sticky beside the page; its middle scrolls and fades at its foot. */
@@ -150,7 +151,7 @@
   color: var(--rn-ink-2);
 }
 
-/* A group's button (manage the tags, a new folder): drawn at 30px, a 44px target. */
+/* A group's button (a new folder; the clear of the shelf's field): drawn at 30px, a 44px target. */
 .rn-head-button {
   position: relative;
   inline-size: 30px;
@@ -271,7 +272,7 @@
   white-space: nowrap;
 }
 
-/* The tags: pills with a dot of their tone; in the sidebar each sits in a 44px target. */
+/* The tags: pills with a dot of their tone, as the cards and the details draw them. */
 .rn-tag {
   --rn-t: var(--rn-tone-sky);
   block-size: 30px;
@@ -315,12 +316,6 @@
   border-style: dashed;
 }
 
-.rn-tag-count {
-  font-weight: 500;
-  font-size: 13px;
-  color: var(--rn-ink-3);
-}
-
 .rn-tone-rose {
   --rn-t: var(--rn-tone-rose);
 }
@@ -351,40 +346,6 @@
 
 .rn-tone-sky {
   --rn-t: var(--rn-tone-sky);
-}
-
-.rn-tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 6px;
-  padding-inline: 8px;
-}
-
-.rn-tag-button {
-  display: inline-flex;
-  align-items: center;
-  max-inline-size: 100%;
-  min-block-size: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.rn-tag-button:hover .rn-tag {
-  background: var(--rn-fill-hi);
-}
-
-.rn-tag-button[aria-pressed='true'] .rn-tag {
-  color: var(--rn-on-ink);
-  background: var(--rn-ink);
-  border-color: transparent;
-}
-
-.rn-tag-button[aria-pressed='true'] .rn-tag-count {
-  color: color-mix(in srgb, var(--rn-on-ink) 72%, transparent);
 }
 
 /* The foot: the sync line with "Sync now", and the Gist line. */
