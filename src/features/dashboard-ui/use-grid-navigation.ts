@@ -25,6 +25,8 @@ export interface GridNavigationOptions {
   readonly listRef: RefObject<HTMLElement | null>;
   /** Changes with the query: the tab order then starts over at the first item. */
   readonly resetKey: string;
+  /** D64 (S5): the first item takes two cells of the first row. */
+  readonly wide?: boolean;
 }
 
 export interface GridNavigation {
@@ -62,7 +64,7 @@ function useFocusedId(resetKey: string): readonly [number | null, (id: number | 
 }
 
 export function useGridNavigation(options: GridNavigationOptions): GridNavigation {
-  const { items, columns, rowSize, listRef, resetKey } = options;
+  const { items, columns, rowSize, listRef, resetKey, wide = false } = options;
   const { dir } = useT();
   const [focusedId, setFocusedId] = useFocusedId(resetKey);
   const pending = useRef<number | null>(null);
@@ -88,7 +90,7 @@ export function useGridNavigation(options: GridNavigationOptions): GridNavigatio
         return null;
       }
       const pageRows = Math.max(1, Math.floor(window.innerHeight / rowSize));
-      const context = { count: items.length, columns, rtl: dir === 'rtl', pageRows };
+      const context = { count: items.length, columns, rtl: dir === 'rtl', pageRows, wide };
       const next = nextFocusIndex(event.key, focusIndex, context);
       if (next === null) {
         return null;
@@ -98,7 +100,7 @@ export function useGridNavigation(options: GridNavigationOptions): GridNavigatio
       setFocusedId(items[next]?.id ?? null);
       return next;
     },
-    [items, columns, rowSize, dir, focusIndex, setFocusedId],
+    [items, columns, rowSize, dir, focusIndex, setFocusedId, wide],
   );
 
   return { focusIndex, move, focusItem: setFocusedId };

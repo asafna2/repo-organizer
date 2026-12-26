@@ -14,7 +14,7 @@ import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { defaultAnswers, playBackground } from '../../../tests/support/background';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
-import { plain, stubElementWidth } from '../../../tests/support/ui';
+import { fixOriginalLook, plain, stubElementWidth } from '../../../tests/support/ui';
 import { parseToken } from '@/features/auth/token-schema';
 import { createTokenStore } from '@/features/auth/token-store';
 import { createRepoStore } from '@/features/corpus/repo-store';
@@ -68,6 +68,7 @@ beforeEach(async () => {
     version: '0.1.0',
   });
   playBackground(defaultAnswers());
+  await fixOriginalLook();
 });
 
 afterEach(() => {

@@ -9,3 +9,15 @@
 @import './theme/theme.css';
 @import './theme/states.css';
 @import '../../assets/fonts/fonts.css';
+/* D64: the new look's font faces, downloaded only where its own rules use them, and its --rn-*
+   tokens, set only under data-look="new". */
+@import '../../assets/fonts/new-look-fonts.css';
+@import '../../features/new-look/styles/tokens.css';
+@import '../../features/new-look/styles/covers.css' layer(components);
+@import '../../features/new-look/styles/shell.css' layer(components);
+@import '../../features/new-look/styles/sidebar.css' layer(components);
+@import '../../features/new-look/styles/page.css' layer(components);
+@import '../../features/new-look/styles/card.css' layer(components);
+@import '../../features/new-look/styles/due.css' layer(components);
+@import '../../features/new-look/styles/sheet.css' layer(components);
+@import '../../features/new-look/styles/forced-colors.css' layer(components);

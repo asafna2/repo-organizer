@@ -25,6 +25,7 @@ import { gistSyncHe } from './catalog/gist-sync.he';
 import { gistUiHe } from './catalog/gist-ui.he';
 import { restoreHe } from './catalog/restore.he';
 import { forkTagsHe } from './catalog/fork-tags.he';
+import { lookHe } from './catalog/look.he';
 import type { Messages } from './en';
 
 export const he: Messages = {
@@ -54,4 +55,5 @@ export const he: Messages = {
   ...gistUiHe,
   ...restoreHe,
   ...forkTagsHe,
+  ...lookHe,
 };

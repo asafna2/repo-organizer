@@ -37,7 +37,7 @@ export const restoreEn = {
   'restore.backup.intro':
     'This is what it holds. All of it comes back to the library in one click.',
   'restore.backup.label': 'What the backup holds',
-  'restore.backup.secret': 'SECRET GIST',
+  'restore.backup.secret': 'Secret Gist',
   'restore.backup.savedAt': 'Last saved: {date}',
   'restore.backup.versions': {
     one: 'GitHub also keeps one earlier version of the backup.',

@@ -30,6 +30,7 @@ import { gistSyncEn } from './catalog/gist-sync.en';
 import { gistUiEn } from './catalog/gist-ui.en';
 import { restoreEn } from './catalog/restore.en';
 import { forkTagsEn } from './catalog/fork-tags.en';
+import { lookEn } from './catalog/look.en';
 import type { CatalogShape, MessageCatalog } from './types';
 
 export const en = {
@@ -59,6 +60,7 @@ export const en = {
   ...gistUiEn,
   ...restoreEn,
   ...forkTagsEn,
+  ...lookEn,
 } as const satisfies MessageCatalog;
 
 export type MessageKey = keyof typeof en;

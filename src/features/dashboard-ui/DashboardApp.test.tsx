@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
@@ -7,11 +7,12 @@ import { TEST_API } from '../../../tests/msw/handlers/github-rest';
 import { server } from '../../../tests/msw/server';
 import { defaultAnswers, playBackground, syncStatus } from '../../../tests/support/background';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
-import { plain, stubElementWidth } from '../../../tests/support/ui';
+import { fixOriginalLook, plain, stubElementWidth } from '../../../tests/support/ui';
 import { parseToken } from '@/features/auth/token-schema';
 import { createTokenStore } from '@/features/auth/token-store';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { SETTINGS_KEY } from '@/features/settings/settings-schema';
+import { createSettingsStore } from '@/features/settings/settings-store';
 import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
 import { DashboardApp } from './DashboardApp';
@@ -60,10 +61,12 @@ beforeEach(async () => {
     name: 'Repo Organizer for GitHub',
     version: '0.1.0',
   });
+  await fixOriginalLook();
 });
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.removeAttribute('data-look');
   vi.unstubAllEnvs();
 });
 
@@ -90,6 +93,22 @@ describe('DashboardApp', () => {
     expect(document.documentElement.getAttribute('dir')).toBe('ltr');
     expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toMatchObject({
       locale: 'en',
+    });
+  });
+
+  // D64: data-look follows the stored look, also when another page switches it.
+  it('writes the stored look to the page and follows a switch saved elsewhere', async () => {
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(document.documentElement.getAttribute('data-look')).toBe('original');
+
+    await act(async () => {
+      await createSettingsStore().save({ look: 'new' });
+    });
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-look')).toBe('new');
     });
   });
 

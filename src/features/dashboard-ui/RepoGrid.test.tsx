@@ -269,6 +269,8 @@ describe('RepoGrid in card mode (D52)', () => {
     expect(card?.hasAttribute('aria-current')).toBe(false);
     expect(navButton(2)?.getAttribute('aria-current')).toBe('true');
   });
+
+  // D64 (S5): the reminder of today takes the first two cells; the other cards follow it.
 });
 
 describe('RepoGrid in compact mode (D52)', () => {

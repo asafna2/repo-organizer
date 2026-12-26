@@ -117,7 +117,7 @@ function ListHeader({ withSelect }: { readonly withSelect: boolean }): ReactElem
  * open row comes into view for an opening from elsewhere (use-reveal-open.ts).
  */
 function useCompactRows(props: RepoGridProps) {
-  const { repos, resetKey = '', currentId, revealKey = null } = props;
+  const { repos, resetKey = '', currentId, revealKey = null, scrollEnd = 0 } = props;
   const listRef = useRef<HTMLUListElement>(null);
   const { width, offset } = useListGeometry(listRef);
   const nav = useGridNavigation({
@@ -129,7 +129,7 @@ function useCompactRows(props: RepoGridProps) {
   });
   const virtualizer = useVirtualRows({
     ...{ count: repos.length, rowSize: ROW_HEIGHT, overscan: ROW_OVERSCAN },
-    ...{ offset, keepRow: nav.focusIndex },
+    ...{ offset, keepRow: nav.focusIndex, scrollPaddingEnd: scrollEnd },
   });
   const measured = width > 0;
   useRevealOpen({ virtualizer, repos, openId: currentId, revealKey, columns: 1, measured });

@@ -1,0 +1,467 @@
+/*
+ * D64 (S01, S16): the shell of the new look's library, ported from the design's base styles:
+ * the page on its ground, its type and its focus ring, the panel's fading foot, and the common
+ * controls (buttons, chips, selects, the view switch). The sidebar is in sidebar.css and the
+ * content panel in page.css; app.css imports the three in this order, so later rules win as they
+ * did in one file. Every target is at least 44px; the design's smaller ones keep their drawing and
+ * take a 44px box. Only logical properties: the page reads both ways.
+ */
+
+/* The theme's shadows and the few surfaces the tokens do not name; light first, like tokens.css. */
+.rn-page {
+  --rn-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --rn-main-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(10, 14, 22, 0.06),
+    0 40px 90px -40px rgba(20, 30, 50, 0.35);
+  --rn-kpi-bg: #ffffff;
+  --rn-kpi-shadow: inset 0 0 0 1px rgba(10, 14, 20, 0.08), 0 18px 34px -26px rgba(10, 14, 20, 0.35);
+  --rn-menu-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 30px 60px -24px rgba(20, 30, 50, 0.4),
+    0 0 0 1px rgba(10, 14, 22, 0.06);
+  --rn-menu-seg: rgba(10, 14, 22, 0.06);
+  --rn-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 14px -8px rgba(20, 30, 50, 0.4);
+  --rn-ink-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 10px 22px -18px rgba(10, 14, 22, 0.5);
+  --rn-sheet: #ffffff;
+  --rn-sheet-border: rgba(10, 14, 22, 0.1);
+  --rn-sheet-shadow: 0 44px 90px -30px rgba(20, 30, 50, 0.45), 0 0 0 1px rgba(10, 14, 22, 0.06);
+  --rn-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.9), 0 26px 44px -30px rgba(20, 30, 50, 0.45);
+  --rn-card-rim: inset 0 0 0 1px rgba(10, 14, 22, 0.08);
+  --rn-card-rim-hover: inset 0 0 0 1px rgba(10, 14, 22, 0.08);
+  --rn-side-avatar-fill: rgba(11, 14, 20, 0.06);
+  --rn-side-avatar-ring: rgba(11, 14, 20, 0.16);
+  --rn-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --rn-glass-line: rgba(10, 14, 22, 0.08);
+  --rn-glass-edge: rgba(10, 14, 22, 0.15);
+  --rn-glass-lang: var(--rn-on-glass);
+  --rn-avatar-ink: var(--rn-ink);
+  --rn-avatar-fill: rgba(10, 14, 20, 0.07);
+  --rn-avatar-ring: rgba(10, 14, 20, 0.16);
+  --rn-backdrop: rgba(10, 14, 22, 0.42);
+}
+
+:root[data-theme='dark'] .rn-page {
+  --rn-rim: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --rn-main-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 40px 90px -40px #000000;
+  --rn-kpi-bg: rgba(255, 255, 255, 0.075);
+  --rn-kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 34px -22px rgba(0, 0, 0, 0.95);
+  --rn-menu-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 60px -24px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(0, 0, 0, 0.35);
+  --rn-menu-seg: rgba(0, 0, 0, 0.28);
+  --rn-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+  --rn-ink-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 10px 22px -18px rgba(255, 255, 255, 0.4);
+  --rn-sheet: #111725;
+  --rn-sheet-border: rgba(255, 255, 255, 0.1);
+  --rn-sheet-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 44px 90px -30px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(0, 0, 0, 0.45);
+  --rn-card-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05), 0 34px 60px -30px #000000,
+    0 10px 22px -14px rgba(0, 0, 0, 0.75);
+  --rn-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --rn-side-avatar-fill: rgba(255, 255, 255, 0.1);
+  --rn-side-avatar-ring: rgba(255, 255, 255, 0.2);
+  --rn-card-rim-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  --rn-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --rn-glass-line: rgba(255, 255, 255, 0.1);
+  --rn-glass-edge: rgba(255, 255, 255, 0.36);
+  --rn-glass-lang: var(--rn-on-glass-2);
+  --rn-avatar-ink: #ffffff;
+  --rn-avatar-fill: rgba(255, 255, 255, 0.16);
+  --rn-avatar-ring: rgba(255, 255, 255, 0.24);
+  --rn-backdrop: rgba(2, 4, 8, 0.66);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .rn-page {
+    --rn-rim: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --rn-main-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 0 0 1px rgba(255, 255, 255, 0.05),
+      0 40px 90px -40px #000000;
+    --rn-kpi-bg: rgba(255, 255, 255, 0.075);
+    --rn-kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 34px -22px rgba(0, 0, 0, 0.95);
+    --rn-menu-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 30px 60px -24px rgba(0, 0, 0, 0.95),
+      0 0 0 1px rgba(0, 0, 0, 0.35);
+    --rn-menu-seg: rgba(0, 0, 0, 0.28);
+    --rn-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 14px -8px rgba(0, 0, 0, 0.8);
+    --rn-ink-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12), 0 10px 22px -18px rgba(255, 255, 255, 0.4);
+    --rn-sheet: #111725;
+    --rn-sheet-border: rgba(255, 255, 255, 0.1);
+    --rn-sheet-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 44px 90px -30px rgba(0, 0, 0, 0.95),
+      0 0 0 1px rgba(0, 0, 0, 0.45);
+    --rn-card-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.05), 0 34px 60px -30px #000000,
+      0 10px 22px -14px rgba(0, 0, 0, 0.75);
+    --rn-card-rim:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+    --rn-side-avatar-fill: rgba(255, 255, 255, 0.1);
+    --rn-side-avatar-ring: rgba(255, 255, 255, 0.2);
+    --rn-card-rim-hover:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    --rn-glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    --rn-glass-line: rgba(255, 255, 255, 0.1);
+    --rn-glass-edge: rgba(255, 255, 255, 0.36);
+    --rn-glass-lang: var(--rn-on-glass-2);
+    --rn-avatar-ink: #ffffff;
+    --rn-avatar-fill: rgba(255, 255, 255, 0.16);
+    --rn-avatar-ring: rgba(255, 255, 255, 0.24);
+    --rn-backdrop: rgba(2, 4, 8, 0.66);
+  }
+}
+
+/* The page: its ground (from the first paint, before the library draws), its type, its focus ring.
+   Today's pages in the new look paint their own ground over it (.rn-legacy). Only the dashboard's
+   own page (data-page on its <html>): the popup and the options page carry the look too (review
+   I). A row the keys reach stays above the panel's fade at the window's foot (review F). */
+html[data-look='new'][data-page='dashboard'],
+html[data-look='new'][data-page='dashboard'] body {
+  background-color: var(--rn-ground);
+}
+
+html[data-look='new'][data-page='dashboard'] {
+  scroll-padding-block-end: 74px;
+}
+
+.rn-page {
+  min-block-size: 100vh;
+  background: var(--rn-ground);
+  color: var(--rn-ink);
+  font: 15px/1.5 var(--rn-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.rn-page :focus-visible {
+  outline: 2px solid var(--rn-focus);
+  outline-offset: 2px;
+}
+
+.rn-latin {
+  font-family: var(--rn-latin);
+  font-variant-numeric: tabular-nums;
+}
+
+.rn-truncate {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rn-ic {
+  flex: none;
+}
+
+/*
+ * English text in a Hebrew page, and Hebrew in an English one, still lines up with the page's start,
+ * as in the design: a name, a description, a nav row's label. Chrome computes match-parent as the
+ * element's own start, and the build rewrites :dir() into :lang(), so the elements carry their
+ * direction (poster-text.ts) and the rule turns them to their end, which is the page's start.
+ */
+html[dir='rtl']
+  :is(
+    .rn-card-name,
+    .rn-card-desc,
+    .rn-due-name,
+    .rn-due-why,
+    .rn-sheet-name,
+    .rn-sheet-owner,
+    .rn-sheet-desc,
+    .rn-nav-label
+  )[dir='ltr'],
+html[dir='ltr']
+  :is(
+    .rn-card-name,
+    .rn-card-desc,
+    .rn-due-name,
+    .rn-due-why,
+    .rn-sheet-name,
+    .rn-sheet-owner,
+    .rn-sheet-desc,
+    .rn-nav-label
+  )[dir='rtl'] {
+  text-align: end;
+}
+
+/* Undo points to the start of the line, the arrow to its end (round 19). */
+html[dir='rtl'] .rn-ic-undo,
+html[dir='ltr'] .rn-ic-arrow {
+  transform: scaleX(-1);
+}
+
+.rn-app {
+  position: relative;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  min-block-size: 100vh;
+  isolation: isolate;
+}
+
+/* The foot of the panel fades into the page, so the last row reads as the start of a scroll. */
+.rn-app::after {
+  content: '';
+  position: fixed;
+  z-index: 6;
+  inset-block-end: 10px;
+  inset-inline: 272px 10px;
+  block-size: 64px;
+  border-end-start-radius: 26px;
+  border-end-end-radius: 26px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--rn-panel) 96%, transparent) 8%,
+    color-mix(in srgb, var(--rn-panel) 55%, transparent) 55%,
+    transparent
+  );
+}
+
+/* Common controls. */
+.rn-ib {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--rn-fill);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink-2);
+  cursor: pointer;
+}
+
+.rn-ib-ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The design's smaller round button (the sync in the sidebar's foot), in a 44px target. */
+.rn-ib-small {
+  position: relative;
+  inline-size: 36px;
+  block-size: 36px;
+}
+
+.rn-ib-small::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.rn-ib-small svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.rn-ib:hover,
+.rn-ib[aria-expanded='true'] {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-ib[aria-pressed='true'] {
+  background: var(--rn-pressed);
+  color: var(--rn-ink);
+  box-shadow: var(--rn-seg-shadow);
+}
+
+.rn-chip {
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--rn-ink-2);
+  background: var(--rn-fill);
+  box-shadow: var(--rn-rim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rn-chip .rn-ic {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--rn-ink-3);
+}
+
+.rn-chip:hover,
+.rn-chip[aria-expanded='true'] {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-chip-ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+.rn-chip[aria-pressed='true'] {
+  background: var(--rn-ink);
+  color: var(--rn-on-ink);
+}
+
+.rn-chip[aria-pressed='true'] .rn-ic {
+  color: var(--rn-on-ink);
+}
+
+/* Beside the open details a chip keeps only its icon; its name stays for assistive tech. */
+.rn-chip-icon {
+  inline-size: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* A chip holding a native select: the select keeps its own focus and its list. */
+.rn-chip-field {
+  padding-inline-end: 12px;
+  cursor: default;
+}
+
+/* Beside the details the language keeps only its globe, with the select over it unseen. */
+.rn-chip-field.rn-chip-icon {
+  position: relative;
+  padding: 0;
+}
+
+.rn-chip-field.rn-chip-icon .rn-select {
+  position: absolute;
+  inset: 0;
+  max-inline-size: none;
+  padding: 0;
+  opacity: 0;
+}
+
+.rn-chip-icon:has(.rn-select:focus-visible) {
+  outline: 2px solid var(--rn-focus);
+  outline-offset: 2px;
+}
+
+/* A language chosen while the chip shows only its globe. */
+.rn-chip-on {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-chip-on .rn-ic {
+  color: var(--rn-accent);
+}
+
+.rn-select {
+  appearance: none;
+  align-self: stretch;
+  min-inline-size: 0;
+  max-inline-size: 15em;
+  padding-inline: 2px 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink);
+  font: inherit;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.rn-select option {
+  color: initial;
+  background: initial;
+}
+
+.rn-select-chev {
+  flex: none;
+  inline-size: 15px;
+  block-size: 15px;
+  margin-inline-start: -22px;
+  color: var(--rn-ink-3);
+  pointer-events: none;
+}
+
+.rn-seg {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--rn-fill);
+}
+
+.rn-seg-button {
+  position: relative;
+  block-size: 38px;
+  inline-size: 44px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  background: transparent;
+  color: var(--rn-ink-3);
+  cursor: pointer;
+}
+
+.rn-seg-button svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+/* Drawn at 38px inside the 44px toggle; the target is the toggle's full height. */
+.rn-seg-button::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+.rn-seg-button[aria-pressed='true'] {
+  background: var(--rn-pressed);
+  color: var(--rn-ink);
+  box-shadow: var(--rn-seg-shadow);
+}
+
+.rn-button {
+  min-block-size: 44px;
+  padding-inline: 18px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 600 15px var(--rn-font);
+  white-space: nowrap;
+  background: var(--rn-fill-hi);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rn-button .rn-ic {
+  color: var(--rn-ink-2);
+}
+
+.rn-button-add .rn-ic {
+  color: var(--rn-accent-2);
+}
+
+.rn-button-icon {
+  inline-size: 44px;
+  padding: 0;
+}
+
+.rn-button-ink {
+  background: var(--rn-ink);
+  color: var(--rn-on-ink);
+  box-shadow: var(--rn-ink-shadow);
+}
+
+.rn-button-ink .rn-ic {
+  color: var(--rn-on-ink);
+}

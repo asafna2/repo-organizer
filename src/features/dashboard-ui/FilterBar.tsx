@@ -143,7 +143,7 @@ function ForkBehindField({ filters, onChange }: FilterBarProps): ReactElement {
  * the hash that no repository has is offered with a zero count, so the select shows the filter
  * that applies instead of "All languages" (review L10).
  */
-function withSelected(languages: readonly LanguageFacet[], selected: string | undefined) {
+export function withSelected(languages: readonly LanguageFacet[], selected: string | undefined) {
   return selected === undefined || languages.some(({ language }) => language === selected)
     ? languages
     : [...languages, { language: selected, count: 0 }];

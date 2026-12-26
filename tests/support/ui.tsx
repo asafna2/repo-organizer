@@ -1,11 +1,24 @@
 import { render, type RenderResult } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { SETTINGS_KEY } from '../../src/features/settings/settings-schema';
 import { direction } from '../../src/shared/i18n/direction';
 import type { Locale } from '../../src/shared/i18n/locale';
 import { I18nProvider } from '../../src/shared/i18n/use-t';
+import { LOOK_MIRROR_KEY } from '../../src/shared/ui/look/look-mirror';
 
 // Shared helpers for component tests (jsdom).
+
+/**
+ * D64 (N12): a test of the whole dashboard keeps testing the original look, the one it was
+ * written for: the stored setting and its mirror both say so. Call it after the test cleared the
+ * storage; a new-look test does not call it, and gets the default, the new look.
+ */
+export async function fixOriginalLook(): Promise<void> {
+  localStorage.setItem(LOOK_MIRROR_KEY, 'original');
+  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { look: 'original' } });
+}
 
 /**
  * Renders `ui` inside the i18n provider, with the document in that language's direction.

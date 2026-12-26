@@ -14,6 +14,9 @@ import { BulkRunProvider } from '@/features/bulk/BulkRunProvider';
 import { UndoHistoryRoute } from '@/features/bulk/UndoHistoryPage';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import { CaptureRoute } from '@/features/links/CapturePage';
+import { libraryPageOf } from '@/features/folders/folder-routes';
+import { lookMenuOf } from '@/features/new-look/library/look-menu-props';
+import { LookScreen } from '@/features/new-look/library/LookScreen';
 import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
 import { SettingsPage } from '@/features/settings/SettingsPage';
@@ -25,6 +28,8 @@ import { nextLocale } from '@/shared/i18n/locale';
 import { useDocumentLocale } from '@/shared/i18n/use-document-locale';
 import { I18nProvider } from '@/shared/i18n/use-t';
 import { useNow } from '@/shared/time/use-now';
+import { LookAnnouncer } from '@/shared/ui/look/LookAnnouncer';
+import { useLook } from '@/shared/ui/look/use-look';
 import { useTheme } from '@/shared/ui/theme/use-theme';
 import { DashboardFooter, DashboardHeader } from './DashboardHeader';
 import { LibraryRoute } from './LibraryRoute';
@@ -203,33 +208,78 @@ function OnboardingPage(props: {
   );
 }
 
+/**
+ * D64: the routes the new look draws: the library and its views, folders and repositories. The
+ * triage queue and the follow-up list, like every other page, stay today's (inside .rn-legacy).
+ */
+function drawsNewLook(settings: Settings, page: Page, route: string): boolean {
+  const kind = libraryPageOf(route).kind;
+  return settings.look === 'new' && page === 'library' && kind !== 'triage' && kind !== 'due';
+}
+
+const SHELL = 'flex min-h-screen flex-col bg-bg text-ink';
+
+/** The page's frame: the new look's page, today's page in the new look, or today's page. */
+function frameClass(look: Settings['look'], drawsNew: boolean): string {
+  if (drawsNew) {
+    return 'rn-page';
+  }
+  return look === 'new' ? `rn-legacy ${SHELL}` : SHELL;
+}
+
+/** Today's header, with the switch between the looks (D64). */
+function ShellHeader(props: ShellPageProps): ReactElement {
+  const { settings, update, route, page, sync, now } = props;
+  return (
+    <DashboardHeader
+      route={route}
+      theme={settings.theme}
+      look={settings.look}
+      onLookChange={(look) => {
+        update({ look });
+      }}
+      onThemeChange={(theme) => {
+        update({ theme });
+      }}
+      onToggleLocale={() => {
+        update({ locale: nextLocale(settings.locale) });
+      }}
+      status={page === 'library' ? <SyncStatus now={now} sync={sync} /> : null}
+    />
+  );
+}
+
+/**
+ * The library in either look (LookScreen.tsx). Review B: it keeps its place in the tree for every
+ * library route and both looks, so a trip to the triage queue or the follow-up list, or a switch
+ * of the look, keeps the user data, the repositories and the screen's state, and starts no sync.
+ */
+function LibraryPage(props: ShellPageProps & { readonly drawsNew: boolean }): ReactElement {
+  const { settings, update, navigate, canWrite, sync, now } = props;
+  const menu = props.drawsNew ? lookMenuOf(settings, update, navigate) : null;
+  return (
+    <LibraryRoute
+      listMode={settings.listMode}
+      forkTags={settings.forkTags}
+      onListModeChange={(listMode) => {
+        update({ listMode });
+      }}
+      canWriteStars={canWrite}
+      {...{ sync, now, onNavigate: navigate }}
+      renderScreen={(screen) => <LookScreen {...screen} menu={menu} />}
+    />
+  );
+}
+
+/** Every page in one frame; the new look's library draws its own head and foot. */
 function ShellPage(props: ShellPageProps): ReactElement {
   const { settings, update, error, route, navigate, page, canWrite, sync, now, authStatus } = props;
+  const drawsNew = drawsNewLook(settings, page, route);
   return (
-    <div className="flex min-h-screen flex-col bg-bg text-ink">
-      <DashboardHeader
-        route={route}
-        theme={settings.theme}
-        onThemeChange={(theme) => {
-          update({ theme });
-        }}
-        onToggleLocale={() => {
-          update({ locale: nextLocale(settings.locale) });
-        }}
-        status={page === 'library' ? <SyncStatus now={now} sync={sync} /> : null}
-      />
+    <div className={frameClass(settings.look, drawsNew)}>
+      {drawsNew ? null : <ShellHeader {...props} />}
       <SettingsSaveError error={error} />
-      {page === 'library' ? (
-        <LibraryRoute
-          listMode={settings.listMode}
-          forkTags={settings.forkTags}
-          onListModeChange={(listMode) => {
-            update({ listMode });
-          }}
-          canWriteStars={canWrite}
-          {...{ sync, now, onNavigate: navigate }}
-        />
-      ) : null}
+      {page === 'library' ? <LibraryPage {...props} drawsNew={drawsNew} /> : null}
       {page === 'onboarding' ? (
         <OnboardingPage {...{ route, navigate, sync }} auth={authStatus} lost={props.lost} />
       ) : null}
@@ -246,7 +296,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
       {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
       {page === 'conflicts' ? <NoteConflictsPage onNavigate={navigate} /> : null}
       <PhaseSevenPages page={page} route={route} navigate={navigate} forkTags={settings.forkTags} />
-      <DashboardFooter />
+      {drawsNew ? null : <DashboardFooter />}
     </div>
   );
 }
@@ -255,12 +305,14 @@ export function DashboardApp(): ReactElement | null {
   const { settings, ready, error, update } = useSettings();
   useDocumentLocale(settings.locale);
   useTheme(settings.theme);
+  useLook(settings.look);
   if (!ready) {
     return null;
   }
   return (
     <I18nProvider locale={settings.locale}>
       <Shell settings={settings} update={update} error={error} />
+      <LookAnnouncer look={settings.look} />
     </I18nProvider>
   );
 }

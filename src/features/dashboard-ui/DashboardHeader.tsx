@@ -1,12 +1,15 @@
 // The header of every dashboard route (Main.dc.html): the brand, the sync status when a token is
 // connected, the theme switch (on the settings route the page has its own), the language toggle
-// and the way to the settings and back to the library. Also the footer.
+// and the way to the settings and back to the library. Also the footer. D64: the switch between
+// the looks, beside the theme.
 import type { ReactElement, ReactNode } from 'react';
 import { browser } from 'wxt/browser';
 import { nextLocale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
 import { BrandMark } from '@/shared/ui/BrandMark';
 import { ArrowIcon, SettingsIcon } from '@/shared/ui/icons';
+import type { Look } from '@/shared/ui/look/look';
+import { LookSwitch } from '@/shared/ui/look/LookSwitch';
 import type { ThemeSetting } from '@/shared/ui/theme/theme';
 import { ThemeSwitch } from '@/shared/ui/theme/ThemeSwitch';
 
@@ -17,6 +20,9 @@ export interface DashboardHeaderProps {
   readonly onToggleLocale: () => void;
   /** The sync status, shown only when a token is connected. */
   readonly status?: ReactNode;
+  /** D64: the look of the pages, and its switch; left out, the header has no switch. */
+  readonly look?: Look;
+  readonly onLookChange?: (look: Look) => void;
 }
 
 const SQUARE =
@@ -39,6 +45,14 @@ export function DashboardHeader(props: DashboardHeaderProps): ReactElement {
       {status}
       <div className="flex flex-none flex-wrap items-center gap-2">
         {onSettings ? null : <ThemeSwitch value={theme} onChange={onThemeChange} />}
+        {props.look === undefined || props.onLookChange === undefined ? null : (
+          <LookSwitch
+            look={props.look}
+            onChange={props.onLookChange}
+            place="header"
+            className={SQUARE}
+          />
+        )}
         {/* The name starts with the visible label (WCAG 2.5.3). Only the label is in the target
             language; the explanation for screen readers is in the current one. */}
         <button type="button" onClick={onToggleLocale} className={SQUARE}>

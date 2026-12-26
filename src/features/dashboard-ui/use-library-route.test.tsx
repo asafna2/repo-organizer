@@ -103,3 +103,17 @@ describe('useLibraryRoute: tags', () => {
     expect(window.location.hash).toBe('#/?owner=example-org');
   });
 });
+
+describe('useLibraryRoute: a repository route', () => {
+  it('leaves it for the library under it, with the same query and no visit mark (review W)', () => {
+    const { result } = at('#/repo/example-org/missing?lang=Go&at=5');
+    expect(result.current.page).toEqual({ kind: 'repo', fullName: 'example-org/missing' });
+
+    act(() => {
+      result.current.leaveRepo();
+    });
+
+    expect(window.location.hash).toBe('#/?lang=Go');
+    expect(result.current.page).toEqual({ kind: 'library' });
+  });
+});

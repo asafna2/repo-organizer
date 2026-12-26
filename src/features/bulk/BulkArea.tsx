@@ -19,6 +19,11 @@ export interface BulkAreaProps {
   /** The repositories the list shows, in its order. */
   readonly shown: readonly RepoView[];
   readonly now: number;
+  /**
+   * D64: the new look draws "Select" in its filter bar and the history link in its top menu; here it
+   * keeps "select all shown" while selecting, the bar, the status and the speech.
+   */
+  readonly variant?: 'new';
 }
 
 /**
@@ -114,7 +119,26 @@ function SelectionSpeech({ bulk }: { readonly bulk: BulkSelection }): ReactEleme
   );
 }
 
-function BulkAreaBody({ bulk, shown, now }: BulkAreaProps): ReactElement {
+/** The row over the bar: "Select", "select all shown" and the history link (D64: less). */
+function BulkRow({ bulk, shown, variant }: BulkAreaProps): ReactElement | null {
+  if (variant === 'new') {
+    return bulk.selecting && shown.length > 0 ? <SelectAll bulk={bulk} /> : null;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-4">
+      {shown.length === 0 ? null : (
+        <>
+          <SelectModeToggle bulk={bulk} />
+          <SelectAll bulk={bulk} />
+        </>
+      )}
+      <HistoryLink />
+    </div>
+  );
+}
+
+function BulkAreaBody(props: BulkAreaProps): ReactElement {
+  const { bulk, shown, now } = props;
   // The runs on GitHub and the status are the page's (review H1): the bar goes when the
   // selection empties, and the whole area when the route changes.
   const runs = useBulkRuns();
@@ -124,15 +148,7 @@ function BulkAreaBody({ bulk, shown, now }: BulkAreaProps): ReactElement {
   }, [shown, bulk.selectedIds]);
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-x-4">
-        {shown.length === 0 ? null : (
-          <>
-            <SelectModeToggle bulk={bulk} />
-            <SelectAll bulk={bulk} />
-          </>
-        )}
-        <HistoryLink />
-      </div>
+      <BulkRow {...props} />
       <SelectionSpeech bulk={bulk} />
       {bulk.count === 0 ? null : (
         <BulkBar count={bulk.count} onClear={bulk.clear}>

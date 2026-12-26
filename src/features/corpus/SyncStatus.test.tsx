@@ -164,6 +164,46 @@ describe('SyncStatus', () => {
     });
   });
 
+  it('turns the dot of the new look vermilion after a failed sync, as the line says (review C)', async () => {
+    playBackground(defaultAnswers());
+    await fakeBrowser.storage.local.set({
+      [SYNC_PROGRESS_KEY]: progress({ phase: 'error', error: 'errors.github.network' }),
+    });
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} variant="new" />);
+
+    await waitFor(() => {
+      expect(statusText()).toBe(en['errors.github.network']);
+    });
+    expect(document.querySelector('.rn-dot')?.className).toBe('rn-dot rn-dot-failed');
+  });
+
+  it('turns the dot vermilion when the last run of a source failed', async () => {
+    const lastError = {
+      code: 'network',
+      message: 'errors.github.network',
+      at: '2026-11-03T11:58:00Z',
+    };
+    playBackground(defaultAnswers(syncStatus({ owned: { phase: 'error', lastError } })));
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} variant="new" />);
+
+    await waitFor(() => {
+      expect(statusText()).toBe(en['errors.github.network']);
+    });
+    expect(document.querySelector('.rn-dot')?.className).toBe('rn-dot rn-dot-failed');
+  });
+
+  it('keeps the dot green after a success', async () => {
+    playBackground(
+      defaultAnswers(syncStatus({ starred: { lastSuccessAt: '2026-11-03T11:56:00Z' } })),
+    );
+    renderIn('en', <SyncStatus now={NOW} getClient={noClient} variant="new" />);
+
+    await waitFor(() => {
+      expect(statusText()).toBe('Synced 4 minutes ago');
+    });
+    expect(document.querySelector('.rn-dot')?.className).toBe('rn-dot');
+  });
+
   it('starts a full sync with Sync now', async () => {
     const seen = playBackground(defaultAnswers());
     renderIn('he', <SyncStatus now={NOW} getClient={noClient} />);

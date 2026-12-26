@@ -9,6 +9,7 @@
 // change of the columns (a resize while the user browses) or of the order (a sync).
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef } from 'react';
+import { gridCells, rowOf } from './grid-layout';
 
 /** How long after an opening a change of the columns still brings the open card into view. */
 export const REVEAL_SETTLE_MS = 1000;
@@ -24,6 +25,8 @@ export interface RevealOptions {
   readonly columns: number;
   /** Whether the list has been measured (a width above 0). */
   readonly measured: boolean;
+  /** D64 (S5): the first item takes two cells of the first row. */
+  readonly wide?: boolean;
 }
 
 interface Revealed {
@@ -41,12 +44,12 @@ function shouldReveal(last: Revealed | null, key: number, columns: number, now: 
 }
 
 export function useRevealOpen(options: RevealOptions): void {
-  const { virtualizer, repos, openId, revealKey, columns, measured } = options;
+  const { virtualizer, repos, openId, revealKey, columns, measured, wide = false } = options;
   const index = useMemo(
     () => (openId === null ? -1 : repos.findIndex((repo) => repo.id === openId)),
     [repos, openId],
   );
-  const row = index < 0 || !measured ? null : Math.floor(index / Math.max(1, columns));
+  const row = index < 0 || !measured ? null : rowOf(index, gridCells(Math.max(1, columns), wide));
   const revealed = useRef<Revealed | null>(null);
   useEffect(() => {
     if (revealKey === null || row === null) {

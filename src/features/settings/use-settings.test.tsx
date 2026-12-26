@@ -1,7 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
+import { createLogger } from '@/shared/logger';
+import { LOOK_MIRROR_KEY } from '@/shared/ui/look/look-mirror';
 import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
 import { createSettingsStore } from './settings-store';
@@ -25,12 +27,13 @@ describe('useSettings', () => {
     await waitFor(() => {
       expect(result.current.ready).toBe(true);
     });
-    // D63: a record from before the fork tags setting reads it as on.
+    // D63: a record from before the fork tags setting reads it as on; D64: and the new look.
     expect(result.current.settings).toEqual({
       locale: 'en',
       theme: 'dark',
       listMode: 'compact',
       forkTags: true,
+      look: 'new',
     });
   });
 
@@ -170,6 +173,96 @@ describe('useSettings', () => {
     });
     expect(result.current.settings.locale).toBe('he');
     expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+  });
+
+  // D64: the first render already has the mirrored look, as data-look has it since theme-boot.js.
+  it('starts from the mirrored look, then reads the stored one', async () => {
+    localStorage.setItem(LOOK_MIRROR_KEY, 'original');
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { look: 'new' } });
+
+    const { result } = renderHook(() => useSettings());
+
+    expect(result.current.settings.look).toBe('original');
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+    expect(result.current.settings.look).toBe('new');
+    expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('new');
+  });
+
+  it('keeps the mirrored look and theme when the stored settings cannot be read (review K)', async () => {
+    localStorage.setItem(LOOK_MIRROR_KEY, 'original');
+    localStorage.setItem(THEME_MIRROR_KEY, 'dark');
+    const store = createSettingsStore({
+      storage: { get: () => Promise.reject(new Error('busy')), set: () => Promise.resolve() },
+      logger: createLogger({ dev: false }),
+    });
+
+    const { result } = renderHook(() => useSettings(store));
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+
+    expect(result.current.settings).toMatchObject({ look: 'original', theme: 'dark' });
+  });
+
+  it('goes back to the settings it read when a change fails and so does the next read', async () => {
+    const stored = { theme: 'dark', listMode: 'compact', look: 'original' };
+    const get = vi
+      .fn<(keys: string) => Promise<Record<string, unknown>>>(() =>
+        Promise.reject(new Error('busy')),
+      )
+      .mockResolvedValueOnce({ [SETTINGS_KEY]: stored });
+    const set = vi.fn(() => Promise.resolve());
+    const store = createSettingsStore({
+      storage: { get, set },
+      logger: createLogger({ dev: false }),
+    });
+    const { result } = renderHook(() => useSettings(store));
+    await waitFor(() => {
+      expect(result.current.settings.look).toBe('original');
+    });
+
+    act(() => {
+      result.current.update({ look: 'new' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.error).toBe('errors.settings.storage');
+    });
+    await waitFor(() => {
+      expect(result.current.settings).toMatchObject(stored);
+    });
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('starts from the new look when no look is mirrored, or a bad one', () => {
+    localStorage.setItem(LOOK_MIRROR_KEY, 'retro');
+    const store = createSettingsStore({
+      storage: { get: () => new Promise<never>(() => undefined), set: () => Promise.resolve() },
+    });
+
+    const { result } = renderHook(() => useSettings(store));
+
+    expect(result.current.settings.look).toBe('new');
+  });
+
+  // D64: a switch of the look is a settings change like any other, so it never touches data.
+  it('switches the look at once and keeps the choice in storage', async () => {
+    const { result } = renderHook(() => useSettings());
+    await waitFor(() => {
+      expect(result.current.ready).toBe(true);
+    });
+
+    act(() => {
+      result.current.update({ look: 'original' });
+    });
+
+    expect(result.current.settings.look).toBe('original');
+    await waitFor(async () => {
+      expect(await createSettingsStore().load()).toEqual({ ...DEFAULT_SETTINGS, look: 'original' });
+    });
+    expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('original');
   });
 
   it.each(['fr', '__proto__', '<b>en</b>', ''])(

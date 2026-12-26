@@ -19,7 +19,7 @@ import {
 } from '../../../tests/support/background';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
 import { probeAnswer } from '../../../tests/support/restore-ui';
-import { stubElementWidth } from '../../../tests/support/ui';
+import { fixOriginalLook, stubElementWidth } from '../../../tests/support/ui';
 import { parseToken } from '@/features/auth/token-schema';
 import { createTokenStore } from '@/features/auth/token-store';
 import { SYNCED_ONCE_KEY } from '@/features/gist-sync/synced-once';
@@ -61,6 +61,7 @@ beforeEach(async () => {
     name: 'Repo Organizer for GitHub',
     version: '0.1.0',
   });
+  await fixOriginalLook();
 });
 
 afterEach(async () => {

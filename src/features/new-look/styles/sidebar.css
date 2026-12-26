@@ -1,0 +1,574 @@
+/*
+ * D64 (S01, S16): the new look's sidebar, after shell.css: the brand row and its menu, the search,
+ * the groups (the library, the views, the folders, the owners and the tags) and the foot with the
+ * sync and the Gist lines. The owners' discs sit with the bridge in page.css, as today's owners
+ * section draws inside it. Every target is at least 44px. Only logical properties.
+ */
+
+/* The sidebar: on the ground, sticky beside the page; its middle scrolls and fades at its foot. */
+.rn-side {
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100vh;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  /* Round 25: tighter, so the next group peeks through the fade over the foot. */
+  gap: 12px;
+  padding: 16px 14px 14px;
+}
+
+.rn-brand {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 2px 6px;
+}
+
+.rn-mark {
+  inline-size: 38px;
+  block-size: 38px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--rn-line-2),
+    0 8px 18px -10px rgba(0, 0, 0, 0.8);
+}
+
+.rn-mark-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.rn-brand-name {
+  font: 700 16px/1.1 var(--rn-latin);
+  letter-spacing: -0.01em;
+}
+
+.rn-menu-anchor {
+  margin-inline-start: auto;
+}
+
+.rn-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  background: var(--rn-fill-hi);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink-2);
+  font-size: 15px;
+}
+
+.rn-search:focus-within {
+  outline: 2px solid var(--rn-focus);
+  outline-offset: 2px;
+}
+
+.rn-search-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--rn-ink);
+}
+
+.rn-search-input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rn-ink);
+  font: inherit;
+}
+
+.rn-search-input::placeholder {
+  color: var(--rn-ink-2);
+  opacity: 1;
+}
+
+.rn-page .rn-search-input:focus-visible {
+  outline: none;
+}
+
+.rn-kbd {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink-2);
+  font: 500 12.5px/1.5 var(--rn-font);
+  direction: ltr;
+  white-space: nowrap;
+}
+
+.rn-side-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-inline: -6px;
+  padding-inline: 6px;
+  padding-block: 2px 44px;
+  /* A row the keys reach stays above the fade of the last 44px (review F). */
+  scroll-padding-block-end: 44px;
+  -webkit-mask-image: linear-gradient(to bottom, #000000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to bottom, #000000 calc(100% - 44px), transparent);
+}
+
+.rn-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rn-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 30px;
+  margin-block-end: 2px;
+  padding-inline: 11px 4px;
+}
+
+.rn-group-head h2 {
+  margin: 0;
+  font: 600 14px var(--rn-font);
+  color: var(--rn-ink-2);
+}
+
+/* A group's button (manage the tags, a new folder): drawn at 30px, a 44px target. */
+.rn-head-button {
+  position: relative;
+  inline-size: 30px;
+  block-size: 30px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--rn-ink-3);
+  cursor: pointer;
+}
+
+.rn-head-button::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+.rn-head-button:hover,
+.rn-head-button[aria-expanded='true'] {
+  background: var(--rn-fill-hi);
+  color: var(--rn-ink);
+}
+
+.rn-side-note {
+  margin: 0;
+  padding: 4px 11px;
+  font-size: 14px;
+  color: var(--rn-ink-3);
+}
+
+.rn-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 11px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rn-ink-2);
+  font: inherit;
+  font-size: 15.5px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rn-nav .rn-ic {
+  color: var(--rn-ink-3);
+}
+
+.rn-nav:hover {
+  background: var(--rn-fill);
+}
+
+.rn-nav[aria-pressed='true'] {
+  background: var(--rn-current);
+  color: var(--rn-current-ink);
+  font-weight: 500;
+  box-shadow: var(--rn-rim);
+}
+
+.rn-nav[aria-pressed='true'] .rn-ic {
+  color: var(--rn-accent);
+}
+
+.rn-nav-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rn-nav-count {
+  flex: none;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--rn-ink-2);
+}
+
+.rn-nav[aria-pressed='true'] .rn-nav-count {
+  color: var(--rn-current-ink);
+}
+
+.rn-nav-sub {
+  font-size: 14.5px;
+}
+
+.rn-depth-2 {
+  padding-inline-start: 41px;
+}
+
+.rn-depth-3 {
+  padding-inline-start: 57px;
+}
+
+.rn-depth-4 {
+  padding-inline-start: 73px;
+}
+
+/* Round 18: the late count is a vermilion tint with a ring, not a fill. */
+.rn-late {
+  flex: none;
+  block-size: 24px;
+  padding-inline: 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rn-late-text);
+  background: var(--rn-late-fill);
+  box-shadow: inset 0 0 0 1px var(--rn-late-ring);
+  white-space: nowrap;
+}
+
+/* The tags: pills with a dot of their tone; in the sidebar each sits in a 44px target. */
+.rn-tag {
+  --rn-t: var(--rn-tone-sky);
+  block-size: 30px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--rn-ink);
+  background: var(--rn-field);
+  border: 1px solid var(--rn-line-2);
+}
+
+.rn-tag::before {
+  content: '';
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--rn-t);
+}
+
+.rn-tag-more,
+.rn-tag-none {
+  gap: 6px;
+  color: var(--rn-ink-2);
+}
+
+.rn-tag-more::before,
+.rn-tag-none::before {
+  display: none;
+}
+
+.rn-tag-inherited {
+  background: transparent;
+  border-style: dashed;
+}
+
+.rn-tag-count {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--rn-ink-3);
+}
+
+.rn-tone-rose {
+  --rn-t: var(--rn-tone-rose);
+}
+
+.rn-tone-lilac {
+  --rn-t: var(--rn-tone-lilac);
+}
+
+.rn-tone-mint {
+  --rn-t: var(--rn-tone-mint);
+}
+
+.rn-tone-butter {
+  --rn-t: var(--rn-tone-butter);
+}
+
+.rn-tone-orchid {
+  --rn-t: var(--rn-tone-orchid);
+}
+
+.rn-tone-peach {
+  --rn-t: var(--rn-tone-peach);
+}
+
+.rn-tone-leaf {
+  --rn-t: var(--rn-tone-leaf);
+}
+
+.rn-tone-sky {
+  --rn-t: var(--rn-tone-sky);
+}
+
+.rn-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  padding-inline: 8px;
+}
+
+.rn-tag-button {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rn-tag-button:hover .rn-tag {
+  background: var(--rn-fill-hi);
+}
+
+.rn-tag-button[aria-pressed='true'] .rn-tag {
+  color: var(--rn-on-ink);
+  background: var(--rn-ink);
+  border-color: transparent;
+}
+
+.rn-tag-button[aria-pressed='true'] .rn-tag-count {
+  color: color-mix(in srgb, var(--rn-on-ink) 72%, transparent);
+}
+
+/* The foot: the sync line with "Sync now", and the Gist line. */
+.rn-side-foot {
+  flex: none;
+  margin-block-start: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 6px;
+  padding-inline: 8px 12px;
+  border-radius: 18px;
+  background: var(--rn-fill);
+  box-shadow: var(--rn-rim);
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--rn-ink-2);
+}
+
+.rn-sync {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-block-size: 44px;
+}
+
+.rn-sync-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rn-sync-budget {
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--rn-ink-3);
+}
+
+.rn-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--rn-good);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rn-good) 18%, transparent);
+}
+
+.rn-dot-busy {
+  background: var(--rn-ink-3);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rn-ink-3) 18%, transparent);
+}
+
+.rn-dot-failed {
+  background: var(--rn-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rn-accent) 18%, transparent);
+}
+
+.rn-gist {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 36px;
+  margin: 0;
+  padding-inline-start: 2px;
+}
+
+/* The brand row's menu (S16): two rows of choices, the settings and the way back. */
+.rn-menu {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(100% + 10px);
+  inset-inline: 0;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--rn-overlay);
+  border: 1px solid var(--rn-line-2);
+  box-shadow: var(--rn-menu-shadow);
+}
+
+.rn-menu-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  font-size: 13.5px;
+  color: var(--rn-ink-3);
+}
+
+.rn-menu-row > span:first-child {
+  padding-inline: 4px;
+}
+
+.rn-menu-seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--rn-menu-seg);
+  box-shadow: inset 0 0 0 1px var(--rn-line);
+}
+
+.rn-menu-seg button {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 38px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink-2);
+  font: 500 14px var(--rn-font);
+  cursor: pointer;
+}
+
+/* The 38px choices take a 44px target. */
+.rn-menu-seg button::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+.rn-menu-seg button[aria-checked='true'] {
+  color: var(--rn-ink);
+  font-weight: 600;
+  background: var(--rn-raised-hi);
+  box-shadow: var(--rn-seg-shadow);
+}
+
+.rn-menu-seg button[lang='en'] {
+  font-family: var(--rn-latin);
+}
+
+.rn-menu-sep {
+  block-size: 1px;
+  margin: 6px 10px;
+  background: var(--rn-line-2);
+}
+
+.rn-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rn-ink);
+  font: 600 15px var(--rn-font);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rn-menu-item .rn-ic {
+  color: var(--rn-ink-2);
+}
+
+.rn-menu-item:hover {
+  background: var(--rn-fill-hi);
+}
+
+.rn-menu-item small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--rn-ink-3);
+}
+
+.rn-menu-back {
+  min-block-size: 60px;
+  background: var(--rn-fill);
+}
+
+.rn-menu-back .rn-ic {
+  color: var(--rn-accent-2);
+}
+
+.rn-page .rn-menu-item:focus-visible,
+.rn-page .rn-menu-seg button:focus-visible {
+  outline-offset: -2px;
+}

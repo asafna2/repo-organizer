@@ -3,10 +3,14 @@
 // default theme while the stored settings load. A change applies at once and is then saved; when
 // the save fails, the page shows the error and returns to what is stored. Perf (2026-11-12): the
 // first render uses the mirrored language too, and with it the page is `primed`: it may draw
-// before the stored settings come (the popup draws its frame at once).
-import { useCallback, useEffect, useState } from 'react';
+// before the stored settings come (the popup draws its frame at once). D64: the first render uses
+// the mirrored look as well, the one theme-boot.js already wrote to data-look. Review K: a read
+// that fails keeps what the page has (at the start, the mirrored theme, look and language), and
+// a failed change whose read fails too goes back to the settings last read, never the defaults.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { readLocaleMirror } from '@/shared/i18n/locale-mirror';
+import { readLookMirror } from '@/shared/ui/look/look-mirror';
 import { readThemeMirror } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from './settings-schema';
 import { createSettingsStore, type SettingsStore } from './settings-store';
@@ -31,8 +35,9 @@ interface Start {
 function startOf(): Start {
   const locale = readLocaleMirror();
   const theme = readThemeMirror() ?? DEFAULT_SETTINGS.theme;
+  const look = readLookMirror() ?? DEFAULT_SETTINGS.look;
   return {
-    settings: { ...DEFAULT_SETTINGS, theme, locale: locale ?? DEFAULT_SETTINGS.locale },
+    settings: { ...DEFAULT_SETTINGS, theme, look, locale: locale ?? DEFAULT_SETTINGS.locale },
     mirrored: locale !== null,
   };
 }
@@ -43,6 +48,8 @@ export function useSettings(store?: SettingsStore): SettingsState {
   const [settings, setSettings] = useState<Settings>(start.settings);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  /** The settings last read, seen or saved. */
+  const known = useRef<Settings>(start.settings);
 
   useEffect(() => {
     let live = true;
@@ -51,12 +58,14 @@ export function useSettings(store?: SettingsStore): SettingsState {
     const stop = active.watch((next) => {
       if (live) {
         changed = true;
+        known.current = next;
         setSettings(next);
       }
     });
-    void active.load().then((loaded) => {
+    void active.tryLoad().then((loaded) => {
       if (live) {
-        if (!changed) {
+        if (!changed && loaded !== null) {
+          known.current = loaded;
           setSettings(loaded);
         }
         setReady(true);
@@ -73,10 +82,14 @@ export function useSettings(store?: SettingsStore): SettingsState {
       setSettings((current) => ({ ...current, ...patch }));
       setError(null);
       void active.save(patch).then(async (result) => {
-        if (!result.success) {
-          setError(result.error);
-          setSettings(await active.load());
+        if (result.success) {
+          known.current = result.data;
+          return;
         }
+        setError(result.error);
+        const stored = await active.tryLoad();
+        known.current = stored ?? known.current;
+        setSettings(known.current);
       });
     },
     [active],

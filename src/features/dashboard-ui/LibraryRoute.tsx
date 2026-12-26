@@ -8,7 +8,8 @@
 import { useMemo, type ReactElement } from 'react';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
 import { getDb } from '@/shared/db/db';
-import { DashboardScreen, liveOptionsOf, type DashboardScreenProps } from './DashboardScreen';
+import { DashboardScreen } from './DashboardScreen';
+import { liveOptionsOf, type DashboardScreenProps } from './use-library-screen';
 import { LibraryServicesProvider, STORED_GITHUB, type LibraryServices } from './library-services';
 import { USER_DATA_READ_INTERVAL_MS } from './read-rhythm';
 import { useLiveUserData } from './use-live-user-data';
@@ -20,6 +21,12 @@ export interface LibraryRouteProps extends Omit<
 > {
   /** Whether the token may star repositories (`auth.profile.canWriteStars`). */
   readonly canWriteStars?: boolean;
+  /** D64: draws the screen (the new look's); today's DashboardScreen when left out. */
+  readonly renderScreen?: (props: DashboardScreenProps) => ReactElement;
+}
+
+function DashboardScreenOf(props: DashboardScreenProps): ReactElement {
+  return <DashboardScreen {...props} />;
 }
 
 /** The sync's read rhythm while one runs, and at most one read per interval outside one. */
@@ -28,7 +35,11 @@ function userDataOptions(sync: SyncStatusState) {
   return { ...options, throttleMs: Math.max(options.throttleMs ?? 0, USER_DATA_READ_INTERVAL_MS) };
 }
 
-export function LibraryRoute({ canWriteStars = false, ...props }: LibraryRouteProps): ReactElement {
+export function LibraryRoute({
+  canWriteStars = false,
+  renderScreen,
+  ...props
+}: LibraryRouteProps): ReactElement {
   const live = useLiveUserData(userDataOptions(props.sync));
   const stores = useMemo(() => createUserStores(getDb()), []);
   const services = useMemo<LibraryServices>(
@@ -37,12 +48,12 @@ export function LibraryRoute({ canWriteStars = false, ...props }: LibraryRoutePr
   );
   return (
     <LibraryServicesProvider value={services}>
-      <DashboardScreen
-        {...props}
-        userData={live.data}
-        hasUserData={live.hasData}
-        userDataFailed={live.failed}
-      />
+      {(renderScreen ?? DashboardScreenOf)({
+        ...props,
+        userData: live.data,
+        hasUserData: live.hasData,
+        userDataFailed: live.failed,
+      })}
     </LibraryServicesProvider>
   );
 }

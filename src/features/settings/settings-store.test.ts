@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
 import { createLogger } from '@/shared/logger';
+import { LOOK_MIRROR_KEY } from '@/shared/ui/look/look-mirror';
 import { THEME_MIRROR_KEY } from '@/shared/ui/theme/theme-mirror';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from './settings-schema';
 import { createSettingsStore } from './settings-store';
@@ -94,6 +95,32 @@ describe('createSettingsStore', () => {
     });
   });
 
+  it('keeps the stored look and the other fields when a read fails during a change (review K)', async () => {
+    const stored = {
+      theme: 'dark',
+      locale: 'en',
+      listMode: 'compact',
+      look: 'original',
+      forkTags: false,
+    };
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: stored });
+    const local = fakeBrowser.storage.local;
+    const get = vi.fn((keys: string) => local.get(keys)).mockRejectedValueOnce(new Error('busy'));
+    const set = vi.fn((items: Record<string, unknown>) => local.set(items));
+    const store = createSettingsStore({ storage: { get, set }, logger: testLogger() });
+
+    expect(await store.save({ look: 'new' })).toEqual({
+      success: false,
+      error: 'errors.settings.storage',
+    });
+    expect(set).not.toHaveBeenCalled();
+    expect((await local.get(SETTINGS_KEY))[SETTINGS_KEY]).toEqual(stored);
+    expect(await store.save({ look: 'new' })).toEqual({
+      success: true,
+      data: { ...stored, look: 'new' },
+    });
+  });
+
   it('loads the defaults when storage cannot be read', async () => {
     const storage = {
       get: () => Promise.reject(new Error('gone')),
@@ -148,6 +175,53 @@ describe('createSettingsStore', () => {
     await store.save({ locale: 'en' });
 
     expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+  });
+
+  // D64: theme-boot.js writes data-look from the mirror before the first paint.
+  it('mirrors the stored look when it loads, saves or sees a change', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { look: 'original' } });
+    const store = createSettingsStore();
+
+    await store.load();
+    expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('original');
+
+    await store.save({ look: 'new' });
+    expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('new');
+    expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toEqual(
+      DEFAULT_SETTINGS,
+    );
+
+    store.watch(vi.fn());
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { look: 'original' } });
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('original');
+    });
+  });
+
+  it('mirrors the new look for a record from before the setting', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+
+    expect((await createSettingsStore().load()).look).toBe('new');
+    expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('new');
+  });
+
+  it('leaves the look mirror alone when a read or a write fails', async () => {
+    localStorage.setItem(LOOK_MIRROR_KEY, 'original');
+    const unreadable = createSettingsStore({
+      storage: { get: () => Promise.reject(new Error('gone')), set: () => Promise.resolve() },
+      logger: testLogger(),
+    });
+    const full = createSettingsStore({
+      storage: {
+        get: () => Promise.resolve({ [SETTINGS_KEY]: { look: 'original' } }),
+        set: () => Promise.reject(new Error('full')),
+      },
+    });
+
+    await unreadable.load();
+    await full.save({ look: 'new' });
+
+    expect(localStorage.getItem(LOOK_MIRROR_KEY)).toBe('original');
   });
 
   it('ignores changes to other keys and other areas', async () => {

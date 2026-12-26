@@ -55,7 +55,7 @@ export interface LibraryPaneProps {
  * Review M4: the number of results, announced after a search, filter or sort changes, and kept
  * while a sync adds repositories under the same query (that would speak for every page).
  */
-function useResultAnnouncement(key: string, count: number | null): string {
+export function useResultAnnouncement(key: string, count: number | null): string {
   const { t } = useT();
   const [announced, setAnnounced] = useState({ key, text: '' });
   if (announced.key !== key) {
@@ -65,7 +65,7 @@ function useResultAnnouncement(key: string, count: number | null): string {
 }
 
 /** The key of what the list shows: the query, and the route's part of it. */
-function viewKeyOf(props: LibraryPaneProps): string {
+export function viewKeyOf(props: LibraryPaneProps): string {
   return JSON.stringify([props.viewKey ?? '', props.query]);
 }
 

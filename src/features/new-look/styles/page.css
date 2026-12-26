@@ -1,0 +1,513 @@
+/*
+ * D64 (S01, S03): the new look's content panel, after sidebar.css: the head of three numbers, the
+ * filter bar with its panel and the dialog to save a repository, the bridge that gives today's
+ * parts the new look's colours, and the narrow window, whose last block overrides the sidebar and
+ * the panel. Every target is at least 44px. Only logical properties.
+ */
+
+/* The content panel: level 2, inset from the window, the sheet's room kept when it is open. */
+.rn-main {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: calc(100vh - 20px);
+  display: flex;
+  flex-direction: column;
+  margin: 10px;
+  margin-inline-start: 0;
+  border-radius: 26px;
+  overflow: clip;
+  background: linear-gradient(180deg, var(--rn-panel-top), var(--rn-panel) 300px);
+  box-shadow: var(--rn-main-shadow);
+}
+
+@media (min-width: 1100px) {
+  .rn-app-sheet .rn-main {
+    padding-inline-end: 484px;
+  }
+}
+
+/* The head: the title, which wraps before the numbers squeeze (round 19), and three numbers. */
+.rn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 28px;
+  padding: 36px 32px 0;
+}
+
+/* Round 24: Rubik 600, a little lighter than the cards' names. */
+.rn-head h1 {
+  flex: 1 1 0;
+  margin: 0 0 6px;
+  font: 600 56px/1 var(--rn-font);
+  letter-spacing: -0.04em;
+}
+
+.rn-head-compact {
+  padding-block-end: 18px;
+}
+
+.rn-head-compact h1 {
+  font-size: 46px;
+}
+
+.rn-kpis {
+  flex: none;
+  display: grid;
+  grid-template-columns: 224px 200px 268px;
+  gap: 12px;
+}
+
+/* Review D (WCAG 1.4.10): under 1100px the design's 716px would be cut at the panel's end, so
+   the numbers take the line under the title and share it, each as wide as it needs at least
+   (its button too); one that no longer fits goes to the next line. Review AD: one wider than
+   the line itself (a narrow window) shrinks to it, its parts wrapping inside. */
+@media (max-width: 1099.98px) {
+  .rn-kpis {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .rn-kpis > .rn-kpi {
+    flex: 1 1 auto;
+    min-inline-size: min(180px, 100%);
+  }
+}
+
+/* The number and its drawing or button share a line, and the label takes the next. Review AD: a
+   number too wide for both (a count of five digits beside the triage button) puts the drawing or
+   the button on a line of its own, at the end, so nothing overflows the tile. */
+.rn-kpi {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px 18px;
+  min-inline-size: 0;
+  padding: 16px 18px 14px;
+  border-radius: 20px;
+  background: var(--rn-kpi-bg);
+  box-shadow: var(--rn-kpi-shadow);
+}
+
+.rn-kpi > b {
+  font: 500 36px/1 var(--rn-latin);
+  letter-spacing: -0.025em;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
+.rn-kpi-viz {
+  margin-inline-start: auto;
+  block-size: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* The label takes the tile's width and wraps in it: it never widens the tile (review AD). */
+.rn-kpi-label {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  contain: inline-size;
+  font-size: 14.5px;
+  color: var(--rn-ink-2);
+  white-space: nowrap;
+}
+
+.rn-kpi-week {
+  block-size: 24px;
+  padding-inline: 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-style: normal;
+  font-size: 13.5px;
+  color: var(--rn-ink);
+  background: var(--rn-fill-hi);
+}
+
+/* Drawn at 40px, in a 44px target. */
+.rn-kpi-go {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 40px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--rn-fill-hi);
+  box-shadow: var(--rn-rim);
+  color: var(--rn-ink);
+  font: 500 14px var(--rn-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rn-kpi-go::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
+}
+
+.rn-spark {
+  display: block;
+  inline-size: 72px;
+  block-size: 36px;
+}
+
+html[dir='rtl'] .rn-spark {
+  transform: scaleX(-1);
+}
+
+.rn-spark rect {
+  fill: color-mix(in srgb, var(--rn-ink-3) 62%, transparent);
+}
+
+/* Round 23: the highlight of the head's charts is the ink; the accent stays for the hero, the
+   current nav row, late items, the logo and the save button's plus. */
+.rn-spark .rn-spark-on {
+  fill: var(--rn-ink);
+}
+
+.rn-ring {
+  display: block;
+  inline-size: 52px;
+  block-size: 52px;
+}
+
+.rn-ring circle {
+  fill: none;
+  stroke-width: 4.5;
+}
+
+.rn-ring .rn-ring-track {
+  stroke: var(--rn-track);
+}
+
+.rn-ring .rn-ring-on {
+  stroke: var(--rn-ink);
+  stroke-linecap: round;
+}
+
+.rn-ring text {
+  font: 600 11.5px var(--rn-latin);
+  letter-spacing: -0.02em;
+  fill: var(--rn-ink);
+}
+
+/* The filter bar, its panel of today's filters, and the dialog to save a repository. */
+.rn-bar-area {
+  padding: 30px 32px 26px;
+}
+
+.rn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.rn-bar-gap {
+  flex: 1;
+}
+
+/* Round 25: beside the details "Select" stays as a disc; the bar keeps one line at 1440px in
+   both languages. The sort drops its first arrows there, as its reverse button draws the same. */
+.rn-bar.rn-bar-compact {
+  column-gap: 8px;
+}
+
+.rn-bar-compact .rn-chip:not(.rn-chip-icon) {
+  padding-inline-start: 12px;
+}
+
+.rn-bar-compact .rn-chip:not(.rn-chip-icon, .rn-sort) {
+  padding-inline-end: 12px;
+}
+
+.rn-bar-compact .rn-sort {
+  gap: 0;
+}
+
+.rn-bar-compact .rn-sort .rn-select-chev {
+  margin-inline-start: -14px;
+}
+
+.rn-sort {
+  padding-inline-end: 0;
+  cursor: default;
+}
+
+/* Beside the details the sort keeps its order's name; its own name stays for assistive tech. */
+.rn-bar-compact .rn-sort-text {
+  display: none;
+}
+
+.rn-sort-label {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.rn-sort-reverse {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink-3);
+  cursor: pointer;
+}
+
+.rn-sort-reverse svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.rn-sort-reverse[aria-pressed='true'] {
+  color: var(--rn-ink);
+  background: var(--rn-pressed);
+}
+
+.rn-filters-panel {
+  --rn-bridge-bg: var(--rn-raised);
+  margin-block-start: 14px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: var(--rn-raised);
+  box-shadow:
+    var(--rn-rim),
+    0 0 0 1px var(--rn-line);
+}
+
+.rn-filters-panel[hidden] {
+  display: none;
+}
+
+.rn-dialog {
+  --rn-bridge-bg: var(--rn-overlay);
+  inline-size: min(520px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--rn-line-2);
+  border-radius: 24px;
+  background: var(--rn-overlay);
+  color: var(--rn-ink);
+  box-shadow: var(--rn-menu-shadow);
+}
+
+.rn-dialog::backdrop {
+  background: var(--rn-backdrop);
+}
+
+.rn-dialog-body {
+  padding-block: 22px 20px;
+}
+
+.rn-dialog-close {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+}
+
+/* The bridge: today's parts inside the new look, on its colours and type, never the highlight. */
+.rn-bridge {
+  --ro-bg: var(--rn-bridge-bg, var(--rn-panel));
+  --ro-card: var(--rn-raised);
+  --ro-ink: var(--rn-ink);
+  --ro-ink2: var(--rn-ink-2);
+  --ro-ink3: var(--rn-ink-3);
+  --ro-frame: var(--rn-ink-3);
+  --ro-line: var(--rn-line-2);
+  --ro-soft: var(--rn-raised-hi);
+  --ro-card-border: var(--rn-line-2);
+  --ro-inv-bg: var(--rn-ink);
+  --ro-inv-ink: var(--rn-on-ink);
+  --font-display: var(--rn-font);
+  --font-sans: var(--rn-font);
+  --font-mono: var(--rn-latin);
+  color: var(--rn-ink);
+}
+
+/* Review U: today's always-filled buttons are quiet fills in the bridge, with ink text, so a
+   screen keeps one filled primary; a pressed toggle (aria-pressed:bg-inv) keeps its fill. */
+.rn-bridge button.bg-inv,
+.rn-bridge a.bg-inv {
+  --ro-inv-bg: var(--rn-fill-hi);
+  --ro-inv-ink: var(--rn-ink);
+}
+
+.rn-side-bridge {
+  --rn-bridge-bg: var(--rn-ground);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Round 25: an owner's letter on a round disc, as on the cards, not a coloured square. */
+.rn-side-avatar {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font: 600 11px/1 var(--rn-font);
+  color: var(--rn-ink);
+  background: var(--rn-side-avatar-fill);
+  box-shadow: inset 0 0 0 1px var(--rn-side-avatar-ring);
+}
+
+.rn-main-bridge {
+  padding-inline: 32px;
+}
+
+/* Review Z: the compact list keeps the grid's room at its foot, so its last rows can rise above
+   the panel's fade (shell.css). */
+.rn-list {
+  padding-block-end: 96px;
+}
+
+.rn-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block-start: 24px;
+}
+
+.rn-banners:empty {
+  display: none;
+}
+
+/* Review H: the reminder to export, a raised card at the top of the panel. Its "Export now" is a
+   secondary button, a border and ink text, so the page keeps one filled primary; its link is a
+   plain one (export-card.test.ts). */
+.rn-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: var(--rn-raised);
+  box-shadow:
+    var(--rn-rim),
+    0 0 0 1px var(--rn-line);
+  color: var(--rn-ink);
+}
+
+.rn-export-text {
+  flex: 1 1 240px;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.rn-export-go {
+  min-block-size: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--rn-ink-3);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink);
+  font: 600 15px var(--rn-font);
+  cursor: pointer;
+}
+
+.rn-export-go:hover {
+  background: var(--rn-fill);
+}
+
+.rn-export-go:disabled {
+  color: var(--rn-ink-3);
+  cursor: default;
+}
+
+.rn-export-more {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--rn-ink-2);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.rn-export-more:hover {
+  color: var(--rn-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rn-export-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--rn-ink-3);
+}
+
+.rn-special-head {
+  padding-block-start: 36px;
+}
+
+/* Today's bulk parts: only while they show something (selecting, a bar, an outcome). */
+.rn-bulk {
+  display: flex;
+  flex-direction: column;
+}
+
+.rn-bulk:has(label, button, a) {
+  padding-block-end: 18px;
+}
+
+.rn-main > section:not([class*='rn-']) {
+  --rn-bridge-bg: var(--rn-panel);
+  --ro-bg: var(--rn-panel);
+  --ro-ink: var(--rn-ink);
+  --ro-ink2: var(--rn-ink-2);
+  --ro-ink3: var(--rn-ink-3);
+  --ro-frame: var(--rn-ink-3);
+  --ro-line: var(--rn-line-2);
+  --font-display: var(--rn-font);
+  --font-sans: var(--rn-font);
+  color: var(--rn-ink);
+  padding-inline: 32px;
+}
+
+/* A narrow window: the sidebar goes above the panel and scrolls with the page. */
+@media (max-width: 860px) {
+  .rn-app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rn-app::after {
+    inset-inline-start: 10px;
+  }
+
+  .rn-side {
+    position: static;
+    block-size: auto;
+  }
+
+  .rn-side-scroll {
+    overflow: visible;
+    padding-block-end: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .rn-main {
+    margin-inline-start: 10px;
+  }
+}

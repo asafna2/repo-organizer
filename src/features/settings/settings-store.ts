@@ -3,11 +3,13 @@
 // by value. A saved theme is mirrored to localStorage (no-flash start), and every extension page
 // that watches the store applies a change at once, without a reload. Perf (2026-11-12): the
 // language is mirrored too, whenever it is read, saved or seen, so a page can draw before it loads.
+// D64: so is the look, so theme-boot.js writes data-look before the first paint.
 import { browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
 import { writeLocaleMirror } from '@/shared/i18n/locale-mirror';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
+import { writeLookMirror } from '@/shared/ui/look/look-mirror';
 import { writeThemeMirror } from '@/shared/ui/theme/theme-mirror';
 import {
   DEFAULT_SETTINGS,
@@ -56,25 +58,26 @@ function read(raw: unknown, log: Logger): Settings {
   return settings;
 }
 
-async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
+async function tryLoad(storage: SettingsStorage, log: Logger): Promise<Settings | null> {
   try {
     const settings = read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
     // Perf (2026-11-12): the next page start knows the language before it reads the settings.
     writeLocaleMirror(settings.locale);
+    writeLookMirror(settings.look);
     return settings;
-  } catch {
-    log.warn('The settings could not be read; the defaults apply.', { key: SETTINGS_KEY });
-    return DEFAULT_SETTINGS;
-  }
-}
-
-async function tryLoad(storage: SettingsStorage, log: Logger): Promise<Settings | null> {
-  try {
-    return read((await storage.get(SETTINGS_KEY))[SETTINGS_KEY], log);
   } catch {
     log.warn('The settings could not be read.', { key: SETTINGS_KEY });
     return null;
   }
+}
+
+async function load(storage: SettingsStorage, log: Logger): Promise<Settings> {
+  const settings = await tryLoad(storage, log);
+  if (settings === null) {
+    log.warn('The defaults apply.', { key: SETTINGS_KEY });
+    return DEFAULT_SETTINGS;
+  }
+  return settings;
 }
 
 async function save(
@@ -86,7 +89,13 @@ async function save(
   if (!change.success) {
     return change;
   }
-  const next: Settings = { ...(await load(storage, log)), ...change.data };
+  // Review K: a change merges into what is stored; when that cannot be read, nothing is written,
+  // so the defaults never replace the stored theme, language, list mode, look or fork tags.
+  const stored = await tryLoad(storage, log);
+  if (stored === null) {
+    return err('errors.settings.storage');
+  }
+  const next: Settings = { ...stored, ...change.data };
   try {
     await storage.set({ [SETTINGS_KEY]: next });
     // Only a saved theme is mirrored: a mirror of an unsaved one would paint the wrong theme at
@@ -95,6 +104,7 @@ async function save(
       writeThemeMirror(change.data.theme);
     }
     writeLocaleMirror(next.locale);
+    writeLookMirror(next.look);
     return ok(next);
   } catch {
     log.warn('The settings could not be saved.', { key: SETTINGS_KEY });
@@ -111,6 +121,7 @@ function watch(log: Logger, onChange: (settings: Settings) => void): () => void 
     const settings = read(change.newValue, log);
     writeThemeMirror(settings.theme);
     writeLocaleMirror(settings.locale);
+    writeLookMirror(settings.look);
     onChange(settings);
   };
   browser.storage.onChanged.addListener(listener);

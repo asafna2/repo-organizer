@@ -1,0 +1,36 @@
+/* D64 (review T): forced colours drop the fills and the shadows that draw the new look's
+   controls and their states. Under them each control drawn by its fill takes a border of a system
+   colour, and a pressed or checked one, and the open card's ring, the system's highlight
+   (forced-colors.test.ts). The borders come only here, so the look keeps its sizes elsewhere. */
+@media (forced-colors: active) {
+  .rn-ib,
+  .rn-chip,
+  .rn-button,
+  .rn-seg-button,
+  .rn-nav,
+  .rn-head-button,
+  .rn-menu-seg button,
+  .rn-kpi-go {
+    border: 1px solid ButtonText;
+  }
+
+  .rn-search {
+    border: 1px solid CanvasText;
+  }
+
+  .rn-ib[aria-pressed='true'],
+  .rn-chip[aria-pressed='true'],
+  .rn-seg-button[aria-pressed='true'],
+  .rn-sort-reverse[aria-pressed='true'],
+  .rn-nav[aria-pressed='true'],
+  .rn-tag-button[aria-pressed='true'] .rn-tag,
+  .rn-menu-seg button[aria-checked='true'] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .rn-card-current {
+    outline-color: Highlight;
+  }
+}

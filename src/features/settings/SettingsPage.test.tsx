@@ -72,6 +72,27 @@ describe('SettingsPage', () => {
     expect(onChange).toHaveBeenLastCalledWith({ locale: 'en' });
   });
 
+  // D64: the look in the appearance section, one press each way; the stored look says which.
+  it.each([
+    ['new', 'look.switch.toOriginal', 'original'],
+    ['original', 'look.switch.toNew', 'new'],
+  ] as const)('switches the look from %s in one press (D64)', (look, label, next) => {
+    const onChange = vi.fn();
+    renderIn(
+      'he',
+      <SettingsPage
+        settings={{ ...DEFAULT_SETTINGS, look }}
+        onChange={onChange}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(he['look.settings.body'])).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: he[label] }));
+
+    expect(onChange).toHaveBeenLastCalledWith({ look: next });
+  });
+
   // D63: the forks section comes right after the appearance, with one switch whose text says
   // what it does; the switch saves at once, as the other settings do.
   it('puts the forks section right after the appearance (D63)', () => {

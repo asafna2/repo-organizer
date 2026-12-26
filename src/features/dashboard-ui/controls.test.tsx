@@ -75,6 +75,20 @@ describe('SortMenu', () => {
       screen.getByRole('button', { name: he['sort.reverse'] }).getAttribute('aria-pressed'),
     ).toBe('true');
   });
+
+  // Review R: the new look draws the sort's icon once, on the button that reverses the order.
+  it('draws the sort icon once in the new look, on the reverse button', () => {
+    const view = renderIn(
+      'he',
+      <SortMenu sort={{ key: 'name', direction: 'asc' }} onChange={vi.fn()} variant="new" />,
+    );
+
+    const label = view.container.querySelector('label');
+    expect(label?.querySelector('svg')).toBeNull();
+    expect(label?.textContent).toContain(he['look.bar.sort']);
+    const reverse = screen.getByRole('button', { name: he['sort.reverse'] });
+    expect(reverse.querySelectorAll('svg')).toHaveLength(1);
+  });
 });
 
 describe('ViewModeToggle', () => {

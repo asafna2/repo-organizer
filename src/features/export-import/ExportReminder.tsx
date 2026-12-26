@@ -8,7 +8,8 @@
 // page, even once the banner is gone, announces the export. D62, review F7: while the Gist sync
 // works (on, with no error since its last success: review round 2 M2), the backup keeps the
 // data, so the due reminder stays quiet (and waits for the Gist state); the status region and the
-// banner after "Export now" stay as they are.
+// banner after "Export now" stay as they are. D64, review H: in the new look it is a raised card,
+// its "Export now" a secondary button (no second filled primary on the page), its link a plain one.
 import { useId, useState, type ReactElement } from 'react';
 import { useT } from '@/shared/i18n/use-t';
 import { ExportOutcome, exportNeedsAttention, exportStatusText } from './ExportOutcome';
@@ -22,21 +23,43 @@ export interface ExportReminderProps extends ExportDeps {
   /** Whether the Gist sync keeps the backup (gistBackupWorksOf); null until it is known. */
   readonly gistBackupWorks: boolean | null;
   readonly now: number;
+  /** D64: the new look's card. */
+  readonly variant?: 'new';
 }
 
-const BANNER = 'flex flex-wrap items-center gap-3 border-2 border-frame bg-soft p-4';
-const BUTTON = 'min-h-11 cursor-pointer border-2 border-inv bg-inv px-4 font-bold text-inv';
+const CLASSES = {
+  original: {
+    banner: 'flex flex-wrap items-center gap-3 border-2 border-frame bg-soft p-4',
+    text: 'min-w-0 flex-[1_1_240px] font-bold',
+    action: 'min-h-11 cursor-pointer border-2 border-inv bg-inv px-4 font-bold text-inv',
+    more: 'min-h-11 content-center font-bold underline underline-offset-3',
+    note: 'basis-full text-sm',
+    dismiss: 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-4 font-bold text-ink',
+  },
+  new: {
+    banner: 'rn-export',
+    text: 'rn-export-text',
+    action: 'rn-export-go',
+    more: 'rn-export-more',
+    note: 'rn-export-note',
+    dismiss: 'rn-export-go',
+  },
+} as const;
+
+type ReminderClasses = (typeof CLASSES)[keyof typeof CLASSES];
 
 function Reminder(props: {
   readonly never: boolean;
   readonly phase: ExportPhase;
   readonly onExport: () => void;
+  readonly classes: ReminderClasses;
 }): ReactElement {
+  const { classes } = props;
   const { t } = useT();
   const privacyId = useId();
   return (
-    <div className={BANNER}>
-      <p className="min-w-0 flex-[1_1_240px] font-bold">
+    <div className={classes.banner}>
+      <p className={classes.text}>
         {t(props.never ? 'export.banner.never' : 'export.banner.stale')}
       </p>
       <button
@@ -44,17 +67,14 @@ function Reminder(props: {
         onClick={props.onExport}
         disabled={props.phase.kind === 'working'}
         aria-describedby={privacyId}
-        className={BUTTON}
+        className={classes.action}
       >
         {t('export.banner.action')}
       </button>
-      <a
-        href="#/settings"
-        className="min-h-11 content-center font-bold underline underline-offset-3"
-      >
+      <a href="#/settings" className={classes.more}>
         {t('export.banner.more')}
       </a>
-      <p id={privacyId} className="basis-full text-sm">
+      <p id={privacyId} className={classes.note}>
         {t('export.privacy')}
       </p>
       <ExportOutcome phase={props.phase} />
@@ -63,7 +83,8 @@ function Reminder(props: {
 }
 
 export function ExportReminder(props: ExportReminderProps): ReactElement {
-  const { hasUserData, gistBackupWorks, now, ...deps } = props;
+  const { hasUserData, gistBackupWorks, now, variant, ...deps } = props;
+  const classes = CLASSES[variant ?? 'original'];
   const { t } = useT();
   const last = useLastExport();
   const exporter = useExport(deps);
@@ -77,14 +98,14 @@ export function ExportReminder(props: ExportReminderProps): ReactElement {
         {exportStatusText(exporter.phase, t)}
       </p>
       {attention ? (
-        <div className={BANNER}>
+        <div className={classes.banner}>
           <ExportOutcome phase={exporter.phase} />
           <button
             type="button"
             onClick={() => {
               setClosed(true);
             }}
-            className="min-h-11 cursor-pointer border-2 border-frame bg-bg px-4 font-bold text-ink"
+            className={classes.dismiss}
           >
             {t('export.banner.dismiss')}
           </button>
@@ -94,6 +115,7 @@ export function ExportReminder(props: ExportReminderProps): ReactElement {
         <Reminder
           never={last === null}
           phase={exporter.phase}
+          classes={classes}
           onExport={() => {
             setClosed(false);
             void exporter.run();
