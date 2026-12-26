@@ -231,10 +231,6 @@ html[dir='rtl'] .rn-spark {
   gap: 0;
 }
 
-.rn-bar-compact .rn-sort-label > .rn-ic {
-  display: none;
-}
-
 .rn-bar-compact .rn-sort .rn-select-chev {
   margin-inline-start: -14px;
 }
@@ -339,6 +335,14 @@ html[dir='rtl'] .rn-spark {
   color: var(--rn-ink);
 }
 
+/* Review U: today's always-filled buttons are quiet fills in the bridge, with ink text, so a
+   screen keeps one filled primary; a pressed toggle (aria-pressed:bg-inv) keeps its fill. */
+.rn-bridge button.bg-inv,
+.rn-bridge a.bg-inv {
+  --ro-inv-bg: var(--rn-fill-hi);
+  --ro-inv-ink: var(--rn-ink);
+}
+
 .rn-side-bridge {
   --rn-bridge-bg: var(--rn-ground);
   display: flex;
@@ -373,6 +377,73 @@ html[dir='rtl'] .rn-spark {
 
 .rn-banners:empty {
   display: none;
+}
+
+/* Review H: the reminder to export, a raised card at the top of the panel. Its "Export now" is a
+   secondary button, a border and ink text, so the page keeps one filled primary; its link is a
+   plain one (export-card.test.ts). */
+.rn-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: var(--rn-raised);
+  box-shadow:
+    var(--rn-rim),
+    0 0 0 1px var(--rn-line);
+  color: var(--rn-ink);
+}
+
+.rn-export-text {
+  flex: 1 1 240px;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.rn-export-go {
+  min-block-size: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--rn-ink-3);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rn-ink);
+  font: 600 15px var(--rn-font);
+  cursor: pointer;
+}
+
+.rn-export-go:hover {
+  background: var(--rn-fill);
+}
+
+.rn-export-go:disabled {
+  color: var(--rn-ink-3);
+  cursor: default;
+}
+
+.rn-export-more {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--rn-ink-2);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.rn-export-more:hover {
+  color: var(--rn-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rn-export-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--rn-ink-3);
 }
 
 .rn-special-head {

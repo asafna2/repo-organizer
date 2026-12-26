@@ -96,4 +96,14 @@ describe('ListsImportAction', () => {
 
     await statusIs(en['errors.sync.noToken']);
   });
+
+  // D64 (review U): in the new look's sidebar the action reads as a plain link, weight 500.
+  it('reads as a plain link in the new look', () => {
+    renderIn('en', <ListsImportAction variant="new" />);
+
+    const classes = importButton().className.split(' ');
+    expect(classes).toContain('font-medium');
+    expect(classes).not.toContain('underline');
+    expect(classes).not.toContain('font-bold');
+  });
 });

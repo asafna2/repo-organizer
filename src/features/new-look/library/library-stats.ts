@@ -4,7 +4,9 @@
 // (FR-07) and how many of those joined in the last 7 days. A repository joined the library when it
 // was starred or saved in the extension, or made, for an own repository; with no stored date for
 // any repository the weekly numbers are left out (null) rather than made up. When the tags were
-// given is not stored, so the tagged number has no weekly change.
+// given is not stored, so the tagged number has no weekly change. Review V: what the clock does
+// not move is read once per view (libraryBase); each 30-second step of the page's clock only
+// counts the weeks again (statsAt), since reading 10,000 dates at each step took over 100 ms.
 import { isUnsorted } from '@/features/folders/unsorted';
 import type { RepoView } from '@/features/search/repo-view';
 
@@ -41,15 +43,60 @@ function weeksAgo(time: number, now: number): number | null {
   return age < 0 ? null : Math.floor(age / WEEK_MS);
 }
 
-function weekCounts(joined: readonly (number | null)[], now: number): readonly number[] | null {
-  if (joined.every((time) => time === null)) {
-    return null;
-  }
-  const counts = Array.from({ length: WEEKS_SHOWN }, (_, index) => {
-    const back = WEEKS_SHOWN - 1 - index;
-    return joined.filter((time) => time !== null && weeksAgo(time, now) === back).length;
-  });
-  return Object.freeze(counts);
+/** How many of `times` fall `back` weeks before `now`. */
+function countAt(times: readonly number[], now: number, back: number): number {
+  return times.reduce((count, time) => (weeksAgo(time, now) === back ? count + 1 : count), 0);
+}
+
+/** What the head counts of a view that the clock does not move, read once per view. */
+export interface LibraryBase {
+  readonly total: number;
+  /** The known times the repositories joined; `dated` is false when none is known. */
+  readonly joined: readonly number[];
+  readonly dated: boolean;
+  readonly tagged: number;
+  readonly unsorted: number;
+  /** The known times the unsorted repositories joined. */
+  readonly unsortedJoined: readonly number[];
+}
+
+const isTime = (time: number | null): time is number => time !== null;
+
+export function libraryBase(views: readonly RepoView[]): LibraryBase {
+  const joined = views.map(joinedAt);
+  const unsorted = views.flatMap((view, index) =>
+    isUnsorted(view) ? [joined[index] ?? null] : [],
+  );
+  const known = joined.filter(isTime);
+  return {
+    total: views.length,
+    joined: known,
+    dated: known.length > 0,
+    tagged: views.filter((view) => view.shownTagIds.length > 0).length,
+    unsorted: unsorted.length,
+    unsortedJoined: unsorted.filter(isTime),
+  };
+}
+
+/** The head's numbers of a view at `now`: the weeks counted again, no date read. */
+export function statsAt(base: LibraryBase, now: number, userDataKnown: boolean): LibraryStats {
+  const weeks = base.dated
+    ? Object.freeze(
+        Array.from({ length: WEEKS_SHOWN }, (_, index) =>
+          countAt(base.joined, now, WEEKS_SHOWN - 1 - index),
+        ),
+      )
+    : null;
+  const { total, tagged } = base;
+  return {
+    total,
+    weeks,
+    totalWeek: weeks === null ? null : (weeks.at(-1) ?? 0),
+    tagged,
+    taggedPercent: total === 0 ? 0 : Math.round((tagged / total) * 100),
+    unsorted: userDataKnown ? base.unsorted : null,
+    unsortedWeek: userDataKnown && weeks !== null ? countAt(base.unsortedJoined, now, 0) : null,
+  };
 }
 
 export function libraryStats(
@@ -57,21 +104,5 @@ export function libraryStats(
   now: number,
   userDataKnown: boolean,
 ): LibraryStats {
-  const joined = views.map(joinedAt);
-  const weeks = weekCounts(joined, now);
-  const tagged = views.filter((view) => view.shownTagIds.length > 0).length;
-  const unsorted = views.filter(isUnsorted);
-  const thisWeek = (time: number | null) => time !== null && weeksAgo(time, now) === 0;
-  return {
-    total: views.length,
-    weeks,
-    totalWeek: weeks === null ? null : (weeks.at(-1) ?? 0),
-    tagged,
-    taggedPercent: views.length === 0 ? 0 : Math.round((tagged / views.length) * 100),
-    unsorted: userDataKnown ? unsorted.length : null,
-    unsortedWeek:
-      userDataKnown && weeks !== null
-        ? unsorted.filter((view) => thisWeek(joinedAt(view))).length
-        : null,
-  };
+  return statsAt(libraryBase(views), now, userDataKnown);
 }

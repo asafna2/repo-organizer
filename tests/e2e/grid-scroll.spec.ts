@@ -3,10 +3,13 @@
 // and a buffer of rows are in the DOM, and no long task over 50 ms runs while scrolling (three
 // times that when CI is set, on shared runners). Review M8: the timing check is soft (runner noise),
 // the DOM bounds are hard, each sample is taken after the virtualizer rendered the new range, and
-// the wait before scrolling ends when the main thread is quiet, not after a fixed time.
+// the wait before scrolling ends when the main thread is quiet, not after a fixed time. D64, review
+// V: in the new look the run starts with a late follow-up, so the reminder's card, the one part
+// with a backdrop blur, is drawn and scrolled within the same budget.
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { expect, test } from './fixtures';
+import { setLateFollowUp } from './follow-up-steps';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
 
@@ -113,6 +116,7 @@ test.afterAll(async () => {
 test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and the main thread', async ({
   page,
   extensionId,
+  look,
 }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -122,6 +126,15 @@ test('scrolls 10,000 repos as cards and as a compact list, light on the DOM and 
   await expect(
     page.getByRole('group', { name: en['sync.label'] }).getByText(/^Synced /),
   ).toBeVisible({ timeout: 60_000 });
+  if (look === 'new') {
+    const sheet = await setLateFollowUp(page, 0);
+    await sheet.getByRole('button', { name: en['details.close'] }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.locator('li[aria-posinset="1"] .rn-due-panel')).toHaveCSS(
+      'backdrop-filter',
+      /blur/u,
+    );
+  }
   // The library reads the table once more when the sync stops; let that settle first.
   await waitForQuiet(page);
   const starredPages = github?.requests().filter((line) => line === 'GET /user/starred');

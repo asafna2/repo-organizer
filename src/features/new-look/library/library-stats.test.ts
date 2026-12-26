@@ -1,9 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sampleRepo } from '../../../../tests/fixtures/repos';
 import { tag, tagging } from '../../../../tests/support/sync-data';
 import { buildRepoViews, indexUserData } from '@/features/search/repo-view';
 import type { Repo } from '@/shared/db/types';
-import { joinedAt, libraryStats, WEEK_MS, WEEKS_SHOWN } from './library-stats';
+import {
+  joinedAt,
+  libraryBase,
+  libraryStats,
+  statsAt,
+  WEEK_MS,
+  WEEKS_SHOWN,
+} from './library-stats';
 
 const NOW = Date.parse('2026-12-25T12:00:00.000Z');
 const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -86,6 +93,21 @@ describe('libraryStats', () => {
     const unknown = libraryStats(views(repos), NOW, false);
     expect(unknown.unsorted).toBeNull();
     expect(unknown.unsortedWeek).toBeNull();
+  });
+
+  // Review V: the page's clock steps every 30 seconds. With 10,000 repositories a count that read
+  // every date again took the head over 100 ms each time, so the dates are read once per view.
+  it('counts again at the next step of the clock without reading a date again', () => {
+    const repos = [starred(1, DAY), starred(2, WEEK_MS - 10_000), starred(3, 3 * WEEK_MS)];
+    const base = libraryBase(views(repos));
+    const parse = vi.spyOn(Date, 'parse');
+
+    const later = statsAt(base, NOW + 30_000, true);
+
+    expect(parse).not.toHaveBeenCalled();
+    parse.mockRestore();
+    expect(later).toEqual(libraryStats(views(repos), NOW + 30_000, true));
+    expect(later.totalWeek).toBe(1);
   });
 
   it('ignores dates in the future and dates it cannot read', () => {

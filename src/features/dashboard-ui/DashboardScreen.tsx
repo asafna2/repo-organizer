@@ -40,9 +40,10 @@ import {
 
 /** The banners above the library: a refused token and a backup at risk (D62, renewing the token
  * or turning the backup on), the export reminder (T3.13, quiet while the Gist sync keeps the data,
- * review F7) and a user data read that failed (Phase 3 UI review M4). They share the Gist state. */
-export function Banners(props: DashboardScreenProps): ReactElement {
-  const { sync, now, onNavigate } = props;
+ * review F7; the new look's card, review H) and a user data read that failed (Phase 3 UI review
+ * M4). They share the Gist state. */
+export function Banners(props: DashboardScreenProps & { readonly variant?: 'new' }): ReactElement {
+  const { sync, now, onNavigate, variant } = props;
   const { t } = useT();
   const gist = useGistStatus();
   return (
@@ -57,6 +58,7 @@ export function Banners(props: DashboardScreenProps): ReactElement {
         hasUserData={props.hasUserData ?? false}
         gistBackupWorks={gistBackupWorksOf(gist)}
         now={now}
+        {...(variant === undefined ? {} : { variant })}
       />
     </>
   );

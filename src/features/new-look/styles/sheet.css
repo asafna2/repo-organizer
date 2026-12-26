@@ -52,6 +52,14 @@
   cursor: pointer;
 }
 
+/* Review E: on the cover the page's ring would sit outside the glass, over the cover's own
+   colours (1.1:1 over the lightest in light), so the glass draws a white ring inside itself, as
+   the quick actions do (glass-focus.test.ts). */
+.rn-page .rn-glass-button:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -3px;
+}
+
 .rn-sheet-close {
   position: absolute;
   z-index: 3;

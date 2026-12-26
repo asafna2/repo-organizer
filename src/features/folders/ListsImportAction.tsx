@@ -5,7 +5,8 @@
 // needed. Otherwise the counts of the import show; an error shows its message. Phase 4 review L5:
 // one status region stays on the page (empty, it takes no room) and says the work, the outcome or
 // the error, so screen readers announce each change; the button stays focusable while busy.
-// Review L10: a read that finds no lists says so, not "imported 0 lists".
+// Review L10: a read that finds no lists says so, not "imported 0 lists". D64, review U: in the
+// new look's sidebar the action reads as a plain link (weight 500, no underline at rest).
 import { useState, type ReactElement } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
@@ -50,11 +51,16 @@ function statusText(outcome: Outcome, t: ReturnType<typeof useT>['t']): string {
   }
 }
 
+const ACTION = {
+  original: 'font-bold underline',
+  new: 'font-medium hover:underline',
+} as const;
+
 function regionStyle(outcome: Outcome): string {
   return outcome.kind === 'error' ? 'text-[13px] font-bold text-danger' : 'text-[13px] font-bold';
 }
 
-export function ListsImportAction(): ReactElement {
+export function ListsImportAction({ variant }: { readonly variant?: 'new' }): ReactElement {
   const { t } = useT();
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const busy = outcome.kind === 'busy';
@@ -70,7 +76,7 @@ export function ListsImportAction(): ReactElement {
             void importLists().then(setOutcome);
           }
         }}
-        className="min-h-11 cursor-pointer self-start text-start font-bold text-ink underline underline-offset-3 aria-disabled:cursor-default aria-disabled:text-ink3"
+        className={`min-h-11 cursor-pointer self-start text-start text-ink underline-offset-3 aria-disabled:cursor-default aria-disabled:text-ink3 ${ACTION[variant ?? 'original']}`}
       >
         {t(busy ? 'lists.import.working' : 'lists.import.action')}
       </button>

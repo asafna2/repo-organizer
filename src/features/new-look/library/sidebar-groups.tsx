@@ -330,7 +330,7 @@ export function FoldersGroup({ route, views }: GroupProps): ReactElement {
         />
       ))}
       <div className="rn-bridge rn-side-bridge rn-side-import">
-        <ListsImportAction />
+        <ListsImportAction variant="new" />
       </div>
     </Group>
   );

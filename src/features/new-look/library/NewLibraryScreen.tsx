@@ -200,7 +200,8 @@ export function NewLibraryScreen(props: NewLibraryScreenProps): ReactElement {
   const sheet = open !== null || screen.missing !== null;
   const { modal, app, close } = useSheetModal(sheet, screen.opening.close);
   const column = {
-    ...{ screen, banner: <Banners {...props} />, onClear: clear, compact: sheet, onOpenCard },
+    ...{ screen, banner: <Banners {...props} variant="new" />, onClear: clear, compact: sheet },
+    onOpenCard,
   };
   return (
     <FolderInfoProvider value={screen.folderInfo}>

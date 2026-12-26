@@ -9,7 +9,7 @@ import { SCOPE_TEXT, type LibraryScope } from '@/features/dashboard-ui/library-s
 import type { RepoView } from '@/features/search/repo-view';
 import { useT } from '@/shared/i18n/use-t';
 import { Icon } from './icons';
-import { libraryStats } from './library-stats';
+import { libraryBase, statsAt } from './library-stats';
 
 export interface NewLibraryHeadProps {
   readonly scope: LibraryScope | null;
@@ -94,7 +94,9 @@ function Week({ count }: { readonly count: number | null }): ReactElement | null
 export function NewLibraryHead(props: NewLibraryHeadProps): ReactElement {
   const { t } = useT();
   const { shown, now, userDataKnown } = props;
-  const stats = useMemo(() => libraryStats(shown, now, userDataKnown), [shown, now, userDataKnown]);
+  // Review V: the dates are read once per view; each step of the clock counts the weeks again.
+  const base = useMemo(() => libraryBase(shown), [shown]);
+  const stats = useMemo(() => statsAt(base, now, userDataKnown), [base, now, userDataKnown]);
   const title = t(SCOPE_TEXT[props.scope ?? 'custom'].title);
   return (
     <section className={props.compact ? 'rn-head rn-head-compact' : 'rn-head'}>

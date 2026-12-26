@@ -372,12 +372,15 @@
   opacity: 0;
 }
 
-/* They are drawn as the pointer arrives (N6, RepoGrid's hover), and still fade in. */
-@starting-style {
-  .rn-grid li:hover .rn-qa,
-  .rn-grid li:focus-within .rn-qa {
-    opacity: 0;
-    transform: translateY(-4px);
+/* They are drawn as the pointer arrives (N6, RepoGrid's hover), and still fade in, unless less
+   motion is asked for (review Q). */
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .rn-grid li:hover .rn-qa,
+    .rn-grid li:focus-within .rn-qa {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
   }
 }
 
@@ -457,10 +460,14 @@
   transform: scaleX(-1) scale(1.63);
 }
 
+/* Review Q: each selector that moves is stilled by the same selector, which weighs as much and
+   comes later (motion.test.ts). */
 @media (prefers-reduced-motion: reduce) {
   .rn-grid li,
   .rn-card .rn-cover,
   .rn-qa,
+  .rn-grid li:hover .rn-qa,
+  .rn-grid li:focus-within .rn-qa,
   .rn-grid .rn-card-chips > * {
     transition: none;
   }

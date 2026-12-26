@@ -181,6 +181,13 @@ describe.each(['light', 'dark'] as const)('the %s theme of the new look', (theme
     it('keeps the text of a chip on the cover at 4.5:1 or more', () => {
       expect(ratioOf(tokens.onChip, composite(tokens.chip, cover))).toBeGreaterThanOrEqual(AA);
     });
+
+    // Review E: a control of glass on the cover (the details' close button, the quick actions)
+    // rings its focus in white inside its glass (styles/glass-focus.test.ts).
+    it('shows the white focus ring on the chip glass at 3:1 or more', () => {
+      const glass = composite(tokens.chip, cover);
+      expect(contrastRatio('#ffffff', glass)).toBeGreaterThanOrEqual(NON_TEXT);
+    });
   });
 });
 

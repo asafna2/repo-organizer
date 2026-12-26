@@ -7,18 +7,21 @@
 // beside the details the filter bar keeps one line at 1440 pixels in both languages. The fix
 // round: the head's numbers stay whole on a narrower window (review D), a row the arrows reach
 // stays above the fade at the window's foot (F), and under 1100 pixels the details are a modal
-// that keeps the keyboard off the cards under them (G).
+// that keeps the keyboard off the cards under them (G). With user data the reminder to export is
+// the new look's card with a secondary button (H), today's filled buttons in the details are
+// quiet fills (U), and under forced colours the controls keep an edge and the current row the
+// system's highlight (T).
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
 import { expectDocument } from './direction-checks';
 import { expect, test } from './fixtures';
+import { setLateFollowUp } from './follow-up-steps';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
 
 const DATASET = { starred: 7, owned: 1 };
 const COUNT = DATASET.starred + DATASET.owned;
-const DAY = 24 * 60 * 60_000;
 
 let github: MockGitHub | null = null;
 
@@ -97,25 +100,6 @@ function smallTargets(page: Page, scope = '.rn-page'): Promise<readonly Miss[]> 
     };
     return controls.flatMap(missesOf);
   }, scope);
-}
-
-/** `YYYY-MM-DD` of a local day: the browser reads the date field in the same zone. */
-function localDate(epochMs: number): string {
-  const date = new Date(epochMs);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** Opens the card at `index` and gives it a follow-up at noon three days ago: late at once. */
-async function setLateFollowUp(page: Page, index: number): Promise<Locator> {
-  await page.locator(`[data-nav-index="${String(index)}"]`).click();
-  const sheet = page.getByRole('complementary', { name: en['details.label'] });
-  const section = sheet.getByRole('region', { name: en['followUps.section.title'] });
-  await section.getByLabel(en['followUps.picker.reason']).fill('Check the release notes');
-  await section.getByLabel(en['followUps.picker.date']).fill(localDate(Date.now() - 3 * DAY));
-  await section.getByLabel(en['followUps.picker.time']).fill('12:00');
-  await section.getByRole('button', { name: en['followUps.picker.set'] }).click();
-  return sheet;
 }
 
 /** The lines the filter bar takes; beside the details it keeps one at 1440 pixels (round 25). */
@@ -222,6 +206,24 @@ test('draws the library left to right in English', async ({ page, extensionId })
   const main = await boxOf(page.locator('main.rn-main'));
   expect(sidebar.x).toBeLessThan(main.x);
   expect(await smallTargets(page)).toEqual([]);
+
+  // Review T: under forced colours a control drawn by its fill takes a border, and the current
+  // view's row the system's highlight.
+  await page.emulateMedia({ forcedColors: 'active' });
+  const highlight = await page.evaluate(() => {
+    // Through the CSSOM: the page's CSP refuses a style attribute.
+    const probe = document.createElement('span');
+    probe.style.setProperty('background-color', 'Highlight');
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  await expect(page.locator('.rn-nav[aria-pressed="true"]').first()).toHaveCSS(
+    'background-color',
+    highlight,
+  );
+  await expect(page.locator('.rn-chip').first()).toHaveCSS('border-top-width', '1px');
 });
 
 test('puts a late follow-up first across two columns, the quick actions on the focus', async ({
@@ -241,6 +243,17 @@ test('puts a late follow-up first across two columns, the quick actions on the f
   // One white button on a screen: with the details open, theirs; the reminder's turns to glass.
   const open = due.getByRole('link', { name: new RegExp(en['details.openGitHub'], 'u') });
   await expect(open).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)');
+  // Review U: today's filled button in the details is a quiet fill there, with ink text.
+  const add = sheet.getByRole('button', { name: en['links.add'], exact: true });
+  await expect(add).toHaveCSS('background-color', 'rgba(10, 14, 22, 0.08)');
+  await expect(add).toHaveCSS('color', 'rgb(11, 14, 20)');
+  // Review H: with user data and no export, the reminder is a card, "Export now" a secondary.
+  const exportNow = page.locator('.rn-export').getByRole('button', {
+    name: en['export.banner.action'],
+  });
+  await expect(exportNow).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(exportNow).toHaveCSS('border-top-width', '1px');
+  await expect(page.locator('.rn-export')).toHaveCSS('border-top-left-radius', '20px');
   await sheet.getByRole('button', { name: en['details.close'] }).click();
   await expect(sheet).toBeHidden();
   await expect(open).toHaveCSS('background-color', 'rgb(255, 255, 255)');

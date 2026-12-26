@@ -1,6 +1,6 @@
 // T2.15, FR-09: the sort of Phase 2 (starred date, last update, name, stars), the follow-up date
 // of Phase 5, and its direction. Choosing a key starts it in its natural direction; the button
-// reverses it.
+// reverses it. D64, review R: in the new look the sort's icon is drawn once, on that button.
 import { useId, type ReactElement } from 'react';
 import { SORT_KEYS, defaultDirection, type RepoSort, type SortKey } from '@/features/search/sort';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -50,7 +50,6 @@ export function SortMenu({ sort, onChange, variant }: SortMenuProps): ReactEleme
   return (
     <div className={classes.box}>
       <label htmlFor={id} className={classes.field}>
-        {variant === 'new' ? <SortIcon className="rn-ic" /> : null}
         <span className="sr-only">{t('sort.label')}</span>
         {variant === 'new' ? (
           <span aria-hidden="true" className="rn-sort-text">
