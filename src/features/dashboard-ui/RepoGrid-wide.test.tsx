@@ -176,9 +176,11 @@ describe('RepoGrid with a wide first card (D64)', () => {
     expect(navButton(1)?.nextElementSibling?.tagName).toBe('ARTICLE');
   });
 
-  it('keeps the select box after the button in selection mode, a press or Space on the card (X)', () => {
+  it('keeps the select box after the button in selection mode, a press or Space on each card (X)', () => {
     const onSelect = vi.fn();
-    const onKey = vi.fn((event: { readonly key: string }) => event.key === ' ');
+    const onKey = vi.fn(
+      (event: { readonly key: string; readonly target: EventTarget }) => event.key === ' ',
+    );
     renderIn(
       'en',
       <RepoGrid
@@ -186,23 +188,30 @@ describe('RepoGrid with a wide first card (D64)', () => {
         mode="cards"
         wideFirst
         selection={{ ids: new Set<number>(), active: true, onSelect, onKey }}
-        renderCard={(repo, state) => <article>{state.lead}</article>}
+        renderCard={(repo, state) => (
+          <article className={state.wide ? 'wide' : undefined}>{state.lead}</article>
+        )}
       />,
     );
 
-    // Tab stops on the card's button only; its select box follows it, out of the tab order.
-    const [first] = items();
-    const parts = Array.from(first?.querySelectorAll('button, [role="checkbox"]') ?? []);
-    expect(parts.map((part) => part.getAttribute('role') ?? part.tagName)).toEqual([
-      'BUTTON',
-      'checkbox',
-    ]);
-    expect(parts[0]).toBe(navButton(0));
-    expect((parts[1] as HTMLElement | undefined)?.tabIndex).toBe(-1);
-    fireEvent.click(parts[1] ?? document.body);
-    expect(onSelect).toHaveBeenCalledWith(1, false);
-    fireEvent.keyDown(navButton(0) ?? document.body, { key: ' ' });
-    expect(onKey).toHaveBeenCalled();
+    // The wide first card and a normal one alike (review AJ): Tab stops on the card's button only,
+    // and its select box follows it, out of the tab order.
+    const cards = items().slice(0, 2);
+    expect(cards.map((item) => item.querySelector('article')?.className)).toEqual(['wide', '']);
+    for (const [index, item] of cards.entries()) {
+      const parts = Array.from(item.querySelectorAll('button, [role="checkbox"]'));
+      expect(parts.map((part) => part.getAttribute('role') ?? part.tagName)).toEqual([
+        'BUTTON',
+        'checkbox',
+      ]);
+      expect(parts[0]).toBe(navButton(index));
+      expect((parts[1] as HTMLElement | undefined)?.tabIndex).toBe(-1);
+      fireEvent.click(parts[1] ?? document.body);
+      expect(onSelect).toHaveBeenLastCalledWith(index + 1, false);
+      fireEvent.keyDown(navButton(index) ?? document.body, { key: ' ' });
+      expect(onKey).toHaveBeenCalledTimes(index + 1);
+      expect(onKey.mock.lastCall?.[0].target).toBe(navButton(index));
+    }
   });
 
   it("keeps main's order for today's cards: the card, then its button over it", () => {

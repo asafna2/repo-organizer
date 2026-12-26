@@ -2,12 +2,15 @@
 // today's notice for a repository the route asks for and the library does not have, or is still
 // waiting for (SidePane.tsx). Review W: the notice closes as the details do, with its own button
 // and Escape, by leaving the route for the library under it; as a modal (under 1100px) it takes
-// the focus, the library behind it inert, and a press on the backdrop closes it too.
+// the focus, the library behind it inert, and a press on the backdrop closes it too. Review AG:
+// a focus already inside the notice stays there. Review AI: a notice closed while it saved opens
+// nothing once the save ends.
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { SidePane } from '@/features/dashboard-ui/SidePane';
 import { TAB_ORDER_ITEM } from '@/features/dashboard-ui/use-grid-navigation';
 import type { LibraryScreen } from '@/features/dashboard-ui/use-library-screen';
 import { useT } from '@/shared/i18n/use-t';
+import type { SavedMark } from '@/shared/navigation/saved-mark';
 import { Icon } from './icons';
 import { NewRepoSheet } from './NewRepoSheet';
 import { useSheetModal } from './use-narrow-window';
@@ -48,14 +51,16 @@ function RouteSheet(props: {
 }): ReactElement {
   const { modal, onClose } = props;
   const { t } = useT();
+  const sheet = useRef<HTMLDivElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (modal) {
+    if (modal && sheet.current?.contains(document.activeElement) !== true) {
       closer.current?.focus();
     }
   }, [modal]);
   return (
     <div
+      ref={sheet}
       className="rn-sheet rn-sheet-plain rn-bridge"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -75,6 +80,19 @@ function RouteSheet(props: {
   );
 }
 
+/**
+ * The full name the route asks for now, read by a save that ends later (review AI), in lower case.
+ */
+function useRouteName(screen: LibraryScreen): { readonly current: string | null } {
+  const { page } = screen.route;
+  const name = page.kind === 'repo' ? page.fullName.toLowerCase() : null;
+  const latest = useRef(name);
+  useEffect(() => {
+    latest.current = name;
+  }, [name]);
+  return latest;
+}
+
 export interface LibrarySheetProps {
   readonly screen: LibraryScreen;
   readonly now: number;
@@ -88,13 +106,21 @@ export interface LibrarySheetProps {
 export function LibrarySheet(props: LibrarySheetProps): ReactElement | null {
   const { screen, now, close } = props;
   const { open, notice, focus } = screen.opening;
+  const { missing } = screen;
+  const routeName = useRouteName(screen);
+  // Review AI: the save opens its details only while the route is still that repository's.
+  const onSaved = (id: number, mark: SavedMark): void => {
+    if (missing !== null && routeName.current === missing.toLowerCase()) {
+      screen.saves.fromPane(id, mark);
+    }
+  };
   if (open === null) {
-    return screen.missing === null ? null : (
+    return missing === null ? null : (
       <RouteSheet modal={props.modal} onClose={close}>
         <SidePane
-          {...{ open: null, notice: null, focus, missing: screen.missing }}
+          {...{ open: null, notice: null, focus, missing }}
           {...{ waitKey: screen.waitKey, now, onClose: close }}
-          onOpen={screen.saves.fromPane}
+          onOpen={onSaved}
         />
       </RouteSheet>
     );

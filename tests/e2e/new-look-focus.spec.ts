@@ -5,12 +5,13 @@
 // the details and gains it back. Y: in selection mode a press on the reminder's select box selects
 // it, and the open reminder with the focus shows its ink ring and the focus ring outside it. AE:
 // the sync dot turns vermilion after a failed sync, and the sidebar's Lists action reads as a
-// link that the pointer underlines.
+// link that the pointer underlines. The third round, AF: under 1100 pixels a save from "Save a repo"
+// opens the details behind its dialog as the modal, and Escape there closes the dialog only.
 import type { Locator, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { expect, test } from './fixtures';
 import { setLateFollowUp } from './follow-up-steps';
-import { startMockGitHub, type MockGitHub } from './mock-github-server';
+import { SAVABLE_REPOS, startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
 
 const DATASET = { starred: 7, owned: 1 };
@@ -96,6 +97,46 @@ test('closes the notice of a repository the library lacks, under 1100 pixels (re
   const sheet = await boxOf(page.locator('.rn-sheet'));
   await page.mouse.click(sheet.x > 512 ? 40 : 984, 400);
   await expectClosed();
+});
+
+test('leaves Escape in "Save a repo" to its dialog over the details it opened (review AF)', async ({
+  page,
+  extensionId,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await connectMockToken(page, extensionId);
+  await waitForRepos(page, COUNT);
+  const dialog = page.getByRole('dialog', { name: en['saved.add.title'] });
+  const details = page.getByRole('complementary', { name: en['details.label'] });
+  const save = async (fullName: string): Promise<void> => {
+    await page.getByRole('button', { name: en['look.bar.add'], exact: true }).click();
+    const field = dialog.getByRole('textbox', { name: en['saved.add.label'] });
+    await field.fill(fullName);
+    await field.press('Enter');
+    await expect(details).toBeVisible();
+    await expect(page.locator('main.rn-main')).toHaveAttribute('inert', '');
+    await expect(dialog).toBeVisible();
+    await expect(field).toBeFocused();
+  };
+
+  // Escape in the dialog's field closes the dialog, and the details stay; Escape again closes them.
+  await save(SAVABLE_REPOS[0]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(details).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await expect(page.locator('[inert]')).toHaveCount(0);
+
+  // So with the focus on the page's body, as a press on the dialog's text leaves it.
+  await save(SAVABLE_REPOS[1]);
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(details).toBeVisible();
 });
 
 test('keeps the focus on the reminder as the grid loses a column and gains it back (review X)', async ({

@@ -3,8 +3,11 @@
 // backdrop, and the sheet keeps the focus. Pages with no matchMedia (jsdom) read as wide.
 // Review W: the modal never edits `inert` by hand. Escape closes it wherever the focus is, and
 // once it is gone, a focus its closing dropped on the page's body goes back to the library.
+// Review AF: Escape in the "Save a repo" dialog over the modal is the dialog's. Review AH: a window
+// that widens under the open sheet leaves the focus where it is.
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { dialogOpen } from './use-search-shortcut';
 
 /** The windows where the sheet covers the grid; page.css keeps its room from 1100px. */
 export const SHEET_ROOM_QUERY = '(max-width: 1099.98px)';
@@ -27,14 +30,14 @@ export function useNarrowWindow(): boolean {
   return useSyncExternalStore(subscribe, () => sheetRoom()?.matches ?? false);
 }
 
-/** Escape closes the modal, unless a part of the page took the key first. */
+/** Escape closes the modal, unless a part of the page or an open dialog took the key first. */
 function useModalEscape(modal: boolean, close: () => void): void {
   useEffect(() => {
     if (!modal) {
       return undefined;
     }
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen()) {
         event.preventDefault();
         close();
       }
@@ -55,20 +58,21 @@ function focusLost(): boolean {
  * where the focus goes once the modal is gone (review AB: the search, which is inert until then).
  * Closing the details gives the focus back to the card before React draws again
  * (use-open-repo.ts), which the inert library refuses: in the commit that takes the inert off, a
- * focus left on the body goes to `refocus` instead.
+ * focus left on the body goes to `refocus` instead; only when the sheet closed, not when the window
+ * widened under it.
  */
 export function useSheetModal(sheet: boolean, close: () => void, refocus: () => void) {
   const modal = useNarrowWindow() && sheet;
   const was = useRef(modal);
   const next = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    const closed = was.current && !modal;
+    const closed = was.current && !sheet;
     was.current = modal;
     if (closed) {
       const focus = next.current ?? (focusLost() ? refocus : null);
       focus?.();
     }
-  }, [modal, refocus]);
+  }, [modal, sheet, refocus]);
   useModalEscape(modal, close);
   const closeThen = useCallback(
     (focus: () => void) => {
