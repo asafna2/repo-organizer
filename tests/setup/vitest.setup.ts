@@ -9,6 +9,17 @@ import { server } from '../msw/server';
 // waitFor and findBy timed some focus checks out; three seconds keep them quiet.
 configure({ asyncUtilTimeout: 3000 });
 
+// jsdom lays nothing out and has no scrollIntoView. The tags' shelf keeps a pressed tag in sight
+// with it (TagShelf.tsx), so the jsdom project gets one that does nothing.
+if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) {
+  // eslint-disable-next-line functional/immutable-data -- jsdom has no layout, so no scrolling.
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    writable: true,
+    value: () => undefined,
+  });
+}
+
 beforeAll(() => {
   // A request without a handler fails the test instead of reaching the network
   // (msw 3 calls the option onUnhandledFrame; msw 2 called it onUnhandledRequest).

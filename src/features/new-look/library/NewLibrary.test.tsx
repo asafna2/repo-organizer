@@ -13,7 +13,6 @@ import {
   openNewLibrary,
   prepareLibraryPage,
 } from '../../../../tests/support/new-look-library';
-import { plain } from '../../../../tests/support/ui';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { DashboardApp } from '@/features/dashboard-ui/DashboardApp';
 import { SETTINGS_KEY } from '@/features/settings/settings-schema';
@@ -201,27 +200,47 @@ describe('the library in the new look', () => {
     expect(within(dialog ?? document.body).getByRole('textbox')).toBeTruthy();
   });
 
-  it('shows the three most used tags, the others behind "more"', async () => {
+  it('shows every tag at the top of the library, none in the sidebar, and filters by one', async () => {
     const stamp = { updatedAt: '2026-12-01T09:00:00.000Z', deletedAt: null, deviceId: 'd' };
     const names = ['go', 'maps', 'tiles', 'web'];
     await getDb().tags.bulkPut(
       names.map((name) => ({ id: name, name, normalized: name, color: null, ...stamp })),
     );
-    await getDb().repoTags.bulkPut(
-      names.map((tagId) => ({ repoId: 1, tagId, origin: 'manual' as const, ...stamp })),
-    );
+    await getDb().repoTags.bulkPut([
+      ...names.map((tagId) => ({ repoId: 1, tagId, origin: 'manual' as const, ...stamp })),
+      { repoId: 2, tagId: 'maps', origin: 'manual' as const, ...stamp },
+    ]);
     await openLibrary();
+    const shelf = within(screen.getByRole('main')).getByRole('region', {
+      name: he['tags.sidebar.title'],
+    });
+    const group = await within(shelf).findByRole('toolbar', { name: he['look.shelf.group'] });
     const sidebar = screen.getByRole('complementary', { name: he['sidebar.label'] });
-    const more = await within(sidebar).findByRole('button', { name: plain('עוד 1') });
 
     expect(
-      sidebar.querySelectorAll('.rn-tag-list .rn-tone-sky, .rn-tag-list [class*="rn-tone-"]'),
-    ).toHaveLength(3);
-    fireEvent.click(more);
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.querySelector('bdi')?.textContent),
+    ).toEqual(['maps', 'go', 'tiles', 'web']);
+    expect(within(sidebar).queryByRole('region', { name: he['tags.sidebar.title'] })).toBeNull();
+    // Under the head, over the filter bar.
+    const head = screen.getByRole('heading', { level: 1 });
+    const bar = screen.getByRole('group', { name: he['filters.label'] });
+    expect(head.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shelf.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(group).getByRole('button', { name: /^maps\s/u }));
 
-    expect(more.getAttribute('aria-expanded')).toBe('true');
-    expect(sidebar.querySelectorAll('.rn-tag-list [class*="rn-tone-"]')).toHaveLength(4);
-    expect(more.textContent).toBe(he['look.side.tagsLess']);
+    await waitFor(() => {
+      const grid = screen.getByRole('list', { name: he['grid.label'] });
+      expect(within(grid).getAllByRole('article')).toHaveLength(2);
+    });
+    const pressed = within(group).getByRole('button', { name: /^maps\s/u });
+    expect(pressed.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(shelf).getByRole('button', { name: he['look.shelf.manage'] }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: he['settings.title'] }),
+    ).toBeTruthy();
   });
 
   it("opens today's folder form under the folders' head and makes the folder", async () => {

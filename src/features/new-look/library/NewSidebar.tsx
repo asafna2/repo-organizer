@@ -1,8 +1,9 @@
 // D64 (S01): the new look's sidebar: the brand row with its menu (LookMenu.tsx), the search with
-// its Ctrl K hint, the library's views, the unsorted queue and the follow-ups, the folders, the
-// owners (today's section, in the bridge, each with its letter on a disc, round 25) and the tags,
-// in today's order (round 21), and at its foot the sync line with "Sync now" and the Gist backup
-// line. It sticks beside the page and scrolls on its own.
+// its Ctrl K hint, the library's views, the unsorted queue and the follow-ups, the folders and
+// the owners (today's section, in the bridge, each with its letter on a disc, round 25), in
+// today's order (round 21), and at its foot the sync line with "Sync now" and the Gist backup
+// line. It sticks beside the page and scrolls on its own. Round 26: the tags left it for the
+// shelf at the top of the library (TagShelf.tsx), where every one of them is in view.
 import type { ReactElement, Ref } from 'react';
 import { SyncStatus } from '@/features/corpus/SyncStatus';
 import type { SyncStatusState } from '@/features/corpus/use-sync-status';
@@ -17,7 +18,7 @@ import { formatRelativeTime } from '@/shared/time/relative-time';
 import { Icon } from './icons';
 import { LookMenu, type LookMenuProps } from './LookMenu';
 import { BrandArt } from './BrandArt';
-import { FoldersGroup, ScopeGroup, TagsGroup, ViewsGroup } from './sidebar-groups';
+import { FoldersGroup, ScopeGroup, ViewsGroup } from './sidebar-groups';
 
 export interface NewSidebarProps {
   readonly route: LibraryRouteState;
@@ -28,7 +29,6 @@ export interface NewSidebarProps {
   readonly searchRef: Ref<HTMLInputElement>;
   /** A new key drops a search report still pending (clearing the filters). */
   readonly searchKey: number;
-  readonly onNavigate: (route: string) => void;
   /** Out of reach behind the details, when they are a modal (review G). */
   readonly inert?: boolean;
 }
@@ -104,13 +104,6 @@ export function NewSidebar(props: NewSidebarProps): ReactElement {
             renderMark={ownerMark}
           />
         </div>
-        <TagsGroup
-          route={route}
-          views={views}
-          onManage={() => {
-            props.onNavigate('/settings');
-          }}
-        />
       </div>
       <div className="rn-side-foot">
         <SyncStatus now={now} sync={props.sync} variant="new" />
