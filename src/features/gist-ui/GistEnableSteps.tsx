@@ -134,26 +134,32 @@ function ConfirmStep(props: GistEnableStepsProps & { readonly onBack: () => void
 }
 
 function StepBody({
+  step,
   title,
   focusOnStart,
   children,
 }: {
+  readonly step: EnableStep;
   readonly title: string;
   readonly focusOnStart: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const first = useRef(true);
+  const shown = useRef<EnableStep | null>(null);
   useEffect(() => {
     // The first step is the section's start: only a step change moves the focus, unless the
-    // steps open on the user's press (the notice after a restore).
-    if (first.current && !focusOnStart) {
-      first.current = false;
+    // steps open on the user's press (the notice after a restore). The step last shown tells a
+    // change from the first step, also when the effect runs twice for one step (StrictMode in a
+    // development build ran it again, and the settings opened at their tags lost the focus), and
+    // a new language (a new title) is no change.
+    const previous = shown.current;
+    shown.current = step;
+    if ((previous === null || previous === step) && !focusOnStart) {
       return;
     }
     heading.current?.focus();
-  }, [title, focusOnStart]);
+  }, [step, focusOnStart]);
   return (
     <section
       aria-labelledby={titleId}
@@ -264,6 +270,7 @@ export function GistEnableSteps(props: GistEnableStepsProps): ReactElement {
     <div className="flex flex-col gap-7">
       <StepList step={step} />
       <StepBody
+        step={step}
         title={t(TITLES[step] ?? 'gistUi.what.title')}
         focusOnStart={props.focusOnStart === true}
       >

@@ -1,7 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { defaultAnswers, playBackground } from '../../../tests/support/background';
+import {
+  defaultAnswers,
+  playBackground,
+  playGistBackground,
+} from '../../../tests/support/background';
+import { connectGistToken, gistStatus } from '../../../tests/support/gist-ui';
 import { TEST_TOKEN } from '../../../tests/support/github-client';
 import { plain, renderIn } from '../../../tests/support/ui';
 import { parseToken, AUTH_TOKEN_KEY } from '@/features/auth/token-schema';
@@ -153,6 +159,66 @@ describe('SettingsPage', () => {
       'A tag you add to the original also shows on the fork, with a dashed border, and search ' +
         'and the tag filter find the fork. When this is off, each fork shows only its own tags.',
     );
+  });
+
+  // Round 29: the tags' shelf's "Manage the tags" opens the page at its tags: their heading
+  // takes the focus and the top of the screen.
+  it('opens at the tags when asked, their heading focused at the top', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    renderIn(
+      'en',
+      <SettingsPage
+        settings={DEFAULT_SETTINGS}
+        onChange={vi.fn()}
+        onNavigate={vi.fn()}
+        section="tags"
+      />,
+    );
+
+    const tags = screen.getByRole('heading', { level: 2, name: en['tags.manager.title'] });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(tags);
+    });
+    expect(scrolled.mock.contexts).toContain(tags);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  // Round 29: in a development build StrictMode runs each effect twice; the sync's first step
+  // took the focus on its second run, from the tags heading (GistEnableSteps.tsx).
+  it('keeps the focus on the tags heading under StrictMode', async () => {
+    await connectGistToken();
+    playGistBackground(gistStatus(), () => 'errors.messaging.unsupported');
+    renderIn(
+      'en',
+      <StrictMode>
+        <SettingsPage
+          settings={DEFAULT_SETTINGS}
+          onChange={vi.fn()}
+          onNavigate={vi.fn()}
+          section="tags"
+        />
+      </StrictMode>,
+    );
+    const tags = screen.getByRole('heading', { level: 2, name: en['tags.manager.title'] });
+    await screen.findByRole('heading', { level: 3, name: en['gistUi.what.title'] });
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(tags);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+    expect(document.activeElement).toBe(tags);
+  });
+
+  it('leaves the focus alone without a section', () => {
+    renderIn(
+      'en',
+      <SettingsPage settings={DEFAULT_SETTINGS} onChange={vi.fn()} onNavigate={vi.fn()} />,
+    );
+
+    const tags = screen.getByRole('heading', { level: 2, name: en['tags.manager.title'] });
+    expect(document.activeElement).not.toBe(tags);
   });
 
   it('offers to connect a token when none is stored', async () => {

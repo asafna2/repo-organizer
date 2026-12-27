@@ -4,6 +4,7 @@
 // the looks, beside the theme.
 import type { ReactElement, ReactNode } from 'react';
 import { browser } from 'wxt/browser';
+import { isSettingsRoute } from '@/features/settings/settings-routes';
 import { nextLocale } from '@/shared/i18n/locale';
 import { useT } from '@/shared/i18n/use-t';
 import { BrandMark } from '@/shared/ui/BrandMark';
@@ -31,7 +32,7 @@ const SQUARE =
 export function DashboardHeader(props: DashboardHeaderProps): ReactElement {
   const { route, theme, onThemeChange, onToggleLocale, status } = props;
   const { t, locale } = useT();
-  const onSettings = route === '/settings';
+  const onSettings = isSettingsRoute(route);
   return (
     <header className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b-[3px] border-frame px-7 py-3.5">
       <div className="flex flex-none items-center gap-3">

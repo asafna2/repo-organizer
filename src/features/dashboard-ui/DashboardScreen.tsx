@@ -66,7 +66,7 @@ export function Banners(props: DashboardScreenProps & { readonly variant?: 'new'
 
 /**
  * The head of the library's main column for the view in the hash; undefined: the library's. The
- * try-out of 2026-11-08 adds the head of one tag (the sidebar's tags).
+ * try-out of 2026-11-08 adds the head of one tag (the sidebar's tags), which renames it (round 29).
  */
 export function headOf(
   route: LibraryRouteState,
@@ -84,8 +84,13 @@ export function headOf(
     return <UnsortedHead count={count} onStartTriage={start} />;
   }
   const [tag] = tags;
+  // Round 29: after a merge or a revived record, the view shows that tag in place of the old one.
+  const showTag = (id: string): void => {
+    const { query } = route;
+    route.setQuery({ ...query, filters: { ...query.filters, tags: [id] } }, { replace: true });
+  };
   return tags.length === 1 && tag !== undefined ? (
-    <TagHead tagId={tag} views={views} count={count} />
+    <TagHead tagId={tag} views={views} count={count} onShowTag={showTag} />
   ) : undefined;
 }
 

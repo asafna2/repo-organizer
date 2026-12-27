@@ -2,7 +2,7 @@
 // the theme (D51), the dashboard view (D52), the interface language (D8), the GitHub account and
 // the privacy statement. Each change applies at once and is saved in settings.v1. Phase 3 adds
 // the tag manager (T3.09) and the backup panel: export and import (T3.13). D63 adds the forks
-// section right after the appearance.
+// section right after the appearance. Round 29: the page may open at the tags (`section`).
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { ViewModeToggle } from '@/features/dashboard-ui/ViewModeToggle';
 import { ExportImportPanel } from '@/features/export-import/ExportImportPanel';
@@ -23,6 +23,8 @@ export interface SettingsPageProps {
   readonly settings: Settings;
   readonly onChange: (patch: SettingsPatch) => void;
   readonly onNavigate: (route: string) => void;
+  /** Round 29: the section the page opens at; its heading takes the focus at the top. */
+  readonly section?: 'tags';
 }
 
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -134,7 +136,8 @@ function AppearanceSection({
   );
 }
 
-export function SettingsPage({ settings, onChange, onNavigate }: SettingsPageProps): ReactElement {
+export function SettingsPage(props: SettingsPageProps): ReactElement {
+  const { settings, onChange, onNavigate } = props;
   const { t } = useT();
   return (
     <main className="mx-auto flex w-full max-w-[960px] flex-col gap-10 px-7 py-10">
@@ -148,7 +151,7 @@ export function SettingsPage({ settings, onChange, onNavigate }: SettingsPagePro
       />
       <AccountSection onNavigate={onNavigate} />
       <GistSyncSection onNavigate={onNavigate} />
-      <TagManager />
+      <TagManager focusOnOpen={props.section === 'tags'} />
       <ExportImportPanel />
       <InjectionSettings />
       <Diagnostics />

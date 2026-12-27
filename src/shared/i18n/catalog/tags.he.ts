@@ -57,4 +57,24 @@ export const tagsHe: CatalogShape<typeof tagsEn> = {
   'tags.head.missing': 'התג הזה כבר לא קיים',
   'tags.head.missingSub': 'הוא נמחק. הריפוזיטוריז שסומנו בו עדיין בספרייה.',
   'tags.head.sub': 'כל מה שסימנת בתג הזה: מסומן בכוכב, שלך או שמור בתוסף.',
+  'tags.head.rename': 'שינוי שם',
+  'tags.head.renameHint': {
+    one: 'השם ישתנה בריפו שמסומן בתג הזה.',
+    two: 'השם ישתנה בשני הריפוזיטוריז שמסומנים בתג הזה.',
+    other: 'השם ישתנה בכל {count} הריפוזיטוריז שמסומנים בתג הזה.',
+  },
+  'tags.head.renamed': {
+    one: 'השם עודכן בריפו אחד.',
+    two: 'השם עודכן בשני הריפוזיטוריז.',
+    other: 'השם עודכן בכל {count} הריפוזיטוריז.',
+  },
+  'tags.head.renamedNone': 'השם עודכן.',
+  'tags.head.mergeWhy': {
+    one: 'הריפו שמסומן בתג {source} יעבור לתג {target}, והתג {source} יימחק. אפשר לבטל את זה מיד אחר כך.',
+    two: 'שני הריפוזיטוריז שמסומנים בתג {source} יעברו לתג {target}, והתג {source} יימחק. אפשר לבטל את זה מיד אחר כך.',
+    other:
+      'כל {count} הריפוזיטוריז שמסומנים בתג {source} יעברו לתג {target}, והתג {source} יימחק. אפשר לבטל את זה מיד אחר כך.',
+  },
+  'tags.head.mergeWhyNone': 'התג {source} יימחק. אפשר לבטל את זה מיד אחר כך.',
+  'tags.head.mergeGone': 'התג {name} כבר לא קיים. אפשר לשמור שוב, והתג הזה יקבל את השם.',
 };

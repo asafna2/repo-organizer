@@ -343,6 +343,23 @@ describe('DashboardApp', () => {
     expect(plain(screen.getByRole('heading', { level: 1 }).textContent)).toBe(he['settings.title']);
   });
 
+  // Round 29: "Manage the tags" in the tags' shelf opens #/settings/tags: the settings, at their
+  // tags, with the header's way back to the library as on #/settings.
+  it('opens the settings at their tags on #/settings/tags', async () => {
+    window.history.replaceState(null, '', '#/settings/tags');
+    playBackground(defaultAnswers());
+    render(<DashboardApp />);
+
+    const tags = await screen.findByRole('heading', { level: 2, name: he['tags.manager.title'] });
+    expect(plain(screen.getByRole('heading', { level: 1 }).textContent)).toBe(he['settings.title']);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(tags);
+    });
+    expect(screen.getByRole('link', { name: he['header.library'] }).getAttribute('href')).toBe(
+      '#/',
+    );
+  });
+
   it('opens the notes Gist sync left to review at #/conflicts (T8.09)', async () => {
     window.history.replaceState(null, '', '#/conflicts');
     playBackground((message) =>

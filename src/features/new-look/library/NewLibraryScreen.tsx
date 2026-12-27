@@ -17,6 +17,7 @@ import { UNSORTED_ROUTE } from '@/features/folders/folder-routes';
 import { FolderView } from '@/features/folders/FolderView';
 import { DEFAULT_QUERY, isDefaultQuery } from '@/features/search/query-state';
 import { Banners, headOf } from '@/features/dashboard-ui/DashboardScreen';
+import { SETTINGS_TAGS_ROUTE } from '@/features/settings/settings-routes';
 import { scopeOf } from '@/features/dashboard-ui/library-scopes';
 import { useResultAnnouncement, viewKeyOf } from '@/features/dashboard-ui/LibraryPane';
 import type {
@@ -49,7 +50,7 @@ interface ColumnProps {
   readonly viewKey?: string;
   /** Opens a repository's details from a card; `tags` puts the focus on their tag field. */
   readonly onOpenCard: (id: number, tags: boolean) => void;
-  /** The shelf's "Manage the tags" opens the settings by it. */
+  /** The shelf's "Manage the tags" opens the settings at their tags (round 29). */
   readonly onNavigate: (route: string) => void;
   /** The shelf's focus after a press, kept while a folder's column gives way to the library's. */
   readonly shelfFocusRef: RefObject<ShelfFocus | null>;
@@ -119,7 +120,7 @@ function LibraryColumn(props: ColumnProps): ReactElement {
       <TagShelf
         {...{ route, views: screen.views, compact, focusRef: props.shelfFocusRef }}
         onManage={() => {
-          props.onNavigate('/settings');
+          props.onNavigate(SETTINGS_TAGS_ROUTE);
         }}
       />
       <ColumnBar screen={screen} onClear={onClear} compact={compact} bulk={bulk} />
