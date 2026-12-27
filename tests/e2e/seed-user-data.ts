@@ -71,3 +71,46 @@ export async function seedOrganized(worker: Worker, organized: Organized): Promi
     throw new Error(`The seed failed: ${result}.`);
   }
 }
+
+/** Puts a tag an earlier seed made on one more repository (each seed makes its tags anew). */
+export async function seedTagging(
+  worker: Worker,
+  fullName: string,
+  tagName: string,
+): Promise<void> {
+  const result = await worker.evaluate(
+    async ({ repoName, normalized }) => {
+      const settled = (request: IDBRequest | IDBTransaction, done: string) =>
+        new Promise<unknown>((resolve, reject) => {
+          request.addEventListener(done, () => {
+            resolve('result' in request ? request.result : undefined);
+          });
+          request.addEventListener('error', () => {
+            reject(new Error('IndexedDB refused the seed.'));
+          });
+        });
+      const db = (await settled(indexedDB.open('repo-organizer'), 'success')) as IDBDatabase;
+      const read = db.transaction(['repos', 'tags'], 'readonly');
+      const repoRequest = read.objectStore('repos').index('fullName').get(repoName);
+      const tagRequest = read.objectStore('tags').index('normalized').get(normalized);
+      const row = (await settled(repoRequest, 'success')) as { id: number } | undefined;
+      const tag = (await settled(tagRequest, 'success')) as { id: string } | undefined;
+      if (row === undefined || tag === undefined) {
+        db.close();
+        return `no repository ${repoName} or no tag ${normalized}`;
+      }
+      const meta = { updatedAt: new Date().toISOString(), deletedAt: null, deviceId: 'device-e2e' };
+      const write = db.transaction(['repoTags'], 'readwrite');
+      write
+        .objectStore('repoTags')
+        .put({ repoId: row.id, tagId: tag.id, origin: 'manual', ...meta });
+      await settled(write, 'complete');
+      db.close();
+      return 'seeded';
+    },
+    { repoName: fullName, normalized: tagName.toLowerCase() },
+  );
+  if (result !== 'seeded') {
+    throw new Error(`The seed failed: ${result}.`);
+  }
+}

@@ -241,6 +241,12 @@ describe('the library in the new look', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: he['settings.title'] }),
     ).toBeTruthy();
+    // Round 29: at the tags, where they are renamed, coloured and deleted.
+    expect(window.location.hash).toBe('#/settings/tags');
+    const tags = screen.getByRole('heading', { level: 2, name: he['tags.manager.title'] });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(tags);
+    });
   });
 
   it("opens today's folder form under the folders' head and makes the folder", async () => {

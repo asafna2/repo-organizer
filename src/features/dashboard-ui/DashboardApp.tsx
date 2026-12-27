@@ -2,8 +2,8 @@
 // every route; the route comes from the URL hash. Routes now: `/` the library (onboarding while
 // no token is connected), `/onboarding`, `/settings`, `/history` (P6), `/capture` and
 // `/owner-import/<login>` (P7), `/conflicts`, the notes Gist sync left to review (P8), and
-// `/onboarding/renew`, renewing the token (D62). Every page sits inside the bulk run provider of
-// the shell.
+// `/onboarding/renew`, renewing the token (D62), and `/settings/tags`, the settings at their tags
+// (round 29). Every page sits inside the bulk run provider of the shell.
 import { useEffect, type ReactElement } from 'react';
 import { useAuthStatus, type AuthStatus } from '@/features/auth/use-auth-status';
 import { OnboardingRoute } from '@/features/auth/OnboardingRoute';
@@ -19,6 +19,11 @@ import { lookMenuOf } from '@/features/new-look/library/look-menu-props';
 import { LookScreen } from '@/features/new-look/library/LookScreen';
 import { OwnerImportRoute } from '@/features/owners/OwnerImportRoute';
 import { useSyncStatus } from '@/features/corpus/use-sync-status';
+import {
+  isSettingsRoute,
+  SETTINGS_ROUTE,
+  SETTINGS_TAGS_ROUTE,
+} from '@/features/settings/settings-routes';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import type { Settings, SettingsPatch } from '@/features/settings/settings-schema';
 import { SettingsSaveError } from '@/features/settings/SettingsSaveError';
@@ -42,7 +47,9 @@ export const ROUTES = {
   onboardingToken: '/onboarding/token',
   /** D62: renewing the token, from the library's alerts and the token banner. */
   onboardingRenew: RENEW_ROUTE,
-  settings: '/settings',
+  settings: SETTINGS_ROUTE,
+  /** Round 29: the settings at their tags, from the tags' shelf's "Manage the tags". */
+  settingsTags: SETTINGS_TAGS_ROUTE,
   /** Phase 6: the undo history (D21, T6.08). */
   history: '/history',
   /** T7.18: the context menu's capture of a tab. */
@@ -76,8 +83,8 @@ function pageFor(route: string, auth: AuthStatus): Page {
   if (route === ROUTES.conflicts) {
     return 'conflicts';
   }
-  if (route === ROUTES.settings || route === ROUTES.history) {
-    return route === ROUTES.settings ? 'settings' : 'history';
+  if (isSettingsRoute(route) || route === ROUTES.history) {
+    return route === ROUTES.history ? 'history' : 'settings';
   }
   if (route === ROUTES.onboarding || route === ROUTES.onboardingToken) {
     return 'onboarding';
@@ -291,7 +298,10 @@ function ShellPage(props: ShellPageProps): ReactElement {
         />
       ) : null}
       {page === 'settings' ? (
-        <SettingsPage settings={settings} onChange={update} onNavigate={navigate} />
+        <SettingsPage
+          {...{ settings, onChange: update, onNavigate: navigate }}
+          {...(route === ROUTES.settingsTags ? { section: 'tags' as const } : {})}
+        />
       ) : null}
       {page === 'history' ? <UndoHistoryRoute canWriteStars={canWrite} now={now} /> : null}
       {page === 'conflicts' ? <NoteConflictsPage onNavigate={navigate} /> : null}

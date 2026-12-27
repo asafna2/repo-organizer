@@ -39,7 +39,7 @@ export type ShelfFocus = { readonly tag: string } | 'find';
 export interface TagShelfProps {
   readonly route: LibraryRouteState;
   readonly views: readonly RepoView[] | null;
-  /** "Manage the tags": the settings, where tags are renamed, coloured and deleted. */
+  /** "Manage the tags": the settings at their tags, where tags are renamed, coloured and deleted. */
   readonly onManage: () => void;
   /** The details are open beside the grid: a long shelf keeps a few rows and scrolls. */
   readonly compact: boolean;

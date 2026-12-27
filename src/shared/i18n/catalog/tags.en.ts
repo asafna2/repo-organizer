@@ -55,4 +55,23 @@ export const tagsEn = {
   'tags.head.missing': 'This tag no longer exists',
   'tags.head.missingSub': 'It was deleted. The repositories that had it are still in the library.',
   'tags.head.sub': 'Everything you gave this tag: starred, your own or saved in the extension.',
+  // Round 29 (S18): renaming a tag from the head of its view; a name another tag has merges them.
+  'tags.head.rename': 'Rename',
+  'tags.head.renameHint': {
+    one: 'The name changes on the repository with this tag.',
+    other: 'The name changes on all {count} repositories with this tag.',
+  },
+  'tags.head.renamed': {
+    one: 'The name changed on 1 repository.',
+    other: 'The name changed on all {count} repositories.',
+  },
+  'tags.head.renamedNone': 'The name changed.',
+  'tags.head.mergeWhy': {
+    one: 'The repository with {source} moves to the tag {target}, and the tag {source} is deleted. You can undo it right after.',
+    other:
+      'All {count} repositories with {source} move to the tag {target}, and the tag {source} is deleted. You can undo it right after.',
+  },
+  'tags.head.mergeWhyNone': 'The tag {source} is deleted. You can undo it right after.',
+  'tags.head.mergeGone':
+    'The tag {name} no longer exists. Save again, and this tag takes the name.',
 } as const satisfies MessageCatalog;

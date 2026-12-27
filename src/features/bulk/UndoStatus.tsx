@@ -57,7 +57,11 @@ function UndoButton(props: { readonly undo: UndoRef; readonly onUndo: UndoHandle
   );
 }
 
-function Content(props: { readonly outcome: BulkOutcome; readonly onUndo: UndoHandler }) {
+/** What the status says of one outcome; the head of a tag's view says a merge with it (round 29). */
+export function UndoOutcome(props: {
+  readonly outcome: BulkOutcome;
+  readonly onUndo: UndoHandler;
+}): ReactElement {
   const { t } = useT();
   const { outcome } = props;
   switch (outcome.kind) {
@@ -112,7 +116,9 @@ export function UndoStatus(props: {
 }): ReactElement {
   return (
     <div role="status" data-bulk-status="" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {props.outcome === null ? null : <Content outcome={props.outcome} onUndo={props.onUndo} />}
+      {props.outcome === null ? null : (
+        <UndoOutcome outcome={props.outcome} onUndo={props.onUndo} />
+      )}
     </div>
   );
 }

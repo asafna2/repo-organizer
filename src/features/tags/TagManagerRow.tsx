@@ -13,6 +13,7 @@ import { EditIcon, TrashIcon } from '@/shared/ui/icons';
 import { STICKER_TONES, type StickerTone } from '@/shared/ui/theme/tokens';
 import { TagBadge } from './TagBadge';
 import { TAG_NAME_MAX } from './tag-normalize';
+import { mergeLabel, problemOf, type RenameProblem } from './tag-problem';
 import type { TagError, TagStore } from './tag-store';
 
 export interface TagRowData {
@@ -20,10 +21,7 @@ export interface TagRowData {
   readonly count: number;
 }
 
-type Problem =
-  | { readonly kind: 'error'; readonly key: MessageKey }
-  | { readonly kind: 'merge'; readonly source: Tag; readonly target: Tag }
-  | null;
+type Problem = RenameProblem;
 
 interface RowProps {
   readonly row: TagRowData;
@@ -51,12 +49,6 @@ const TONE_NAMES: Readonly<Record<StickerTone, MessageKey>> = {
 const BUTTON = 'min-h-11 cursor-pointer border-2 border-frame bg-bg px-3 font-bold text-ink';
 const ICON_BUTTON =
   'inline-flex size-11 cursor-pointer items-center justify-center border-2 border-frame bg-bg text-ink';
-
-function problemOf(error: TagError): Problem {
-  return error.code === 'merge-suggested'
-    ? { kind: 'merge', source: error.source, target: error.target }
-    : { kind: 'error', key: error.messageKey };
-}
 
 function IconButton({
   label,
@@ -198,10 +190,6 @@ function entryOf(result: Result<TagActionOutcome, TagError>): string | null {
 
 function deleteLabel({ tag, count }: TagRowData): UndoLabel {
   return { action: 'deleteTag', count, name: tag.name, target: null };
-}
-
-function mergeLabel(source: Tag, target: Tag): UndoLabel {
-  return { action: 'mergeTag', count: 0, name: source.name, target: target.name };
 }
 
 /**

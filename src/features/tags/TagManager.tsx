@@ -1,9 +1,19 @@
 // T3.09, FR-03: the one tag vocabulary of every source. Each live tag is listed with the number of
 // repositories that have it, and can be renamed (a clash with another live tag offers a merge),
 // recolored or deleted from every repository after a second, explicit step. The list is live, so
-// a change on the dashboard shows here at once.
+// a change on the dashboard shows here at once. Round 29: the settings opened at the tags (the tags'
+// shelf's "Manage the tags") put the list's heading at the top of the screen, with the focus.
 import { liveQuery } from 'dexie';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject,
+} from 'react';
 import { undoLocal } from '@/features/bulk/bulk-runs';
 import { createTagActions, type TagActions } from '@/features/bulk/tag-actions';
 import { UndoStatus, type BulkOutcome } from '@/features/bulk/UndoStatus';
@@ -21,6 +31,8 @@ export interface TagManagerProps {
   readonly tagStore?: TagStore;
   /** T6.06: the undoable delete and merge; on the database, with the page's stamp source. */
   readonly tagActions?: TagActions;
+  /** Round 29: the page opened at the tags; the heading takes the focus at the top. */
+  readonly focusOnOpen?: boolean;
 }
 
 async function readRows(db: RepoOrganizerDb): Promise<readonly TagRowData[]> {
@@ -67,7 +79,18 @@ function useTagUndo(db: RepoOrganizerDb, tagActions: TagActions | undefined) {
   return { actions, outcome, undo, done };
 }
 
-export function TagManager({ db = getDb(), tagStore, tagActions }: TagManagerProps): ReactElement {
+/** The heading at the top of the screen, with the focus, when the page opened at the tags. */
+function useOpenAt(heading: RefObject<HTMLHeadingElement | null>, focusOnOpen: boolean): void {
+  useEffect(() => {
+    if (focusOnOpen) {
+      heading.current?.scrollIntoView({ block: 'start' });
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [heading, focusOnOpen]);
+}
+
+export function TagManager(props: TagManagerProps): ReactElement {
+  const { db = getDb(), tagStore, tagActions } = props;
   const { t } = useT();
   const headingId = useId();
   const store = useMemo(() => tagStore ?? createUserStores(db).tags, [db, tagStore]);
@@ -76,6 +99,7 @@ export function TagManager({ db = getDb(), tagStore, tagActions }: TagManagerPro
   const { done } = undo;
   // Review M3: a deleted or merged tag's row goes away; the heading takes the focus.
   const heading = useRef<HTMLHeadingElement>(null);
+  useOpenAt(heading, props.focusOnOpen === true);
   const onGone = useCallback(
     (entryId: string | null, label: UndoLabel) => {
       heading.current?.focus();
@@ -85,7 +109,12 @@ export function TagManager({ db = getDb(), tagStore, tagActions }: TagManagerPro
   );
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 ref={heading} id={headingId} tabIndex={-1} className="font-display text-[26px]">
+      <h2
+        ref={heading}
+        id={headingId}
+        tabIndex={-1}
+        className="scroll-mt-6 font-display text-[26px]"
+      >
         {t('tags.manager.title')}
       </h2>
       <p className="text-sm text-ink2">{t('history.tags')}</p>
