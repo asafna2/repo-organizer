@@ -157,13 +157,7 @@ export async function pieceMatches(
   className: string,
   selector: string,
 ): Promise<boolean> {
-  const root = await documentTree(page);
-  const [element] = hostsOf(root, kind)
-    .flatMap((host) => inside(host).flatMap(allNodes))
-    .filter((node) => hasClass(node, className));
-  if (element === undefined) {
-    throw new Error(`No .${className} in an injected ${kind}.`);
-  }
+  const element = await firstOfClass(page, kind, className);
   const cdp = await page.context().newCDPSession(page);
   try {
     const { object } = (await cdp.send('DOM.resolveNode', {
@@ -209,14 +203,7 @@ export async function pieceStyle(
   className: string,
   properties: readonly string[],
 ): Promise<readonly string[]> {
-  const root = await documentTree(page);
-  const [element] = hostsOf(root, kind)
-    .flatMap((host) => inside(host).flatMap(allNodes))
-    .filter((node) => hasClass(node, className));
-  if (element === undefined) {
-    throw new Error(`No .${className} in an injected ${kind}.`);
-  }
-  return computedOf(page, element, properties);
+  return computedOf(page, await firstOfClass(page, kind, className), properties);
 }
 
 async function computedOf(
@@ -254,7 +241,15 @@ export interface InnerBox {
   readonly cut: boolean;
 }
 
-async function boxOf(page: Page, node: DomNode): Promise<InnerBox> {
+/** The element's own box. */
+const ELEMENT_BOX = 'this.getBoundingClientRect()';
+
+/** The box of the element's text and children: where its words are, not how wide it is. */
+const CONTENT_BOX =
+  '(() => { const range = document.createRange(); range.selectNodeContents(this); ' +
+  'return range.getBoundingClientRect(); })()';
+
+async function boxOf(page: Page, node: DomNode, measure = ELEMENT_BOX): Promise<InnerBox> {
   const cdp = await page.context().newCDPSession(page);
   try {
     const { object } = (await cdp.send('DOM.resolveNode', {
@@ -263,7 +258,7 @@ async function boxOf(page: Page, node: DomNode): Promise<InnerBox> {
     const { result } = (await cdp.send('Runtime.callFunctionOn', {
       objectId: object.objectId,
       functionDeclaration:
-        'function () { const box = this.getBoundingClientRect(); return { left: box.left, ' +
+        `function () { const box = ${measure}; return { left: box.left, ` +
         'top: box.top, right: box.right, bottom: box.bottom, width: box.width, ' +
         'height: box.height, cut: this.scrollWidth > this.clientWidth + 1 }; }',
       returnByValue: true,
@@ -274,8 +269,7 @@ async function boxOf(page: Page, node: DomNode): Promise<InnerBox> {
   }
 }
 
-/** Code review M2 (round 3): the box of the first element with `className` in a `kind` piece. */
-export async function pieceBox(page: Page, kind: string, className: string): Promise<InnerBox> {
+async function firstOfClass(page: Page, kind: string, className: string): Promise<DomNode> {
   const root = await documentTree(page);
   const [element] = hostsOf(root, kind)
     .flatMap((host) => inside(host).flatMap(allNodes))
@@ -283,7 +277,21 @@ export async function pieceBox(page: Page, kind: string, className: string): Pro
   if (element === undefined) {
     throw new Error(`No .${className} in an injected ${kind}.`);
   }
-  return boxOf(page, element);
+  return element;
+}
+
+/** Code review M2 (round 3): the box of the first element with `className` in a `kind` piece. */
+export async function pieceBox(page: Page, kind: string, className: string): Promise<InnerBox> {
+  return boxOf(page, await firstOfClass(page, kind, className));
+}
+
+/**
+ * The box of the text inside the first element with `className` in a `kind` piece: an element
+ * may span its row while its words stand in the middle of it (2026-12-28, the links of the open
+ * panel). It is the laid-out text, including any part that the element cuts off.
+ */
+export async function pieceTextBox(page: Page, kind: string, className: string): Promise<InnerBox> {
+  return boxOf(page, await firstOfClass(page, kind, className), CONTENT_BOX);
 }
 
 /** Code review M2 (round 3): the box of the injected button named by `label` or by its text. */

@@ -222,8 +222,14 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
   display: flex; align-items: center; gap: 8px; padding-block: 3px; padding-inline: 6px;
   border: 1px solid var(--ro-line); border-radius: 2px;
 }
-.ro-link-text { display: flex; flex: 1 1 auto; flex-direction: column; min-inline-size: 0; }
-.ro-link-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-link-item > .ro-btn.ro-grow { min-inline-size: 0; }
+.ro-link-text {
+  display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start;
+  min-inline-size: 0;
+}
+.ro-link-text > * {
+  max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .ro-sep::before { content: '\\00B7'; padding-inline: 4px; }
 .ro-kind {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
