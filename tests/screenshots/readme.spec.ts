@@ -1,14 +1,14 @@
 // The screenshots of the README, from the demo library (demo-repos.ts, demo-library.ts) against
 // the local mock server: the library (light and dark), a tag's view with its rename open, a
 // repository's details, the triage of Unsorted, the token step of the setup, and the panel the
-// extension adds to a repository page on github.com (the one shot that loads a real, public
-// github.com page, anonymously, so it needs network access). Each writes
-// docs/screenshots/<name>.png.
+// extension adds to a repository page on github.com, closed and then with its details open: the
+// one test that loads a real, public github.com page, anonymously, so it needs network access, and
+// that takes twice the pixels. Each shot writes docs/screenshots/<name>.png.
 import type { BrowserContext, Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { expect, test } from '../e2e/fixtures';
 import { startMockGitHub, type MockGitHub } from '../e2e/mock-github-server';
-import { pieceTexts } from '../e2e/closed-shadow';
+import { clickButton, partTexts, pieceTexts } from '../e2e/closed-shadow';
 import { connectMockToken, openInEnglish, waitForRepos } from '../e2e/onboarding';
 import { DEMO_LINKS, seedDemo } from './demo-library';
 import { DEMO_COUNT, DEMO_DATASET } from './demo-repos';
@@ -120,31 +120,111 @@ test('the setup asks for a fine-grained token', async ({ page, extensionId }) =>
   await shoot(page, 'setup-token', { x: 100, width: 1240, y: BELOW_HEADER.y, height: 1200 });
 });
 
-test('the panel on a repository page of github.com', async ({ page, context, extensionId }) => {
+/**
+ * The github.com shots: GitHub's large layout, narrower than the library's shots, so the panel
+ * reads at the width GitHub shows a README; tall enough for the panel with its details open.
+ */
+const SITE_VIEWPORT = { width: 1100, height: 1000 };
+const PANEL = '[data-repo-organizer="panel"]';
+/**
+ * CSS pixels kept under the panel: GitHub's title row of the repository and the line under it
+ * (findPanelSlot puts the panel above them).
+ */
+const UNDER_PANEL = 85;
+/**
+ * What names a person on a repository page: a link to a profile or its hovercard, a commit
+ * author's filter, the latest commit. None may show inside a picture.
+ */
+const PEOPLE = [
+  'a[data-hovercard-type="user"]',
+  '[data-hovercard-url^="/users/"]',
+  'a[href*="?author="]',
+  '[data-testid="latest-commit"]',
+].join(', ');
+
+/** `text` inside a regular expression, every special character escaped. */
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+/** The text of the panel, as one line. */
+async function panelText(site: Page): Promise<string> {
+  return (await pieceTexts(site, 'panel')).join(' ');
+}
+
+/**
+ * Opens the demo library, then the real, public github.com page of vitejs/vite, anonymously, and
+ * waits for the page to load and for the panel to show the repository in the library, up to its
+ * last link.
+ */
+async function openVite(page: Page, context: BrowserContext, extensionId: string): Promise<Page> {
   await openDemo(page, context, extensionId);
   const site = await context.newPage();
-  await site.setViewportSize(VIEWPORT);
+  await site.setViewportSize(SITE_VIEWPORT);
   await site.emulateMedia({ reducedMotion: 'reduce' });
-  await site.goto('https://github.com/vitejs/vite', { waitUntil: 'domcontentloaded' });
-  const panel = site.locator('[data-repo-organizer="panel"]');
-  await expect(panel).toHaveCount(1, { timeout: 30_000 });
-  const lastLink = DEMO_LINKS['vitejs/vite']?.at(-1)?.title ?? '';
+  await site.goto('https://github.com/vitejs/vite', { waitUntil: 'load' });
+  await expect(site.locator(PANEL)).toHaveCount(1, { timeout: 30_000 });
+  const inLibrary = literal(en['inject.state.inLibrary']);
+  const lastLink = literal(DEMO_LINKS['vitejs/vite']?.at(-1)?.title ?? '');
   await expect
-    .poll(async () => (await pieceTexts(site, 'panel')).join(' '), { timeout: 30_000 })
-    .toMatch(new RegExp(`${en['inject.state.inLibrary']}.*${lastLink}`, 'su'));
-  // The page's head, the panel and the repository's title below it; not the file list, whose
-  // latest commits name people: no link to a person's profile may show inside the picture.
-  const box = await panel.boundingBox();
-  if (box === null) {
-    throw new Error('The panel has no box.');
+    .poll(async () => panelText(site), { timeout: 30_000 })
+    .toMatch(new RegExp(`${inLibrary}.*${lastLink}`, 'su'));
+  return site;
+}
+
+/**
+ * Shoots the settled page from under GitHub's site header, whose sign-in buttons say nothing of
+ * the extension, to just under the repository's title, the panel between them. Nothing that names
+ * a person may show inside the picture, and the window may not cut it.
+ */
+async function shootSite(site: Page, name: string): Promise<void> {
+  await settle(site);
+  const panel = await site.locator(PANEL).boundingBox();
+  const header = await site.getByRole('banner').first().boundingBox({ timeout: 5000 });
+  if (panel === null || header === null) {
+    throw new Error("The panel or GitHub's site header has no box.");
   }
-  const bottom = Math.round(box.y + box.height + 85);
-  const people = await site.locator('a[data-hovercard-type="user"]').evaluateAll((links) =>
-    links
-      .map((link) => link.getBoundingClientRect())
+  // One pixel more, past the dark line at the foot of the site header.
+  const top = Math.ceil(header.y + header.height) + 1;
+  const bottom = Math.round(panel.y + panel.height + UNDER_PANEL);
+  expect(top, 'the site header ends above the panel').toBeLessThan(panel.y);
+  expect(bottom, 'the window holds the picture').toBeLessThanOrEqual(SITE_VIEWPORT.height);
+  const people = await site.locator(PEOPLE).evaluateAll((found) =>
+    found
+      .map((element) => element.getBoundingClientRect())
       .filter((rect) => rect.width > 0 && rect.height > 0)
-      .map((rect) => rect.top),
+      .map((rect) => ({ top: rect.top, bottom: rect.bottom })),
   );
-  expect(people.filter((top) => top < bottom)).toEqual([]);
-  await shoot(site, 'github-panel', { x: 0, y: 0, width: VIEWPORT.width, height: bottom });
+  expect(people.filter((rect) => rect.bottom > top && rect.top < bottom)).toEqual([]);
+  await shoot(site, name, { x: 0, y: top, width: SITE_VIEWPORT.width, height: bottom - top });
+}
+
+test.describe('on github.com', () => {
+  // Twice the pixels: GitHub shows a README narrower than the page, and the panel's text is small.
+  test.use({ deviceScaleFactor: 2 });
+
+  // One load for both shots, so they show the same page.
+  test('the panel on a repository page, closed and with its details open', async ({
+    page,
+    context,
+    extensionId,
+  }) => {
+    const site = await openVite(page, context, extensionId);
+    await shootSite(site, 'github-panel');
+
+    await clickButton(site, en['inject.panel.open']);
+    await expect
+      .poll(async () => panelText(site), { timeout: 30_000 })
+      .toContain(en['inject.panel.close']);
+    // The titles of the open sections, matched whole: user text in the closed panel cannot pass
+    // for them.
+    const sections = [en['inject.tags.title'], en['inject.note.title'], en['inject.links.title']];
+    await expect
+      .poll(() => partTexts(site, 'panel', 'ro-section-title'), { timeout: 30_000 })
+      .toEqual(expect.arrayContaining(sections));
+    expect(await panelText(site)).not.toContain(en['inject.panel.loading']);
+    // The mouse leaves the panel, so no button in the picture shows its hover.
+    await site.mouse.move(1, 1);
+    await shootSite(site, 'github-panel-details');
+  });
 });
