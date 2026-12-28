@@ -142,7 +142,7 @@ describe('startPopup', () => {
       report: vi.fn(),
     });
 
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe(he['popup.loadFailed']);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(en['popup.loadFailed']);
     expect(log.entries()[0]?.context).toEqual({ error: 'string', message: '' });
   });
 });

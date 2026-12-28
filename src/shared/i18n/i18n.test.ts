@@ -134,9 +134,9 @@ describe('the placeholder comparison itself', () => {
 });
 
 describe('locales', () => {
-  it('offer Hebrew and English, with Hebrew as the default', () => {
+  it('offer Hebrew and English, with English as the default (D8, since 2026-12-28)', () => {
     expect(LOCALES).toEqual(['he', 'en']);
-    expect(DEFAULT_LOCALE).toBe('he');
+    expect(DEFAULT_LOCALE).toBe('en');
   });
 
   it('recognise supported locale codes only', () => {

@@ -12,6 +12,7 @@ import type { CapturedTab, QuickSaveAnswer } from '@/shared/messaging/protocol-l
 import { ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
 import type { PeekCapturedTab, ReadCapturedTab } from './use-captured-tab';
+import { storeHebrew } from '../../../tests/support/settings';
 
 // Try-out 2026-11-12 (D58): on a repository page the popup leads with that repository: one click
 // saves it in the library (no question about a destination), then the dashboard opens at its
@@ -84,6 +85,7 @@ async function clickSave() {
 
 beforeEach(async () => {
   fakeBrowser.reset();
+  await storeHebrew();
   const db = getDb();
   await Promise.all([db.repos.clear(), db.savedRepos.clear(), db.folders.clear()]);
   await createRepoStore(db).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);

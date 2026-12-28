@@ -19,6 +19,7 @@ import { createRepoStore } from '@/features/corpus/repo-store';
 import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
 import { DashboardApp } from './DashboardApp';
+import { storeHebrew } from '../../../tests/support/settings';
 
 async function connect(): Promise<void> {
   const token = parseToken(TEST_TOKEN);
@@ -45,6 +46,7 @@ function details() {
 }
 
 beforeEach(async () => {
+  await storeHebrew();
   stubElementWidth(1000);
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);

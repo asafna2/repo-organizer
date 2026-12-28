@@ -4,8 +4,8 @@
 // Ctrl, Meta or Alt (a browser shortcut), is never an action. The follow-up key (d) arrives with
 // follow-ups in P5. Pure, apart from reading what kind of element a key was typed in. Phase 4
 // review H1: a Latin layout is matched by its letters (so Dvorak and the like work), and a
-// non-Latin one by the physical key (`KeyboardEvent.code`): Hebrew, the default locale, types U+05D7
-// on the J key, and triage works without switching the layout. The `d` key of P5 does the same.
+// non-Latin one by the physical key (`KeyboardEvent.code`): the Hebrew layout types U+05D7 on the
+// J key, and triage works without switching the layout. The `d` key of P5 does the same.
 
 export type TriageAction = 'tag' | 'folder' | 'next' | 'previous' | 'skip' | 'open';
 

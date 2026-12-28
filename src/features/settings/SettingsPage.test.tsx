@@ -74,8 +74,8 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: en['view.compact'] }));
     expect(onChange).toHaveBeenLastCalledWith({ listMode: 'compact' });
 
-    fireEvent.click(screen.getByRole('radio', { name: en['settings.language.en'] }));
-    expect(onChange).toHaveBeenLastCalledWith({ locale: 'en' });
+    fireEvent.click(screen.getByRole('radio', { name: en['settings.language.he'] }));
+    expect(onChange).toHaveBeenLastCalledWith({ locale: 'he' });
   });
 
   // D64: the look in the appearance section, one press each way; the stored look says which.

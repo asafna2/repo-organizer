@@ -269,7 +269,7 @@ describe('useSettings', () => {
     'does not use a mirror of %j, and waits for the stored settings',
     async (value) => {
       localStorage.setItem(LOCALE_MIRROR_KEY, value);
-      await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+      await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'he' } });
 
       const { result } = renderHook(() => useSettings());
 
@@ -278,7 +278,7 @@ describe('useSettings', () => {
       await waitFor(() => {
         expect(result.current.primed).toBe(true);
       });
-      expect(result.current.settings.locale).toBe('en');
+      expect(result.current.settings.locale).toBe('he');
     },
   );
 });

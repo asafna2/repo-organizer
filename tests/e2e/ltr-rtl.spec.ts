@@ -1,6 +1,6 @@
 // T7.28 (FR-16, R35, D53) against the local mock server and the github-dom fixtures: every surface
-// in English and in Hebrew, one extension launch per language. A fresh profile opens in Hebrew; the
-// English run switches once at the onboarding, and the setting carries to the popup and to the
+// in English and in Hebrew, one extension launch per language. A fresh profile opens in English
+// (D8); the Hebrew run switches once at the onboarding, and the setting carries to the popup and to the
 // injected UI. On each extension page: `lang` and `dir` on the document, no Hebrew letter in the
 // English UI outside user data and the elements marked Hebrew, no sideways scroll, and each
 // directional icon pointing the way the reading direction asks (forward to its end, back to its
@@ -61,9 +61,12 @@ interface Run {
 async function onboard(run: Run, extensionId: string): Promise<void> {
   const { page, locale, c } = run;
   await page.goto(extensionPage(extensionId, '/dashboard.html'));
-  await expect(page.locator('html')).toHaveAttribute('lang', 'he');
-  if (locale === 'en') {
-    const toggle = `${he['language.toggle.label']} ${he['language.toggle.aria']}`;
+  // D8: a fresh profile opens in English (the HTML's own lang says nothing before the settings load).
+  await expect(
+    page.getByRole('heading', { level: 1, name: en['onboarding.welcome.title'] }),
+  ).toBeVisible();
+  if (locale === 'he') {
+    const toggle = `${en['language.toggle.label']} ${en['language.toggle.aria']}`;
     await page.getByRole('button', { name: toggle, exact: true }).click();
   }
   await expect(

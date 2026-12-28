@@ -37,7 +37,7 @@ describe('triageAction', () => {
     expect(triageAction({ ...plain, key: 's', editable: true })).toBeNull();
   });
 
-  // Phase 4 review H1: with the Hebrew layout (the default locale), the J key types U+05D7, so the
+  // Phase 4 review H1: with the Hebrew layout, the J key types U+05D7, so the
   // physical key (`code`) stands in when the typed letter is not one of the queue's keys.
   it('falls back to the physical key when the keyboard layout types another letter', () => {
     const codes = ['KeyT', 'KeyF', 'KeyJ', 'KeyK', 'KeyS', 'KeyO'];

@@ -55,7 +55,7 @@ beforeEach(prepareLibraryPage);
 afterEach(cleanLibraryPage);
 
 describe('the library in the new look', () => {
-  it('opens a fresh profile in the new look, right to left, with every part of the library', async () => {
+  it('opens the library in the new look, right to left in Hebrew, with every part of it', async () => {
     await openLibrary();
 
     expect(document.documentElement.getAttribute('data-look')).toBe('new');

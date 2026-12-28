@@ -1,11 +1,10 @@
 import { render, type RenderResult } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { vi } from 'vitest';
-import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { SETTINGS_KEY } from '../../src/features/settings/settings-schema';
 import { direction } from '../../src/shared/i18n/direction';
 import type { Locale } from '../../src/shared/i18n/locale';
 import { I18nProvider } from '../../src/shared/i18n/use-t';
+import { storeSettings } from './settings';
 import { LOOK_MIRROR_KEY } from '../../src/shared/ui/look/look-mirror';
 
 // Shared helpers for component tests (jsdom).
@@ -17,7 +16,7 @@ import { LOOK_MIRROR_KEY } from '../../src/shared/ui/look/look-mirror';
  */
 export async function fixOriginalLook(): Promise<void> {
   localStorage.setItem(LOOK_MIRROR_KEY, 'original');
-  await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { look: 'original' } });
+  await storeSettings({ look: 'original' });
 }
 
 /**

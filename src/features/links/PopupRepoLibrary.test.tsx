@@ -10,6 +10,7 @@ import { he } from '@/shared/i18n/he';
 import type { CapturedTab } from '@/shared/messaging/protocol-library';
 import { ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
+import { storeHebrew } from '../../../tests/support/settings';
 
 // The user's feedback (2026-11-12, on the popup of their own repository's page): "In your library"
 // alone was not clear. The popup now says "This repo is already in your library", with its folders
@@ -107,6 +108,7 @@ async function notesToggle(): Promise<{ toggle: HTMLElement; panel: () => HTMLEl
 
 beforeEach(async () => {
   fakeBrowser.reset();
+  await storeHebrew();
   const db = getDb();
   const tables = [db.repos, db.savedRepos, db.folders, db.folderItems, db.tags, db.repoTags];
   await Promise.all([...tables, db.notes, db.links].map((table) => table.clear()));
