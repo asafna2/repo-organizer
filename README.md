@@ -79,7 +79,7 @@ The extension is not in the browser stores. You build it from source and load it
    pick the `.output/chrome-mv3` folder.
 5. Click the extension's button in the toolbar (under the puzzle piece until you pin it) and choose
    **Open dashboard**. The setup there walks you through creating the token. The extension starts
-   in Hebrew: press **EN** at the top to switch it to English.
+   in English, and the language switch at the top changes it to Hebrew.
 
 **Edge** works the same way from `edge://extensions`: `pnpm build:all` also writes
 `.output/edge-mv3`. **Firefox**: `pnpm build:all` writes `.output/firefox-mv3` too, which you can

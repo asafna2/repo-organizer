@@ -12,6 +12,7 @@ import { server } from '../msw/server';
 import { defaultAnswers, playBackground } from './background';
 import { TEST_TOKEN } from './github-client';
 import { plain, stubElementWidth } from './ui';
+import { storeHebrew } from './settings';
 
 // Shared steps of the new look's library tests (jsdom, D64): a connected account, a page 1000px
 // wide with no repositories yet, the dashboard opened on the library, and a card's button by the
@@ -37,6 +38,8 @@ export async function prepareLibraryPage(): Promise<void> {
   );
   window.history.replaceState(null, '', '#');
   localStorage.clear();
+  // D8: these tests read the library in Hebrew, which a fresh profile no longer opens in.
+  await storeHebrew();
   await getDb().repos.clear();
   vi.spyOn(fakeBrowser.runtime, 'getManifest').mockReturnValue({
     manifest_version: 3,

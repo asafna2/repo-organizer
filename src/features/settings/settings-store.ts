@@ -3,10 +3,14 @@
 // by value. A saved theme is mirrored to localStorage (no-flash start), and every extension page
 // that watches the store applies a change at once, without a reload. Perf (2026-11-12): the
 // language is mirrored too, whenever it is read, saved or seen, so a page can draw before it loads.
-// D64: so is the look, so theme-boot.js writes data-look before the first paint.
+// D64: so is the look, so theme-boot.js writes data-look before the first paint. D8 (2026-12-28):
+// a record without a valid language reads as the one the page showed last (its mirror), so the
+// change of the default to English switches no install that never stored a language; the worker,
+// which has no mirror, reads the default.
 import { browser } from 'wxt/browser';
 import type { MessageKey } from '@/shared/i18n/en';
-import { writeLocaleMirror } from '@/shared/i18n/locale-mirror';
+import { isLocale, type Locale } from '@/shared/i18n/locale';
+import { readLocaleMirror, writeLocaleMirror } from '@/shared/i18n/locale-mirror';
 import { logger as sharedLogger, type Logger } from '@/shared/logger';
 import { err, ok, type Result } from '@/shared/result';
 import { writeLookMirror } from '@/shared/ui/look/look-mirror';
@@ -43,9 +47,23 @@ export interface SettingsStore {
   readonly save: (patch: SettingsPatch) => Promise<Result<Settings, MessageKey>>;
   /** Calls `onChange` whenever any page saves the settings; returns a function that stops. */
   readonly watch: (onChange: (settings: Settings) => void) => () => void;
+  /**
+   * D8 (2026-12-28): stores `locale` only when no valid language is stored yet, so an install
+   * keeps its own language whatever the default becomes. Only the language is added: the other
+   * fields keep following their defaults. Resolves true when it wrote; never throws.
+   */
+  readonly keepLocale: (locale: Locale) => Promise<boolean>;
 }
 
 type StorageChanges = Record<string, { newValue?: unknown }>;
+
+function isRecord(raw: unknown): raw is Readonly<Record<string, unknown>> {
+  return typeof raw === 'object' && raw !== null && !Array.isArray(raw);
+}
+
+function hasValidLocale(raw: unknown): boolean {
+  return isRecord(raw) && isLocale(raw['locale']);
+}
 
 function read(raw: unknown, log: Logger): Settings {
   const { settings, invalid } = parseSettings(raw);
@@ -55,7 +73,11 @@ function read(raw: unknown, log: Logger): Settings {
       field,
     });
   });
-  return settings;
+  if (hasValidLocale(raw)) {
+    return settings;
+  }
+  // D8: a page goes on in the language it showed last; a save then stores that one.
+  return { ...settings, locale: readLocaleMirror() ?? settings.locale };
 }
 
 async function tryLoad(storage: SettingsStorage, log: Logger): Promise<Settings | null> {
@@ -112,6 +134,37 @@ async function save(
   }
 }
 
+/** The stored record as it is, or null when the storage cannot be read. */
+async function readRecord(storage: SettingsStorage): Promise<{ readonly raw: unknown } | null> {
+  try {
+    return { raw: (await storage.get(SETTINGS_KEY))[SETTINGS_KEY] };
+  } catch {
+    return null;
+  }
+}
+
+async function keepLocale(storage: SettingsStorage, log: Logger, locale: Locale): Promise<boolean> {
+  const stored = await readRecord(storage);
+  if (stored === null) {
+    log.warn('The settings could not be read.', { key: SETTINGS_KEY });
+    return false;
+  }
+  if (hasValidLocale(stored.raw)) {
+    return false;
+  }
+  // Written from the same read that found no language, with the language alone added: a full
+  // record would fix every other field at today's default (code review, 2026-12-28).
+  const record = isRecord(stored.raw) ? stored.raw : {};
+  try {
+    await storage.set({ [SETTINGS_KEY]: { ...record, locale } });
+    writeLocaleMirror(locale);
+    return true;
+  } catch {
+    log.warn('The settings could not be saved.', { key: SETTINGS_KEY });
+    return false;
+  }
+}
+
 function watch(log: Logger, onChange: (settings: Settings) => void): () => void {
   const listener = (changes: StorageChanges, area: string): void => {
     const change = changes[SETTINGS_KEY];
@@ -138,5 +191,6 @@ export function createSettingsStore(options: SettingsStoreOptions = {}): Setting
     tryLoad: () => tryLoad(storage, log),
     save: (patch) => save(storage, log, patch),
     watch: (onChange) => watch(log, onChange),
+    keepLocale: (locale) => keepLocale(storage, log, locale),
   };
 }

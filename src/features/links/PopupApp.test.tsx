@@ -4,12 +4,14 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { storedRepo } from '../../../tests/fixtures/corpus';
 import { createRepoStore } from '@/features/corpus/repo-store';
 import { getDb } from '@/shared/db/db';
+import { SETTINGS_KEY } from '@/features/settings/settings-schema';
 import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import { LOCALE_MIRROR_KEY } from '@/shared/i18n/locale-mirror';
 import type { CapturedTab } from '@/shared/messaging/protocol-library';
 import { err, ok } from '@/shared/result';
 import { PopupApp } from './PopupApp';
+import { storeHebrew } from '../../../tests/support/settings';
 
 // T7.17, D12, D51: the popup is the extension icon's small window: the brand, "Open dashboard"
 // and the capture form, in the language and theme of the settings, 400px wide.
@@ -24,6 +26,7 @@ const TAB: CapturedTab = {
 beforeEach(async () => {
   fakeBrowser.reset();
   localStorage.clear();
+  await storeHebrew();
   await getDb().repos.clear();
   await createRepoStore(getDb()).putMany([storedRepo(1, { fullName: 'example-org/atlas' })]);
   document.documentElement.removeAttribute('data-theme');
@@ -45,7 +48,7 @@ function renderPopup() {
 }
 
 describe('PopupApp', () => {
-  it('shows the brand and the capture in the saved language, and opens the dashboard', async () => {
+  it('shows the brand and the capture with the saved theme, and opens the dashboard', async () => {
     await fakeBrowser.storage.local.set({ 'settings.v1': { locale: 'en', theme: 'dark' } });
     const { openDashboard, close } = renderPopup();
 
@@ -101,7 +104,15 @@ describe('PopupApp', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('speaks Hebrew by default', async () => {
+  it('speaks English when nothing is stored (D8)', async () => {
+    await fakeBrowser.storage.local.remove(SETTINGS_KEY);
+    renderPopup();
+
+    expect(await screen.findByRole('dialog', { name: en['capture.dialog'] })).toBeTruthy();
+    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+  });
+
+  it('speaks Hebrew once it is the stored language', async () => {
     renderPopup();
 
     expect(await screen.findByRole('dialog', { name: he['capture.dialog'] })).toBeTruthy();

@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { defaultAnswers, playBackground } from '../../../tests/support/background';
+import { storeHebrew } from '../../../tests/support/settings';
 import { he } from '@/shared/i18n/he';
 import { OptionsApp } from './OptionsApp';
 import { createSettingsStore } from './settings-store';
+
+beforeEach(storeHebrew);
 
 afterEach(() => {
   document.documentElement.removeAttribute('data-theme');

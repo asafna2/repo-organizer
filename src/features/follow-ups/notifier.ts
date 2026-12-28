@@ -33,7 +33,7 @@ export interface NotifierDeps {
   /** Read at each call: Chromium has the API only while the permission is granted. */
   readonly notifications?: () => NotificationsApi | undefined;
   readonly permissions?: PermissionsApi;
-  /** The interface language; Hebrew (the default locale) until settings are wired. */
+  /** The interface language; the default locale until settings are wired. */
   readonly locale?: () => Promise<Locale>;
   readonly iconUrl?: string;
   readonly logger?: Logger;

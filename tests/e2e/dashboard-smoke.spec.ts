@@ -5,7 +5,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { en, type Messages } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
-import { expect, extensionPage, test } from './fixtures';
+import { expect, extensionPage, storedSettings, test } from './fixtures';
+import { openInHebrew } from './onboarding';
 
 const HIGHLIGHT_RGB = 'rgb(212, 255, 63)';
 
@@ -41,21 +42,24 @@ async function backgroundOf(page: Page, selector: string): Promise<string> {
     .evaluate((element) => getComputedStyle(element).backgroundColor);
 }
 
-test('opens right to left in Hebrew and left to right in English', async ({
+test('opens left to right in English, and right to left in Hebrew (D8)', async ({
+  context,
   page,
   extensionId,
 }) => {
+  // The install event stored English, so no later change of the default switches this profile.
+  expect(await storedSettings(context)).toMatchObject({ locale: 'en' });
   await openDashboard(page, extensionId);
   const root = page.locator('html');
-  await expect(root).toHaveAttribute('lang', 'he');
-  await expect(root).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(he['onboarding.welcome.title']);
-
-  await languageToggle(page, he).click();
-
   await expect(root).toHaveAttribute('lang', 'en');
   await expect(root).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en['onboarding.welcome.title']);
+
+  await languageToggle(page, en).click();
+
+  await expect(root).toHaveAttribute('lang', 'he');
+  await expect(root).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(he['onboarding.welcome.title']);
 });
 
 test('writes the chosen theme as data-theme and follows the system at runtime', async ({
@@ -67,13 +71,13 @@ test('writes the chosen theme as data-theme and follows the system at runtime', 
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
-  await chooseTheme(page, he, 'light');
+  await chooseTheme(page, en, 'light');
   await expect(root).toHaveAttribute('data-theme', 'light');
 
-  await chooseTheme(page, he, 'dark');
+  await chooseTheme(page, en, 'dark');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
-  await chooseTheme(page, he, 'system');
+  await chooseTheme(page, en, 'system');
   await expect(root).toHaveAttribute('data-theme', 'dark');
 
   await page.emulateMedia({ colorScheme: 'light' });
@@ -97,7 +101,8 @@ test('loads the bundled fonts from the extension and sends nothing to the networ
     }
   });
 
-  await openDashboard(page, extensionId);
+  // D8: a fresh profile opens in English; the Hebrew faces load once the page speaks Hebrew.
+  await openInHebrew(page, extensionId);
   const loaded = await page.evaluate(async () => {
     await document.fonts.ready;
     return Array.from(document.fonts)

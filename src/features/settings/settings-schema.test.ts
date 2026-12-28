@@ -10,12 +10,12 @@ import {
 } from './settings-schema';
 
 describe('settings.v1', () => {
-  it('lives under settings.v1 with the documented defaults (D51, D52, D64)', () => {
+  it('lives under settings.v1 with the documented defaults (D8, D51, D52, D64)', () => {
     expect(SETTINGS_KEY).toBe('settings.v1');
     expect(LIST_MODES).toEqual(['cards', 'compact']);
     expect(DEFAULT_LIST_MODE).toBe('cards');
     expect(DEFAULT_SETTINGS).toEqual({
-      locale: 'he',
+      locale: 'en',
       theme: 'system',
       listMode: 'cards',
       forkTags: true,
@@ -50,7 +50,7 @@ describe('settings.v1', () => {
     const parsed = parseSettings({ locale: 'fr', theme: 'dark', listMode: 42 });
 
     expect(parsed.settings).toEqual({
-      locale: 'he',
+      locale: 'en',
       theme: 'dark',
       listMode: 'cards',
       forkTags: true,

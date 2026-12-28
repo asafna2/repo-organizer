@@ -14,8 +14,10 @@ import { createRepoStore } from '@/features/corpus/repo-store';
 import { SETTINGS_KEY } from '@/features/settings/settings-schema';
 import { createSettingsStore } from '@/features/settings/settings-store';
 import { getDb } from '@/shared/db/db';
+import { en } from '@/shared/i18n/en';
 import { he } from '@/shared/i18n/he';
 import { DashboardApp } from './DashboardApp';
+import { storeHebrew } from '../../../tests/support/settings';
 
 async function connect(): Promise<void> {
   const token = parseToken(TEST_TOKEN);
@@ -45,6 +47,7 @@ function cardNames(): readonly string[] {
 }
 
 beforeEach(async () => {
+  await storeHebrew();
   stubElementWidth(1000);
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);
@@ -71,28 +74,32 @@ afterEach(() => {
 });
 
 describe('DashboardApp', () => {
-  it('opens the onboarding in Hebrew, right to left, when no token is connected', async () => {
+  it('opens the onboarding in English, left to right, with no language stored (D8)', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { look: 'original' } });
     playBackground(defaultAnswers());
     render(<DashboardApp />);
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveProperty(
       'textContent',
-      he['onboarding.welcome.title'],
+      en['onboarding.welcome.title'],
     );
-    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: `${he['language.toggle.label']} ${he['language.toggle.aria']}`,
+        name: `${en['language.toggle.label']} ${en['language.toggle.aria']}`,
       }),
     );
 
     await waitFor(() => {
-      expect(document.documentElement.getAttribute('lang')).toBe('en');
+      expect(document.documentElement.getAttribute('lang')).toBe('he');
     });
-    expect(document.documentElement.getAttribute('dir')).toBe('ltr');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      he['onboarding.welcome.title'],
+    );
     expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toMatchObject({
-      locale: 'en',
+      locale: 'he',
     });
   });
 

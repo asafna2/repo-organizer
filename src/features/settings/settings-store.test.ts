@@ -259,3 +259,80 @@ describe('tryLoad', () => {
     });
   });
 });
+
+// D8 (2026-12-28): English became the default. A record without a valid language reads as the
+// one the page showed last, and `keepLocale` stores a language only where none is.
+describe('the language without a stored one (D8)', () => {
+  it('reads the mirrored language, and saves it with a change', async () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'he');
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+    const store = createSettingsStore();
+
+    expect((await store.load()).locale).toBe('he');
+    await store.save({ look: 'original' });
+
+    expect((await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]).toMatchObject({
+      locale: 'he',
+      theme: 'dark',
+      look: 'original',
+    });
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+  });
+
+  it('prefers a stored language to the mirror', async () => {
+    localStorage.setItem(LOCALE_MIRROR_KEY, 'he');
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+
+    expect((await createSettingsStore().load()).locale).toBe('en');
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('en');
+  });
+
+  it('reads the default, English, without a stored or a mirrored language', async () => {
+    expect((await createSettingsStore().load()).locale).toBe('en');
+  });
+});
+
+describe('keepLocale', () => {
+  async function stored(): Promise<unknown> {
+    return (await fakeBrowser.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY];
+  }
+
+  it('adds the language alone where none is stored, and says so', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { theme: 'dark' } });
+
+    expect(await createSettingsStore().keepLocale('he')).toBe(true);
+    expect(await stored()).toEqual({ theme: 'dark', locale: 'he' });
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBe('he');
+  });
+
+  it('keeps a stored language, and says it wrote nothing', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: { locale: 'en' } });
+
+    expect(await createSettingsStore().keepLocale('he')).toBe(false);
+    expect(await stored()).toEqual({ locale: 'en' });
+  });
+
+  it('replaces a record that is not an object', async () => {
+    await fakeBrowser.storage.local.set({ [SETTINGS_KEY]: ['he'] });
+
+    expect(await createSettingsStore().keepLocale('en')).toBe(true);
+    expect(await stored()).toEqual({ locale: 'en' });
+  });
+
+  it('writes nothing when the storage cannot be read, and resolves false when a write fails', async () => {
+    const set = vi.fn(() => Promise.resolve());
+    const unreadable = createSettingsStore({
+      storage: { get: () => Promise.reject(new Error('broken')), set },
+      logger: testLogger(),
+    });
+    const full = createSettingsStore({
+      storage: { get: () => Promise.resolve({}), set: () => Promise.reject(new Error('full')) },
+      logger: testLogger(),
+    });
+
+    expect(await unreadable.keepLocale('en')).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+    expect(await full.keepLocale('en')).toBe(false);
+    expect(localStorage.getItem(LOCALE_MIRROR_KEY)).toBeNull();
+  });
+});

@@ -28,9 +28,14 @@ interface ExtensionFixtures {
   readonly extensionId: string;
 }
 
-interface StorageScope {
+interface ExtensionScope {
   readonly chrome: {
-    readonly storage: { readonly local: { readonly set: (items: object) => Promise<void> } };
+    readonly storage: {
+      readonly local: {
+        readonly get: (key: string) => Promise<Record<string, unknown>>;
+        readonly set: (items: object) => Promise<void>;
+      };
+    };
   };
 }
 
@@ -43,13 +48,54 @@ async function serviceWorker(context: BrowserContext): Promise<Worker> {
   return context.serviceWorkers()[0] ?? (await registration);
 }
 
-/** Stores the original look in settings.v1 from the service worker, as the switch would. */
+/** The settings.v1 record as `worker` reads it. */
+async function readSettings(worker: Worker): Promise<unknown> {
+  return worker.evaluate(async () => {
+    const { chrome } = globalThis as unknown as ExtensionScope;
+    return (await chrome.storage.local.get('settings.v1'))['settings.v1'];
+  });
+}
+
+/**
+ * D8: the settings.v1 record once it holds a language, as the install or update event writes
+ * it; rejects when none comes within 10 seconds.
+ */
+async function waitForStoredLocale(worker: Worker): Promise<object> {
+  return worker.evaluate(async () => {
+    const { chrome } = globalThis as unknown as ExtensionScope;
+    const deadline = Date.now() + 10_000;
+    const poll = async (): Promise<object> => {
+      const record = (await chrome.storage.local.get('settings.v1'))['settings.v1'];
+      if (typeof record === 'object' && record !== null && 'locale' in record) {
+        return record;
+      }
+      if (Date.now() > deadline) {
+        throw new Error('No language was stored (D8).');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return poll();
+    };
+    return poll();
+  });
+}
+
+/**
+ * Stores the original look in settings.v1 from the service worker, as the switch would. D8: the
+ * install event stores the language first, and the look is merged into that record once it is
+ * there, so neither write replaces the other.
+ */
 async function storeOriginalLook(context: BrowserContext): Promise<void> {
   const worker = await serviceWorker(context);
-  await worker.evaluate(async () => {
-    const { chrome } = globalThis as unknown as StorageScope;
-    await chrome.storage.local.set({ 'settings.v1': { look: 'original' } });
-  });
+  const record = await waitForStoredLocale(worker);
+  await worker.evaluate(async (stored) => {
+    const { chrome } = globalThis as unknown as ExtensionScope;
+    await chrome.storage.local.set({ 'settings.v1': { ...stored, look: 'original' } });
+  }, record);
+}
+
+/** The settings.v1 record as the service worker reads it. */
+export async function storedSettings(context: BrowserContext): Promise<unknown> {
+  return readSettings(await serviceWorker(context));
 }
 
 export const test = base.extend<ExtensionOptions & ExtensionFixtures>({

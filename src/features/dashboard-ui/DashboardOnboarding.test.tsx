@@ -27,6 +27,7 @@ import { tag } from '../../../tests/support/sync-data';
 import { getDb } from '@/shared/db/db';
 import { he } from '@/shared/i18n/he';
 import { DashboardApp } from './DashboardApp';
+import { storeHebrew } from '../../../tests/support/settings';
 
 const DONE_AT = '2026-11-20T09:00:00.000Z';
 const DONE = { lastSuccessAt: DONE_AT };
@@ -45,6 +46,7 @@ function heading(name: string) {
 
 beforeEach(async () => {
   fakeBrowser.reset();
+  await storeHebrew();
   stubElementWidth(1000);
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubEnv('WXT_GITHUB_API_BASE', TEST_API);
