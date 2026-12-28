@@ -1,4 +1,4 @@
-# The PRD and other Markdown are edited by hand (Hebrew prose); Prettier must not reflow them.
+# The PRD and the other Markdown files are edited by hand; Prettier must not reflow them.
 *.md
 spikes/
 .output/
