@@ -20,6 +20,26 @@ export interface MockDataset {
    * newest stars, so each own fork has its original in the library.
    */
   readonly forkUpstreams?: boolean;
+  /**
+   * The README screenshots (tests/screenshots): repositories that look real, served in place of
+   * the synthetic ones. `owned` is then the length of `demo.owned`.
+   */
+  readonly demo?: DemoRepos;
+}
+
+/** A repository in the REST shape the mock serves. */
+export type RepoJson = ReturnType<typeof repoJson>;
+
+/** A starred item in the star+json shape. */
+export interface StarredJson {
+  readonly starred_at: string;
+  readonly repo: RepoJson;
+}
+
+/** Repositories for the screenshots, served as they are (MockDataset.demo). */
+export interface DemoRepos {
+  readonly starred: readonly StarredJson[];
+  readonly owned: readonly RepoJson[];
 }
 
 /** T7.25: an organization the user neither stars nor owns, for the owner-page import. */
@@ -47,7 +67,7 @@ function iso(time: number): string {
   return new Date(time).toISOString();
 }
 
-function repoJson(fields: {
+export function repoJson(fields: {
   readonly id: number;
   readonly owner: string;
   readonly name: string;
@@ -58,6 +78,10 @@ function repoJson(fields: {
   readonly isPrivate: boolean;
   readonly stars: number;
   readonly pushed: number;
+  /** GitHub's topics; a synthetic repository has one, "synthetic". */
+  readonly topics?: readonly string[];
+  /** When it was created; synthetic repositories share one date. */
+  readonly created?: string;
 }) {
   return {
     id: fields.id,
@@ -71,11 +95,11 @@ function repoJson(fields: {
     description: fields.description,
     fork: fields.fork,
     archived: fields.archived,
-    created_at: '2025-01-15T08:00:00Z',
+    created_at: fields.created ?? '2025-01-15T08:00:00Z',
     pushed_at: iso(fields.pushed),
     stargazers_count: fields.stars,
     language: fields.language,
-    topics: ['synthetic'],
+    topics: [...(fields.topics ?? ['synthetic'])],
   };
 }
 
@@ -100,7 +124,11 @@ export function starredItemJson(index: number) {
 }
 
 /** Owned repo `index` of `dataset`: the first `privateOwned` are private, every fourth a fork. */
-export function ownedRepoJson(index: number, dataset: MockDataset) {
+export function ownedRepoJson(index: number, dataset: MockDataset): RepoJson {
+  const demo = dataset.demo?.owned[index];
+  if (demo !== undefined) {
+    return demo;
+  }
   return repoJson({
     id: 200_000 + index,
     owner: 'example-user',
@@ -136,7 +164,10 @@ export function upstreamItemJson(index: number, dataset: MockDataset) {
 }
 
 /** The starred items of `dataset`, newest first: D63 the upstreams of its forks, then the rest. */
-export function starredItems(dataset: MockDataset) {
+export function starredItems(dataset: MockDataset): readonly StarredJson[] {
+  if (dataset.demo !== undefined) {
+    return dataset.demo.starred;
+  }
   const forks = Array.from({ length: dataset.owned }, (_, index) => index).filter(
     (index) => dataset.forkUpstreams === true && ownedRepoJson(index, dataset).fork,
   );
