@@ -16,6 +16,7 @@
     "build:all": "wxt build -b chrome && wxt build -b edge && wxt build -b firefox && pnpm check:build",
     "check:build": "node scripts/check-build.ts",
     "e2e": "node scripts/build-e2e.ts && playwright test",
+    "screenshots": "node scripts/build-e2e.ts && playwright test -c playwright.screenshots.config.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
