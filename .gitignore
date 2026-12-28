@@ -20,3 +20,8 @@ reports/
 
 # The gitleaks report the CI writes into the checkout
 results.sarif
+
+# Personal files that must never be committed: the extension's export files (they hold private
+# repository names and every link) and local editor or agent settings
+repo-organizer-export-*.json
+.claude/
