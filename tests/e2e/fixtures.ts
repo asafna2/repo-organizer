@@ -102,12 +102,15 @@ export const test = base.extend<ExtensionOptions & ExtensionFixtures>({
   look: ['original', { option: true }],
   // A2: Chromium loads extensions only in a persistent context, and only the full Chromium build
   // (channel "chromium", new headless mode) can do it headless; the headless shell cannot.
-  context: async ({ browserName, look }, provide) => {
+  // Playwright's own deviceScaleFactor reaches the launch only when a spec sets it (the README
+  // shots of github.com take 2), so every other launch stays as it was.
+  context: async ({ browserName, look, deviceScaleFactor }, provide) => {
     if (browserName !== 'chromium') {
       throw new Error('Extensions load only in Chromium (A2).');
     }
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
+      ...(deviceScaleFactor === undefined ? {} : { deviceScaleFactor }),
       args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
     });
     if (look === 'original') {

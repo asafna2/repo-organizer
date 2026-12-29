@@ -249,6 +249,21 @@ describe('the panel of a repository page (D59)', () => {
       'max-inline-size: 50%',
     );
   });
+
+  // The README shot of the open details (2026-12-28): each link is a button, and a button centers
+  // its text, so the title and the site of every link stood in the middle of the row. The column
+  // places each line at the start of the panel, so an English title in Hebrew starts at the same
+  // edge as its site line (text-align: start would follow each line's own direction). The E2E
+  // check is in ltr-rtl.spec.ts.
+  it('puts the title and the site of each link at the start of the panel, cut at its width', () => {
+    const column = declarationsOf('.ro-link-text');
+    expect(column).toContain('align-items: flex-start');
+    expect(column).not.toContain('text-align');
+    expect(declarationsOf('.ro-link-text > *')).toContain('max-inline-size: 100%');
+    // The button that opens the link may be narrower than its title, or the title would never
+    // be cut and the row would run past the panel (panel-link-title.spec.ts).
+    expect(declarationsOf('.ro-link-item > .ro-btn.ro-grow')).toContain('min-inline-size: 0');
+  });
 });
 
 /** The text of every rule whose selector names a piece of the note row or the note card. */

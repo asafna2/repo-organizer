@@ -78,8 +78,10 @@ function LinkLabel({ link }: { readonly link: LinkView }): ReactElement {
   const { t } = useT();
   return (
     <span className="ro-link-text">
-      <bdi dir="auto">{linkLabel(link)}</bdi>
-      <span className="ro-muted">
+      <bdi dir="auto" className="ro-link-title">
+        {linkLabel(link)}
+      </bdi>
+      <span className="ro-muted ro-link-site">
         {t(linkKindLabel(linkKind(`https://${link.host}`)))}
         <span className="ro-sep" aria-hidden="true" />
         <bdi dir="ltr">{link.host}</bdi>

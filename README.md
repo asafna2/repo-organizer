@@ -7,6 +7,11 @@ own or export a file.
 
 ![The library: every tag at the top, the repositories as cards](docs/screenshots/library.png)
 
+On github.com, a repository in your library shows its folders, tags, note and links at the top of
+its page.
+
+![The panel the extension adds to a repository page on github.com](docs/screenshots/github-panel.png)
+
 ## What it does
 
 - **One library for your stars and your own repositories.** The first sync reads them straight
@@ -52,9 +57,10 @@ own or export a file.
 
 ![The details of a repository beside the library](docs/screenshots/details.png)
 
-**On github.com**, the panel over a repository in your library: its folder, tags, note and links.
+**On github.com**, **Show details** opens the rest of the panel: add or create tags, edit the note,
+and add links or rename them, without leaving the page.
 
-![The panel the extension adds to a repository page on github.com](docs/screenshots/github-panel.png)
+![The panel with its details open, on a repository page of github.com](docs/screenshots/github-panel-details.png)
 
 **Triage** goes through the repositories that have no tag and no folder yet.
 

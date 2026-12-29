@@ -13,7 +13,14 @@ import { en, type Messages } from '../../src/shared/i18n/en';
 import { he } from '../../src/shared/i18n/he';
 import type { Locale } from '../../src/shared/i18n/locale';
 import { createTranslator } from '../../src/shared/i18n/translate';
-import { clickButton, pieceArrows, pieceFrames, piecesInHebrew } from './closed-shadow';
+import {
+  clickButton,
+  pieceArrows,
+  pieceBox,
+  pieceFrames,
+  piecesInHebrew,
+  pieceTextBox,
+} from './closed-shadow';
 import { arrowOf, expectDocument, pointing, sideOf, sidewaysScroll } from './direction-checks';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
@@ -206,10 +213,28 @@ async function expectNoHebrew(site: Page, locale: Locale): Promise<void> {
 }
 
 /**
+ * 2026-12-28: whether the words of a link's title and of its site line start at the start of
+ * their column in the open panel (a button centers its text); in Hebrew too, where the title is
+ * English ("Research", which the popup saved to this repository). An error while the details
+ * load reads as its message, so the poll goes on.
+ */
+async function linkLinesAtStart(site: Page, locale: Locale): Promise<readonly boolean[] | string> {
+  const start = sideOf(locale, 'start');
+  try {
+    const column = (await pieceBox(site, 'panel', 'ro-link-text'))[start];
+    const title = (await pieceTextBox(site, 'panel', 'ro-link-title'))[start];
+    const where = (await pieceTextBox(site, 'panel', 'ro-link-site'))[start];
+    return [Math.abs(title - column) <= 1, Math.abs(where - column) <= 1];
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/**
  * The injected badges and toolbar on the stars tab, and the panel of a repository page, closed
  * and open: their language and direction, the arrows of "Open dashboard" and "Edit in dashboard"
- * (forward, to the end of the reading direction), no Hebrew letter in English, and the page's
- * width.
+ * (forward, to the end of the reading direction), where the lines of a link start, no Hebrew
+ * letter in English, and the page's width.
  */
 async function injected(run: Run, context: BrowserContext): Promise<void> {
   const { locale, c } = run;
@@ -234,6 +259,9 @@ async function injected(run: Run, context: BrowserContext): Promise<void> {
       message: 'Edit in dashboard',
     })
     .toEqual([end]);
+  await expect
+    .poll(() => linkLinesAtStart(site, locale), { message: 'the title and the site of a link' })
+    .toEqual([true, true]);
   await expectNoHebrew(site, locale);
   await expectGitHubPage(site);
   await site.close();
