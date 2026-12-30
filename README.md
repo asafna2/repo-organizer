@@ -81,7 +81,28 @@ are made by `pnpm screenshots` (see [tests/screenshots](tests/screenshots)).
 
 ## Install
 
-The extension is not in the browser stores. You build it from source and load it in your browser.
+The extension is not in the browser stores. Install it from a release, with no tools at all, or
+build it from source.
+
+### From a release
+
+1. Open the [latest release](../../releases/latest) and, under **Assets**, download the file whose
+   name ends in `-chrome.zip`.
+2. Unzip it into a folder you will keep, for example `Documents\Repo Organizer`. The folder holds
+   `manifest.json` and the rest of the extension's files.
+3. In Chrome, open `chrome://extensions` (in Edge, `edge://extensions`), turn on **Developer mode**,
+   choose **Load unpacked** and pick that folder.
+4. Click the extension's button in the toolbar (under the puzzle piece until you pin it) and choose
+   **Open dashboard**. The setup there walks you through creating the token. The extension starts
+   in English, and the language switch at the top changes it to Hebrew.
+
+**To update**, download the new zip, unzip it into the same folder so that its files replace the
+old ones, and press the reload button of the extension on `chrome://extensions`. Your data stays.
+Do not remove the extension to update it: removing it deletes everything it stored. Keep the folder
+where it is, too: the browser ties an extension loaded this way to its folder, and the same files
+loaded from another folder start with an empty library.
+
+### From source
 
 1. Install [Node.js](https://nodejs.org/) 24.15 or later, and pnpm 10:
    `npm install -g pnpm@10.28.1` (or `corepack enable`, if your Node.js comes with Corepack).
