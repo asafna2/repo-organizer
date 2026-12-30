@@ -39,6 +39,7 @@ import { useTheme } from '@/shared/ui/theme/use-theme';
 import { DashboardFooter, DashboardHeader } from './DashboardHeader';
 import { LibraryRoute } from './LibraryRoute';
 import { useHashState } from './use-hash-state';
+import { showTagInLibrary } from '@/features/tag-share/TagImportSection';
 
 export const ROUTES = {
   library: '/',
@@ -299,7 +300,7 @@ function ShellPage(props: ShellPageProps): ReactElement {
       ) : null}
       {page === 'settings' ? (
         <SettingsPage
-          {...{ settings, onChange: update, onNavigate: navigate }}
+          {...{ settings, onChange: update, onNavigate: navigate, onShowTag: showTagInLibrary }}
           {...(route === ROUTES.settingsTags ? { section: 'tags' as const } : {})}
         />
       ) : null}

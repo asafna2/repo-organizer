@@ -65,6 +65,20 @@ An exported file holds your tags, notes, folders, links, follow-ups and saved re
 names of your private repositories, and the address of every link, including share links that
 anyone who has them can open. It never holds your token. Keep the file private.
 
+## A tag's file
+
+A tag's file is made to be shared. It holds the tag's name and color, and the names of its
+repositories that GitHub says are public at the moment of the export, with the notes and links you
+choose to include. Before the file is made, the extension asks `api.github.com` about each
+repository of the tag, and about every GitHub repository its notes and links lead to. A private
+repository stays out, and so does a note or a link that names one, or that leads to a repository
+GitHub does not confirm as public. A tag whose own name names one makes no file. The file never
+holds your token, your folders or anything of your other tags.
+
+GitHub cannot tell whether a name written on another site belongs to someone's private repository,
+and a note can hold something you wrote only for yourself. So the form lists the notes and links
+that go in, and lets you leave them out.
+
 ## Notifications
 
 Browser notifications for follow-ups are optional. The extension asks for the permission only

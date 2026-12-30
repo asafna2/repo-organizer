@@ -227,3 +227,36 @@ export function savableNodeJson(fullName: string) {
     pushedAt: iso(NEWEST),
   };
 }
+
+/** A repository in GitHub's GraphQL shape (PRD 3.3 fields), from its REST shape. */
+function graphNodeOf(repo: RepoJson) {
+  return {
+    __typename: 'Repository',
+    id: repo.node_id,
+    databaseId: repo.id,
+    nameWithOwner: repo.full_name,
+    owner: { login: repo.owner.login },
+    url: repo.html_url,
+    description: repo.description,
+    repositoryTopics: { nodes: repo.topics.map((name) => ({ topic: { name } })) },
+    primaryLanguage: repo.language === null ? null : { name: repo.language },
+    stargazerCount: repo.stargazers_count,
+    isFork: repo.fork,
+    isArchived: repo.archived,
+    isPrivate: repo.private,
+    createdAt: repo.created_at,
+    pushedAt: repo.pushed_at,
+  };
+}
+
+/**
+ * D66: the GraphQL node of a repository the dataset stars or owns, private ones included (GitHub
+ * answers a token about its own private repositories), or null. A tag's export asks for each.
+ */
+export function datasetNodeJson(dataset: MockDataset, fullName: string) {
+  const key = fullName.toLowerCase();
+  const owned = Array.from({ length: dataset.owned }, (_, index) => ownedRepoJson(index, dataset));
+  const repos = [...starredItems(dataset).map((item) => item.repo), ...owned];
+  const repo = repos.find((candidate) => candidate.full_name.toLowerCase() === key);
+  return repo === undefined ? null : graphNodeOf(repo);
+}

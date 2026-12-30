@@ -13,6 +13,7 @@ import {
   TEAM_OWNER,
   ownedRepoJson,
   rateLimitJson,
+  datasetNodeJson,
   savableNodeJson,
   starredItems,
   teamRepoJson,
@@ -115,7 +116,7 @@ function ownedFor(dataset: MockDataset, url: URL): readonly unknown[] {
 const GRAPHQL_RATE = { cost: 1, remaining: 4999, resetAt: '2030-01-01T00:00:00Z' };
 
 /** Like GitHub: a known repository's node, or null with a NOT_FOUND error at its path. */
-function graphqlAnswer(body: string): unknown {
+function graphqlAnswer(dataset: MockDataset, body: string): unknown {
   const parsed = JSON.parse(body) as { readonly variables?: Readonly<Record<string, unknown>> };
   const variables = parsed.variables ?? {};
   const known = SAVABLE_REPOS.map((name) => savableNodeJson(name));
@@ -127,7 +128,8 @@ function graphqlAnswer(body: string): unknown {
         .map((key) => {
           const index = key.slice(1);
           const fullName = `${String(variables[key])}/${String(variables[`n${index}`])}`;
-          return [`r${index}`, savableNodeJson(fullName)] as const;
+          const node = savableNodeJson(fullName) ?? datasetNodeJson(dataset, fullName);
+          return [`r${index}`, node] as const;
         });
   const errors = entries.flatMap(([at, node]) =>
     node === null ? [{ type: 'NOT_FOUND', path: Array.isArray(ids) ? ['nodes', at] : [at] }] : [],
@@ -323,7 +325,7 @@ function handler(dataset: MockDataset, state: MockState, seen: (line: string) =>
       send(response, 401, { message: 'Bad credentials' });
     } else if (method === 'POST' && url.pathname === '/graphql') {
       void readBody(request).then((body) => {
-        send(response, 200, graphqlAnswer(body));
+        send(response, 200, graphqlAnswer(dataset, body));
       });
     } else if (state.gists.handles(url.pathname)) {
       void readBody(request).then((body) => {

@@ -23,6 +23,8 @@ import type { LibraryRouteState } from '@/features/dashboard-ui/use-library-rout
 import { tagFacets, type TagFacet } from '@/features/search/filters';
 import type { RepoView } from '@/features/search/repo-view';
 import { tagTone } from '@/features/tags/TagBadge';
+import { TagImportButton, TagImportPanel } from '@/features/tag-share/TagImport';
+import { useTagImport, type TagImporter } from '@/features/tag-share/use-tag-import';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
 import { useT } from '@/shared/i18n/use-t';
 import { COUNT, useActiveViews } from './active-views';
@@ -174,7 +176,11 @@ function afterClear(root: HTMLElement | null, ids: readonly (string | undefined)
   const chip = ids
     .map((id) => (id === undefined ? undefined : chipOf(root, id)))
     .find((each) => each !== undefined);
-  return chip ?? root?.querySelector<HTMLElement>('input, [data-shelf="manage"]') ?? null;
+  return (
+    chip ??
+    root?.querySelector<HTMLElement>('input:not([type="file"]), [data-shelf="manage"]') ??
+    null
+  );
 }
 
 /** The arrows go along the line (leftwards in Hebrew), Home and End to the first and the last. */
@@ -186,12 +192,16 @@ export function nextStop(key: string, index: number, count: number, rtl: boolean
   return step === 0 ? null : Math.min(count - 1, Math.max(0, index + (rtl ? -step : step)));
 }
 
-/** The head: the name and the count, the field of a long shelf, the clear and "Manage the tags". */
+/**
+ * The head: the name and the count, the field of a long shelf, the clear, "Import a tag" (D66) and
+ * "Manage the tags".
+ */
 function ShelfHead(props: {
   readonly shelf: Shelf;
   readonly titleId: string;
   readonly onClear: () => void;
   readonly onManage: () => void;
+  readonly importer: TagImporter;
 }): ReactElement {
   const { t } = useT();
   const { shelf } = props;
@@ -215,6 +225,11 @@ function ShelfHead(props: {
           {t('tags.sidebar.clear')}
         </button>
       ) : null}
+      <TagImportButton
+        importer={props.importer}
+        className="rn-chip rn-chip-ghost"
+        icon={<Icon name="upload" size={16} />}
+      />
       <button
         type="button"
         data-shelf="manage"
@@ -276,6 +291,7 @@ export function TagShelf(props: TagShelfProps): ReactElement {
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
   const shelf = useShelf(props);
+  const importer = useTagImport(props.route.selectTag);
   useFocusKept(section, props);
   // The clear goes with the filter, so the focus moves first: to the tag that was chosen.
   const clear = (): void => {
@@ -289,7 +305,10 @@ export function TagShelf(props: TagShelfProps): ReactElement {
       aria-labelledby={titleId}
       className={props.compact && shelf.finding ? 'rn-shelf rn-shelf-capped' : 'rn-shelf'}
     >
-      <ShelfHead shelf={shelf} titleId={titleId} onClear={clear} onManage={props.onManage} />
+      <ShelfHead {...{ shelf, titleId, importer }} onClear={clear} onManage={props.onManage} />
+      <div className="rn-bridge rn-shelf-import">
+        <TagImportPanel importer={importer} />
+      </div>
       <ShelfTags shelf={shelf} known={props.views !== null} />
       <p role="status" className="sr-only">
         {shelf.needle === '' ? '' : t('look.shelf.matches', left)}

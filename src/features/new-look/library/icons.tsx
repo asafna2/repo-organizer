@@ -81,6 +81,7 @@ const PATHS = {
       <path d="M5 3.8v3.9h3.9M19 20.2v-3.9h-3.9" />
     </>
   ),
+  upload: <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14" />,
   sliders: (
     <>
       <path d="M4 7h9M17.5 7H20M4 17h3.5M12 17h8" />
