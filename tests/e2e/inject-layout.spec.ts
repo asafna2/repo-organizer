@@ -48,7 +48,8 @@ const NARROW = { width: 400, height: 900 };
 const WIDE = { width: 1280, height: 720 };
 /**
  * The review of D65: the head is on two lines while its host is 840px wide or less, on one from
- * 841px. The fixture's body keeps its margins of 8px, so the host is 16px narrower than the window.
+ * 841px. The window is wider than the host by what it is at 1280px (the fixture's body keeps its
+ * margins of 8px, and a headed run may draw a scrollbar).
  */
 const MIDDLE = [
   { host: 720, twoLines: true },
@@ -359,8 +360,9 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
   }
   // The review of D65: one line cut "In your library" between 640 and about 722px; the head takes
   // its two lines below 840px, by its width alone, and keeps the state's first part whole.
+  const margin = WIDE.width - (panels[0]?.width ?? WIDE.width);
   for (const { host, twoLines } of MIDDLE) {
-    await site.setViewportSize({ width: host + 16, height: 900 });
+    await site.setViewportSize({ width: host + margin, height: 900 });
     for (const visit of english.panels) {
       const at = `${visit.url} in a host of ${String(host)}px`;
       const height = hostHeight(visit, twoLines);
