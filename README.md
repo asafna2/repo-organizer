@@ -89,6 +89,11 @@ build it from source.
 
 ### From a release
 
+**With a coding agent**, the first two steps below take one request: give it the address of this
+page and ask it to download the `-chrome.zip` of the latest release and unzip it into a folder you
+will keep. Steps 3 and 4 stay with you, since they happen in your browser and the token is
+yours to create.
+
 1. Open the [latest release](../../releases/latest) and, under **Assets**, download the file whose
    name ends in `-chrome.zip`.
 2. Unzip it into a folder you will keep, for example `Documents\Repo Organizer`. The folder holds
