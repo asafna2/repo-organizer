@@ -20,6 +20,17 @@
   margin-block-end: 10px;
 }
 
+/* D66: the panel of "Import a tag" opens under the head, on the shelf's raised surface. */
+.rn-shelf-import {
+  background: transparent;
+}
+
+.rn-shelf-import > div {
+  margin-block-end: 14px;
+  border-radius: 14px;
+  background: var(--rn-raised);
+}
+
 .rn-shelf-title {
   display: flex;
   align-items: center;

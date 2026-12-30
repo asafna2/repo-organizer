@@ -43,7 +43,8 @@ function existing(row: Repo): Result<SaveByNameOutcome, ActionFailure> {
   return ok({ kind: 'exists', repoId: row.id, fullName: row.fullName });
 }
 
-async function writeRow(db: RepoOrganizerDb, fields: GitHubRepoFields): Promise<void> {
+/** Writes the row of a saved repository, active, with the metadata GitHub sent; never fails. */
+export async function writeSavedRow(db: RepoOrganizerDb, fields: GitHubRepoFields): Promise<void> {
   try {
     const previous = await db.repos.get(fields.id);
     await createRepoStore(db).putMany([
@@ -62,7 +63,7 @@ async function writeRow(db: RepoOrganizerDb, fields: GitHubRepoFields): Promise<
 }
 
 /** The row in the library under `fullName` (any case) or under `repoId`; throws on a read error. */
-async function libraryRow(
+export async function libraryRow(
   db: RepoOrganizerDb,
   key: { readonly fullName: string } | { readonly repoId: number },
 ): Promise<Repo | null> {
@@ -125,6 +126,6 @@ export async function saveRepoByName(
   if (!saved.success) {
     return err({ messageKey: saved.error.messageKey });
   }
-  await writeRow(db, repo);
+  await writeSavedRow(db, repo);
   return ok({ kind: 'saved', repoId: repo.id, fullName: repo.fullName });
 }

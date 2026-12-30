@@ -217,6 +217,15 @@ export function DownloadIcon(props: IconProps): ReactElement {
   );
 }
 
+/** An arrow up out of a tray: a file in (D66, "Import a tag"). */
+export function UploadIcon(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14" />
+    </Svg>
+  );
+}
+
 // Phase 4 (folders, owners).
 
 /** Points down; turn it with `-rotate-90` (left to right) or `rotate-90` (right to left). */

@@ -6,7 +6,13 @@
 // "Save" then gives way to the offer's button as the primary one. Enter saves; Escape anywhere in
 // the form, or Cancel, closes it without closing the page's pane (the key stops at the form). The
 // state is use-tag-rename.ts.
-import { useId, type KeyboardEvent, type ReactElement, type RefObject } from 'react';
+import {
+  useId,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { UndoOutcome } from '@/features/bulk/UndoStatus';
 import { FIELD, PRIMARY, SECONDARY } from '@/features/folders/folder-ui';
 import type { Tag } from '@/shared/db/types';
@@ -22,7 +28,7 @@ export interface TagRenameProps {
   readonly rename: TagRename;
 }
 
-const ACTION =
+export const ACTION =
   'inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 border-frame bg-bg px-4 font-bold text-ink';
 
 /** Escape closes the field, and stops there so the details pane stays open. */
@@ -36,16 +42,22 @@ function closeOnEscape(close: () => void) {
   };
 }
 
-/** What the last save or merge did; a status that is always there, so each change is heard. */
+/**
+ * What the last save or merge did; a status that is always there, so each change is heard. A newer
+ * line of the head (an export or an import of the tag, D66) takes its place while it lasts.
+ */
 function DoneLine(props: {
   readonly done: RenameDone | null;
   readonly onUndo: TagRename['undo'];
+  readonly newer: ReactNode;
 }): ReactElement {
   const { t } = useT();
   const { done } = props;
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {done === null ? null : done.kind === 'renamed' ? (
+      {props.newer !== null ? (
+        props.newer
+      ) : done === null ? null : done.kind === 'renamed' ? (
         <span className="inline-flex items-center gap-2 font-bold">
           <CheckIcon className="size-4 flex-none" />
           {done.count === 0
@@ -156,26 +168,40 @@ function RenameForm(props: TagRenameProps): ReactElement {
   );
 }
 
+export interface TagRenameActionsProps extends TagRenameProps {
+  readonly openerRef: RefObject<HTMLButtonElement | null>;
+  /** More buttons after "Rename" ("Export", D66). */
+  readonly actions?: ReactNode;
+  /** A newer line than the rename's own, shown in its place (D66); null for none. */
+  readonly newer?: ReactNode;
+  /** What opens under the buttons while the field is closed (the export form, D66). */
+  readonly panel?: ReactNode;
+  /** Runs as "Rename" is pressed, before the field opens or closes. */
+  readonly onToggle?: () => void;
+}
+
 /** "Rename" and the line beside it, and the field under them while it is open. */
-export function TagRenameActions(
-  props: TagRenameProps & { readonly openerRef: RefObject<HTMLButtonElement | null> },
-): ReactElement {
+export function TagRenameActions(props: TagRenameActionsProps): ReactElement {
   const { t } = useT();
-  const { rename, openerRef, ...form } = props;
+  const { rename, openerRef, actions, newer = null, panel = null, onToggle, ...form } = props;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <button
         ref={openerRef}
         type="button"
         aria-expanded={rename.open}
-        onClick={rename.toggle}
+        onClick={() => {
+          onToggle?.();
+          rename.toggle();
+        }}
         className={ACTION}
       >
         <EditIcon className="size-4" />
         <span>{t('tags.head.rename')}</span>
       </button>
-      <DoneLine done={rename.done} onUndo={rename.undo} />
-      {rename.open ? <RenameForm {...form} rename={rename} /> : null}
+      {actions}
+      <DoneLine done={rename.done} onUndo={rename.undo} newer={newer} />
+      {rename.open ? <RenameForm {...form} rename={rename} /> : panel}
     </div>
   );
 }

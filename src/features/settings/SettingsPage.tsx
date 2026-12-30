@@ -25,6 +25,8 @@ export interface SettingsPageProps {
   readonly onNavigate: (route: string) => void;
   /** Round 29: the section the page opens at; its heading takes the focus at the top. */
   readonly section?: 'tags';
+  /** D66: shows a tag in the library; only the dashboard gives it, and only then may a tag be imported. */
+  readonly onShowTag?: (tagId: string) => void;
 }
 
 function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -151,7 +153,10 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
       />
       <AccountSection onNavigate={onNavigate} />
       <GistSyncSection onNavigate={onNavigate} />
-      <TagManager focusOnOpen={props.section === 'tags'} />
+      <TagManager
+        focusOnOpen={props.section === 'tags'}
+        {...(props.onShowTag === undefined ? {} : { onShowTag: props.onShowTag })}
+      />
       <ExportImportPanel />
       <InjectionSettings />
       <Diagnostics />

@@ -50,7 +50,7 @@ function readServerHash(): string {
 }
 
 /** Writes the hash and tells every subscriber at once (pushState and replaceState are silent). */
-function writeHash(hash: string, replace: boolean): void {
+export function writeHash(hash: string, replace: boolean): void {
   if (hash === window.location.hash) {
     return;
   }

@@ -18,6 +18,7 @@ import { undoLocal } from '@/features/bulk/bulk-runs';
 import { createTagActions, type TagActions } from '@/features/bulk/tag-actions';
 import { UndoStatus, type BulkOutcome } from '@/features/bulk/UndoStatus';
 import { createUserStores, uiSyncMeta } from '@/features/dashboard-ui/user-stores';
+import { TagImportSection } from '@/features/tag-share/TagImportSection';
 import { getDb, type RepoOrganizerDb } from '@/shared/db/db';
 import type { UndoLabel } from '@/shared/db/undo-types';
 import { useT } from '@/shared/i18n/use-t';
@@ -33,6 +34,12 @@ export interface TagManagerProps {
   readonly tagActions?: TagActions;
   /** Round 29: the page opened at the tags; the heading takes the focus at the top. */
   readonly focusOnOpen?: boolean;
+  /**
+   * D66: shows a tag in the library, after "Import a tag". Only the dashboard can (the options
+   * page of the browser has no library, and the import's line with Undo lives in the dashboard),
+   * so the import is offered only when it is given.
+   */
+  readonly onShowTag?: (tagId: string) => void;
 }
 
 async function readRows(db: RepoOrganizerDb): Promise<readonly TagRowData[]> {
@@ -118,6 +125,7 @@ export function TagManager(props: TagManagerProps): ReactElement {
         {t('tags.manager.title')}
       </h2>
       <p className="text-sm text-ink2">{t('history.tags')}</p>
+      {props.onShowTag === undefined ? null : <TagImportSection onShowTag={props.onShowTag} />}
       <UndoStatus outcome={undo.outcome} onUndo={undo.undo} />
       {failed ? (
         <p role="alert" className="font-bold text-danger">

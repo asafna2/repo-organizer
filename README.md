@@ -20,6 +20,11 @@ its page.
 - **Tags come first.** Every tag is in view at the top of the library, and one press shows its
   repositories. Rename a tag and every repository with it follows. If another tag already has the
   new name, the extension offers to merge the two, and the merge can be undone.
+- **Share a tag.** Export one tag to a file, with its repositories, notes and links, and send it
+  to anyone. They import it and have the same tag, notes and links in their library. Only public
+  repositories go in: the extension asks GitHub at the moment of the export, and a private
+  repository stays out, even one of your own, with the notes and links that name it. An import
+  adds to what you have, never replaces it, and can be undone.
 - **Folders, and a queue for the rest.** File repositories into folders. A repository with no tag
   and no folder is Unsorted, and triage takes you through those one at a time.
 - **Notes, links and follow-ups.** Each repository has a note that saves as you type, a list of
