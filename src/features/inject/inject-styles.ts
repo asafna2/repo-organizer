@@ -14,8 +14,13 @@
 // this file to them. The panel and the Show button of a repository page sit in `ro-page`, the
 // width of GitHub's content (1280px at most, 16px at the sides, 32px from a width of 1012px).
 // D63 (GitHub.dc.html): an own fork's tags from its original are dashed, and the link to the
-// viewer's fork on its original's page is ink, bold and underlined, never the highlight.
+// viewer's fork on its original's page is ink, bold and underlined, never the highlight. D65
+// (2026-12-30, the maintainer: the panel can hardly be seen): the panel of a repository page
+// leaves the quiet variant for a look of its own (PANEL below): a light blue frame, the brand mark
+// at 28px, 14px text, 36px buttons with the main action in light blue, and the folders and tags in
+// a row of their own; the owner bar, the badges and the Show button keep the quiet variant.
 import { HIGHLIGHT, STICKER_COLORS, STICKER_INK } from '@/shared/ui/theme/tokens';
+import { PANEL } from './panel-styles';
 
 /** The attribute on a piece's frame that picks the palette. */
 export const MODE_ATTRIBUTE = 'data-mode';
@@ -25,11 +30,19 @@ const PALETTES = `
   --ro-bg: #f6f7f9; --ro-surf: #ffffff; --ro-line: #d0d5db; --ro-ink: #1e2227;
   --ro-muted: #59616b; --ro-dash: #8c949e; --ro-mark: #0e0e0e; --ro-danger-text: #c0261a;
   --ro-focus: #0e0e0e; color-scheme: light;
+  --ro-panel-bg: #f1fafe; --ro-panel-line: #8ccff0; --ro-panel-soft: #b5dcef;
+  --ro-panel-chip: #ffffff; --ro-panel-muted: #59636e; --ro-accent: #38bdf8;
+  --ro-accent-ink: #04202e; --ro-accent-edge: #0284c7; --ro-accent-strong: #0369a1;
+  --ro-brand-a: #ff5b38; --ro-brand-b: #0b0e14; --ro-brand-c: #ffc9b8; --ro-brand-d: #ffffff;
 }
 .ro-frame[data-mode='dark'] {
   --ro-bg: #0f1115; --ro-surf: #161a20; --ro-line: #2d333b; --ro-ink: #e6e8eb;
   --ro-muted: #9ba3ae; --ro-dash: #6b737e; --ro-mark: #f2f2f2; --ro-danger-text: #ff7b6b;
   --ro-focus: #f2f2f2; color-scheme: dark;
+  --ro-panel-bg: #101b25; --ro-panel-line: #205e7c; --ro-panel-soft: #2c4a5e;
+  --ro-panel-chip: transparent; --ro-panel-muted: #b7bdc6; --ro-accent: #38bdf8;
+  --ro-accent-ink: #04202e; --ro-accent-edge: #38bdf8; --ro-accent-strong: #38bdf8;
+  --ro-brand-a: #e0f2fe; --ro-brand-b: #0b0e14; --ro-brand-c: #38bdf8; --ro-brand-d: #0ea5e9;
 }`;
 
 // UI security review L-2: for important declarations the shadow tree's :host rule wins over the
@@ -95,7 +108,7 @@ const BASE = `
 `;
 
 const PIECES = `
-.ro-row, .ro-toolbar, .ro-panel, .ro-show {
+.ro-row, .ro-toolbar, .ro-show {
   border: 1px solid var(--ro-line); border-radius: 2px; background: var(--ro-surf);
 }
 .ro-row {
@@ -110,17 +123,21 @@ const PIECES = `
   padding-inline: 8px 0; block-size: 38px; overflow: hidden;
 }
 .ro-page { max-inline-size: 1280px; margin-inline: auto; padding-inline: 16px; }
-.ro-panel { display: flex; flex-direction: column; margin-block: 8px; position: relative; }
+.ro-panel {
+  display: flex; flex-direction: column; margin-block: 8px; position: relative;
+  border: 1px solid var(--ro-panel-line); border-radius: 8px; background: var(--ro-panel-bg);
+  font-size: 14px; --ro-muted: var(--ro-panel-muted);
+}
 .ro-panel-head {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 8px;
-  padding-inline: 10px 0; block-size: 38px; overflow: hidden;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 12px;
+  padding-inline: 14px 8px; block-size: 54px; overflow: hidden;
 }
 .ro-panel-body {
-  display: flex; flex-direction: column; padding: 10px; gap: 8px;
-  border-block-start: 1px solid var(--ro-line);
+  display: flex; flex-direction: column; gap: 14px; padding-block: 14px 16px;
+  padding-inline: 54px 16px; border-block-start: 1px solid var(--ro-panel-soft);
 }
 .ro-status:not(:empty) {
-  padding-block: 4px; padding-inline: 10px; border-block-start: 1px solid var(--ro-line);
+  padding-block: 4px; padding-inline: 54px 16px; border-block-start: 1px solid var(--ro-panel-soft);
 }
 .ro-toolbar .ro-btn, .ro-panel-head .ro-btn, .ro-toolbar .ro-mark { flex: none; }
 .ro-actions { display: flex; flex: none; align-items: center; gap: inherit; }
@@ -132,7 +149,6 @@ const PIECES = `
   display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-inline-size: 0; overflow: hidden;
 }
 .ro-info > .ro-state { flex: 0 1 auto; }
-.ro-info:has(> .ro-summary) > .ro-state { max-inline-size: 50%; }
 .ro-summary {
   display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 6px;
   min-inline-size: 0; overflow: hidden;
@@ -174,9 +190,9 @@ const PIECES = `
   border-color: var(--ro-hl-ink); background: var(--ro-hl); color: var(--ro-hl-ink);
 }
 .ro-state-part[data-state='active'] {
-  display: inline-flex; align-items: center; gap: 4px; block-size: 20px; padding-inline: 6px;
-  border: 1px solid var(--ro-hl-ink); border-radius: 2px; background: var(--ro-hl);
-  color: var(--ro-hl-ink); font-weight: 700; vertical-align: middle;
+  display: inline-flex; align-items: center; gap: 6px; block-size: 26px; padding-inline: 9px;
+  border: 1px solid var(--ro-hl-ink); border-radius: 5px; background: var(--ro-hl);
+  color: var(--ro-hl-ink); font-size: 13px; font-weight: 700; vertical-align: middle;
 }
 .ro-state-link {
   color: var(--ro-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px;
@@ -239,8 +255,9 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
 `;
 
 // D60 (2026-11-13, the user's choice B+D): the note row under the panel's head, and its card. The
-// row is one line of a fixed 30px that starts under the brand (the head's 10px, the 9px mark and
-// its 8px gap) and is cut, never wrapped: the note's first line shrinks with an ellipsis, and the
+// row is one line of a fixed height that starts under the brand (D65: 40px, after the row of
+// folders and tags, from 14 + 28 + 12 = 54px: the head's padding, the mark and its gap) and is
+// cut, never wrapped: the note's first line shrinks with an ellipsis, and the
 // link chips (about 12em each) take at most 55% of a row with a note, so on a narrow row the
 // chips shrink first and the note keeps about 40% beside the gap; "+N" stays whole. The focus
 // ring of its buttons is drawn inside them, which the row would cut. The card is a manual popover
@@ -250,16 +267,16 @@ textarea.ro-field { min-block-size: 64px; resize: vertical; }
 // the card is absolute in the panel (`.ro-panel` is its containing block).
 const NOTE = `
 .ro-note-row {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; block-size: 30px;
-  padding-block: 0 4px; padding-inline: 27px 10px; overflow: hidden;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; block-size: 40px;
+  padding-block: 0 12px; padding-inline: 54px 16px; overflow: hidden;
 }
 .ro-note-open, .ro-note-link, .ro-card-link {
   font: inherit; display: inline-flex; align-items: center; padding-block: 0;
-  border: 1px solid var(--ro-line); border-radius: 2px; background: transparent;
+  border: 1px solid var(--ro-line); border-radius: 6px; background: transparent;
   color: var(--ro-ink); white-space: nowrap; cursor: pointer;
 }
 .ro-note-open {
-  flex: 0 1 auto; gap: 5px; min-inline-size: 0; block-size: 24px; padding-inline: 6px;
+  flex: 0 1 auto; gap: 6px; min-inline-size: 0; block-size: 28px; padding-inline: 6px;
   border-color: transparent; overflow: hidden;
 }
 .ro-note-open:not([aria-disabled='true']):hover, .ro-note-open[aria-expanded='true'] {
@@ -273,8 +290,9 @@ const NOTE = `
 }
 .ro-note-open + .ro-note-links { flex: none; max-inline-size: 55%; }
 .ro-note-link {
-  flex: 0 1 auto; gap: 4px; min-inline-size: 0; max-inline-size: 12em; block-size: 24px;
-  padding-inline: 7px; overflow: hidden;
+  flex: 0 1 auto; gap: 6px; min-inline-size: 0; max-inline-size: 12em; block-size: 28px;
+  padding-inline: 10px; border-color: var(--ro-panel-soft); background: var(--ro-panel-chip);
+  overflow: hidden;
 }
 .ro-note-links > .ro-more { flex: none; }
 .ro-note-open svg, .ro-note-link svg { color: var(--ro-muted); }
@@ -288,7 +306,7 @@ const NOTE = `
 .ro-note-card {
   position: absolute; z-index: 2; inset: auto; margin: 0;
   inline-size: min(420px, calc(100% - 16px)); padding-block: 10px; padding-inline: 12px;
-  border: 1px solid var(--ro-dash); border-radius: 2px; background: var(--ro-surf);
+  border: 1px solid var(--ro-dash); border-radius: 8px; background: var(--ro-surf);
   color: var(--ro-ink); overflow: auto; overscroll-behavior: contain; text-align: start;
 }
 .ro-note-card[popover] { position: fixed; }
@@ -311,8 +329,10 @@ const NOTE = `
 // Code review M2 (round 3): the fixed rows (D56) reflow by the width of their own piece, never by
 // what they say. A panel or a bar narrower than 640px (a phone, a narrow window, 200% zoom) takes
 // two lines of a fixed 76px: the mark, the brand and the state first, then the actions, whose
-// labels shrink with an ellipsis before the Hide button could be cut. Below 480px the brand text
-// gives the state its room (the mark stays, and each region keeps its label). Only the panel and
+// labels shrink with an ellipsis before the Hide button could be cut. D65: the panel's head takes
+// its two lines of 96px below 840px, as its one line holds "In your library" and both text
+// buttons only from about 722px (more with wider fonts), and below 640px its text buttons drop
+// their icons so their labels fit. Below 480px the brand text gives the state its room (the mark stays, and each region keeps its label). Only the panel and
 // the bars are containers: a badge or the Show button may sit where its width follows its content.
 // The sides of `ro-page` step with the viewport, as GitHub's do (code review L6: a media query).
 const NARROW = `
@@ -321,8 +341,15 @@ const NARROW = `
 @media (min-width: 1012px) {
   .ro-page { padding-inline: 32px; }
 }
+@container (max-width: 840px) {
+  .ro-panel-head { flex-wrap: wrap; align-content: center; block-size: 96px; }
+  .ro-panel-head .ro-actions { flex: 1 1 100%; justify-content: flex-end; min-inline-size: 0; }
+}
 @container (max-width: 640px) {
-  .ro-toolbar, .ro-panel-head { flex-wrap: wrap; align-content: center; block-size: 76px; }
+  .ro-toolbar { flex-wrap: wrap; align-content: center; block-size: 76px; }
+  .ro-panel-head .ro-actions { gap: 8px; }
+  .ro-panel-head .ro-btn:not([data-variant='icon']) { padding-inline: 10px; }
+  .ro-panel-head .ro-btn:not([data-variant='icon']) svg { display: none; }
   .ro-actions { flex: 1 1 100%; justify-content: flex-end; min-inline-size: 0; }
   .ro-actions .ro-btn:not([data-variant='icon']) { flex: 0 1 auto; min-inline-size: 0; }
   .ro-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -354,7 +381,9 @@ export function withPropertySuffix(css: string, suffix: string): string {
 }
 
 /** The whole stylesheet of the injected UI, as text for `CSSStyleSheet.replaceSync`. */
-export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NOTE, NARROW, toneRules()].join('\n');
+export const INJECT_CSS = [PALETTES, BASE, PIECES, CONTROLS, NOTE, PANEL, NARROW, toneRules()].join(
+  '\n',
+);
 
 /**
  * One constructed sheet, shared by every shadow root of the page; by default the whole stylesheet

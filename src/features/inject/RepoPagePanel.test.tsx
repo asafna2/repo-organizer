@@ -368,8 +368,8 @@ describe('RepoPageSaved in the panel', () => {
     expect(typesSent(send)).not.toContain('saved/add');
   });
 
-  // Code review M4: Save in extension goes away, so the focus moves to the panel's toggle.
-  it('saves it in the extension, then shows its details with the focus on the toggle', async () => {
+  // Code review M4, D65: Save in extension goes away, so the focus moves on to the tag field.
+  it('saves it in the extension, then shows its details with the tag field ready', async () => {
     const { send, onChanged } = panel({ send: outsideTheLibrary() });
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
 
@@ -378,7 +378,8 @@ describe('RepoPageSaved in the panel', () => {
     expect(await screen.findByRole('textbox', { name: 'Note on this repo' })).toBeTruthy();
     expect(send).toHaveBeenCalledWith('saved/add', { fullName: FULL_NAME });
     expect(onChanged).toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide details' }));
+    const field = await screen.findByRole('textbox', { name: 'Find or create a tag' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(field));
   });
 
   it('marks a saved repository and opens the dashboard to remove it', async () => {

@@ -6,10 +6,12 @@
 // focus goes back to "+ Tag" when it closes, also after a tag was added. Security review LOW-2:
 // "+ Tag" opens the adder from a trusted click only, since its field takes the focus. D63: an own
 // fork's tags from its original follow its own, dashed and read-only, with a line that says they
-// come from the original and change with it; "+ Tag" adds to the fork's own tags only.
+// come from the original and change with it; "+ Tag" adds to the fork's own tags only. D65: after
+// "Save in extension" (a trusted click on a host in sight) the adder is open from the start, and
+// its field takes the focus only when it is lost or still in the panel, never from the page.
 import { useEffect, useState, type ReactElement, type SyntheticEvent } from 'react';
 import { normalizeTagName } from '@/features/tags/tag-normalize';
-import { useFocusReturn } from '@/shared/hooks/use-focus-return';
+import { useFocusInScopeOnMount, useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 import { RichMessage } from '@/shared/i18n/RichMessage';
 import { useT } from '@/shared/i18n/use-t';
@@ -25,6 +27,8 @@ export interface RepoPageTagsProps {
   readonly tags: readonly TagChip[];
   /** D63: an own fork's tags from its original. */
   readonly inherited?: InheritedTags | undefined;
+  /** D65: the adder is open from the start (after "Save in extension"). */
+  readonly startAdding?: boolean;
   readonly onDetail: (detail: AnnotationDetail) => void;
 }
 
@@ -135,12 +139,13 @@ function TagAdder(props: TagAdderProps): ReactElement {
   const { t } = useT();
   const [query, setQuery] = useState('');
   const { error, add } = useAddTag(props);
+  const field = useFocusInScopeOnMount<HTMLInputElement>('.ro-panel');
   return (
     <div className="ro-form" onKeyDown={closeOnEscape(props.onDone)}>
       <input
+        ref={field}
         className="ro-field"
         aria-label={t('inject.tags.field')}
-        autoFocus
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -166,7 +171,7 @@ function TagAdder(props: TagAdderProps): ReactElement {
 export function RepoPageTags(props: RepoPageTagsProps): ReactElement {
   const { t } = useT();
   const trusted = useTrusted();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(props.startAdding === true);
   const [plus, focusPlusLater] = useFocusReturn<HTMLButtonElement>();
   const close = () => {
     focusPlusLater();

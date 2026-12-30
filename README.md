@@ -30,10 +30,11 @@ its page.
   actions of the past 7 days.
 - **Suggested tags.** For the repositories you select, the extension suggests tags from their
   GitHub topics and languages. Nothing is tagged until you accept a suggestion.
-- **On github.com.** A repository's page shows a slim panel: whether the repository is in your
-  library, its folder, tags, note and links, and a way to edit them. Your stars and repositories
-  tabs show badges, and a user's or an organization's page lets you pick repositories to star or
-  save. You can hide it all on any page.
+- **On github.com.** A repository's page shows the extension's panel, framed in light blue:
+  whether the repository is in your library, its folders and tags, its note and links, and a way
+  to edit them. Save a repository from there, and its tag field opens at once. Your stars and
+  repositories tabs show badges, and a user's or an organization's page lets you pick
+  repositories to star or save. You can hide it all on any page.
 - **Save any page as a link.** From the toolbar button or the context menu, save the current page
   as a link on one of your repositories.
 - **Your forks.** A fork of your own shows the tags of its original, and whether it is behind.

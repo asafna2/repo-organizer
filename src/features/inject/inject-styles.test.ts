@@ -144,8 +144,8 @@ describe('the injected stylesheet', () => {
 
   // Code review M2 (round 3): the fixed rows cut the focus ring of their buttons, and lost their
   // reflow at narrow widths and at 200% zoom. The ring is drawn inside the button; a narrow piece
-  // (a container query, so its own width alone decides) gets two lines of a fixed 76px: the state
-  // on the first, the actions on the second, whose labels shrink before the Hide button would.
+  // (a container query, so its own width alone decides) gets two lines of a fixed 76px (D65: the
+  // panel's head 96px, below 840px): the state on the first, the actions on the second, whose labels shrink before the Hide button would.
   it('draws the focus ring inside the rows, and gives narrow rows two lines of a fixed height', () => {
     expect(INJECT_CSS).toMatch(
       /\.ro-toolbar \.ro-btn:focus-visible,\s*\.ro-panel-head \.ro-btn:focus-visible \{[^}]*outline-offset: -3px/u,
@@ -181,7 +181,8 @@ describe('the panel of a repository page (D59)', () => {
     expect(panel).toContain('flex-direction: column');
     expect(panel).not.toMatch(/gap|padding/u);
     expect(declarationsOf('.ro-panel-head')).not.toContain('border-block-end');
-    expect(declarationsOf('.ro-panel-body')).toMatch(/padding: 10px;[^}]*gap: 8px/u);
+    // D65: the details start under the brand name, like the rows (panel-look.test.ts).
+    expect(declarationsOf('.ro-panel-body')).toMatch(/gap: 14px;[^}]*padding-block: 14px 16px/u);
     expect(declarationsOf('.ro-panel-body')).toContain('border-block-start: 1px solid');
     expect(declarationsOf('.ro-status:not(:empty)')).toContain('padding-block: 4px');
   });
@@ -201,15 +202,17 @@ describe('the panel of a repository page (D59)', () => {
     expect(INJECT_CSS).not.toContain(":host([data-repo-organizer='show'])");
   });
 
+  // D65: the chip grows with the head, to 26px.
   it('draws the state of a repository in the library as the active chip, ink on the highlight', () => {
     const chip = declarationsOf(".ro-state-part[data-state='active']");
 
     expect(chip).toContain('background: var(--ro-hl)');
     expect(chip).toContain('color: var(--ro-hl-ink)');
-    expect(chip).toContain('block-size: 20px');
+    expect(chip).toContain('block-size: 26px');
   });
 
-  it('has a primary button, and keeps the summary of the head on one cut line', () => {
+  // D65: the panel's own main button is light blue (panel-look.test.ts); the owner bar keeps ink.
+  it('has a primary button of ink, and keeps the summary on one cut line', () => {
     expect(declarationsOf(".ro-btn[data-variant='primary']")).toMatch(
       /background: var\(--ro-ink\);[^}]*color: var\(--ro-surf\)/u,
     );
@@ -242,14 +245,6 @@ describe('the panel of a repository page (D59)', () => {
     expect(declarationsOf('.ro-panel-body > .ro-summary')).toContain('flex: none');
   });
 
-  // M4, found by the E2E check at 400px: a long fork status beside a summary takes at most half
-  // of the line, so it is the one cut (with an ellipsis), never "+N".
-  it('gives the state at most half of a line it shares with a summary', () => {
-    expect(declarationsOf('.ro-info:has(> .ro-summary) > .ro-state')).toContain(
-      'max-inline-size: 50%',
-    );
-  });
-
   // The README shot of the open details (2026-12-28): each link is a button, and a button centers
   // its text, so the title and the site of every link stood in the middle of the row. The column
   // places each line at the start of the panel, so an English title in Hebrew starts at the same
@@ -273,21 +268,21 @@ function noteRules(): string {
     .join('\n');
 }
 
-// D60 (2026-11-13, the user's choice B+D): under the head, a second row of a fixed 30px that
-// starts under the brand and never wraps: the note's first line (cut with an ellipsis) and up to
+// D60 (2026-11-13, the user's choice B+D): under the head, a second row of a fixed height that
+// starts under the brand and never wraps (D65: 40px, its chips 28px): the note's first line (cut with an ellipsis) and up to
 // three link chips of about 12em. The links take at most 55% of a row with a note, so the note
 // keeps about 40% beside the gap when the row is narrow, and the chips shrink first (at 400px:
-// 329px of row, 181 for the chips, 10 of gap, 138 for the note). The card is a popover in the
+// 296px of row, 163 for the chips, 10 of gap, 123 for the note). The card is a popover in the
 // top layer, fixed to the viewport, with the popover's own look taken away; where the browser has
 // no popover it is absolute in the panel. Only the extension's tokens color them.
 describe('the note row and the note card (D60)', () => {
-  it('keeps the note row on one line of a fixed 30px, under the brand', () => {
+  it('keeps the note row on one line of a fixed 40px, under the brand', () => {
     const row = declarationsOf('.ro-note-row');
 
-    expect(row).toContain('block-size: 30px');
+    expect(row).toContain('block-size: 40px');
     expect(row).toContain('flex-wrap: nowrap');
     expect(row).toContain('overflow: hidden');
-    expect(row).toContain('padding-inline: 27px 10px');
+    expect(row).toContain('padding-inline: 54px 16px');
     const narrow = /@container \(max-width: 640px\) \{([\s\S]*?)\n\}/u.exec(INJECT_CSS)?.[1] ?? '';
     expect(narrow).not.toContain('ro-note-row');
   });

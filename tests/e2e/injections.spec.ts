@@ -162,8 +162,20 @@ function drawnAs(page: Page) {
 
 const DRAWN_AS_IS = ['1', 'none', 'normal', '1', 'none', 'none', 'true', 'none'];
 
-/** Security review LOW-4: rules that would erase our colors if they could name our properties. */
-const ERASING_PROPERTIES = ['--ro-ink', '--ro-surf', '--ro-line', '--ro-mark']
+/**
+ * Security review LOW-4: rules that would erase our colors if they could name our properties; with
+ * the panel's own colors of D65 (its background and frame, and the light blue of its main action).
+ */
+const ERASING_PROPERTIES = [
+  '--ro-ink',
+  '--ro-surf',
+  '--ro-line',
+  '--ro-mark',
+  '--ro-panel-bg',
+  '--ro-panel-line',
+  '--ro-accent',
+  '--ro-accent-ink',
+]
   .map(
     (name) =>
       `@property ${name} { syntax: '<color>'; inherits: false; initial-value: transparent; }`,
@@ -205,14 +217,17 @@ test('keeps a host opaque, and opens no details under a parent the page hid', as
   });
   expect(await drawnAs(site)).toEqual(DRAWN_AS_IS);
   // LOW-4: the page's @property rules name properties our sheet does not use this load, so the
-  // text, the surface and the lines keep their colors.
+  // text, the surface and the lines keep their colors, and the main action its light blue (D65).
   const transparent = 'rgba(0, 0, 0, 0)';
-  const [color] = await buttonStyle(site, en['inject.panel.open'], ['color']);
+  const [color, fill] = await buttonStyle(site, en['inject.panel.open'], [
+    'color',
+    'background-color',
+  ]);
   const [surface, line] = await pieceStyle(site, 'panel', 'ro-panel', [
     'background-color',
     'border-top-color',
   ]);
-  expect([color, surface, line]).not.toContain(transparent);
+  expect([color, fill, surface, line]).not.toContain(transparent);
 
   // A parent made invisible is no rule of the host: the gate reads it, refuses the click, and
   // says why (code review M1).

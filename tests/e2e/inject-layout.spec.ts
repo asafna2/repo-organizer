@@ -13,16 +13,21 @@
 // 86px high (124px at 400px), whatever the row says; without them, outside the library and for a
 // refused state it stays 56px (94px). The row's "+N" stays whole, and at 400px the note keeps
 // about 40% of the room it shares with the chips, which shrink first. The user accepted that the
-// host's height says whether the repository has a note or links.
+// host's height says whether the repository has a note or links. D65 (2026-12-30, the user: the
+// panel can hardly be seen): the head is 54px (96px below 840px), the folders and tags have a row
+// of their own of 40px under it, and the note row is 40px: 72px for the head alone (114px below
+// 840px), and 40px more for each row, whatever it says. The row of folders and tags tells no more than its
+// names, which the page can already read (R5-M1).
 import type { Page } from '@playwright/test';
 import { en } from '../../src/shared/i18n/en';
 import { createTranslator, type Translate } from '../../src/shared/i18n/translate';
-import { buttonBox, partTexts, pieceBox, pieceTexts, type InnerBox } from './closed-shadow';
+import { buttonBox, partTexts, pieceBox, pieceTexts } from './closed-shadow';
 import { expect, extensionPage, test } from './fixtures';
 import { fixture, renamed, serveGitHub } from './github-pages';
 import { TEAM_OWNER } from './mock-data';
 import { startMockGitHub, type MockGitHub } from './mock-github-server';
 import { connectMockToken, waitForRepos } from './onboarding';
+import { expectRowBoxes, hostHeight, stateWhole, within, type PanelRows } from './panel-rows';
 import { seedOrganized } from './seed-user-data';
 
 const DATASET = { starred: 3, owned: 2, team: 4 };
@@ -41,6 +46,14 @@ const TEAM_PAGE = `${GITHUB}/orgs/${TEAM_OWNER}/repositories`;
 const ORG_PAGE = `${GITHUB}/orgs/example-org/repositories`;
 const NARROW = { width: 400, height: 900 };
 const WIDE = { width: 1280, height: 720 };
+/**
+ * The review of D65: the head is on two lines while its host is 840px wide or less, on one from
+ * 841px. The fixture's body keeps its margins of 8px, so the host is 16px narrower than the window.
+ */
+const MIDDLE = [
+  { host: 720, twoLines: true },
+  { host: 841, twoLines: false },
+] as const;
 
 const FULL_NOTE =
   'A note on atlas that says at some length what the repository does and why it was kept, ' +
@@ -106,7 +119,7 @@ function pageFor(url: URL): string | null {
   return url.pathname === '/orgs/example-org/repositories' ? fixture('org-repositories') : null;
 }
 
-interface Visit {
+interface Visit extends PanelRows {
   readonly url: string;
   readonly kind: 'panel' | 'toolbar';
   /** What the piece says once every answer came, somewhere in its text. */
@@ -118,8 +131,6 @@ interface Visit {
   readonly state?: readonly string[];
   /** D59: the parts of the head's summary that must stay whole (code review M4). */
   readonly whole?: readonly string[];
-  /** D60: the closed panel has a note row (a note or links), and its "+N" of links if any. */
-  readonly row?: 'note' | 'links' | 'note-and-more';
 }
 
 /** `translate` without the isolation marks around each parameter, as pieceTexts reads text. */
@@ -147,6 +158,7 @@ function visits(translate: Translate): {
       state: [inLibrary],
       whole: ['ro-more'],
       row: 'note-and-more',
+      summary: true,
     },
     {
       url: `${GITHUB}${FORK_PATH}`,
@@ -154,6 +166,7 @@ function visits(translate: Translate): {
       says: [note(SMALL.note)],
       state: [inLibrary, behind],
       row: 'note',
+      summary: true,
     },
     {
       url: `${GITHUB}${UPSTREAM_PATH}`,
@@ -213,25 +226,15 @@ function sizesOf(site: Page, list: readonly Visit[]): Promise<readonly Size[]> {
   );
 }
 
-function within(inner: InnerBox, outer: InnerBox): boolean {
-  const slack = 0.5;
-  return (
-    inner.left >= outer.left - slack &&
-    inner.right <= outer.right + slack &&
-    inner.top >= outer.top - slack &&
-    inner.bottom <= outer.bottom + slack
-  );
-}
-
-/** M4: "+N" lies whole inside the summary, which lies inside the head. */
+/** M4: "+N" lies whole inside the summary, which lies inside its row (D65). */
 async function expectWhole(site: Page, visit: Visit): Promise<void> {
   if (visit.whole === undefined) {
     return;
   }
   await sizeOf(site, visit);
-  const head = await pieceBox(site, 'panel', 'ro-panel-head');
+  const row = await pieceBox(site, 'panel', 'ro-summary-row');
   const summary = await pieceBox(site, 'panel', 'ro-summary');
-  expect(within(summary, head), `${visit.url}: the summary inside the head`).toBe(true);
+  expect(within(summary, row), `${visit.url}: the summary inside its row`).toBe(true);
   for (const className of visit.whole) {
     const part = await pieceBox(site, 'panel', className);
     expect(within(part, summary), `${visit.url}: .${className} inside the summary`).toBe(true);
@@ -240,26 +243,15 @@ async function expectWhole(site: Page, visit: Visit): Promise<void> {
 }
 
 /**
- * D60: the note row lies under the head inside the panel, 30px high; its "+N" of links is whole;
- * at 400px (`narrow`) the note keeps about 40% of the room it shares with the chips. A panel
- * without a note row draws none.
+ * D60, D65: the rows lie under the head inside the panel, one after the other, each 40px high;
+ * the note row's "+N" of links is whole; at 400px (`narrow`) the note keeps about 40% of the room
+ * it shares with the chips. A panel without a row draws none.
  */
-async function expectNoteRow(site: Page, visit: Visit, narrow: boolean): Promise<void> {
+async function expectRows(site: Page, visit: Visit, narrow: boolean): Promise<void> {
   await sizeOf(site, visit);
-  const rows = await partTexts(site, 'panel', 'ro-note-row');
-  if (visit.row === undefined) {
-    expect(rows, `${visit.url}: no note row`).toEqual([]);
-    return;
-  }
-  const [panel, head, row] = await Promise.all(
-    ['ro-panel', 'ro-panel-head', 'ro-note-row'].map((name) => pieceBox(site, 'panel', name)),
-  );
-  expect(Math.round(row?.height ?? 0), `${visit.url}: the note row's height`).toBe(30);
-  expect(row !== undefined && panel !== undefined && within(row, panel)).toBe(true);
-  expect(row?.top ?? 0, `${visit.url}: the note row under the head`).toBeGreaterThanOrEqual(
-    (head?.bottom ?? 0) - 0.5,
-  );
-  if (visit.row === 'note-and-more' && row !== undefined) {
+  await expectRowBoxes(site, visit, visit.url);
+  if (visit.row === 'note-and-more') {
+    const row = await pieceBox(site, 'panel', 'ro-note-row');
     const more = await pieceBox(site, 'panel', 'ro-links-more');
     expect(within(more, row) && !more.cut, `${visit.url}: the row's "+N" whole`).toBe(true);
     const note = await pieceBox(site, 'panel', 'ro-note-open');
@@ -270,8 +262,8 @@ async function expectNoteRow(site: Page, visit: Visit, narrow: boolean): Promise
 }
 
 /**
- * M2: at 400px the row is 76px high, the Hide button whole inside it, the state a long line (in
- * the panel, D59, the line of the state and the folders and tags).
+ * M2: at 400px the row is 76px high (D65: the panel's head 96px), the Hide button whole inside it,
+ * the state a long line.
  */
 async function expectNarrowRow(site: Page, visit: Visit): Promise<void> {
   await sizeOf(site, visit);
@@ -279,7 +271,8 @@ async function expectNarrowRow(site: Page, visit: Visit): Promise<void> {
   const row = await pieceBox(site, visit.kind, rowClass);
   const hide = await buttonBox(site, en['inject.hide']);
   const state = await pieceBox(site, visit.kind, visit.kind === 'panel' ? 'ro-info' : 'ro-state');
-  expect(Math.round(row.height), `${visit.url}: the row's height`).toBe(76);
+  const height = visit.kind === 'panel' ? 96 : 76;
+  expect(Math.round(row.height), `${visit.url}: the row's height`).toBe(height);
   expect(within(hide, row), `${visit.url}: the Hide button inside the row`).toBe(true);
   expect(hide.width, `${visit.url}: the Hide button's width`).toBeGreaterThanOrEqual(36);
   expect(state.width, `${visit.url}: the state's line`).toBeGreaterThan(250);
@@ -338,31 +331,42 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
   }).toPass({ timeout: 30_000 });
 
   // LOW-12: one width for every panel, and one size for both owner bars. D59: no band under the
-  // closed head (it was 74px): 8 + 1 + 38 + 1 + 8 = 56. D60: a note row adds its 30px, whatever
-  // it says: 86 for a note, for links alone, and for both.
+  // closed head. D65: 8 + 1 + 54 + 1 + 8 = 72 for the head alone, and each row adds its 40px,
+  // whatever it says.
   const heights = (sizes: readonly Size[]) => sizes.map((size) => size.height);
   const panels = await sizesOf(site, english.panels);
   const bars = await sizesOf(site, english.bars);
   expect(new Set(panels.map((size) => size.width)).size).toBe(1);
-  expect(heights(panels)).toEqual(english.panels.map((visit) => (visit.row ? 86 : 56)));
+  expect(heights(panels)).toEqual(english.panels.map((visit) => hostHeight(visit, false)));
   expect(bars).toEqual(bars.map(() => bars[0]));
   for (const visit of english.panels) {
     await expectWhole(site, visit);
-    await expectNoteRow(site, visit, false);
+    await expectRows(site, visit, false);
   }
 
   // M2: two lines of a fixed height at 400px, the Hide button whole, the state on its own line;
-  // D60: the note row keeps its 30px under the 76px head (8 + 1 + 76 + 30 + 1 + 8 = 124).
+  // D65: the rows keep their 40px under the 96px head (8 + 1 + 96 + 1 + 8 = 114, and 40 a row).
   await site.setViewportSize(NARROW);
   const narrowPanels = await sizesOf(site, english.panels);
   expect(new Set(narrowPanels.map((size) => size.width)).size).toBe(1);
-  expect(heights(narrowPanels)).toEqual(english.panels.map((visit) => (visit.row ? 124 : 94)));
+  expect(heights(narrowPanels)).toEqual(english.panels.map((visit) => hostHeight(visit, true)));
   for (const visit of [...english.panels, ...english.bars]) {
     await expectNarrowRow(site, visit);
     await expectWhole(site, visit);
   }
   for (const visit of english.panels) {
-    await expectNoteRow(site, visit, true);
+    await expectRows(site, visit, true);
+  }
+  // The review of D65: one line cut "In your library" between 640 and about 722px; the head takes
+  // its two lines below 840px, by its width alone, and keeps the state's first part whole.
+  for (const { host, twoLines } of MIDDLE) {
+    await site.setViewportSize({ width: host + 16, height: 900 });
+    for (const visit of english.panels) {
+      const at = `${visit.url} in a host of ${String(host)}px`;
+      const height = hostHeight(visit, twoLines);
+      expect(await sizeOf(site, visit), at).toEqual({ width: host, height });
+      expect(await stateWhole(site), `${at}: the state's first part whole`).toBe(true);
+    }
   }
 
   // The same sizes in Hebrew, where every text is another length.
@@ -378,8 +382,8 @@ test('keeps the size of the panel and the owner bar whatever they say, also at 4
     await expectWhole(site, visit);
   }
 
-  // R5-L4: a refused state, in a tab of its own, has the box of a panel without a note row at
-  // both widths (D60: no summary, so no row).
+  // R5-L4: a refused state, in a tab of its own, has the box of a panel without rows at both
+  // widths (D60, D65: no summary, so no row).
   const plain = english.panels.findIndex((visit) => visit.url.endsWith(PLAIN_PATH));
   const probe = await context.newPage();
   await probe.setViewportSize(WIDE);

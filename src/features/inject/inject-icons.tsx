@@ -36,3 +36,21 @@ export function NoteIcon(): ReactElement {
     </svg>
   );
 }
+
+/**
+ * D65: the extension's brand mark in the panel's head, the shapes of the new look's mark (D64,
+ * BrandArt.tsx) colored by the panel's palette: bright in GitHub's dark mode, its own colors in the
+ * light. Decorative; the brand name beside it is the text.
+ */
+export function PanelBrandMark(): ReactElement {
+  return (
+    <span className="ro-brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" focusable="false" className="ro-brand-art">
+        <rect className="ro-brand-a" width="40" height="40" />
+        <path className="ro-brand-b" d="M0 40A20 20 0 0 1 20 20V40Z" />
+        <path className="ro-brand-c" d="M20 40V20a20 20 0 0 1 20 20Z" />
+        <circle className="ro-brand-d" cx="28.5" cy="11.5" r="6.5" />
+      </svg>
+    </span>
+  );
+}
