@@ -7,7 +7,7 @@
 // layout engine draws them. Each piece takes the width of the box it goes before and keeps its
 // fixed height (D56), and the panel's head lines up with the title, as on the anonymous page.
 // D60 (2026-11-13, the user's choice B+D): the repository has a note and links, so its closed
-// panel has a note row under the head that starts under the brand (86px in all). A trusted hover
+// panel has a note row under the head that starts under the brand (D65: 112px in all). A trusted hover
 // of 250ms on the note opens the note card as a manual popover in the top layer, above GitHub's
 // content, with the rest of the note and the links' hosts, which the page holds only while it is
 // open; Escape and a press outside close it, and a card a click opened stays when the pointer
@@ -244,7 +244,7 @@ test('draws the panel and the stars toolbar in the flex rows of the logged-in la
   const texts = (kind: string) => async () => (await pieceTexts(site, kind)).join(' | ');
 
   // The repository page: the panel goes before the row, as wide as the layout; closed, its head
-  // and its note row (D60): 8 + 1 + 38 + 30 + 1 + 8 = 86px.
+  // and its note row (D60; D65: a 54px head and a 40px row): 8 + 1 + 54 + 40 + 1 + 8 = 112px.
   await site.goto(REPO);
   const panel = site.locator('[data-repo-organizer="panel"]');
   await expect(panel).toHaveCount(1);
@@ -255,7 +255,7 @@ test('draws the panel and the stars toolbar in the flex rows of the logged-in la
   await expect.poll(() => partTexts(site, 'panel', 'ro-note-open')).toEqual([NOTE_BUTTON]);
   const layout = await boxOf(site.locator('#layout'));
   expect(await boxOf(panel)).toEqual(layout);
-  expect(await heightOf(site, 'panel')).toBe(86);
+  expect(await heightOf(site, 'panel')).toBe(112);
   // Its frame starts where the title does: GitHub's 32px at the sides, `ro-page`'s own.
   const frame = await pieceBox(site, 'panel', 'ro-panel');
   const title = await boxOf(site.locator('#repo-title-component'));

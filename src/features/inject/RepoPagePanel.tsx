@@ -10,18 +10,26 @@
 // closed panel is its head, and (D60, 2026-11-13, the user's choice B+D) for a repository with a
 // note or links the note row under it (RepoNoteRow.tsx), with the start of the note, the first
 // links and a card; the row stays while the details are open. So the host's height says whether
-// the repository has a note or links (86px or 56px wide), which the user accepted. The status
-// line takes room only when it says something, and the details only once shown. The panel lines
-// up with GitHub's content (`ro-page`). Everything that takes something away opens the repository
-// in the dashboard (review M3).
+// the repository has a note or links, which the user accepted. The status line takes room only
+// when it says something, and the details only once shown. The panel lines up with GitHub's
+// content (`ro-page`). Everything that takes something away opens the repository in the dashboard
+// (review M3). D65 (2026-12-30, the maintainer: the panel can hardly be seen): the folders and tags
+// have a row of their own between the head and the note row, of a fixed 40px, so the host's height
+// also says whether the repository has folders or tags, whose names the page can already read
+// (R5-M1). Once "Save in extension" worked, the details open with the tag field ready: a step of
+// that trusted click on a host in sight, which takes the focus only from the panel or a lost focus.
 import { useState, type ReactElement } from 'react';
 import { useFocusReturn } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
 import type { Translate } from '@/shared/i18n/translate';
 import { useT } from '@/shared/i18n/use-t';
-import type { AnnotationDetail, LibraryState } from '@/shared/messaging/protocol-inject';
+import type {
+  AnnotationDetail,
+  LibraryState,
+  LibrarySummary,
+} from '@/shared/messaging/protocol-inject';
 import type { PageAction } from './InjectToolbar';
-import { RepoHeadSummary, SHOW_SUMMARY_INLINE } from './RepoHeadSummary';
+import { hasSummaryRow, RepoHeadSummary, SHOW_SUMMARY_INLINE } from './RepoHeadSummary';
 import { hasNoteRow, RepoNoteRow } from './RepoNoteRow';
 import { RepoPageLinks } from './RepoPageLinks';
 import { RepoPageNote } from './RepoPageNote';
@@ -59,6 +67,7 @@ function PanelBody({ fullName, detail, panel, onChanged }: BodyProps): ReactElem
         fullName={fullName}
         tags={detail.tags}
         inherited={detail.inherited}
+        startAdding={panel.state.phase === 'open' && panel.state.addTag}
         onDetail={changed}
       />
       <RepoPageNote fullName={fullName} note={detail.note} onDetail={changed} />
@@ -163,6 +172,37 @@ function useHeadState(fullName: string) {
   };
 }
 
+interface RowsProps {
+  readonly fullName: string;
+  readonly summary: LibrarySummary | null;
+  readonly detailsOpen: boolean;
+  readonly onError: (error: MessageKey | null) => void;
+}
+
+/** D60, D65: the rows of the panel under its head: the folders and tags, then the note row. */
+function PanelRows({ fullName, summary, detailsOpen, onError }: RowsProps): ReactElement | null {
+  if (!SHOW_SUMMARY_INLINE) {
+    return null;
+  }
+  return (
+    <>
+      {hasSummaryRow(summary) ? (
+        <div className="ro-summary-row">
+          <RepoHeadSummary summary={summary} />
+        </div>
+      ) : null}
+      {hasNoteRow(summary) ? (
+        <RepoNoteRow
+          fullName={fullName}
+          summary={summary}
+          detailsOpen={detailsOpen}
+          onError={onError}
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function RepoPagePanel({
   fullName,
   onHide,
@@ -183,9 +223,8 @@ export function RepoPagePanel({
     head.markSaved();
     focusToggleLater();
     changed();
-    void panel.open();
+    void panel.open({ addTag: true });
   };
-  const summary = head.state?.summary ?? null;
   return (
     <div className="ro-page">
       <section className="ro-panel" aria-label={t('inject.panel.label')}>
@@ -195,14 +234,12 @@ export function RepoPagePanel({
           onError={setError}
           toggleRef={toggle}
         />
-        {SHOW_SUMMARY_INLINE && hasNoteRow(summary) ? (
-          <RepoNoteRow
-            fullName={fullName}
-            summary={summary}
-            detailsOpen={isExpanded(panel.state)}
-            onError={setError}
-          />
-        ) : null}
+        <PanelRows
+          fullName={fullName}
+          summary={head.state?.summary ?? null}
+          detailsOpen={isExpanded(panel.state)}
+          onError={setError}
+        />
         <span role="status" className="ro-status ro-error">
           {/* The reason of a refused click first, else why the state did not come. */}
           {statusOf(error ?? head.error, t)}

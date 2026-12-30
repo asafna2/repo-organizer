@@ -108,8 +108,8 @@ function panelSlot(scope: RenderScope, key: string, fullName: string): Slot | nu
 /**
  * The panel of a repository page. The page asks for no badge summary of the repository here
  * (security review LOW-3): the panel asks for its own library state (`annotations/state`, D56),
- * whose summary since D59 is what its head draws: at most four folders and tags and a count; since
- * D60 also its note row: the start of the note and the first three links. The whole note and
+ * whose summary since D59 is what it draws under its head (D65: in a row of its own): at most four
+ * folders and tags and a count; since D60 also its note row: the start of the note and the first three links. The whole note and
  * every link wait for "Show details".
  */
 function renderRepoPage(scope: RenderScope, page: PageOf<'repo-page'>): void {

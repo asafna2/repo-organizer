@@ -1,7 +1,8 @@
 // D60 (2026-11-13, the user's choice B+D after the mockups; the user: "if there is a note and a
 // link I want to see them, so I understand in a second what the repository does"): the second row
 // of the closed panel of a repository in the library that has a note or links. One line of a
-// fixed 30px under the head, starting under the brand, cut and never wrapped (inject-styles.ts):
+// fixed height under the head (D65: 40px, after the row of folders and tags), starting under the
+// brand, cut and never wrapped (inject-styles.ts):
 // the note's first non-empty line, of which at most 160 characters reach the page (the rest of
 // what came stays in memory), in its own direction; then up to three link chips by title, never
 // with a title attribute, and "+N". Hosts reach the page in the open card, and (security review

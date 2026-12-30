@@ -44,6 +44,8 @@ describe('the summary switched behind the click', () => {
     );
     await screen.findByRole('button', { name: 'Edit in dashboard' });
     expect(document.querySelector('.ro-panel-head .ro-summary')).toBeNull();
+    // D65: nor the row of its own under the head.
+    expect(document.querySelector('.ro-summary-row')).toBeNull();
     expect(screen.queryByRole('group', { name: en['inject.noteRow.label'] })).toBeNull();
     expect(document.body.textContent).not.toContain('A note on the toolkit.');
 

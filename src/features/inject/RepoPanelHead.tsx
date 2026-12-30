@@ -11,7 +11,11 @@
 // so Hide never remounts or loses its focus (L2). "Show details", "Save in extension" and, while
 // the details are closed, "Edit in dashboard" (security review R5-L1) act on a trusted click on a
 // host in sight (UI security review L-2); Hide, and the dashboard from open details, on a trusted
-// click.
+// click. D65 (2026-12-30, the maintainer: the panel can hardly be seen): the head draws the
+// extension's brand mark, and its main action is light blue (`primary`): "Save in extension"
+// outside the library, "Show details" in it and while the state is unknown; "Edit in dashboard"
+// and "Hide details" are framed (`secondary`). The folders and tags left the head for a row of
+// their own under it (RepoPagePanel.tsx), so the state has the whole line.
 import type { ReactElement, RefObject, SyntheticEvent } from 'react';
 import { useFocusOnMount } from '@/shared/hooks/use-focus-return';
 import type { MessageKey } from '@/shared/i18n/en';
@@ -19,11 +23,10 @@ import { useT } from '@/shared/i18n/use-t';
 import type { LibraryState } from '@/shared/messaging/protocol-inject';
 import { ArrowIcon, BookmarkIcon, ChevronIcon } from '@/shared/ui/icons';
 import { repoRoute } from './content-routes';
-import { EyeOffIcon } from './inject-icons';
+import { EyeOffIcon, PanelBrandMark } from './inject-icons';
 import { useInjectServices, useSeen, useTrusted } from './inject-services';
 import type { PageAction } from './InjectToolbar';
 import { LibraryStateLine } from './LibraryStateLine';
-import { RepoHeadSummary, SHOW_SUMMARY_INLINE } from './RepoHeadSummary';
 import { useSaveInExtension } from './RepoPageSaved';
 import { isExpanded, type RepoPanel } from './use-repo-panel';
 
@@ -61,7 +64,7 @@ function DetailsToggle({ panel, onError, toggleRef }: PanelHeadProps): ReactElem
       ref={toggleRef}
       type="button"
       className="ro-btn"
-      data-variant="plain"
+      data-variant={expanded ? 'secondary' : 'primary'}
       aria-expanded={expanded}
       onClick={toggle}
     >
@@ -91,7 +94,7 @@ function EditInDashboard({ fullName, panel, onError }: PanelHeadProps): ReactEle
     <button
       type="button"
       className="ro-btn"
-      data-variant="primary"
+      data-variant="secondary"
       onClick={(event) => void edit(event)}
     >
       <span className="ro-label">{t('inject.panel.edit')}</span>
@@ -139,7 +142,7 @@ function HideButton({ onHide, onError, focusHide }: PanelHeadProps): ReactElemen
   );
 }
 
-/** The primary action: "Edit in dashboard" in the library, "Save in extension" outside it. */
+/** The first action: "Edit in dashboard" in the library, "Save in extension" outside it. */
 function primaryOf(props: PanelHeadProps): ReactElement | null {
   const { state, panel } = props;
   if (state === null) {
@@ -171,17 +174,13 @@ function HeadActions(props: PanelHeadProps): ReactElement {
 
 export function PanelHead(props: PanelHeadProps): ReactElement {
   const { t } = useT();
-  const { state } = props;
   // Code review M2 (round 3): the actions are one group, the second line of a narrow head.
   return (
     <div className="ro-panel-head">
-      <span className="ro-mark" aria-hidden="true" />
+      <PanelBrandMark />
       <span className="ro-strong ro-nowrap ro-brand">{t('inject.brand')}</span>
       <span className="ro-info">
-        <LibraryStateLine state={state} />
-        {SHOW_SUMMARY_INLINE && state !== null && state.summary !== null ? (
-          <RepoHeadSummary summary={state.summary} />
-        ) : null}
+        <LibraryStateLine state={props.state} />
       </span>
       <span className="ro-actions">
         <HeadActions {...props} />

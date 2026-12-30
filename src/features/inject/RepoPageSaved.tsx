@@ -2,7 +2,8 @@
 // not in the library, "Save in extension" (`saved/add`, which spends the token: trusted events
 // only); on a repository saved in the extension, the saved mark. Security review M3: ending the
 // saved state happens in the dashboard, so the button here only opens `#/repo/<owner>/<name>`.
-// UI security review L-2: "Save in extension" acts only on a host the person can see.
+// UI security review L-2: "Save in extension" acts only on a host the person can see. D65: in the
+// details it is the panel's main action, light blue as in the head.
 import { useState, type ReactElement, type SyntheticEvent } from 'react';
 import type { MessageKey } from '@/shared/i18n/en';
 import { useT } from '@/shared/i18n/use-t';
@@ -63,7 +64,12 @@ function SaveInExtension({ fullName, onChanged }: RepoPageSavedProps): ReactElem
   return (
     <div className="ro-line">
       <span className="ro-muted">{t('inject.panel.notInLibrary')}</span>
-      <button type="button" className="ro-btn" onClick={(event) => void save(event)}>
+      <button
+        type="button"
+        className="ro-btn"
+        data-variant="primary"
+        onClick={(event) => void save(event)}
+      >
         <BookmarkIcon className="ro-icon" />
         {t('inject.saved.add')}
       </button>
