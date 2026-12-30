@@ -5,6 +5,9 @@ library, with your own tags, folders, notes, links and follow-up dates. There is
 analytics: what you add stays in your browser, unless you turn on the sync through a Gist of your
 own or export a file.
 
+**[Download the latest version](../../releases/latest)** for Chrome or Edge, then follow the
+[four steps to install it](#from-a-release). No tools are needed.
+
 ![The library: every tag at the top, the repositories as cards](docs/screenshots/library.png)
 
 On github.com, a repository in your library shows its folders, tags, note and links at the top of
