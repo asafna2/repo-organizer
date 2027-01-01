@@ -21,8 +21,8 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       '@fontsource/space-mono':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 6.0.1
+        version: 6.0.1
       '@tanstack/react-virtual':
         specifier: 3.14.26
         version: 3.14.26(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -439,8 +439,8 @@ packages:
   '@fontsource/secular-one@5.3.0':
     resolution: {integrity: sha512-T9g2sz5egZ8DrZOMCbefurb98ZIJV50lexM83Mxk3rkvrZKIseyzH5PAbtRNtwTGXwPqlXORokFOStIZXixqvg==}
 
-  '@fontsource/space-mono@5.3.0':
-    resolution: {integrity: sha512-FrpBMOVWn3PRdRHlrZWC55X3kZG/2BTH7SM5ZyS/bky3iKya2BturI5lk+t0RoDQL2JyHzURsVq/EisCsxpI5A==}
+  '@fontsource/space-mono@6.0.1':
+    resolution: {integrity: sha512-nGO8IzWRprRnL1EuolgRSycvjPeGSmli3AkEr88lF2L5/eAVcHDOKjAq4oIdQ4YTYDWGUebWUZZxynC+JK4+Gg==}
 
   '@fregante/relaxed-json@2.0.0':
     resolution: {integrity: sha512-PyUXQWB42s4jBli435TDiYuVsadwRHnMc27YaLouINktvTWsL3FcKrRMGawTayFk46X+n5bE23RjUTWQwrukWw==}
@@ -3055,6 +3055,7 @@ packages:
 
   tldts-core@7.4.20:
     resolution: {integrity: sha512-C630TWXZCZmLq0F2bW4QqwnaaxCQ/svpAqvJwnC4JvgEM5ohhBnGsEzTLSOXcN+xjz+kEaHS5uoWIw2klnqd0A==}
+    deprecated: Partial release, see https://github.com/remusao/tldts/issues/2735. Use >=7.4.22.
 
   tldts@7.4.19:
     resolution: {integrity: sha512-48dH6aSpQnpbzDUc4vIQZ1VjB8tkK+e8c1yx05/SZK+rkssgjEOlxDd/yU8/a4vGYQ9vRgJr9dwMq9TJ0b3X2Q==}
@@ -3855,7 +3856,7 @@ snapshots:
 
   '@fontsource/secular-one@5.3.0': {}
 
-  '@fontsource/space-mono@5.3.0': {}
+  '@fontsource/space-mono@6.0.1': {}
 
   '@fregante/relaxed-json@2.0.0': {}
 
