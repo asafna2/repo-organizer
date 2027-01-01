@@ -15,8 +15,8 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       '@fontsource/heebo':
-        specifier: 5.3.0
-        version: 5.3.0
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/secular-one':
         specifier: 5.3.0
         version: 5.3.0
@@ -433,8 +433,8 @@ packages:
   '@fontsource-variable/space-grotesk@6.0.0':
     resolution: {integrity: sha512-yG/uFNahCBQBuT+j34AqiuaOk5IJvxO50+SILQeRfqmhYdWlUGsrbDBLv2//xRckBNsjYnVAZV7PVGrulejcmA==}
 
-  '@fontsource/heebo@5.3.0':
-    resolution: {integrity: sha512-Z01U2fWWrfJnSE6SmDYtZJ1uCnKs8V3WSdip/lVDfKnsC1ASumb7IZmOrXjaYK+PVm7qGD3+4cwTAFOxG5uMaw==}
+  '@fontsource/heebo@6.0.0':
+    resolution: {integrity: sha512-RxXuR2hatGSWBb2k/3W/IjTnrO3oHpZYSR9us5qW7DhW/5BpgQ+DoVcTuiyQPMBi58DNNHMs3fCvVd+j2nu1Ow==}
 
   '@fontsource/secular-one@5.3.0':
     resolution: {integrity: sha512-T9g2sz5egZ8DrZOMCbefurb98ZIJV50lexM83Mxk3rkvrZKIseyzH5PAbtRNtwTGXwPqlXORokFOStIZXixqvg==}
@@ -3055,6 +3055,7 @@ packages:
 
   tldts-core@7.4.20:
     resolution: {integrity: sha512-C630TWXZCZmLq0F2bW4QqwnaaxCQ/svpAqvJwnC4JvgEM5ohhBnGsEzTLSOXcN+xjz+kEaHS5uoWIw2klnqd0A==}
+    deprecated: Partial release, see https://github.com/remusao/tldts/issues/2735. Use >=7.4.22.
 
   tldts@7.4.19:
     resolution: {integrity: sha512-48dH6aSpQnpbzDUc4vIQZ1VjB8tkK+e8c1yx05/SZK+rkssgjEOlxDd/yU8/a4vGYQ9vRgJr9dwMq9TJ0b3X2Q==}
@@ -3851,7 +3852,7 @@ snapshots:
 
   '@fontsource-variable/space-grotesk@6.0.0': {}
 
-  '@fontsource/heebo@5.3.0': {}
+  '@fontsource/heebo@6.0.0': {}
 
   '@fontsource/secular-one@5.3.0': {}
 
